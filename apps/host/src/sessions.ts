@@ -1,4 +1,5 @@
 import { noteCommit } from "./lineage.js"
+import type { JudgeResult } from "./reward-hack.js"
 import { leaseFrom, type Lease } from "./lease.js"
 import type { IntentCheck } from "./intent-drift.js"
 import { adrContext, readAdrs } from "./adr.js"
@@ -502,6 +503,8 @@ export interface SessionDeps {
   deadmanLookMs?: number
   /** Section 6: runs a command as Codehouse's own action (D-009's claim checks). */
   codehouseAction?: (r: ActionRequest) => Promise<ActionResult>
+  /** D-086: the judge for a claim whose check passed; it can only flag or escalate. */
+  claimJudge?: (s: { id: string; cwd: string }, claimKind: string) => Promise<JudgeResult>
   account: AccountMonitor
   /** Owner, 9 Nov: one look at the limits now, so a bypass that has run out pauses the session at once. */
   limitCheck?: () => Promise<void>
@@ -1856,6 +1859,18 @@ export class Session extends EventEmitter<SessionEvents> {
           }
         }
       }
+      // D-086: a passing check of "the tests pass" is judged for signs the change weakened the tests. It can only
+      // take Verified away (flag) or ask you to look (escalate); a judge that fails asks you to look.
+      let judged: JudgeResult | undefined
+      if (outcome === "verified" && (c.kind === "tests" || c.kind === "fixed") && this.#deps.claimJudge) {
+        judged = await this.#deps
+          .claimJudge({ id: this.id, cwd: this.cwd }, c.kind)
+          .catch((): JudgeResult => ({ verdict: "escalate", reasons: ["the judge could not run"], by: "rules" }))
+        if (judged.verdict === "flag") {
+          outcome = "unverified"
+          why = `${why}, but the change may make the tests pass by weakening them (${judged.reasons.slice(0, 3).join("; ")}), so look before trusting it`
+        } else if (judged.verdict === "escalate") why = `${why}; look at the change yourself: ${judged.reasons.slice(0, 2).join("; ")}`
+      }
       const flaky = tries !== undefined && tries.some((t) => t.passed)
       if (flaky) why = `${why}; it passed ${tries!.filter((t) => t.passed).length} of ${tries!.length} runs, so the tests are flaky`
       const entry = {
@@ -1877,7 +1892,7 @@ export class Session extends EventEmitter<SessionEvents> {
           tool: "claims",
           cwd: this.cwd,
           project: this.project,
-          input: entry,
+          input: judged && judged.verdict !== "none" ? { ...entry, judge: judged } : entry,
           verdict: {
             outcome: outcome === "contradicted" ? "deny" : "allow",
             ruleId: "done-claim",

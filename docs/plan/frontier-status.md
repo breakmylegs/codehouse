@@ -176,7 +176,7 @@ Status values: todo, in progress, built, built safe variant, listed for decision
 | D-082 | Stale instruction detector | built | slice/D-077-instruction-health | BUILD_REPORT "Frontier D-077, D-082 and D-083" | Files not on disk and names in no source file, from the instructions' code spans |
 | D-083 | Ubiquitous language glossary | built | slice/D-077-instruction-health | BUILD_REPORT "Frontier D-077, D-082 and D-083" | Words of exported names and file names; built-in synonym groups flag a clash |
 | D-084 | Adversarial pair | todo | | | |
-| D-086 | Local judge for claims | todo | | | |
+| D-086 | Local judge for claims | built | slice/D-086-claim-judge | BUILD_REPORT "Frontier D-086" | Rules on the change, optional local model on the rules' findings only; flag takes Verified away, escalate asks you to look; nothing allows |
 | D-090 | Measured time panel | built | slice/D-076-outcomes | BUILD_REPORT "Frontier D-076, D-100, D-078 and D-090" | Claude's time per task here against the owner's baseline; local only |
 | D-099 | Evidence-backed stakeholder summary | built | slice/D-099-stakeholder | BUILD_REPORT "Frontier D-099" | From the evidence pack and capabilities; each sentence cites the pack and records; unchecked claims and open assumptions withheld; redacted |
 

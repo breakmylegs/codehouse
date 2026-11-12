@@ -67,6 +67,7 @@ interface Config {
   evidence?: { retentionDays: number }
   noticeBatchMinutes?: number
   reviewCapacityMinutes?: number
+  claimJudgeModel?: string
   dataClassification?: { default?: string; projects?: Record<string, string> }
   outputStyle?: string
   worktreeLocation?: { where: "beside" | "inside" | "folder"; folder?: string }
@@ -143,6 +144,8 @@ interface Values {
   batch: string
   /** D-089: minutes of reviewing an hour, or "" for no warning. */
   reviewCap: string
+  /** D-086: the local model for a second opinion on passing claims, or "" for the rules only. */
+  judgeModel: string
   /** D-085: each project's classification, one "folder: level" to a line, and the default. */
   dcProjects: string
   dcDefault: string
@@ -211,6 +214,7 @@ function valuesOf(d: SettingsData): Values {
     evDays: String(c.evidence?.retentionDays ?? 90),
     batch: String(c.noticeBatchMinutes ?? 0),
     reviewCap: c.reviewCapacityMinutes ? String(c.reviewCapacityMinutes) : "",
+    judgeModel: c.claimJudgeModel ?? "",
     dcProjects: Object.entries(c.dataClassification?.projects ?? {})
       .map(([k, v]) => `${k}: ${v}`)
       .join("\n"),
@@ -329,6 +333,9 @@ function bodyOf(d: SettingsData, v: Values): Record<string, unknown> {
   const cap = Math.round(Number(v.reviewCap))
   if (v.reviewCap.trim() && cap > 0) body.reviewCapacityMinutes = cap
   else if (d.saved.reviewCapacityMinutes !== undefined) body.reviewCapacityMinutes = 0
+  // D-086: absent is the rules only; once set, cleared by an empty name.
+  if (v.judgeModel.trim()) body.claimJudgeModel = v.judgeModel.trim()
+  else if (d.saved.claimJudgeModel !== undefined) body.claimJudgeModel = ""
   // D-087: absent is each at once, so nothing is written until it is changed.
   const batch = Number(v.batch)
   if (batch > 0) body.noticeBatchMinutes = batch
@@ -442,6 +449,7 @@ export const DEFAULT_VALUES: Values = {
   evDays: "90",
   batch: "0",
   reviewCap: "",
+  judgeModel: "",
   dcProjects: "",
   dcDefault: "internal",
   effortCap: "",
@@ -722,6 +730,7 @@ export function Settings() {
   const evChanged = differs(v, ["evDays"])
   const batchChanged = differs(v, ["batch"])
   const capChanged = differs(v, ["reviewCap"])
+  const judgeChanged = differs(v, ["judgeModel"])
   const dcChanged = differs(v, ["dcProjects", "dcDefault"])
   const effortChanged = differs(v, ["effortCap"])
   const styleChanged = differs(v, ["style"])
@@ -1342,6 +1351,15 @@ export function Settings() {
                 help="Changes shows about how long each change takes to review. With a number here, it warns when a session makes more than that an hour. Empty: no warning."
               >
                 <input className="field w-28" inputMode="numeric" value={v.reviewCap} onChange={(e) => change({ reviewCap: e.target.value.replace(/[^0-9]/g, "") }, "Review capacity")} />
+              </Field>
+            </Group>
+
+            <Group section="sessions" title="Checking claims" gap="gap-2" changed={judgeChanged}>
+              <Field
+                label="Local model for a second opinion"
+                help="When Codehouse has run the tests and they passed, its rules look for signs the change made them pass by weakening them. A model named here, one of those under Other AI providers, gives a second opinion on what the rules found, never on your files. It can only take Verified away or ask you to look. Empty: the rules only."
+              >
+                <input className="field mono w-64" value={v.judgeModel} onChange={(e) => change({ judgeModel: e.target.value.replace(/[^A-Za-z0-9_.:/-]/g, "") }, "Checking claims")} />
               </Field>
             </Group>
 
