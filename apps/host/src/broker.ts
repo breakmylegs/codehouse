@@ -62,6 +62,8 @@ export interface BrokerRequestSpec {
   verdict: Verdict
   /** G20: what the call would delete or throw away, shown on the desktop and the phone. */
   effects?: Effects
+  /** D-014: the other paths it would touch (moved, renamed, copied over, written), for the desktop. */
+  touches?: import("./consequences.js").Touch[]
   /** The SDK's abort signal for this call. */
   signal?: AbortSignal
   /** The ask must not be approvable by a stray keystroke. */
@@ -70,6 +72,8 @@ export interface BrokerRequestSpec {
 
 export interface PendingView {
   request: EscalationRequest
+  /** D-014: the other paths it would touch. Desktop only. */
+  touches?: import("./consequences.js").Touch[]
   /** D-020: why it was decided so, stage by stage, and what would change it. Desktop only. */
   explanation?: import("./explain.js").Explanation
   rawInput: Record<string, unknown>
@@ -188,6 +192,7 @@ export class Broker extends EventEmitter<BrokerEvents> {
       phone: "none",
       hardDeadline: hardDeadline.toISOString(),
       ...(this.#opts.explain ? { explanation: this.#opts.explain(spec.verdict) } : {}),
+      ...(spec.touches?.length ? { touches: spec.touches } : {}),
     }
 
     return new Promise<Resolution>((resolve) => {

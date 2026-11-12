@@ -40,6 +40,7 @@ export const PAGE_HELP: Record<Route, Article> = {
 - A call that would send on an address, an email or a token Claude read in a web page, a README or a dependency's code (curl to that address, a push to a remote it names, a file written outside the project with it) comes to you, even in Extreme approval, and the card says where the value came from.
 - A web page, a server's tool or a README that holds what looks like instructions aimed at Claude, hidden text or an encoded payload is cleaned before Claude reads it, and the session's pane says what was found; the session's next network call then comes to you.
 - To allow a High request from the keyboard, press Ctrl+Enter and then Enter within two seconds; the card says when it is waiting for the Enter. A Severe one needs allow typed.
+- **Touches**, on a shell command's request, lists what it would move, rename, copy over or write into, and says when a file there now would be replaced. It is read from the command; nothing runs first.
 - **How it was decided**, on each request, lists the stages it went through (the floor, the deny rules, the allow and ask rules, Codehouse's own checks, your remembered rules) and the smallest change that would make it go the other way. One the floor blocks says it cannot be changed. **Short**, **Normal** and **Full** choose how much it shows, and the choice is kept; a floor decision is always shown in full.
 - **Stop session** denies and ends the session.
 

@@ -1,4 +1,5 @@
 import { LOCKED_TEST_RULE, lockedReason, type TestLocks } from "./test-locks.js"
+import { touchesOf } from "./consequences.js"
 import { LEASE_MODES, LEASE_RULE, leaseReason, outsideLease, type Lease } from "./lease.js"
 import { API_RULE, apiBreak, apiReason, hasApiCompat } from "./api-surface.js"
 import { ADR_RULE, adrContradictions, adrReason, readAdrs } from "./adr.js"
@@ -627,6 +628,11 @@ async function escalate(
     project: deps.project,
     verdict,
     ...(effects ? { effects } : {}),
+    // D-014: what else it would touch, worked out from its words; nothing runs first.
+    ...(() => {
+      const touches = touchesOf(toolName, input, deps.cwd)
+      return touches.length ? { touches } : {}
+    })(),
     signal: options.signal,
     defaultToNo: options.defaultToNo === true || verdict.risk >= 70,
   })
