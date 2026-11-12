@@ -1,4 +1,5 @@
 import { LOCKED_TEST_RULE, lockedReason, type TestLocks } from "./test-locks.js"
+import { LEASE_MODES, LEASE_RULE, leaseReason, outsideLease, type Lease } from "./lease.js"
 import { API_RULE, apiBreak, apiReason, hasApiCompat } from "./api-surface.js"
 import { ADR_RULE, adrContradictions, adrReason, readAdrs } from "./adr.js"
 import { ARCH_RULE, archCheck, archReason } from "./architecture.js"
@@ -73,6 +74,10 @@ export interface CanUseDeps {
   mutantTask?: () => Survivor | undefined
   /** D-036: whether the session is writing its tests first and they are not approved yet. */
   testsFirst?: () => boolean
+  /** D-023: the lease the approved plan gives, in Auto and Accept edits. */
+  lease?: () => Lease | undefined
+  /** D-023: a plan was approved; its text gives the lease. */
+  onPlanApproved?: (plan: string) => void
   lockedCalls?: Map<string, string[]>
   /** D-059: what the project tells Claude, and the calls that changed it (so an approved change pins it again). */
   instructions?: Pick<InstructionPins, "touched">
@@ -306,6 +311,12 @@ export function createCanUseTool(deps: CanUseDeps): CanUseTool {
         const root = deps.projectRoot ?? deps.cwd
         const b = await apiBreak(root, toolName, input).catch(() => undefined)
         if (b) verdict = { ...verdict, outcome: "escalate", ruleId: API_RULE, reason: apiReason(b, hasApiCompat(root)), risk: Math.max(verdict.risk, 60), decidedBy: "rules" }
+      }
+      // D-023: in Auto and Accept edits, a call outside the approved plan's lease goes to a person.
+      const lease = LEASE_MODES.has(deps.mode?.() ?? "") ? deps.lease?.() : undefined
+      if (lease && verdict.outcome !== "deny") {
+        const why = outsideLease(lease, deps.projectRoot ?? deps.cwd, toolName, input)
+        if (why) verdict = { ...verdict, outcome: "escalate", ruleId: LEASE_RULE, reason: leaseReason(why), risk: Math.max(verdict.risk, 50), decidedBy: "rules" }
       }
       // D-036: in tests-first mode, before the tests are approved, an edit to anything but a test file goes to a person.
       if (deps.testsFirst?.() && verdict.outcome !== "deny" && ["Edit", "Write", "MultiEdit", "NotebookEdit"].includes(toolName)) {
@@ -934,6 +945,8 @@ async function ask(
     if (kind === "question") {
       return allow({ ...input, answers: resolution.answers ?? {} }, toolUseID)
     }
+    // D-023: an approved plan sets the lease.
+    if (typeof input.plan === "string") deps.onPlanApproved?.(input.plan)
     return allow(input, toolUseID)
   }
   if (resolution.outcome === "deny") {
