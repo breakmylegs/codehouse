@@ -1,4 +1,5 @@
 import { RubberStamp } from "./rubber-stamp.js"
+import { stakeholderSummary, summaryText } from "./stakeholder.js"
 import { whyCode } from "./why-code.js"
 import { exportsOf } from "./api-surface.js"
 import { glossary, instructionBlocks, staleMentions, unreferencedBlocks } from "./project-knowledge.js"
@@ -1029,6 +1030,13 @@ export class HostServer {
           dead: { slices: removalSlices(dead).slice(0, 10), total: dead.length },
           affectedTests: affectedTests(await updateGraph(s.cwd, files), changed),
         }
+      }
+      case "stakeholder_summary": {
+        const s = this.#session(cmd.sessionId)
+        const got = a.evidence?.store.packs(s.id).find((p) => p.sha === cmd.sha)
+        if (!got) throw new CommandError("not-found", "That evidence pack is not kept any more.")
+        const sum = stakeholderSummary(got.sha, got.pack, capabilitiesTouched(readCapabilities(s.cwd), got.pack.files.map((x) => x.path)))
+        return { ...sum, text: summaryText(sum) }
       }
       case "why_code": {
         const s = this.#session(cmd.sessionId)

@@ -172,7 +172,7 @@ Status values: todo, in progress, built, built safe variant, listed for decision
 | D-084 | Adversarial pair | todo | | | |
 | D-086 | Local judge for claims | todo | | | |
 | D-090 | Measured time panel | built | slice/D-076-outcomes | BUILD_REPORT "Frontier D-076, D-100, D-078 and D-090" | Claude's time per task here against the owner's baseline; local only |
-| D-099 | Evidence-backed stakeholder summary | todo | | | |
+| D-099 | Evidence-backed stakeholder summary | built | slice/D-099-stakeholder | BUILD_REPORT "Frontier D-099" | From the evidence pack and capabilities; each sentence cites the pack and records; unchecked claims and open assumptions withheld; redacted |
 
 ## Wave 6: enterprise and large items
 
