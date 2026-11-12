@@ -1,4 +1,5 @@
 import type { PendingView } from "@gatehouse/shared/ws-protocol"
+import { readDepth, saveDepth, stagesAt, type Depth } from "../lib/explainDepth"
 import clsx from "clsx"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { GrantAll } from "./GrantAll"
@@ -108,6 +109,8 @@ export function ApprovalCard({ view }: { view: PendingView }) {
   // that appears under your cursor or hands is not allowed by the click or keys meant for something else; Severe asks
   // you to type "allow" first, which a keyboard, a mouse and a screen reader can all do.
   const high = req.kind === "permission" && req.verdict.risk >= HIGH_RISK
+  // D-088: how much of the explanation to show, kept for the approvals area.
+  const [depth, setDepth] = useState<Depth>(() => readDepth("approvals"))
   // D-092: when Ctrl+Enter was pressed on a High request; Enter within CHORD_MS then allows it.
   const [chordAt, setChordAt] = useState<number>()
   useEffect(() => {
@@ -485,8 +488,23 @@ export function ApprovalCard({ view }: { view: PendingView }) {
                 {/* D-020: the decision stage by stage, and what would change it. */}
                 <dt className="text-mut">How it was decided</dt>
                 <dd className="m-0 grid gap-1" aria-label="How it was decided">
+                  {view.explanation.changeable ? (
+                    <span role="group" aria-label="How much to show" className="flex gap-1">
+                      {(["short", "normal", "full"] as const).map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          className="pane-tool !min-h-6 !px-2 !text-[12px]"
+                          aria-pressed={depth === d}
+                          onClick={() => (setDepth(d), saveDepth("approvals", d))}
+                        >
+                          {d === "short" ? "Short" : d === "normal" ? "Normal" : "Full"}
+                        </button>
+                      ))}
+                    </span>
+                  ) : null}
                   <ol className="m-0 grid list-decimal gap-0.5 pl-5 text-[12.5px]">
-                    {view.explanation.trace.map((s) => (
+                    {stagesAt(view.explanation.trace, depth, view.explanation.changeable).map((s) => (
                       <li key={s.stage}>
                         {s.stage}: {s.found}
                       </li>
