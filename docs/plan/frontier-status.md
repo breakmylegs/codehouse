@@ -153,12 +153,12 @@ Status values: todo, in progress, built, built safe variant, listed for decision
 | D-072 | Failure taxonomy | built | slice/D-072-failures | BUILD_REPORT "Frontier D-072 and D-069" | Six classes per project and model; tool failures now recorded as tool_failed |
 | D-069 | Hotspot map | built | slice/D-072-failures | BUILD_REPORT "Frontier D-072 and D-069" | Churn, complexity and agent failures per file |
 | D-032 | Agent-aware build provenance | built | slice/D-032-slsa | BUILD_REPORT "Frontier D-032" | provenance.intoto.json with each release; sessions, approvals, evidence packs; never holds a release up |
-| D-047 | Capability map | todo | | | |
+| D-047 | Capability map | built | slice/D-047-code-insights | BUILD_REPORT "Frontier D-047, D-051, D-068 and D-065" | .codehouse/capabilities.yml; Code insights names the capabilities a change touches |
 | D-049 | NFR budgets | todo | | | |
-| D-051 | Personal data flow map | todo | | | |
+| D-051 | Personal data flow map | built | slice/D-047-code-insights | BUILD_REPORT "Frontier D-047, D-051, D-068 and D-065" | A draft: personal-looking fields traced to log, storage and network calls by name |
 | D-063 | Package provenance verification | todo | | | Safe variant |
-| D-065 | Test impact analysis | todo | | | |
-| D-068 | Dead code with evidence | todo | | | |
+| D-065 | Test impact analysis | built | slice/D-047-code-insights | BUILD_REPORT "Frontier D-047, D-051, D-068 and D-065" | Tests a change reaches through the import graph; releases still run the gate |
+| D-068 | Dead code with evidence | built | slice/D-047-code-insights | BUILD_REPORT "Frontier D-047, D-051, D-068 and D-065" | Exports nothing uses, with coverage evidence, in slices of five; nothing removed by itself |
 | D-073 | Undo-learning loop | todo | | | |
 | D-074 | Behaviour regression for Claude Code upgrades | todo | | | |
 | D-076 | Cost per outcome | todo | | | |

@@ -1,4 +1,5 @@
 import { RubberStamp } from "./rubber-stamp.js"
+import { affectedTests, capabilitiesTouched, deadExports, personalFlows, readCapabilities, removalSlices } from "./code-insights.js"
 import { hotspots, taxonomy } from "./failures.js"
 import { AuditRecord, listAuditFiles } from "@gatehouse/shared/audit"
 import { estimateReview, overCapacity } from "./review-load.js"
@@ -991,6 +992,28 @@ export class HostServer {
         const review = estimateReview({ files: c.files, risk, findings: findings.length })
         const warning = overCapacity(review, c.since.createdAt, Date.now(), a.admin?.config().reviewCapacityMinutes)
         return { findings, untested, review: { ...review, ...(warning ? { warning } : {}) } }
+      }
+      case "code_insights": {
+        const s = this.#session(cmd.sessionId)
+        const files = await listFiles(s.cwd).catch(() => [] as string[])
+        const c = await a.checkpoints.changes(s.cwd, s.id, cmd.ref)
+        const changed = c.since && "files" in c ? c.files.map((x) => x.path.replace(/\\/g, "/")) : []
+        const sources = files.filter((x) => /\.[cm]?[jt]sx?$|\.py$/.test(x)).slice(0, 400)
+        const flows = []
+        for (const x of sources) {
+          try {
+            flows.push(...(await personalFlows(x, fs.readFileSync(path.join(s.cwd, x), "utf8"))))
+          } catch {
+            // gone
+          }
+        }
+        const dead = await deadExports(s.cwd, sources)
+        return {
+          capabilities: capabilitiesTouched(readCapabilities(s.cwd), changed),
+          personal: { draft: true, flows: flows.slice(0, 100) },
+          dead: { slices: removalSlices(dead).slice(0, 10), total: dead.length },
+          affectedTests: affectedTests(await updateGraph(s.cwd, files), changed),
+        }
       }
       case "failures": {
         const s = this.#session(cmd.sessionId)

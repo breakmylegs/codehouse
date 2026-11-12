@@ -256,6 +256,8 @@ When Claude works on an assumption it has not checked with you, it can record it
 
 **Failures and hotspots...** in the same menu counts what has gone wrong (loops, tool errors, failing tests, undos, contradicted claims, denials) in this project, overall and by model, and lists the files changed most, most branchy and most often failed on.
 
+**Code insights...** in the same menu reads the project's code without running anything. It names the business capabilities the change touches (list them, with the files that make each, in capabilities.yml in the project's .codehouse folder), the tests the change reaches through the imports (a quick set; a release still runs every test), where fields that look like personal data reach a log, storage or the network (a draft to check, since a name is only a hint), and exported code nothing uses, with the coverage report's evidence, in small slices to remove and review together.
+
 **Decisions...** in the same menu drafts the session's decisions (questions you answered, plans you approved) as architecture decision records; edit one if you like, and **Accept and write** saves it in the adr folder of the project's docs folder. The project's accepted records are given to every session, and an edit that goes against one waits for you, naming it.
 
 **Architecture...** in the same menu draws the project from its imports, as C4 diagrams in Mermaid to copy into documentation. **Review pack (arc42)** saves an architecture review document with all twelve arc42 sections, filled from the project's own files, and marks the ones nothing covers yet. Choose **Approve as it is**, and from then on a new module, a new link across layers or a new import cycle shows at the top as drift.

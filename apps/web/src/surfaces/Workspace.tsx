@@ -1,4 +1,5 @@
 import { MemoryGiven, useMemoryGiven } from "../components/MemoryGiven"
+import { CodeInsights } from "../components/CodeInsights"
 import { Failures } from "../components/Failures"
 import { Decisions } from "../components/Decisions"
 import { Architecture } from "../components/Architecture"
@@ -366,6 +367,8 @@ function SessionPane({
   const [decisions, setDecisions] = useState(false)
   // D-072, D-069: the failure taxonomy and the hotspots.
   const [failures, setFailures] = useState(false)
+  // D-047, D-051, D-068, D-065.
+  const [insights, setInsights] = useState(false)
   // D-036: starting tests-first mode.
   const [testsFirst, setTestsFirst] = useState(false)
   const [lastUrl, setLastUrl] = useState("http://localhost:5173/")
@@ -607,6 +610,7 @@ function SessionPane({
     ...(chat ? [] : [{ label: "Architecture...", onSelect: () => setArchitecture(true) }]),
     ...(chat ? [] : [{ label: "Decisions...", onSelect: () => setDecisions(true) }]),
     ...(chat ? [] : [{ label: "Failures and hotspots...", onSelect: () => setFailures(true) }]),
+    ...(chat ? [] : [{ label: "Code insights...", onSelect: () => setInsights(true) }]),
     ...(chat || session.testsFirst ? [] : [{ label: "Tests first...", onSelect: () => setTestsFirst(true) }]),
     { kind: "separator" },
     {
@@ -821,6 +825,11 @@ function SessionPane({
       {testsFirst ? (
         <div className="px-3 pt-2">
           <TestsFirstStart sessionId={session.id} {...(session.goal ? { goal: session.goal } : {})} onClose={() => setTestsFirst(false)} />
+        </div>
+      ) : null}
+      {insights ? (
+        <div className="max-h-[60vh] overflow-auto px-3 pt-2">
+          <CodeInsights sessionId={session.id} onClose={() => setInsights(false)} />
         </div>
       ) : null}
       {failures ? (
