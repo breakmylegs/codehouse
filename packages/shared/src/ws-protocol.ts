@@ -234,6 +234,8 @@ export const ClientCommand = z.discriminatedUnion("type", [
   }),
   /** D-047, D-051, D-068, D-065: capabilities touched, personal data flows, dead code and affected tests. Read only. */
   z.object({ type: z.literal("code_insights"), sessionId: Id, ref: z.string().min(1).max(500).optional() }),
+  /** D-099: a summary of a change for someone who will not read the diff, every sentence with its evidence. */
+  z.object({ type: z.literal("stakeholder_summary"), sessionId: Id, sha: z.string().regex(/^[0-9a-f]{64}$/) }),
   /** D-081: why a line is as it is: its commit, the session's note and decisions, and the ADRs. Read only. */
   z.object({ type: z.literal("why_code"), sessionId: Id, path: z.string().min(1).max(1000), line: z.number().int().min(1).max(10_000_000) }),
   /** D-073: lessons from repeated undos and refusals, and adding one to CLAUDE.md (which D-059 then asks you to approve). */

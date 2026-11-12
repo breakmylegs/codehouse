@@ -96,7 +96,10 @@ export function Evidence({ sessionId, onClose }: { sessionId: string; onClose: (
           No evidence pack yet. One is made with each commit the session makes, or choose Gather now.
         </p>
       ) : (
-        <PackView pack={newest.pack} sha={newest.sha} />
+        <>
+          <ForStakeholders sessionId={sessionId} sha={newest.sha} />
+          <PackView pack={newest.pack} sha={newest.sha} />
+        </>
       )}
     </section>
   )
@@ -176,6 +179,75 @@ function Part({ title, children }: { title: string; children: React.ReactNode })
     <div className="grid gap-1">
       <h3 className="m-0 text-[13.5px] font-semibold">{title}</h3>
       {items.length ? <ul className="m-0 grid list-none gap-1 p-0">{children}</ul> : null}
+    </div>
+  )
+}
+
+interface Summary {
+  sentences: Array<{ text: string; evidence: { pack: string; records?: Array<{ seq: number }>; files?: string[] } }>
+  withheld: Array<{ text: string; why: string }>
+  text: string
+}
+
+/** D-099: the change in a few sentences for someone who will not read it, each with its evidence; the rest withheld. */
+function ForStakeholders({ sessionId, sha }: { sessionId: string; sha: string }) {
+  const [sum, setSum] = useState<Summary>()
+  const [busy, setBusy] = useState(false)
+  if (!sum)
+    return (
+      <div>
+        <button
+          type="button"
+          className="btn !min-h-7"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true)
+            const r = await send({ type: "stakeholder_summary", sessionId, sha })
+            setBusy(false)
+            if (!r.ok) return void toast.error(r.error?.message ?? "The summary could not be made")
+            setSum(r.data as Summary)
+          }}
+        >
+          Summary for stakeholders
+        </button>
+      </div>
+    )
+  return (
+    <div className="grid gap-1 text-[13px]" aria-label="Summary for stakeholders">
+      <h3 className="m-0 text-[13.5px] font-semibold">Summary for stakeholders</h3>
+      <ul className="m-0 grid gap-0.5 pl-5">
+        {sum.sentences.map((x, i) => (
+          <li key={i}>
+            {x.text}{" "}
+            <span className="text-mut">
+              (pack {x.evidence.pack.slice(0, 12)}
+              {x.evidence.records?.length ? `, records ${x.evidence.records.map((r) => r.seq).join(", ")}` : ""}
+              {x.evidence.files?.length ? `, ${x.evidence.files.join(", ")}` : ""})
+            </span>
+          </li>
+        ))}
+      </ul>
+      {sum.withheld.length ? (
+        <>
+          <p className="m-0 font-semibold">Withheld, for want of evidence</p>
+          <ul className="m-0 grid gap-0.5 pl-5">
+            {sum.withheld.map((w, i) => (
+              <li key={i}>
+                {w.text} <span className="text-mut">({w.why})</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      <div>
+        <button
+          type="button"
+          className="btn !min-h-7"
+          onClick={() => void navigator.clipboard.writeText(sum.text).then(() => toast("Copied, with the evidence for each sentence."), () => toast.error("It could not be copied"))}
+        >
+          Copy
+        </button>
+      </div>
     </div>
   )
 }
