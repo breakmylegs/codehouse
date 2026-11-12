@@ -137,7 +137,7 @@ Status values: todo, in progress, built, built safe variant, listed for decision
 | D-020 | Explain why and what would change | built | slice/D-020-explain | BUILD_REPORT "Frontier D-020" | How it was decided on each card: the stages and the smallest change; the floor cannot be changed |
 | D-022 | In-turn batch approvals | decided: not built | | BUILD_REPORT "Frontier D-022" | Owner's standing rule, safety first: each call keeps its own approval; Remember covers repeats |
 | D-023 | Scope lease | todo | | | |
-| D-024 | Second confirmation for loosening | todo | | | Safe variant |
+| D-024 | Second confirmation for loosening | built | slice/D-024-loosening | BUILD_REPORT "Frontier D-024" | Safe variant: type loosen, then 10 minutes, Cancel on the Approver page, phone told; passkey co-signature listed for security |
 | D-087 | Interruption budget | todo | | | |
 | D-088 | Adaptive explanation depth | todo | | | |
 | D-089 | Review load meter | todo | | | |

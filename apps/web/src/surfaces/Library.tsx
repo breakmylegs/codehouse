@@ -1,4 +1,5 @@
 import clsx from "clsx"
+import { LooseningConfirm, looseningIn, type Loosening } from "../components/LooseningConfirm"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 import { RegressionConfirm, regressionIn, type Regression } from "../components/RegressionConfirm"
@@ -101,6 +102,9 @@ export function Library() {
   const [busy, setBusy] = useState(false)
   // D-026: rules that would allow what was refused or asked about, and the phrase that saves them anyway.
   const [regression, setRegression] = useState<Regression>()
+  // D-024: a loosening waits for its phrase.
+  const [loosening, setLoosening] = useState<Loosening>()
+  const [lastConfirm, setLastConfirm] = useState<string>()
   const [editing, setEditing] = useState<{
     section: YourSection
     rule: Rule
@@ -178,21 +182,25 @@ export function Library() {
     if (r.ok && r.data) setPreview(r.data)
     else setErrors(r.errors ?? [r.error ?? "The preview did not run"])
   }
-  async function save(confirm?: string) {
+  async function save(confirm?: string, loosen?: string) {
     setBusy(true)
     setErrors(undefined)
-    const r = await api<{ changed: string[] }>(
-      "PUT",
-      confirm ? `/api/library?confirm=${encodeURIComponent(confirm)}` : "/api/library",
-      clean(draft),
-    )
+    const q = [confirm ? `confirm=${encodeURIComponent(confirm)}` : "", loosen ? `loosen=${encodeURIComponent(loosen)}` : ""].filter(Boolean).join("&")
+    const r = await api<{ changed: string[]; pending?: { applyAt: string } }>("PUT", q ? `/api/library?${q}` : "/api/library", clean(draft))
     setBusy(false)
     if (!r.ok) {
       setRegression(regressionIn(r.detail))
+      setLoosening(looseningIn(r.detail))
+      if (confirm) setLastConfirm(confirm)
       setErrors(r.errors ?? [r.error ?? "Not saved"])
       return
     }
     setRegression(undefined)
+    setLoosening(undefined)
+    if (r.data?.pending) {
+      toast(`Confirmed. It applies at ${new Date(r.data.pending.applyAt).toLocaleTimeString("en-GB")}, unless you cancel it.`)
+      return
+    }
     toast("Rules saved and in force")
     setPreview(undefined)
     await load()
@@ -398,6 +406,7 @@ export function Library() {
         {regression ? (
           <RegressionConfirm regression={regression} busy={busy} onConfirm={(p) => void save(p)} />
         ) : null}
+        {loosening ? <LooseningConfirm loosening={loosening} busy={busy} onConfirm={(p) => void save(lastConfirm, p)} /> : null}
         {preview ? (
           <div role="status" className="panel grid gap-1 px-4 py-3">
             <strong className="sign">

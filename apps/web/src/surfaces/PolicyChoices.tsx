@@ -1,4 +1,5 @@
 import clsx from "clsx"
+import { LooseningConfirm, looseningIn, type Loosening } from "../components/LooseningConfirm"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { RegressionConfirm, regressionIn, type Regression } from "../components/RegressionConfirm"
@@ -143,6 +144,7 @@ export function PolicyChoices({ onAdvanced }: { onAdvanced: () => void }) {
     }
   }, [lib, roots])
 
+  const [loose, setLoose] = useState<{ loosening: Loosening; next: UserRulesShape; said: string; before: UserRulesShape; confirm?: string }>()
   // D-026: a choice that would allow what was refused or asked about waits here for the typed phrase.
   const [pending, setPending] = useState<{
     regression: Regression
@@ -150,16 +152,21 @@ export function PolicyChoices({ onAdvanced }: { onAdvanced: () => void }) {
     said: string
     before: UserRulesShape
   }>()
-  async function save(next: UserRulesShape, said: string, before: UserRulesShape, confirm?: string) {
+  async function save(next: UserRulesShape, said: string, before: UserRulesShape, confirm?: string, loosen?: string) {
     setBusy(true)
-    const r = await api(
-      "PUT",
-      confirm ? `/api/library?confirm=${encodeURIComponent(confirm)}` : "/api/library",
-      next,
-    )
+    const q = [confirm ? `confirm=${encodeURIComponent(confirm)}` : "", loosen ? `loosen=${encodeURIComponent(loosen)}` : ""].filter(Boolean).join("&")
+    const r = await api<{ pending?: { applyAt: string } }>("PUT", q ? `/api/library?${q}` : "/api/library", next)
     setBusy(false)
     const reg = r.ok ? undefined : regressionIn(r.detail)
     setPending(reg ? { regression: reg, next, said, before } : undefined)
+    // D-024: a loosening waits for its phrase, then ten minutes.
+    const loose = r.ok ? undefined : looseningIn(r.detail)
+    setLoose(loose ? { loosening: loose, next, said, before, ...(confirm ? { confirm } : {}) } : undefined)
+    if (r.ok && r.data?.pending) {
+      toast(`Confirmed. It applies at ${new Date(r.data.pending.applyAt).toLocaleTimeString("en-GB")}, unless you cancel it.`, { id: "policy" })
+      await load()
+      return
+    }
     if (!r.ok) {
       toast.error(`Not saved: ${r.errors?.[0] ?? r.error ?? "the Host refused it"}`, {
         id: "policy",
@@ -213,6 +220,13 @@ export function PolicyChoices({ onAdvanced }: { onAdvanced: () => void }) {
 
   return (
     <div className="grid max-w-[920px] gap-8">
+      {loose ? (
+        <LooseningConfirm
+          loosening={loose.loosening}
+          busy={busy}
+          onConfirm={(p) => void save(loose.next, loose.said, loose.before, loose.confirm, p)}
+        />
+      ) : null}
       {pending ? (
         <RegressionConfirm
           regression={pending.regression}

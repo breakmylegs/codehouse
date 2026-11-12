@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto"
+import { COOLING_OFF_MS, LOOSEN_PHRASE, looseningOf } from "./loosening.js"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -212,6 +213,20 @@ export function registerLibraryRoutes(app: FastifyInstance, ctx: AdminContext): 
       to: sha256(text),
     })
     if (refused) return bad(reply, 409, refused.error, { regression: refused.regression })
+    // D-024: as for the rules file, a loosening needs the phrase (?loosen=) and waits ten minutes.
+    const loose = ctx.loosening ? looseningOf(ctx.store.current, cand.policy) : []
+    if (loose.length) {
+      if ((req.query as Record<string, unknown> | undefined)?.loosen !== LOOSEN_PHRASE)
+        return bad(reply, 409, `This loosens the rules (${loose.join("; ")}). Type "${LOOSEN_PHRASE}" to confirm; it then applies in ten minutes, and can be cancelled until then.`, {
+          loosening: { changes: loose, phrase: LOOSEN_PHRASE, minutes: COOLING_OFF_MS / 60_000 },
+        })
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      try {
+        return { ok: true, changed: changes(before, parsed.user), pending: await ctx.loosening!.schedule(file, text, loose) }
+      } catch (e) {
+        return bad(reply, 409, (e as Error).message)
+      }
+    }
     fs.mkdirSync(path.dirname(file), { recursive: true })
     await writeFileAtomic(file, text)
     ctx.store.load()
