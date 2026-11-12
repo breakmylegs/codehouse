@@ -1,6 +1,6 @@
 import { ClaudeImport } from "../components/ClaudeImport"
 import { SECTION_KEY } from "../lib/settingsSection"
-import { createContext, useContext, useEffect, useRef, useState } from "react"
+import { createContext, useContext, useEffect, useId, useRef, useState } from "react"
 import { UpdatesPanel } from "../components/UpdatesPanel"
 import { ChangelogPanel } from "../components/ChangelogPanel"
 import { ViewerSetting } from "../components/ViewerSetting"
@@ -14,6 +14,57 @@ import { TempFilesPanel } from "../components/TempFilesPanel"
 import { QuickKeyPanel } from "../components/QuickKeyPanel"
 import { VoiceSetting } from "../components/VoiceButton"
 import { setScreenReaderMode, useScreenReaderMode } from "../lib/screenReader"
+import { SECTION_HELP } from "../settings/sectionHelp"
+
+/** The key of a section's documentation: its section id and title, as its Group names them. */
+const helpKey = (section: string, title: string) => `${section}|${title}`
+
+/**
+ * The documentation of one Settings section, in a pane on the right that its (?) button opens (owner, 12 Nov: "it isnt
+ * clear to users what some settings are for"). Close, Escape or the same button again closes it.
+ */
+function SettingsHelpPane({ helpKey: key, onClose }: { helpKey: string; onClose: () => void }) {
+  const entry = SECTION_HELP[key]
+  const title = key.slice(key.indexOf("|") + 1)
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => heading.current?.focus(), [key])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [onClose])
+  if (!entry) return null
+  return (
+    <aside id="settings-help" aria-label={`About ${title}`} className="settings-help panel grid gap-3 p-4 text-[13.5px]">
+      <div className="flex items-start gap-2">
+        <h2 ref={heading} tabIndex={-1} className="m-0 text-[16px] outline-none">
+          {title}
+        </h2>
+        <button type="button" className="btn ml-auto !min-h-7" onClick={onClose}>
+          Close
+        </button>
+      </div>
+      <p className="m-0 font-medium">{entry.summary}</p>
+      {entry.body.map((p, i) => (
+        <p key={i} className="m-0">
+          {p}
+        </p>
+      ))}
+      {entry.notes?.length ? (
+        <div className="grid gap-1">
+          <h3 className="m-0 text-[13.5px] font-semibold">Good to know</h3>
+          <ul className="m-0 grid gap-1 pl-5">
+            {entry.notes.map((n, i) => (
+              <li key={i}>{n}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </aside>
+  )
+}
 
 /** Settings: screen reader mode (B40). */
 function ScreenReaderSetting() {
@@ -525,10 +576,14 @@ const SettingsView = createContext<{
   section: SectionId
   /** A group says whether it matches the search, so the page can say when none does. */
   report: (title: string, hit: boolean) => void
+  /** The section whose documentation is open in the pane on the right, by its help key, and how to open or close it. */
+  help?: string
+  openHelp: (key: string | undefined) => void
 }>({
   query: "",
   section: "general",
   report: () => undefined,
+  openHelp: () => undefined,
 })
 
 /**
@@ -548,8 +603,12 @@ function Group({
   changed?: boolean
   children: React.ReactNode
 }) {
-  const { query, section: open, report } = useContext(SettingsView)
+  const { query, section: open, report, help, openHelp } = useContext(SettingsView)
   const ref = useRef<HTMLFieldSetElement>(null)
+  const key = helpKey(section, title)
+  const documented = SECTION_HELP[key] !== undefined
+  // The group is named by its title alone, not by the (?) button beside it.
+  const titleId = useId()
   const [hit, setHit] = useState(true)
   useEffect(() => {
     const now = !query || (ref.current?.textContent ?? "").toLowerCase().includes(query)
@@ -561,9 +620,22 @@ function Group({
       ref={ref}
       hidden={query ? !hit : section !== open}
       className={`m-0 grid ${gap} border-0 p-0`}
+      aria-labelledby={titleId}
     >
       <legend className="mb-1 text-sm font-semibold">
-        {title}
+        <span id={titleId}>{title}</span>
+        {documented ? (
+          <button
+            type="button"
+            className="settings-help-btn"
+            aria-label={`About ${title}`}
+            aria-expanded={help === key}
+            aria-controls="settings-help"
+            onClick={() => openHelp(help === key ? undefined : key)}
+          >
+            ?
+          </button>
+        ) : null}
         {changed ? (
           <span className="ml-2 text-xs font-normal text-acc">Changed from the default</span>
         ) : null}
@@ -612,6 +684,10 @@ export function Settings() {
   const [section, setSectionState] = useState<SectionId>(readSection)
   const [search, setSearch] = useState("")
   const query = search.trim().toLowerCase()
+  // The documentation pane on the right (owner, 12 Nov: "it isnt clear to users what some settings are for").
+  const [help, setHelp] = useState<string>()
+  // Another section's documentation does not stay open beside this one.
+  useEffect(() => setHelp((h) => (h && !h.startsWith(`${section}|`) ? undefined : h)), [section])
   // Which groups match the search, as they report it.
   const hits = useRef(new Map<string, boolean>())
   const [, bump] = useState(0)
@@ -762,7 +838,9 @@ export function Settings() {
         </ul>
       ) : null}
 
-      <div className="mt-4 grid items-start gap-6 md:grid-cols-[210px_minmax(0,1fr)]">
+      <div
+        className={`mt-4 grid items-start gap-6 md:grid-cols-[210px_minmax(0,1fr)] ${help ? "lg:grid-cols-[210px_minmax(0,1fr)_minmax(300px,380px)]" : ""}`}
+      >
         <div className="grid gap-3 md:sticky md:top-4">
           <input
             type="search"
@@ -792,7 +870,7 @@ export function Settings() {
             ))}
           </nav>
         </div>
-        <SettingsView.Provider value={{ query, section, report }}>
+        <SettingsView.Provider value={{ query, section, report, help, openHelp: setHelp }}>
           <div className="grid gap-5">
             <Group
               section="account"
@@ -1781,6 +1859,7 @@ export function Settings() {
             </p>
           </div>
         </SettingsView.Provider>
+        {help ? <SettingsHelpPane helpKey={help} onClose={() => setHelp(undefined)} /> : null}
       </div>
     </div>
   )
