@@ -17,7 +17,15 @@ export interface Appearance {
   textSize: 90 | 100 | 115 | 130
   /** How much of the work a pane shows when it opens, until you change that pane. */
   detail: Detail
+  /**
+   * D-093, cognitive load presets: chunked plans (three steps at a time), calm (no movement), fewer panels (no side
+   * panels), or single-task focus (one session: no session list, no side panels, plans in chunks).
+   */
+  preset: Preset
 }
+
+export type Preset = "none" | "chunked" | "calm" | "fewer" | "focus"
+export const PRESETS: Preset[] = ["none", "chunked", "calm", "fewer", "focus"]
 
 export const DEFAULT_APPEARANCE: Appearance = {
   width: "narrow",
@@ -26,6 +34,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   codeSize: 0,
   textSize: 100,
   detail: "normal",
+  preset: "none",
 }
 
 export const CODE_SIZES = [0, 11, 12, 13, 14, 15, 16] as const
@@ -56,6 +65,7 @@ export function readAppearance(): Appearance {
         ? (v!.textSize as Appearance["textSize"])
         : d.textSize,
       detail: v?.detail === "summary" || v?.detail === "verbose" ? v.detail : d.detail,
+      preset: PRESETS.includes(v?.preset as Preset) ? (v!.preset as Preset) : d.preset,
     }
   } catch {
     return DEFAULT_APPEARANCE
@@ -76,8 +86,11 @@ export function applyAppearance(a: Appearance, root: HTMLElement = document.docu
   else root.style.removeProperty("--code-size")
   if (a.codeSize) root.dataset.codeSize = ""
   else delete root.dataset.codeSize
-  if (a.motion === "reduced") root.dataset.motion = "reduced"
+  // D-093: calm and single-task focus turn movement off too.
+  if (a.motion === "reduced" || a.preset === "calm" || a.preset === "focus") root.dataset.motion = "reduced"
   else delete root.dataset.motion
+  if (a.preset !== "none") root.dataset.preset = a.preset
+  else delete root.dataset.preset
 }
 
 export function saveAppearance(a: Appearance): void {
@@ -92,3 +105,6 @@ export function saveAppearance(a: Appearance): void {
   }
   applyAppearance(a)
 }
+
+/** D-093: how many plan steps show at once with a preset that chunks plans; undefined for the usual five. */
+export const chunkSize = (a: Appearance = readAppearance()): number | undefined => (a.preset === "chunked" || a.preset === "focus" ? 3 : undefined)

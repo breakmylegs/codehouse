@@ -490,6 +490,8 @@ The sections come in three groups. **Preferences**: General, Account and plan, P
 
 **Your usage limits** (Usage) shows how much of your plan's 5-hour and weekly limits is used and when each resets, as the ring beside the prompt box does, with Refresh and a way to the Usage page.
 
+**Fewer things at once** (General, Appearance): Chunked plans shows three steps at a time, Calm turns movement off, Fewer panels hides the side panels, and Single-task focus keeps to one session with none of those.
+
 **Fewer interruptions** (Phone and notifications) can send the notices that can wait (a session that finished, the digest, a note from Claude) together every 15, 30 or 60 minutes. Requests that need you, and errors, always come at once.
 
 **Notifications** (Phone and notifications): with Windows notifications on, choose each kind: requests that need you, **Response completions** (a reply that took a while finishes while Codehouse is not in front) and the build queue being empty. A notification names only the session, never a command or a file.

@@ -2879,3 +2879,10 @@ tr:has(> .audit-cell[data-outcome="deny"]) {
   padding: 10px 14px;
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
 }
+
+/* D-093, cognitive load presets: fewer panels hides the side panels; single-task focus hides the session list too. */
+:root[data-preset="fewer"] .pane-rail,
+:root[data-preset="focus"] .pane-rail,
+:root[data-preset="focus"] .rail-sessions {
+  display: none;
+}

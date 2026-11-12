@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { send } from "../store"
+import { chunkSize } from "../lib/appearance"
 import type { Todo } from "../lib/transcript"
 
 /** How many steps are done, out of how many. */
@@ -142,7 +143,7 @@ export function ProgressCard({ todos, sessionId, assumptions = [] }: { todos: To
         >
           <span className="block h-full bg-acc" style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
         </span>
-        {total > 5 ? (
+        {total > (chunkSize() ?? 5) ? (
           <button
             type="button"
             className="btn !min-h-6 !px-2 !text-[12px]"
@@ -153,7 +154,7 @@ export function ProgressCard({ todos, sessionId, assumptions = [] }: { todos: To
           </button>
         ) : null}
       </div>
-      {total ? <StepList todos={todos} {...(all ? {} : { limit: 5 })} /> : null}
+      {total ? <StepList todos={todos} {...(all ? {} : { limit: chunkSize() ?? 5 })} /> : null}
       {open.length ? (
         <div className="grid gap-1" aria-label="Assumptions">
           <strong className="text-[12.5px]">
