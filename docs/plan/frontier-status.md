@@ -144,7 +144,7 @@ Status values: todo, in progress, built, built safe variant, listed for decision
 | D-022 | In-turn batch approvals | decided: not built | | BUILD_REPORT "Frontier D-022" | Owner's standing rule, safety first: each call keeps its own approval; Remember covers repeats |
 | D-023 | Scope lease | todo | | | |
 | D-024 | Second confirmation for loosening | built | slice/D-024-loosening | BUILD_REPORT "Frontier D-024" | Safe variant: type loosen, then 10 minutes, Cancel on the Approver page, phone told; passkey co-signature listed for security |
-| D-087 | Interruption budget | todo | | | |
+| D-087 | Interruption budget | built | slice/D-087-interruptions | BUILD_REPORT "Frontier D-087" | Fewer interruptions in Settings: finished sessions, digest and notes as one summary; requests and errors at once |
 | D-088 | Adaptive explanation depth | todo | | | |
 | D-089 | Review load meter | todo | | | |
 | D-091 | Narrated diffs and approvals | todo | | | |
