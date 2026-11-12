@@ -124,8 +124,8 @@ describe("the accessibility scan", () => {
     })
 
   // D-093: each cognitive load preset, on a session with a plan in progress.
-  for (const preset of PRESETS.filter((p) => p !== "none"))
-    it(`finds nothing wrong on a session with the ${preset} preset`, async () => {
+  it("finds nothing wrong on a session with each cognitive load preset", async () => {
+    for (const preset of PRESETS.filter((p) => p !== "none")) {
       saveAppearance({ ...DEFAULT_APPEARANCE, preset })
       expect(document.documentElement.dataset.preset).toBe(preset)
       useStore.setState({
@@ -139,9 +139,11 @@ describe("the accessibility scan", () => {
       })
       render(<Workspace />)
       await screen.findAllByRole("button")
-      expect(await problems()).toEqual([])
-      saveAppearance(DEFAULT_APPEARANCE)
-    })
+      expect(await problems(), preset).toEqual([])
+      cleanup()
+    }
+    saveAppearance(DEFAULT_APPEARANCE)
+  })
 
   it("finds nothing wrong on a session in screen reader mode", async () => {
     setScreenReaderMode(true)
