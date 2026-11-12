@@ -234,6 +234,8 @@ export const ClientCommand = z.discriminatedUnion("type", [
   }),
   /** D-047, D-051, D-068, D-065: capabilities touched, personal data flows, dead code and affected tests. Read only. */
   z.object({ type: z.literal("code_insights"), sessionId: Id, ref: z.string().min(1).max(500).optional() }),
+  /** D-049: runs the benchmarks the change reaches (or all) against the project's budgets, as Codehouse's own action. */
+  z.object({ type: z.literal("nfr_budgets"), sessionId: Id, all: z.boolean().optional() }),
   /** D-099: a summary of a change for someone who will not read the diff, every sentence with its evidence. */
   z.object({ type: z.literal("stakeholder_summary"), sessionId: Id, sha: z.string().regex(/^[0-9a-f]{64}$/) }),
   /** D-081: why a line is as it is: its commit, the session's note and decisions, and the ADRs. Read only. */

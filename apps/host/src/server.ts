@@ -1,5 +1,6 @@
 import { RubberStamp } from "./rubber-stamp.js"
 import { NEVER_AUTO_APPROVED } from "./canuse.js"
+import { readBudgets, runBudgets } from "./budgets.js"
 import { stakeholderSummary, summaryText } from "./stakeholder.js"
 import { whyCode } from "./why-code.js"
 import { exportsOf } from "./api-surface.js"
@@ -1044,6 +1045,27 @@ export class HostServer {
           dead: { slices: removalSlices(dead).slice(0, 10), total: dead.length },
           affectedTests: affectedTests(await updateGraph(s.cwd, files), changed),
         }
+      }
+      case "nfr_budgets": {
+        const s = this.#session(cmd.sessionId)
+        if (!a.mutationExec) throw new CommandError("unavailable", "Benchmarks cannot be run here.")
+        if (!readBudgets(s.cwd).length) return { budgets: 0, tools: [], ran: [], rows: [], failed: 0, problems: [] }
+        const files = await listFiles(s.cwd).catch(() => [] as string[])
+        const c = await a.checkpoints.changes(s.cwd, s.id)
+        const changed = c.since && "files" in c ? c.files.map((x) => x.path) : []
+        const report = await runBudgets({ root: s.cwd, files, graph: await updateGraph(s.cwd, files), changed, all: cmd.all === true, exec: a.mutationExec(s.id) })
+        await a.audit.record({
+          session: s.id,
+          event: "nfr_budgets_run",
+          channel: "host",
+          tool: "benchmarks",
+          cwd: s.cwd,
+          project: s.project,
+          input: { ran: report.ran, failed: report.failed, rows: report.rows, problems: report.problems },
+          verdict: { outcome: report.failed ? "deny" : "allow", ruleId: "nfr-budget", reason: report.failed ? `${report.failed} benchmarks were slower than their budgets.` : "The benchmarks that ran kept to their budgets.", risk: 0, decidedBy: "rules", policyHash: "n/a" },
+          latencyMs: 0,
+        })
+        return report
       }
       case "stakeholder_summary": {
         const s = this.#session(cmd.sessionId)
