@@ -1,8 +1,8 @@
 import { RubberStamp } from "./rubber-stamp.js"
 import { NEVER_AUTO_APPROVED } from "./canuse.js"
+import { outcomesReport, recentAudit } from "./outcomes.js"
 import { affectedTests, capabilitiesTouched, deadExports, personalFlows, readCapabilities, removalSlices } from "./code-insights.js"
 import { hotspots, taxonomy } from "./failures.js"
-import { AuditRecord, listAuditFiles } from "@gatehouse/shared/audit"
 import { estimateReview, overCapacity } from "./review-load.js"
 import { arc42, deploymentFiles } from "./arc42.js"
 import { decisionsIn, draftAdr, nextNumber, readAdrs, writeAdr } from "./adr.js"
@@ -1029,21 +1029,14 @@ export class HostServer {
           affectedTests: affectedTests(await updateGraph(s.cwd, files), changed),
         }
       }
+      case "outcomes": {
+        const s = this.#session(cmd.sessionId)
+        const models = new Map(a.manager.list().map((x) => [x.id, x.model]))
+        return outcomesReport(s.project, recentAudit(a.admin?.auditDir), a.usage.snapshot().bySession, (id) => models.get(id))
+      }
       case "failures": {
         const s = this.#session(cmd.sessionId)
-        const auditDir = a.admin?.auditDir
-        const records: AuditRecord[] = []
-        if (auditDir)
-          for (const file of listAuditFiles(auditDir).slice(-3))
-            for (const raw of fs.readFileSync(path.join(auditDir, file), "utf8").split("\n")) {
-              if (!raw) continue
-              try {
-                const r = AuditRecord.safeParse(JSON.parse(raw))
-                if (r.success) records.push(r.data)
-              } catch {
-                // a damaged line
-              }
-            }
+        const records = recentAudit(a.admin?.auditDir)
         const models = new Map(a.manager.list().map((x) => [x.id, x.model]))
         return {
           taxonomy: taxonomy(records, (id) => models.get(id)),
