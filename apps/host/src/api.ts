@@ -1828,6 +1828,7 @@ const LIVE_SETTINGS = [
   "evidence",
   "noticeBatchMinutes",
   "reviewCapacityMinutes",
+  "claimJudgeModel",
   "mutation",
   "dataClassification",
   "riskBudget",

@@ -1,4 +1,5 @@
 import { TestLocks } from "./test-locks.js"
+import { judgeClaim } from "./reward-hack.js"
 import { NoticeBatcher } from "./notice-batch.js"
 import { LooseningService } from "./loosening.js"
 import { explain } from "./explain.js"
@@ -50,7 +51,7 @@ import { EvalStore, PluginEvaluator } from "./plugin-eval.js"
 import { readItModels } from "./providers/it-models.js"
 import { claudeVersion } from "./doctor.js"
 import { Worktrees } from "./worktrees.js"
-import { checkRuntime, runtimeLabel, type LocalRuntimeConfig } from "./providers/local-runtime.js"
+import { chatOnce, checkRuntime, runtimeLabel, type LocalRuntimeConfig } from "./providers/local-runtime.js"
 import { localQuery } from "./providers/local-query.js"
 import { createRequire } from "node:module"
 import path from "node:path"
@@ -549,6 +550,19 @@ export function createHost(opts: HostOptions = {}): Host {
   // D-007: the locked tests, their pins sealed by a key DPAPI keeps for this Windows user.
   const locks = new TestLocks({ dir: path.join(gatehouseDataDir(env), "locks"), sealer: () => sealer() })
   deps.locks = locks
+  // D-086: the judge for a claim whose check passed: the rules on the change since the checkpoint, and the local model
+  // the owner names in Settings, if any, given only the rules' findings.
+  deps.claimJudge = async (s, kind) => {
+    const c = await checkpoints.changes(s.cwd, s.id).catch(() => undefined)
+    const files = c?.since && "files" in c ? c.files : []
+    const runtime = config.providers?.local as LocalRuntimeConfig | undefined
+    const name = config.claimJudgeModel
+    const model =
+      runtime && name && runtime.models?.some((m) => m.name === name)
+        ? async (prompt: string) => (await chatOnce(runtime, { model: name, messages: [{ role: "user", content: prompt }], tools: [] }, AbortSignal.timeout(30_000))).text
+        : undefined
+    return judgeClaim(kind, files, model)
+  }
   // D-062: a commit of code the local analysis rates Severe goes to a person.
   deps.sast = new SastCommitGuard()
   // D-057: an offline vulnerability snapshot in the managed folder, when one is there and signed.

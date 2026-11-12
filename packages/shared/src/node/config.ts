@@ -349,6 +349,8 @@ function build(loose: boolean) {
       .object({ thresholds: z.record(z.string().max(120), z.number().int().min(0).max(100)).optional() })
       .passthrough()
       .optional(),
+    /** D-086: the local model (one of the runtime's) that gives a second opinion on a passing claim. Absent or empty: rules only. */
+    claimJudgeModel: z.string().regex(/^(?:[\w.:/-]{1,100})?$/).optional(),
     /** D-089: the minutes of reviewing you have an hour; a session making more is warned about. Absent: no warning. */
     reviewCapacityMinutes: z.number().int().min(0).max(600).optional(),
     /** D-087: send the notices that can wait as one summary this often, in minutes. Absent or 0: each at once. */
