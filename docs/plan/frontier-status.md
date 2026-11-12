@@ -161,17 +161,17 @@ Status values: todo, in progress, built, built safe variant, listed for decision
 | D-068 | Dead code with evidence | built | slice/D-047-code-insights | BUILD_REPORT "Frontier D-047, D-051, D-068 and D-065" | Exports nothing uses, with coverage evidence, in slices of five; nothing removed by itself |
 | D-073 | Undo-learning loop | todo | | | |
 | D-074 | Behaviour regression for Claude Code upgrades | todo | | | |
-| D-076 | Cost per outcome | todo | | | |
-| D-100 | Estimates from history | todo | | | |
+| D-076 | Cost per outcome | built | slice/D-076-outcomes | BUILD_REPORT "Frontier D-076, D-100, D-078 and D-090" | Whole cost over edits that stayed; undone edits, hunks and reruns inside the figure |
+| D-100 | Estimates from history | built | slice/D-076-outcomes | BUILD_REPORT "Frontier D-076, D-100, D-078 and D-090" | 10th to 90th percentile with the sample size; under five sessions, not enough history |
 | D-077 | Context efficiency report | todo | | | |
-| D-078 | Claim calibration score | todo | | | |
+| D-078 | Claim calibration score | built | slice/D-076-outcomes | BUILD_REPORT "Frontier D-076, D-100, D-078 and D-090" | Per model, Verified over Verified and Contradicted |
 | D-079 | Codebase tours | todo | | | |
 | D-081 | Why is this code like this | todo | | | |
 | D-082 | Stale instruction detector | todo | | | |
 | D-083 | Ubiquitous language glossary | todo | | | |
 | D-084 | Adversarial pair | todo | | | |
 | D-086 | Local judge for claims | todo | | | |
-| D-090 | Measured time panel | todo | | | |
+| D-090 | Measured time panel | built | slice/D-076-outcomes | BUILD_REPORT "Frontier D-076, D-100, D-078 and D-090" | Claude's time per task here against the owner's baseline; local only |
 | D-099 | Evidence-backed stakeholder summary | todo | | | |
 
 ## Wave 6: enterprise and large items
