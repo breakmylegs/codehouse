@@ -5,6 +5,7 @@ import {
   withProvenance,
   type Provenance,
 } from "./provenance.js"
+import { nugetReason, type NuGetCommitGuard } from "./nuget-verify.js"
 import { leaseReason, outsideLease, type Lease } from "./lease.js"
 import { apiBreak, apiReason } from "./api-surface.js"
 import { adrContradictions, adrReason, readAdrs } from "./adr.js"
@@ -116,6 +117,8 @@ export interface SessionHookDeps {
   lease?: () => Lease | undefined
   /** D-057: the same for dependency versions the vulnerability snapshot lists. */
   vulns?: Pick<VulnCommitGuard, "matches">
+  /** D-063: unsigned NuGet packages in a commit. */
+  nuget?: Pick<NuGetCommitGuard, "unsigned">
   lockedCalls?: Map<string, string[]>
   /** D-059: what the project tells Claude, and the calls a person approved that changed it. */
   instructions?: Pick<InstructionPins, "touched" | "repin">
@@ -343,6 +346,12 @@ export function createFloorHook(deps: SessionHookDeps): HookCallback {
               },
             ])
           if (found.length) return askOutput(vulnReason(found))
+        }
+        if (deps.nuget && makesCommit(input.tool_name, toolInput)) {
+          const found = await deps.nuget
+            .unsigned(cwd, String(toolInput.command))
+            .catch(() => [{ name: "(the commit's packages could not be read)", version: "", why: "not checked" }])
+          if (found.length) return askOutput(nugetReason(found))
         }
         // C-013: a remembered rule that has used its allowed number of calls asks instead.
         if (deps.grants?.spent(verdict, input.tool_use_id))

@@ -162,7 +162,7 @@ Status values: todo, in progress, built, built safe variant, listed for decision
 | D-047 | Capability map | built | slice/D-047-code-insights | BUILD_REPORT "Frontier D-047, D-051, D-068 and D-065" | .codehouse/capabilities.yml; Code insights names the capabilities a change touches |
 | D-049 | NFR budgets | todo | | | |
 | D-051 | Personal data flow map | built | slice/D-047-code-insights | BUILD_REPORT "Frontier D-047, D-051, D-068 and D-065" | A draft: personal-looking fields traced to log, storage and network calls by name |
-| D-063 | Package provenance verification | todo | | | Safe variant |
+| D-063 | Package provenance verification | built | slice/D-063-nuget-verify | BUILD_REPORT "Frontier D-063" | Safe variant: dotnet nuget verify offline on commit; unsigned, unverifiable or not restored escalates (never auto-approved); npm attestations on the IT list |
 | D-065 | Test impact analysis | built | slice/D-047-code-insights | BUILD_REPORT "Frontier D-047, D-051, D-068 and D-065" | Tests a change reaches through the import graph; releases still run the gate |
 | D-068 | Dead code with evidence | built | slice/D-047-code-insights | BUILD_REPORT "Frontier D-047, D-051, D-068 and D-065" | Exports nothing uses, with coverage evidence, in slices of five; nothing removed by itself |
 | D-073 | Undo-learning loop | built | slice/D-073-undo-lessons | BUILD_REPORT "Frontier D-073" | Three undos in one folder and file type, or refusals by one rule, propose a CLAUDE.md line; applying it goes through D-059 |

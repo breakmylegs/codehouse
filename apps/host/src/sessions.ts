@@ -1,4 +1,5 @@
 import { noteCommit } from "./lineage.js"
+import type { NuGetCommitGuard } from "./nuget-verify.js"
 import type { JudgeResult } from "./reward-hack.js"
 import { leaseFrom, type Lease } from "./lease.js"
 import type { IntentCheck } from "./intent-drift.js"
@@ -490,6 +491,8 @@ export interface SessionDeps {
   sast?: SastCommitGuard
   /** D-057: the vulnerability snapshot, for what a session's commit would add. */
   vulns?: VulnCommitGuard
+  /** D-063: NuGet signatures, where dotnet is on this computer. */
+  nuget?: NuGetCommitGuard
   /** D-040: compares the goal with what Claude says it is doing, with a model on this computer. */
   intentCheck?: (goal: string, said: string) => Promise<IntentCheck>
   /** D-005: a mutant's test runs, as Codehouse actions. */
@@ -1133,6 +1136,7 @@ export class Session extends EventEmitter<SessionEvents> {
       ...(d.locks ? { locks: d.locks, lockedCalls: this.#lockedCalls } : {}),
       ...(d.sast && this.#opts.kind !== "chat" ? { sast: d.sast } : {}),
       ...(d.vulns && this.#opts.kind !== "chat" ? { vulns: d.vulns } : {}),
+      ...(d.nuget && this.#opts.kind !== "chat" ? { nuget: d.nuget } : {}),
       ...(d.instructions && this.#opts.kind !== "chat"
         ? { instructions: d.instructions, instructionCalls: this.#instructionCalls }
         : {}),
@@ -1264,6 +1268,7 @@ export class Session extends EventEmitter<SessionEvents> {
       ...(d.locks ? { locks: d.locks, lockedCalls: this.#lockedCalls } : {}),
       ...(d.sast && this.#opts.kind !== "chat" ? { sast: d.sast } : {}),
       ...(d.vulns && this.#opts.kind !== "chat" ? { vulns: d.vulns } : {}),
+      ...(d.nuget && this.#opts.kind !== "chat" ? { nuget: d.nuget } : {}),
       ...(d.instructions && this.#opts.kind !== "chat"
         ? { instructions: d.instructions, instructionCalls: this.#instructionCalls }
         : {}),

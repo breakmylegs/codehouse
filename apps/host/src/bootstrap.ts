@@ -1,4 +1,5 @@
 import { TestLocks } from "./test-locks.js"
+import { dotnetVerify, findDotnet, NuGetCommitGuard, nugetPackagesDir } from "./nuget-verify.js"
 import { judgeClaim } from "./reward-hack.js"
 import { NoticeBatcher } from "./notice-batch.js"
 import { LooseningService } from "./loosening.js"
@@ -571,6 +572,9 @@ export function createHost(opts: HostOptions = {}): Host {
   // D-057: an offline vulnerability snapshot in the managed folder, when one is there and signed.
   const vulnSnapshot = new VulnSnapshot(managedPolicyDir(env))
   deps.vulns = new VulnCommitGuard(vulnSnapshot)
+  // D-063: where dotnet is on this computer, the NuGet packages a commit adds have their signatures checked offline.
+  const dotnet = findDotnet(env)
+  if (dotnet) deps.nuget = new NuGetCommitGuard({ verify: dotnetVerify(dotnet), packagesDir: nugetPackagesDir(env) })
   // D-059: what each project tells Claude, pinned the same way.
   const instructions = new InstructionPins({
     dir: path.join(gatehouseDataDir(env), "instruction-pins"),
