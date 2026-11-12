@@ -33,7 +33,7 @@ describe("the interruption budget (D-087)", () => {
       phoneExpiryMs: 60_000,
       hardTimeoutMs: 120_000,
       redact: (v) => v,
-      phone: { deliver: async (r) => void delivered.push(r.id), cancel: async () => undefined } as never,
+      phone: { deliver: async (r: { id: string }) => void delivered.push(r.id), cancel: async () => undefined } as never,
     })
     batcher.add({ title: "Session finished", body: "", project: "shop" })
     const done = broker.request({
