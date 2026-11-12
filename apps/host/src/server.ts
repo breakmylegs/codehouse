@@ -1,5 +1,6 @@
 import { RubberStamp } from "./rubber-stamp.js"
 import { NEVER_AUTO_APPROVED } from "./canuse.js"
+import { whyCode } from "./why-code.js"
 import { exportsOf } from "./api-surface.js"
 import { glossary, instructionBlocks, staleMentions, unreferencedBlocks } from "./project-knowledge.js"
 import { applyLesson, lessons } from "./undo-learning.js"
@@ -1041,6 +1042,14 @@ export class HostServer {
           personal: { draft: true, flows: flows.slice(0, 100) },
           dead: { slices: removalSlices(dead).slice(0, 10), total: dead.length },
           affectedTests: affectedTests(await updateGraph(s.cwd, files), changed),
+        }
+      }
+      case "why_code": {
+        const s = this.#session(cmd.sessionId)
+        try {
+          return await whyCode(s.cwd, cmd.path, cmd.line, recentAudit(a.admin?.auditDir, 12))
+        } catch (e) {
+          throw new CommandError("not-found", (e as Error).message)
         }
       }
       case "undo_lessons": {
