@@ -145,6 +145,7 @@ What Gatehouse defends against, what stops each attack, and the test that shows 
 | T124 | A stray keypress, or Ctrl+Enter meant for something else, allows a High request | Allowing High by keyboard needs Ctrl+Enter and then Enter within two seconds, shown on the card; no single key allows it, and Severe needs allow typed. | `apps/web/test/approval-card.test.tsx` :: "needs a two-key chord to allow a High request by keyboard: no single key allows it (D-092)" |
 | T125 | So many notices reach the phone that a request that needs you is missed among them, or batching holds a request back | The notices that can wait can be batched into a summary, while requests and errors never pass through the batcher and come at once. | `apps/host/test/notice-batch.test.ts` :: "sends a request that needs you to the phone at once, with batching on" |
 | T126 | Sessions produce changes faster than anyone can review them, so approvals become rubber stamps | Each change says about how long it takes to review, and a session making more review an hour than your capacity is warned about. | `apps/host/test/review-load.test.ts` :: "warns when the session makes more review an hour than your capacity, and not otherwise" |
+| T127 | A shortened explanation hides that the floor blocked a call, so someone hunts for a way round it | Whatever depth is chosen, a floor decision is shown in full, saying it cannot be changed. | `apps/web/test/explain-depth.test.ts` :: "shows the stages for the depth, and a floor decision always in full" |
 
 ## Known limits
 
