@@ -222,7 +222,9 @@ export function registerLibraryRoutes(app: FastifyInstance, ctx: AdminContext): 
         })
       fs.mkdirSync(path.dirname(file), { recursive: true })
       try {
-        return { ok: true, changed: changes(before, parsed.user), pending: await ctx.loosening!.schedule(file, text, loose) }
+        const pending = await ctx.loosening!.schedule(file, text, loose)
+        await raised(ctx, req.query, pending.applyAt)
+        return { ok: true, changed: changes(before, parsed.user), pending }
       } catch (e) {
         return bad(reply, 409, (e as Error).message)
       }
@@ -248,5 +250,21 @@ export function registerLibraryRoutes(app: FastifyInstance, ctx: AdminContext): 
       latencyMs: 0,
     })
     return { ok: true, hash: ctx.store.current?.hash, changed, audited: recorded }
+  })
+}
+
+/** D-019: you raised the level from a proposal: recorded, with the project whose record earned it. */
+async function raised(ctx: AdminContext, query: unknown, applyAt?: string): Promise<void> {
+  const project = (query as Record<string, unknown> | undefined)?.autonomy
+  if (typeof project !== "string" || !project) return
+  await ctx.audit.record({
+    session: "desktop",
+    event: "autonomy_raised",
+    channel: "desktop",
+    tool: "policy",
+    project: project.slice(0, 120),
+    input: { project: project.slice(0, 120), ...(applyAt ? { applyAt } : {}) },
+    verdict: { outcome: "allow", ruleId: "earned-autonomy", reason: `You raised the default level one step, from ${project.slice(0, 120)}'s record.`, risk: 0, decidedBy: "human-desktop", policyHash: ctx.store.current?.hash ?? "" },
+    latencyMs: 0,
   })
 }

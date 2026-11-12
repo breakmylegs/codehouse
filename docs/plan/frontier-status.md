@@ -133,7 +133,8 @@ Status values: todo, in progress, built, built safe variant, listed for decision
 | Id | Title | Status | Branch | Phase | Note |
 |---|---|---|---|---|---|
 | D-014 | Consequence preview | built | slice/D-014-consequences | BUILD_REPORT "Frontier D-014" | Safe variant: Touches on the card from the command's words; shadow execution listed for IT and security |
-| D-019 | Earned-autonomy proposals | todo | | | |
+| D-019 | Earned-autonomy proposals | partial | slice/D-019-autonomy | BUILD_REPORT "Frontier D-019" | Track record and proposal in Your choices; raising goes through D-024; passkey co-signature is D-019b |
+| D-019b | Passkey co-signature for raising the level | todo | | | When a phone is paired, alongside D-024's wait |
 | D-020 | Explain why and what would change | built | slice/D-020-explain | BUILD_REPORT "Frontier D-020" | How it was decided on each card: the stages and the smallest change; the floor cannot be changed |
 | D-022 | In-turn batch approvals | decided: not built | | BUILD_REPORT "Frontier D-022" | Owner's standing rule, safety first: each call keeps its own approval; Remember covers repeats |
 | D-023 | Scope lease | built | slice/D-023-lease | BUILD_REPORT "Frontier D-023" | Approved plan's paths and command families; outside them asks in Auto and Accept edits (scope-lease) |

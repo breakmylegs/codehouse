@@ -363,6 +363,7 @@ The list on the right is Claude's own plan for the turn, ticked off as it goes.`
     title: "Policy",
     body: `The policy is the set of rules the Approver uses to decide requests. The page opens on **Your choices**: what Claude may do, in words.
 
+- When a project's record earns it (in the last 30 days, at least 50 calls allowed, none undone, nothing blocked by the floor, and claims checked), the top of Your choices offers to raise the level one step. Nothing changes unless you choose it, and raising asks for the loosen phrase and waits ten minutes.
 - **Levels**: Careful (reads, and changes code, tests and docs), Balanced (for building an app: any file in your folders, git on this computer, building, testing, running your app and reading the web) and Hands-off (Balanced, and installing packages for your project). Sending code away and anything risky always ask. Under each level: up to five everyday requests it lets Claude do by itself and five it asks you about, worked out by the real rules for that level in a project inside your first workspace folder.
 - **Switches**: change one thing at a time, for example let Claude install packages without asking. Each change saves at once; Undo in the message puts it back.
 - **Always blocked**: what no level or rule can allow.
