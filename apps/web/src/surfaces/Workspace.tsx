@@ -1,4 +1,5 @@
 import { MemoryGiven, useMemoryGiven } from "../components/MemoryGiven"
+import { Failures } from "../components/Failures"
 import { Decisions } from "../components/Decisions"
 import { Architecture } from "../components/Architecture"
 import { TestsFirstBanner, TestsFirstStart } from "../components/TestsFirst"
@@ -363,6 +364,8 @@ function SessionPane({
   const [architecture, setArchitecture] = useState(false)
   // D-038: the session's decisions as ADR drafts.
   const [decisions, setDecisions] = useState(false)
+  // D-072, D-069: the failure taxonomy and the hotspots.
+  const [failures, setFailures] = useState(false)
   // D-036: starting tests-first mode.
   const [testsFirst, setTestsFirst] = useState(false)
   const [lastUrl, setLastUrl] = useState("http://localhost:5173/")
@@ -603,6 +606,7 @@ function SessionPane({
     ...(chat ? [] : [{ label: "Requirements...", onSelect: () => setRequirements(true) }]),
     ...(chat ? [] : [{ label: "Architecture...", onSelect: () => setArchitecture(true) }]),
     ...(chat ? [] : [{ label: "Decisions...", onSelect: () => setDecisions(true) }]),
+    ...(chat ? [] : [{ label: "Failures and hotspots...", onSelect: () => setFailures(true) }]),
     ...(chat || session.testsFirst ? [] : [{ label: "Tests first...", onSelect: () => setTestsFirst(true) }]),
     { kind: "separator" },
     {
@@ -817,6 +821,11 @@ function SessionPane({
       {testsFirst ? (
         <div className="px-3 pt-2">
           <TestsFirstStart sessionId={session.id} {...(session.goal ? { goal: session.goal } : {})} onClose={() => setTestsFirst(false)} />
+        </div>
+      ) : null}
+      {failures ? (
+        <div className="max-h-[60vh] overflow-auto px-3 pt-2">
+          <Failures sessionId={session.id} project={session.project} onClose={() => setFailures(false)} />
         </div>
       ) : null}
       {decisions ? (

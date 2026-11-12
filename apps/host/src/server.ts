@@ -1,4 +1,6 @@
 import { RubberStamp } from "./rubber-stamp.js"
+import { hotspots, taxonomy } from "./failures.js"
+import { AuditRecord, listAuditFiles } from "@gatehouse/shared/audit"
 import { estimateReview, overCapacity } from "./review-load.js"
 import { arc42, deploymentFiles } from "./arc42.js"
 import { decisionsIn, draftAdr, nextNumber, readAdrs, writeAdr } from "./adr.js"
@@ -989,6 +991,27 @@ export class HostServer {
         const review = estimateReview({ files: c.files, risk, findings: findings.length })
         const warning = overCapacity(review, c.since.createdAt, Date.now(), a.admin?.config().reviewCapacityMinutes)
         return { findings, untested, review: { ...review, ...(warning ? { warning } : {}) } }
+      }
+      case "failures": {
+        const s = this.#session(cmd.sessionId)
+        const auditDir = a.admin?.auditDir
+        const records: AuditRecord[] = []
+        if (auditDir)
+          for (const file of listAuditFiles(auditDir).slice(-3))
+            for (const raw of fs.readFileSync(path.join(auditDir, file), "utf8").split("\n")) {
+              if (!raw) continue
+              try {
+                const r = AuditRecord.safeParse(JSON.parse(raw))
+                if (r.success) records.push(r.data)
+              } catch {
+                // a damaged line
+              }
+            }
+        const models = new Map(a.manager.list().map((x) => [x.id, x.model]))
+        return {
+          taxonomy: taxonomy(records, (id) => models.get(id)),
+          hotspots: hotspots(s.cwd, records.filter((r) => r.project === s.project)),
+        }
       }
       case "requirement_impact": {
         const s = this.#session(cmd.sessionId)

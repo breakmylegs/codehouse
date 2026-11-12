@@ -1185,6 +1185,23 @@ export class Session extends EventEmitter<SessionEvents> {
         const command = (input as { command?: unknown } | undefined)?.command
         if ((tool === "Bash" || tool === "PowerShell") && typeof command === "string")
           this.#turnCommands.push(command.slice(0, 2000))
+        // D-072: a failed call is recorded for the failure taxonomy (the first line of the error, redacted by the audit).
+        if (error !== undefined) {
+          const i = (input ?? {}) as { command?: unknown; file_path?: unknown }
+          void this.#auditLimit(
+            "tool_failed",
+            "failure",
+            {
+              tool,
+              error: error.split(/\r?\n/)[0]!.slice(0, 200),
+              ...(typeof i.command === "string" ? { command: i.command.slice(0, 300) } : {}),
+              ...(typeof i.file_path === "string" ? { file_path: i.file_path } : {}),
+              ...(this.#opts.model ? { model: this.#opts.model } : {}),
+            },
+            `A call to ${tool} failed.`,
+            "rules",
+          ).catch(() => undefined)
+        }
         const r = error === undefined ? this.#loop.succeeded(tool, input) : this.#loop.failed(tool, input, error)
         if (!r) return undefined
         if (r.act === "stop") {

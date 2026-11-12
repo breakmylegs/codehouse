@@ -222,6 +222,8 @@ export const ClientCommand = z.discriminatedUnion("type", [
     sessionId: Id,
     ref: z.string().min(1).max(500).optional(),
   }),
+  /** D-072, D-069: the failure taxonomy (this project and all) and the project's hotspots. Read only. */
+  z.object({ type: z.literal("failures"), sessionId: Id }),
   /** D-039: for each requirement the change edits, the code, tests and ADRs linked to it. Read only. */
   z.object({ type: z.literal("requirement_impact"), sessionId: Id, ref: z.string().min(1).max(500).optional() }),
   /** D-038: the session's decisions (questions answered, plans approved) drafted as ADRs in MADR format. Read only. */
