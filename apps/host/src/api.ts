@@ -1793,6 +1793,7 @@ const LIVE_SETTINGS = [
   "untrustedFiles",
   "allowedLicences",
   "evidence",
+  "noticeBatchMinutes",
   "mutation",
   "dataClassification",
   "riskBudget",

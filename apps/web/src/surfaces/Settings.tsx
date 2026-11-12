@@ -64,6 +64,7 @@ interface Config {
   riskBudget?: { points: number; off?: boolean }
   allowedLicences?: string[]
   evidence?: { retentionDays: number }
+  noticeBatchMinutes?: number
   dataClassification?: { default?: string; projects?: Record<string, string> }
   outputStyle?: string
   worktreeLocation?: { where: "beside" | "inside" | "folder"; folder?: string }
@@ -135,6 +136,8 @@ interface Values {
   licences: string
   /** D-003: the days evidence packs are kept. */
   evDays: string
+  /** D-087: minutes between summaries of the notices that can wait; "0" sends each at once. */
+  batch: string
   /** D-085: each project's classification, one "folder: level" to a line, and the default. */
   dcProjects: string
   dcDefault: string
@@ -199,6 +202,7 @@ function valuesOf(d: SettingsData): Values {
     tiProjects: (c.testIntegrity?.strictProjects ?? []).join("\n"),
     licences: (c.allowedLicences ?? []).join("\n"),
     evDays: String(c.evidence?.retentionDays ?? 90),
+    batch: String(c.noticeBatchMinutes ?? 0),
     dcProjects: Object.entries(c.dataClassification?.projects ?? {})
       .map(([k, v]) => `${k}: ${v}`)
       .join("\n"),
@@ -309,6 +313,10 @@ function bodyOf(d: SettingsData, v: Values): Record<string, unknown> {
   const licences = lines(v.licences)
   if (licences.length) body.allowedLicences = licences
   else delete body.allowedLicences
+  // D-087: absent is each at once, so nothing is written until it is changed.
+  const batch = Number(v.batch)
+  if (batch > 0) body.noticeBatchMinutes = batch
+  else if (d.saved.noticeBatchMinutes !== undefined) body.noticeBatchMinutes = 0
   // D-003: absent is 90 days, so nothing is written until it is changed.
   const evDays = Math.round(Number(v.evDays))
   if (Number.isFinite(evDays) && evDays >= 1 && evDays <= 3650 && (evDays !== 90 || d.saved.evidence))
@@ -416,6 +424,7 @@ export const DEFAULT_VALUES: Values = {
   tiProjects: "",
   licences: "",
   evDays: "90",
+  batch: "0",
   dcProjects: "",
   dcDefault: "internal",
   effortCap: "",
@@ -693,6 +702,7 @@ export function Settings() {
   const rbChanged = differs(v, ["rbPoints"])
   const licChanged = differs(v, ["licences"])
   const evChanged = differs(v, ["evDays"])
+  const batchChanged = differs(v, ["batch"])
   const dcChanged = differs(v, ["dcProjects", "dcDefault"])
   const effortChanged = differs(v, ["effortCap"])
   const styleChanged = differs(v, ["style"])
@@ -1336,6 +1346,20 @@ export function Settings() {
                   ring under each prompt box, shows where you are.
                 </p>
               ) : null}
+            </Group>
+
+            <Group section="phone" title="Fewer interruptions" gap="gap-2" changed={batchChanged}>
+              <Field
+                label="Send the notices that can wait"
+                help="A session that finished, the daily digest and notes from Claude can come together as one summary instead of one at a time. Requests that need you, and errors, always come at once."
+              >
+                <select className="field w-56" value={v.batch} onChange={(e) => change({ batch: e.target.value }, "Fewer interruptions")}>
+                  <option value="0">Each at once</option>
+                  <option value="15">Together, every 15 minutes</option>
+                  <option value="30">Together, every 30 minutes</option>
+                  <option value="60">Together, every hour</option>
+                </select>
+              </Field>
             </Group>
 
             <Group section="phone" title="Daily digest" gap="gap-2" changed={digestChanged}>

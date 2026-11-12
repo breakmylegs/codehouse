@@ -1,4 +1,5 @@
 import { TestLocks } from "./test-locks.js"
+import { NoticeBatcher } from "./notice-batch.js"
 import { LooseningService } from "./loosening.js"
 import { explain } from "./explain.js"
 import { checkIntent } from "./intent-drift.js"
@@ -881,7 +882,8 @@ export function createHost(opts: HostOptions = {}): Host {
       const to = Date.now()
       const cost = usage.snapshot().byDay[localDay(new Date(to))]?.costUsd ?? 0
       const d = computeDigest(recordsSince(dir, to - 86_400_000), to - 86_400_000, to, cost)
-      await phone.notify("info", { title: "Codehouse digest", body: d.text, project: "Codehouse" })
+      if (config.noticeBatchMinutes) notices.add({ title: "Codehouse digest", body: d.text, project: "Codehouse" })
+      else await phone.notify("info", { title: "Codehouse digest", body: d.text, project: "Codehouse" })
       return true
     },
   })
@@ -917,14 +919,16 @@ export function createHost(opts: HostOptions = {}): Host {
       latencyMs: r.latencyMs,
     })
   })
+  // D-087: the notices that can wait are batched when Settings asks; requests and errors never pass through here.
+  const notices = new NoticeBatcher({
+    send: (n) => phone.notify("notify", n),
+    minutes: () => config.noticeBatchMinutes ?? undefined,
+  })
   // A finished session or a note from Claude reaches the phone as a sealed message, never as plain text (invariant 9).
   manager.on("event", ({ sessionId, type, data }) => {
     const info = manager.get(sessionId)?.info()
     const project = info?.project ?? "a session"
-    if (type === "notify_user" && typeof data.text === "string")
-      void phone
-        .notify("notify", { title: "Claude", body: String(data.text), project })
-        .catch(() => undefined)
+    if (type === "notify_user" && typeof data.text === "string") notices.add({ title: "Claude", body: String(data.text), project })
     else if (type === "queue_empty") {
       void phone
         .notify("notify", {
@@ -973,10 +977,10 @@ export function createHost(opts: HostOptions = {}): Host {
         void phone.notify("notify", { ...words, project }).catch(() => undefined)
         void ntfy.note(words.title.toLowerCase(), words.body, project)
       }
-    } else if (type === "stop")
-      void phone
-        .notify("stop", { title: "Session finished", body: "", project })
-        .catch(() => undefined)
+    } else if (type === "stop") {
+      if (config.noticeBatchMinutes) notices.add({ title: "Session finished", body: "", project })
+      else void phone.notify("stop", { title: "Session finished", body: "", project }).catch(() => undefined)
+    }
     // G32: what was said changed, so the phone's view of it is shared again soon.
     if (type === "stop" || type === "queue_empty") phoneSessions.poke()
   })
@@ -1542,6 +1546,8 @@ export function createHost(opts: HostOptions = {}): Host {
       slack.stop()
       await localRelay.stop()
       digest.stop()
+      void notices.flush()
+      notices.stop()
       phone.stop()
       await manager.closeAll()
       await usage.flush()
