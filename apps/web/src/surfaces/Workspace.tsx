@@ -1,4 +1,5 @@
 import { MemoryGiven, useMemoryGiven } from "../components/MemoryGiven"
+import { Budgets } from "../components/Budgets"
 import { Outcomes } from "../components/Outcomes"
 import { CodeInsights } from "../components/CodeInsights"
 import { Failures } from "../components/Failures"
@@ -370,6 +371,8 @@ function SessionPane({
   const [failures, setFailures] = useState(false)
   // D-047, D-051, D-068, D-065.
   const [insights, setInsights] = useState(false)
+  // D-049.
+  const [budgets, setBudgets] = useState(false)
   // D-076, D-100, D-078, D-090.
   const [outcomes, setOutcomes] = useState(false)
   // D-036: starting tests-first mode.
@@ -614,6 +617,7 @@ function SessionPane({
     ...(chat ? [] : [{ label: "Decisions...", onSelect: () => setDecisions(true) }]),
     ...(chat ? [] : [{ label: "Failures and hotspots...", onSelect: () => setFailures(true) }]),
     ...(chat ? [] : [{ label: "Code insights...", onSelect: () => setInsights(true) }]),
+    ...(chat ? [] : [{ label: "Performance budgets...", onSelect: () => setBudgets(true) }]),
     { label: "Cost and outcomes...", onSelect: () => setOutcomes(true) },
     ...(chat || session.testsFirst ? [] : [{ label: "Tests first...", onSelect: () => setTestsFirst(true) }]),
     { kind: "separator" },
@@ -834,6 +838,11 @@ function SessionPane({
       {outcomes ? (
         <div className="max-h-[60vh] overflow-auto px-3 pt-2">
           <Outcomes sessionId={session.id} project={session.project} onClose={() => setOutcomes(false)} />
+        </div>
+      ) : null}
+      {budgets ? (
+        <div className="max-h-[60vh] overflow-auto px-3 pt-2">
+          <Budgets sessionId={session.id} onClose={() => setBudgets(false)} />
         </div>
       ) : null}
       {insights ? (
