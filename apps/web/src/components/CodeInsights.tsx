@@ -3,13 +3,17 @@ import { send } from "../store"
 
 /**
  * D-047, D-051, D-068 and D-065: what the change touches (business capabilities, the tests it reaches), where personal
- * data seems to go (a draft), and code nothing uses, in slices to remove.
+ * data seems to go (a draft), and code nothing uses, in slices to remove. D-077, D-082 and D-083: the instructions this
+ * session never used, the files and names they mention that are gone, and the words the code's names use.
  */
 interface Data {
   capabilities: Array<{ capability: string; files: string[] }>
   personal: { draft: true; flows: Array<{ field: string; file: string; line: number; sink: string; call: string }> }
   dead: { total: number; slices: Array<Array<{ file: string; name: string; declaration: string; coverage?: string }>> }
   affectedTests: string[]
+  stale?: Array<{ file: string; line: number; name: string; kind: "file" | "symbol" }>
+  unreferenced?: Array<{ file: string; heading: string; line: number; names: string[] }>
+  glossary?: { terms: Array<{ word: string; count: number }>; clashes: Array<{ words: Array<{ word: string; count: number; examples: string[] }> }> }
 }
 
 export function CodeInsights({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
@@ -72,6 +76,57 @@ export function CodeInsights({ sessionId, onClose }: { sessionId: string; onClos
               <p className="m-0 text-mut">No field that looks personal was found reaching a log, storage or the network.</p>
             )}
             <p className="m-0 text-mut">Names are a hint, not proof: check each before relying on it.</p>
+          </div>
+          <div className="grid gap-1">
+            <h3 className="m-0 text-[13.5px] font-semibold">Instructions that name what is gone</h3>
+            {data.stale?.length ? (
+              <ul className="m-0 grid gap-0.5 pl-5">
+                {data.stale.map((m) => (
+                  <li key={`${m.file}:${m.line}:${m.name}`}>
+                    <span className="mono">{m.name}</span> <span className="text-mut">({m.kind === "file" ? "no such file" : "in no source file"}; {m.file} line {m.line})</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="m-0 text-mut">Every file and name the instructions mention is still here.</p>
+            )}
+          </div>
+          <div className="grid gap-1">
+            <h3 className="m-0 text-[13.5px] font-semibold">Instructions this session has not used</h3>
+            {data.unreferenced?.length ? (
+              <ul className="m-0 grid gap-0.5 pl-5">
+                {data.unreferenced.map((b) => (
+                  <li key={`${b.file}:${b.line}`}>
+                    {b.heading} <span className="text-mut">({b.file} line {b.line}; names {b.names.slice(0, 4).join(", ")})</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="m-0 text-mut">None found: each block that names something was used, or the session has done nothing yet.</p>
+            )}
+          </div>
+          <div className="grid gap-1">
+            <h3 className="m-0 text-[13.5px] font-semibold">The words the code uses</h3>
+            {data.glossary?.clashes.length ? (
+              <ul className="m-0 grid gap-0.5 pl-5" aria-label="Words for the same thing">
+                {data.glossary.clashes.map((c) => (
+                  <li key={c.words.map((w) => w.word).join("-")}>
+                    Two words for one thing:{" "}
+                    {c.words.map((w, i) => (
+                      <span key={w.word}>
+                        {i ? " and " : ""}
+                        <strong>{w.word}</strong> <span className="text-mut">({w.count}, as in {w.examples.join(", ")})</span>
+                      </span>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="m-0 text-mut">No two words for the same thing were found.</p>
+            )}
+            {data.glossary?.terms.length ? (
+              <p className="m-0 text-mut [overflow-wrap:anywhere]">Most used: {data.glossary.terms.slice(0, 20).map((w) => `${w.word} (${w.count})`).join(", ")}</p>
+            ) : null}
           </div>
           <div className="grid gap-1">
             <h3 className="m-0 text-[13.5px] font-semibold">Code nothing uses ({data.dead.total})</h3>
