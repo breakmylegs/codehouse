@@ -417,6 +417,25 @@ export function ApprovalCard({ view }: { view: PendingView }) {
             ) : null}
             <dt className="text-mut">Why</dt>
             <dd className="m-0">{req.verdict.reason}</dd>
+            {view.explanation ? (
+              <>
+                {/* D-020: the decision stage by stage, and what would change it. */}
+                <dt className="text-mut">How it was decided</dt>
+                <dd className="m-0 grid gap-1" aria-label="How it was decided">
+                  <ol className="m-0 grid list-decimal gap-0.5 pl-5 text-[12.5px]">
+                    {view.explanation.trace.map((s) => (
+                      <li key={s.stage}>
+                        {s.stage}: {s.found}
+                      </li>
+                    ))}
+                  </ol>
+                  <span className={view.explanation.changeable ? "text-[12.5px]" : "text-[12.5px] font-semibold"}>
+                    {view.explanation.changeable ? "What would change it: " : ""}
+                    {view.explanation.change}
+                  </span>
+                </dd>
+              </>
+            ) : null}
             <dt className="text-mut">Status</dt>
             <dd className="m-0">
               {PHONE_TEXT[view.phone]}
