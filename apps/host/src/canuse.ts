@@ -1,4 +1,5 @@
 import { LOCKED_TEST_RULE, lockedReason, type TestLocks } from "./test-locks.js"
+import { NUGET_RULE, nugetReason, type NuGetCommitGuard } from "./nuget-verify.js"
 import { touchesOf } from "./consequences.js"
 import { LEASE_MODES, LEASE_RULE, leaseReason, outsideLease, type Lease } from "./lease.js"
 import { API_RULE, apiBreak, apiReason, hasApiCompat } from "./api-surface.js"
@@ -69,6 +70,8 @@ export interface CanUseDeps {
   sast?: Pick<SastCommitGuard, "severe">
   /** D-057: the dependency versions a commit would add that the vulnerability snapshot lists. */
   vulns?: Pick<VulnCommitGuard, "matches">
+  /** D-063: the signatures of the NuGet packages a commit adds, where dotnet is on this computer. */
+  nuget?: Pick<NuGetCommitGuard, "unsigned">
   /** D-005: the surviving mutant a task is writing a test for; while there is one, edits outside test files ask. */
   mutantTask?: () => Survivor | undefined
   /** D-036: whether the session is writing its tests first and they are not approved yet. */
@@ -339,6 +342,14 @@ export function createCanUseTool(deps: CanUseDeps): CanUseTool {
             decidedBy: "rules",
           }
       }
+      // D-063: a commit adding a NuGet package that is not signed, or cannot be checked, goes to a person (fail closed).
+      if (deps.nuget && verdict.outcome !== "deny" && makesCommit(toolName, input)) {
+        const found = await deps.nuget
+          .unsigned(deps.cwd, String(input.command))
+          .catch(() => [{ name: "(the commit's packages could not be read)", version: "", why: "not checked" }])
+        if (found.length)
+          verdict = { ...verdict, outcome: "escalate", ruleId: NUGET_RULE, reason: nugetReason(found), risk: Math.max(verdict.risk, 70), decidedBy: "rules" }
+      }
       // D-059: an agent's change to what the project tells Claude goes to a person the same way, with the change shown.
       if (deps.instructions && verdict.outcome !== "deny" && verdict.ruleId !== LOCKED_TEST_RULE) {
         let files: string[]
@@ -515,6 +526,8 @@ export const NEVER_AUTO_APPROVED: ReadonlySet<string> = new Set([
   SAST_RULE,
   // D-057: so is one that adds a dependency version with a known advisory.
   VULN_RULE,
+  // D-063: and one that adds a NuGet package whose signature could not be confirmed.
+  NUGET_RULE,
   // D-005: an edit outside test files while a task writes a test for a surviving mutant.
   TEST_SCOPE_RULE,
   // D-036: an implementation edit before the tests are approved.
