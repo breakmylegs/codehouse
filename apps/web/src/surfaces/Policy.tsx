@@ -1,4 +1,5 @@
 import clsx from "clsx"
+import { LooseningConfirm, looseningIn, PendingLoosening, type Loosening } from "../components/LooseningConfirm"
 import { Library } from "./Library"
 import { diffLines } from "diff"
 import { useCallback, useEffect, useMemo, useState } from "react"
@@ -89,6 +90,7 @@ export function Policy() {
     <div className="mx-auto grid max-w-[1100px] gap-5 p-6">
       <header className="grid gap-3">
         <h1 className="m-0">What Claude may do</h1>
+        <PendingLoosening />
         <div role="tablist" aria-label="Policy views" className="flex gap-1 border-b border-line">
           {(
             [
@@ -386,6 +388,9 @@ export function Edit({ data, onActivated }: { data: PolicyData; onActivated: () 
 
   // D-026: rules that would allow what was refused or asked about before, and the phrase that saves them anyway.
   const [regression, setRegression] = useState<Regression>()
+  // D-024: a loosening waits for its phrase.
+  const [loosening, setLoosening] = useState<Loosening>()
+  const [lastConfirm, setLastConfirm] = useState<string>()
   const dirty = yaml !== data.rulesYaml
   const parts = useMemo(
     () => (reviewing ? diffLines(data.rulesYaml, yaml) : []),
@@ -401,22 +406,30 @@ export function Edit({ data, onActivated }: { data: PolicyData; onActivated: () 
     else setErrors(r.errors ?? [r.error ?? "The replay failed"])
   }
 
-  async function activate(confirm?: string) {
+  async function activate(confirm?: string, confirmLoosen?: string) {
     setBusy(true)
     setErrors(undefined)
-    const r = await api<{ hash: string }>("PUT", "/api/policy/rules", {
+    const r = await api<{ hash: string; pending?: { applyAt: string } }>("PUT", "/api/policy/rules", {
       yaml,
       baseHash: data.rulesYamlHash,
       ...(confirm ? { confirm } : {}),
+      ...(confirmLoosen ? { confirmLoosen } : {}),
     })
     setBusy(false)
     if (!r.ok) {
       const reg = regressionIn(r.detail)
       if (reg) setRegression(reg)
+      setLoosening(looseningIn(r.detail))
       setErrors(r.errors ?? [r.error ?? "The rules were not saved"])
       return
     }
     setRegression(undefined)
+    setLoosening(undefined)
+    if (r.data?.pending) {
+      toast(`Confirmed. It applies at ${new Date(r.data.pending.applyAt).toLocaleTimeString("en-GB")}, unless you cancel it.`)
+      setReviewing(false)
+      return
+    }
     toast("New rules are live")
     setReviewing(false)
     await onActivated()
@@ -439,6 +452,7 @@ export function Edit({ data, onActivated }: { data: PolicyData; onActivated: () 
             setReplay(undefined)
             setReviewing(false)
             setRegression(undefined)
+            setLoosening(undefined)
           }}
           spellCheck={false}
         />
@@ -484,8 +498,9 @@ export function Edit({ data, onActivated }: { data: PolicyData; onActivated: () 
         </section>
       ) : null}
       {regression ? (
-        <RegressionConfirm regression={regression} busy={busy} onConfirm={(p) => void activate(p)} />
+        <RegressionConfirm regression={regression} busy={busy} onConfirm={(p) => (setLastConfirm(p), void activate(p))} />
       ) : null}
+      {loosening ? <LooseningConfirm loosening={loosening} busy={busy} onConfirm={(p) => void activate(lastConfirm, p)} /> : null}
       {reviewing ? (
         <section aria-label="Diff" className="panel p-0">
           <pre className="cmd max-h-96 overflow-auto !border-0 !p-0">

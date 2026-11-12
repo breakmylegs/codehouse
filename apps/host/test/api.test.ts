@@ -7,6 +7,7 @@ import { appendRemember, PolicyEngine, PolicyStore, redact } from "@gatehouse/po
 import { AuditWriter } from "@gatehouse/shared/audit"
 import { GatehouseConfig } from "@gatehouse/shared/node"
 import { registerApi, queryAudit, regressionsOf, type AdminContext } from "../src/api.js"
+import { LooseningService } from "../src/loosening.js"
 import { HostAudit } from "../src/hostaudit.js"
 import { AI_MARK, ArtifactStore } from "../src/artifacts.js"
 import { MemoryStore } from "../src/memory.js"
@@ -279,6 +280,45 @@ describe("policy endpoints", () => {
     expect(tighter).not.toBe(p.rulesYaml)
     expect((await put({ yaml: tighter, baseHash: p.rulesYamlHash })).statusCode).toBe(200)
     expect((await get("/api/audit/verify")).ok).toBe(true)
+  })
+})
+
+describe("a second confirmation for loosening (D-024)", () => {
+  it("does not apply a loosening until the phrase is typed and ten minutes pass; a tightening applies at once", async () => {
+    let now = Date.parse("2026-11-12T10:00:00Z")
+    const notes: string[] = []
+    ctx.loosening = new LooseningService({ dataDir: path.join(root, "loosen"), audit: ctx.audit, reload: () => ctx.store.load(), notify: (t) => notes.push(t), log: () => undefined, now: () => now })
+    try {
+      const put = (body: unknown) => app.inject({ method: "PUT", url: "/api/policy/rules", payload: body as object })
+      const p = await get("/api/policy")
+      // Removing a deny rule loosens.
+      const looser = p.rulesYaml.replace(/\n  - id: outside-workspace-write\n[\s\S]*?(?=\n  - id: |\n\n)/, "")
+      expect(looser).not.toBe(p.rulesYaml)
+      const first = await put({ yaml: looser, baseHash: p.rulesYamlHash })
+      expect(first.statusCode).toBe(409)
+      expect(first.json().loosening.changes).toEqual(["the deny rule outside-workspace-write is removed or switched off"])
+      const ok = await put({ yaml: looser, baseHash: p.rulesYamlHash, confirmLoosen: "loosen" })
+      expect(ok.statusCode).toBe(200)
+      expect(ok.json().pending.applyAt).toBe("2026-11-12T10:10:00.000Z")
+      expect(fs.readFileSync(rulesPath, "utf8")).toBe(p.rulesYaml)
+      expect(notes).toHaveLength(1)
+      // Not yet; then after the cooling-off it applies.
+      now += 9 * 60_000
+      expect(await ctx.loosening.tick()).toBe(false)
+      expect(fs.readFileSync(rulesPath, "utf8")).toBe(p.rulesYaml)
+      now += 2 * 60_000
+      expect(await ctx.loosening.tick()).toBe(true)
+      expect(fs.readFileSync(rulesPath, "utf8")).toBe(looser)
+      expect((await get("/api/audit?limit=1")).records[0]).toMatchObject({ event: "policy_loosening_applied" })
+      // Putting the deny rule back only tightens: it applies at once.
+      const q = await get("/api/policy")
+      const back = await put({ yaml: p.rulesYaml, baseHash: q.rulesYamlHash })
+      expect(back.statusCode).toBe(200)
+      expect(back.json().pending).toBeUndefined()
+      expect(fs.readFileSync(rulesPath, "utf8")).toBe(p.rulesYaml)
+    } finally {
+      ctx.loosening = undefined
+    }
   })
 })
 

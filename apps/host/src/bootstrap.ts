@@ -1,4 +1,5 @@
 import { TestLocks } from "./test-locks.js"
+import { LooseningService } from "./loosening.js"
 import { explain } from "./explain.js"
 import { checkIntent } from "./intent-drift.js"
 import type { MutationExec } from "./mutation.js"
@@ -989,6 +990,18 @@ export function createHost(opts: HostOptions = {}): Host {
   // is paired.
   // Owner, 11 Nov (see sessions remotely, with their status): each session's conversation and what it is doing now,
   // kept from its stream, so the phone is told within a few seconds.
+  // D-024: a loosening of the rules waits ten minutes; the phone and push channels are told, for information.
+  const loosening = new LooseningService({
+    dataDir: gatehouseDataDir(env),
+    audit,
+    reload: () => store.load(),
+    notify: (text) => {
+      void phoneHolder.svc?.notify("notify", { title: "Rules being loosened", body: text, project: "" }).catch(() => undefined)
+      void ntfy.note("rules being loosened", text, "")
+    },
+    log,
+  })
+  loosening.start()
   // D-003: each change's evidence, kept 90 days by default, redacted first.
   const evidence = new EvidenceService({
     store: new EvidenceStore({ dir: path.join(gatehouseDataDir(env), "evidence"), redact: (t) => redactString(t, { terms: config.redactTerms }) }),
@@ -1315,6 +1328,7 @@ export function createHost(opts: HostOptions = {}): Host {
       timelineSigner: new TimelineSigner({ dir: gatehouseDataDir(env), sealer: () => sealer() }),
       anchors,
       evidence: evidence.store,
+      loosening,
       vulnSnapshot: () => vulnSnapshot.status(),
       health,
       claude: () => claudeVersion(findClaudeBinary),

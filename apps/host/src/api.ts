@@ -1,4 +1,5 @@
 import { RememberFor } from "@gatehouse/shared/ws-protocol"
+import { COOLING_OFF_MS, LOOSEN_PHRASE, looseningOf, type LooseningService } from "./loosening.js"
 import { grantLimitsFor } from "./canuse.js"
 import { createHash, randomBytes } from "node:crypto"
 import { registerAttachRoutes } from "./attach-api.js"
@@ -188,6 +189,8 @@ export interface AdminContext {
   anchors?: AnchorService
   /** D-003: the evidence packs. */
   evidence?: EvidenceStore
+  /** D-024: a loosening of the rules waits here for ten minutes. */
+  loosening?: LooseningService
   /** D-057: how the vulnerability snapshot stands, for Doctor. */
   vulnSnapshot?: () => import("./vuln-snapshot.js").SnapshotState
   /** The sealed GitHub token for a private repository. */
@@ -500,6 +503,10 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
     return { entries: sessionTimeline(records, checkpoints) }
   })
 
+  // D-024: the loosening that waits, and cancelling it.
+  app.get("/api/policy/pending", async () => ({ pending: ctx.loosening?.pending() ?? null }))
+  app.post("/api/policy/pending/cancel", async () => ({ cancelled: (await ctx.loosening?.cancel()) ?? false }))
+
   // D-031: saved questions about the audit log, answered from an index kept beside it, redacted.
   const index = new AuditIndex({ auditDir: ctx.auditDir, dir: path.join(path.dirname(path.resolve(ctx.auditDir)), "audit-index") })
   app.get("/api/audit/query", async (req, reply) => {
@@ -746,6 +753,19 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
     // D-026: a change that would allow what was refused or asked about is saved only with your typed phrase.
     const refused = await regressionGate(ctx, cand.policy, b.confirm, { from: sha(current), to: sha(b.yaml) })
     if (refused) return bad(reply, 409, refused.error, { regression: refused.regression })
+    // D-024: a loosening needs "loosen" typed, then waits ten minutes; a tightening applies at once.
+    const loose = ctx.loosening ? looseningOf(ctx.store.current, cand.policy) : []
+    if (loose.length) {
+      if (b.confirmLoosen !== LOOSEN_PHRASE)
+        return bad(reply, 409, `This loosens the rules (${loose.join("; ")}). Type "${LOOSEN_PHRASE}" to confirm; it then applies in ten minutes, and can be cancelled until then.`, {
+          loosening: { changes: loose, phrase: LOOSEN_PHRASE, minutes: COOLING_OFF_MS / 60_000 },
+        })
+      try {
+        return { ok: true, pending: await ctx.loosening!.schedule(file, b.yaml, loose) }
+      } catch (e) {
+        return bad(reply, 409, (e as Error).message)
+      }
+    }
     await writeFileAtomic(file, b.yaml)
     ctx.store.load()
     const hash = ctx.store.current?.hash ?? cand.policy.hash
