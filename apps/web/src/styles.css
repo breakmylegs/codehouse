@@ -2478,6 +2478,50 @@ li[data-resuming] {
   }
 }
 
+/* Settings: each section's (?) button and the documentation pane it opens on the right (owner, 12 Nov). */
+.settings-help-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-left: 8px;
+  vertical-align: 1px;
+  border: 1px solid var(--c-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--c-mut);
+  font: 600 11.5px var(--font-sign);
+  cursor: pointer;
+}
+.settings-help-btn:hover,
+.settings-help-btn[aria-expanded="true"] {
+  color: var(--c-acc);
+  border-color: var(--c-acc);
+}
+.settings-help {
+  align-self: start;
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+}
+@media (min-width: 1024px) {
+  .settings-help {
+    position: sticky;
+    top: 1rem;
+  }
+}
+@media (max-width: 1023px) {
+  .settings-help {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    width: min(380px, 92vw);
+    max-height: none;
+    border-radius: 0;
+  }
+}
+
 /* Settings: the list of sections beside the settings (W1-04). */
 .settings-nav-heading {
   margin: 10px 0 2px;

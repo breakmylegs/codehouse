@@ -502,6 +502,8 @@ The Relay only ever carries encrypted data. Your phone signs every answer, and t
 
 The sections come in three groups. **Preferences**: General, Account and plan, Privacy, Usage, Capabilities, Sessions, Phone and notifications. **This computer**: System, Updates, Developer. **Customize**: Skills, Connectors, Plugins, each a way to the page that holds them.
 
+Each part of a section has a **?** button beside its name. It opens a pane on the right that explains what that part is for, what each setting in it does, its default, and when a change takes effect. **Close**, Escape or the same button again closes it.
+
 **Appearance** (General) sets the theme (or following Windows), the text size and detail a conversation opens at until you change that pane, how wide a conversation runs, whether movement is reduced, and the font and size for code, files, diffs and command output. These are kept in this window only.
 
 **Your usage limits** (Usage) shows how much of your plan's 5-hour and weekly limits is used and when each resets, as the ring beside the prompt box does, with Refresh and a way to the Usage page.
