@@ -572,6 +572,10 @@ export const PendingView = z.object({
   defaultToNo: z.boolean(),
   phone: z.enum(["none", "held", "delivered", "expired"]),
   hardDeadline: z.string(),
+  /** D-014: the other paths a command would touch, from its words alone. Absent from older Hosts. */
+  touches: z
+    .array(z.object({ path: z.string(), how: z.string(), exists: z.boolean().optional() }))
+    .optional(),
   /** D-020: the stages the decision went through, and the smallest change that would alter it. Absent from older Hosts. */
   explanation: z
     .object({ trace: z.array(z.object({ stage: z.string(), found: z.string() })), change: z.string(), changeable: z.boolean() })

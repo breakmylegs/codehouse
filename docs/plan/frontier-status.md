@@ -138,7 +138,7 @@ Status values: todo, in progress, built, built safe variant, listed for decision
 
 | Id | Title | Status | Branch | Phase | Note |
 |---|---|---|---|---|---|
-| D-014 | Consequence preview | todo | | | Safe variant only |
+| D-014 | Consequence preview | built | slice/D-014-consequences | BUILD_REPORT "Frontier D-014" | Safe variant: Touches on the card from the command's words; shadow execution listed for IT and security |
 | D-019 | Earned-autonomy proposals | todo | | | |
 | D-020 | Explain why and what would change | built | slice/D-020-explain | BUILD_REPORT "Frontier D-020" | How it was decided on each card: the stages and the smallest change; the floor cannot be changed |
 | D-022 | In-turn batch approvals | decided: not built | | BUILD_REPORT "Frontier D-022" | Owner's standing rule, safety first: each call keeps its own approval; Remember covers repeats |

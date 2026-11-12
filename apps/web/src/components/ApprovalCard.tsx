@@ -481,6 +481,20 @@ export function ApprovalCard({ view }: { view: PendingView }) {
                 </dd>
               </>
             ) : null}
+            {view.touches?.length ? (
+              <>
+                {/* D-014: what else it would touch, worked out from its words; nothing ran. */}
+                <dt className="text-mut">Touches</dt>
+                <dd className="m-0 grid gap-0.5" aria-label="What else it would touch">
+                  {view.touches.map((x) => (
+                    <span key={`${x.how}:${x.path}`} className="text-[12.5px]">
+                      {x.how[0]!.toUpperCase() + x.how.slice(1)} <code className="mono [overflow-wrap:anywhere]">{x.path}</code>
+                      {x.exists ? <span className="font-semibold text-warn"> (it is there now, and would be replaced)</span> : null}
+                    </span>
+                  ))}
+                </dd>
+              </>
+            ) : null}
             <dt className="text-mut">Why</dt>
             <dd className="m-0">{req.verdict.reason}</dd>
             {view.explanation ? (
