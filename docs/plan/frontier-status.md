@@ -148,7 +148,7 @@ Status values: todo, in progress, built, built safe variant, listed for decision
 | D-087 | Interruption budget | built | slice/D-087-interruptions | BUILD_REPORT "Frontier D-087" | Fewer interruptions in Settings: finished sessions, digest and notes as one summary; requests and errors at once |
 | D-088 | Adaptive explanation depth | built | slice/D-088-depth | BUILD_REPORT "Frontier D-088" | Short, Normal, Full per area; the floor always in full |
 | D-089 | Review load meter | built | slice/D-089-review-load | BUILD_REPORT "Frontier D-089" | Minutes to review in Changes; Review capacity in Settings warns above it |
-| D-091 | Narrated diffs and approvals | todo | | | |
+| D-091 | Narrated diffs and approvals | built | slice/D-091-narrated | BUILD_REPORT "Frontier D-091" | One sentence per change in a fixed order; Alt+Down and Alt+Up between changes; an NVDA run owed by the owner |
 | D-092 | Safe keyboard approvals | built | slice/D-092-keyboard | BUILD_REPORT "Frontier D-092" | High: Ctrl+Enter then Enter within 2 s; Severe still typed (U4) |
 | D-093 | Cognitive load presets | built | slice/D-093-presets | BUILD_REPORT "Frontier D-093" | Chunked plans, Calm, Fewer panels, Single-task focus in Appearance; each passes the axe scan |
 

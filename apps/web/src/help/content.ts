@@ -302,6 +302,8 @@ When a changed JavaScript or TypeScript file is named by none of the project's t
 
 **Test the tests** makes small changes to the lines the change added, one at a time, in a copy of the project, and runs its tests on each: a change they still pass with is listed, because nothing tests that line properly. **Write a test that catches it** asks Claude for such a test; while it works, a change to anything but a test file waits for you, and the small change is tried again when it finishes.
 
+With a screen reader, each changed file is read as one sentence: its place, the file, the kind of change, the lines and the risk. Alt+Down and Alt+Up move between them.
+
 When the change touches a lockfile, **Download the SBOM of these changes** saves a CycloneDX file of each dependency it adds, upgrades or removes, made on this computer from the lockfiles before and after, with nothing run or fetched.
 
 **Terminal**
