@@ -163,12 +163,12 @@ Status values: todo, in progress, built, built safe variant, listed for decision
 | D-074 | Behaviour regression for Claude Code upgrades | todo | | | |
 | D-076 | Cost per outcome | built | slice/D-076-outcomes | BUILD_REPORT "Frontier D-076, D-100, D-078 and D-090" | Whole cost over edits that stayed; undone edits, hunks and reruns inside the figure |
 | D-100 | Estimates from history | built | slice/D-076-outcomes | BUILD_REPORT "Frontier D-076, D-100, D-078 and D-090" | 10th to 90th percentile with the sample size; under five sessions, not enough history |
-| D-077 | Context efficiency report | todo | | | |
+| D-077 | Context efficiency report | built | slice/D-077-instruction-health | BUILD_REPORT "Frontier D-077, D-082 and D-083" | CLAUDE.md blocks whose code spans no tool call of the session used |
 | D-078 | Claim calibration score | built | slice/D-076-outcomes | BUILD_REPORT "Frontier D-076, D-100, D-078 and D-090" | Per model, Verified over Verified and Contradicted |
 | D-079 | Codebase tours | todo | | | |
 | D-081 | Why is this code like this | todo | | | |
-| D-082 | Stale instruction detector | todo | | | |
-| D-083 | Ubiquitous language glossary | todo | | | |
+| D-082 | Stale instruction detector | built | slice/D-077-instruction-health | BUILD_REPORT "Frontier D-077, D-082 and D-083" | Files not on disk and names in no source file, from the instructions' code spans |
+| D-083 | Ubiquitous language glossary | built | slice/D-077-instruction-health | BUILD_REPORT "Frontier D-077, D-082 and D-083" | Words of exported names and file names; built-in synonym groups flag a clash |
 | D-084 | Adversarial pair | todo | | | |
 | D-086 | Local judge for claims | todo | | | |
 | D-090 | Measured time panel | built | slice/D-076-outcomes | BUILD_REPORT "Frontier D-076, D-100, D-078 and D-090" | Claude's time per task here against the owner's baseline; local only |

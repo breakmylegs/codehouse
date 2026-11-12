@@ -1,4 +1,6 @@
 import { RubberStamp } from "./rubber-stamp.js"
+import { exportsOf } from "./api-surface.js"
+import { glossary, instructionBlocks, staleMentions, unreferencedBlocks } from "./project-knowledge.js"
 import { applyLesson, lessons } from "./undo-learning.js"
 import { outcomesReport, recentAudit } from "./outcomes.js"
 import { affectedTests, capabilitiesTouched, deadExports, personalFlows, readCapabilities, removalSlices } from "./code-insights.js"
@@ -1009,7 +1011,18 @@ export class HostServer {
           }
         }
         const dead = await deadExports(s.cwd, sources)
+        // D-083: the words of the exported names and the file names.
+        const identifiers: string[] = []
+        for (const x of sources.slice(0, 200))
+          try {
+            identifiers.push(...(await exportsOf(x, fs.readFileSync(path.join(s.cwd, x), "utf8"))).keys())
+          } catch {
+            // gone
+          }
         return {
+          stale: staleMentions(s.cwd, files),
+          unreferenced: unreferencedBlocks(instructionBlocks(s.cwd, files), recentAudit(a.admin?.auditDir, 1), s.id),
+          glossary: glossary(sources, identifiers),
           capabilities: capabilitiesTouched(readCapabilities(s.cwd), changed),
           personal: { draft: true, flows: flows.slice(0, 100) },
           dead: { slices: removalSlices(dead).slice(0, 10), total: dead.length },
