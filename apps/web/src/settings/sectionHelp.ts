@@ -289,7 +289,7 @@ export const SECTION_HELP: Record<string, SectionHelp> = {
     ],
     notes: [
       "Pictures cannot be redacted. Browser tools says so too.",
-      "Add the names and words you would not want in a log or on a phone screen. A word that is not on the list is not hidden.",
+      "Codehouse also takes out secrets by itself wherever this list applies, such as tokens, keys and passwords it recognises. This list is for your own words, such as names it cannot know are private: a word that is not on the list and is not a recognised secret is not hidden.",
     ],
   },
   "sessions|Other AI providers": {
