@@ -12,6 +12,7 @@ import { Projects } from "../src/surfaces/Projects"
 import { Settings } from "../src/surfaces/Settings"
 import { Workspace } from "../src/surfaces/Workspace"
 import { setScreenReaderMode } from "../src/lib/screenReader"
+import { DEFAULT_APPEARANCE, PRESETS, saveAppearance } from "../src/lib/appearance"
 import { useStore } from "../src/store"
 
 vi.mock("sonner", () => ({
@@ -120,6 +121,26 @@ describe("the accessibility scan", () => {
       // Let the first loads settle.
       await screen.findAllByRole("button")
       expect(await problems()).toEqual([])
+    })
+
+  // D-093: each cognitive load preset, on a session with a plan in progress.
+  for (const preset of PRESETS.filter((p) => p !== "none"))
+    it(`finds nothing wrong on a session with the ${preset} preset`, async () => {
+      saveAppearance({ ...DEFAULT_APPEARANCE, preset })
+      expect(document.documentElement.dataset.preset).toBe(preset)
+      useStore.setState({
+        transcripts: {
+          s1: {
+            items: [{ id: "u1", kind: "user", text: "Fix the login" }],
+            todos: Array.from({ length: 6 }, (_, i) => ({ content: `Step ${i + 1}`, status: i === 0 ? "in_progress" : "pending", activeForm: `Doing step ${i + 1}` })),
+            seq: 2,
+          },
+        } as never,
+      })
+      render(<Workspace />)
+      await screen.findAllByRole("button")
+      expect(await problems()).toEqual([])
+      saveAppearance(DEFAULT_APPEARANCE)
     })
 
   it("finds nothing wrong on a session in screen reader mode", async () => {

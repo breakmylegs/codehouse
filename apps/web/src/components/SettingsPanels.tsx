@@ -119,6 +119,20 @@ export function AppearancePanel() {
           </select>
         )}
       </Row>
+      <Row
+        label="Fewer things at once"
+        help="Chunked plans shows three steps at a time. Calm turns movement off. Fewer panels hides the side panels. Single-task focus keeps to one session: no session list or side panels, plans in chunks, no movement."
+      >
+        {(id) => (
+          <select id={id} className="field w-auto" value={a.preset} onChange={(e) => set({ preset: e.target.value as Appearance["preset"] })}>
+            <option value="none">As usual</option>
+            <option value="chunked">Chunked plans</option>
+            <option value="calm">Calm</option>
+            <option value="fewer">Fewer panels</option>
+            <option value="focus">Single-task focus</option>
+          </select>
+        )}
+      </Row>
       <Row label="Motion" help="Reduce turns off movement and animation, whatever Windows says.">
         {(id) => (
           <select
