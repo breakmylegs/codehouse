@@ -1,4 +1,5 @@
 import { RubberStamp } from "./rubber-stamp.js"
+import { applyLesson, lessons } from "./undo-learning.js"
 import { outcomesReport, recentAudit } from "./outcomes.js"
 import { affectedTests, capabilitiesTouched, deadExports, personalFlows, readCapabilities, removalSlices } from "./code-insights.js"
 import { hotspots, taxonomy } from "./failures.js"
@@ -1014,6 +1015,32 @@ export class HostServer {
           dead: { slices: removalSlices(dead).slice(0, 10), total: dead.length },
           affectedTests: affectedTests(await updateGraph(s.cwd, files), changed),
         }
+      }
+      case "undo_lessons": {
+        const s = this.#session(cmd.sessionId)
+        return { lessons: lessons(s.cwd, s.project, recentAudit(a.admin?.auditDir)) }
+      }
+      case "undo_lesson_apply": {
+        // D-073: the line is written and nothing else; D-059 then holds the project until you approve the diff.
+        const s = this.#session(cmd.sessionId)
+        const lesson = lessons(s.cwd, s.project, recentAudit(a.admin?.auditDir)).find((l) => l.key === cmd.key)
+        if (!lesson) throw new CommandError("not-found", "That lesson is no longer proposed")
+        const ok = await a.audit
+          .record({
+            session: s.id,
+            event: "lesson_applied",
+            channel: "desktop",
+            tool: "instructions",
+            cwd: s.cwd,
+            project: s.project,
+            input: { key: lesson.key, line: lesson.line, count: lesson.count, evidence: lesson.evidence.map((e) => e.seq) },
+            verdict: { outcome: "allow", ruleId: "undo-lesson", reason: "You added a lesson from repeated undos or refusals to CLAUDE.md; it waits for your approval of the change.", risk: 0, decidedBy: "human-desktop", policyHash: "" },
+            latencyMs: 0,
+          })
+          .catch(() => false)
+        if (!ok) throw new CommandError("audit", "It could not be recorded, so nothing was written.")
+        await applyLesson(s.cwd, lesson)
+        return { applied: lesson.key }
       }
       case "outcomes": {
         const s = this.#session(cmd.sessionId)
