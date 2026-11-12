@@ -1,4 +1,5 @@
 import { TestLocks } from "./test-locks.js"
+import { explain } from "./explain.js"
 import { checkIntent } from "./intent-drift.js"
 import type { MutationExec } from "./mutation.js"
 import { VulnCommitGuard, VulnSnapshot } from "./vuln-snapshot.js"
@@ -210,6 +211,8 @@ export function createHost(opts: HostOptions = {}): Host {
   )
   const phoneHolder: { svc?: PhoneService } = {}
   const broker = new Broker({
+    // D-020: each request says why it was decided so and what would change it.
+    explain: (v) => explain(v, store.current),
     phone: {
       deliver: (r) =>
         phoneHolder.svc

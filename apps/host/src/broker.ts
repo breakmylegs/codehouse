@@ -70,6 +70,8 @@ export interface BrokerRequestSpec {
 
 export interface PendingView {
   request: EscalationRequest
+  /** D-020: why it was decided so, stage by stage, and what would change it. Desktop only. */
+  explanation?: import("./explain.js").Explanation
   rawInput: Record<string, unknown>
   defaultToNo: boolean
   phone: "none" | "held" | "delivered" | "expired"
@@ -90,6 +92,8 @@ export interface BrokerOptions {
   phone?: PhoneChannel
   /** Makes the redacted copy of the input that the phone and the audit see (invariant 12). */
   redact: <T>(value: T) => T
+  /** D-020: the decision explained, for the desktop. */
+  explain?: (verdict: import("@gatehouse/shared").Verdict) => import("./explain.js").Explanation
   now?: () => Date
 }
 
@@ -183,6 +187,7 @@ export class Broker extends EventEmitter<BrokerEvents> {
       defaultToNo: spec.defaultToNo === true,
       phone: "none",
       hardDeadline: hardDeadline.toISOString(),
+      ...(this.#opts.explain ? { explanation: this.#opts.explain(spec.verdict) } : {}),
     }
 
     return new Promise<Resolution>((resolve) => {

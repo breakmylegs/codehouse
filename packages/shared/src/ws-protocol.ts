@@ -572,6 +572,10 @@ export const PendingView = z.object({
   defaultToNo: z.boolean(),
   phone: z.enum(["none", "held", "delivered", "expired"]),
   hardDeadline: z.string(),
+  /** D-020: the stages the decision went through, and the smallest change that would alter it. Absent from older Hosts. */
+  explanation: z
+    .object({ trace: z.array(z.object({ stage: z.string(), found: z.string() })), change: z.string(), changeable: z.boolean() })
+    .optional(),
 })
 export type PendingView = z.infer<typeof PendingView>
 
