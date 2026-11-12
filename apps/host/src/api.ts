@@ -1,4 +1,5 @@
 import { RememberFor } from "@gatehouse/shared/ws-protocol"
+import { trackRecords } from "./autonomy.js"
 import { COOLING_OFF_MS, LOOSEN_PHRASE, looseningOf, type LooseningService } from "./loosening.js"
 import { grantLimitsFor } from "./canuse.js"
 import { createHash, randomBytes } from "node:crypto"
@@ -501,6 +502,38 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
     const cwd = records.find((r) => r.cwd)?.cwd
     const checkpoints = cwd ? await listCheckpoints(cwd, session).catch(() => []) : []
     return { entries: sessionTimeline(records, checkpoints) }
+  })
+
+  // D-019: each project's track record, and whether it has earned a proposal; a proposal is recorded once a week.
+  const proposed = new Map<string, number>()
+  app.get("/api/autonomy", async () => {
+    const all: AuditRecord[] = []
+    for (const file of listAuditFiles(ctx.auditDir).slice(-2))
+      for (const raw of fs.readFileSync(path.join(ctx.auditDir, file), "utf8").split("\n")) {
+        if (!raw) continue
+        try {
+          const r = AuditRecord.safeParse(JSON.parse(raw))
+          if (r.success) all.push(r.data)
+        } catch {
+          // a damaged line
+        }
+      }
+    const projects = trackRecords(all)
+    for (const p of projects.filter((x) => x.earned)) {
+      if (Date.now() - (proposed.get(p.project) ?? 0) < 7 * 86_400_000) continue
+      proposed.set(p.project, Date.now())
+      await ctx.audit.record({
+        session: "desktop",
+        event: "autonomy_raise_proposed",
+        channel: "host",
+        tool: "policy",
+        project: p.project,
+        input: { allowed: p.allowed, undone: p.undone, floorHits: p.floorHits, verified: p.verified, sealedPasses: p.sealedPasses },
+        verdict: { outcome: "allow", ruleId: "earned-autonomy", reason: `Codehouse proposed raising the default level one step, from ${p.project}'s record: ${p.why}`, risk: 0, decidedBy: "rules", policyHash: ctx.store.current?.hash ?? "" },
+        latencyMs: 0,
+      })
+    }
+    return { projects: projects.slice(0, 20) }
   })
 
   // D-024: the loosening that waits, and cancelling it.

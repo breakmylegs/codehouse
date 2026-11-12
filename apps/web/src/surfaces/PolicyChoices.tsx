@@ -144,6 +144,14 @@ export function PolicyChoices({ onAdvanced }: { onAdvanced: () => void }) {
     }
   }, [lib, roots])
 
+  // D-019: the projects whose record has earned a proposal, and the one a raise is from.
+  const [earned, setEarned] = useState<Array<{ project: string; why: string }>>([])
+  const [raising, setRaising] = useState<string>()
+  useEffect(() => {
+    void api<{ projects: Array<{ project: string; why: string; earned: boolean }> }>("GET", "/api/autonomy").then((r) =>
+      setEarned(r.ok ? (r.data?.projects ?? []).filter((p) => p.earned) : []),
+    )
+  }, [])
   const [loose, setLoose] = useState<{ loosening: Loosening; next: UserRulesShape; said: string; before: UserRulesShape; confirm?: string }>()
   // D-026: a choice that would allow what was refused or asked about waits here for the typed phrase.
   const [pending, setPending] = useState<{
@@ -154,9 +162,16 @@ export function PolicyChoices({ onAdvanced }: { onAdvanced: () => void }) {
   }>()
   async function save(next: UserRulesShape, said: string, before: UserRulesShape, confirm?: string, loosen?: string) {
     setBusy(true)
-    const q = [confirm ? `confirm=${encodeURIComponent(confirm)}` : "", loosen ? `loosen=${encodeURIComponent(loosen)}` : ""].filter(Boolean).join("&")
+    const q = [
+      confirm ? `confirm=${encodeURIComponent(confirm)}` : "",
+      loosen ? `loosen=${encodeURIComponent(loosen)}` : "",
+      raising ? `autonomy=${encodeURIComponent(raising)}` : "",
+    ]
+      .filter(Boolean)
+      .join("&")
     const r = await api<{ pending?: { applyAt: string } }>("PUT", q ? `/api/library?${q}` : "/api/library", next)
     setBusy(false)
+    if (r.ok) setRaising(undefined)
     const reg = r.ok ? undefined : regressionIn(r.detail)
     setPending(reg ? { regression: reg, next, said, before } : undefined)
     // D-024: a loosening waits for its phrase, then ten minutes.
@@ -217,9 +232,34 @@ export function PolicyChoices({ onAdvanced }: { onAdvanced: () => void }) {
   }
 
   const groups = [...new Set(CHOICES.map((c) => c.group))]
+  // D-019: the next level up, if there is one.
+  const nextLevel = LEVELS[LEVELS.findIndex((x) => x.id === level) + 1]
 
   return (
     <div className="grid max-w-[920px] gap-8">
+      {earned.length && nextLevel && level ? (
+        <section aria-label="Earned autonomy" className="panel grid gap-2 p-4 text-[13.5px]">
+          <h2 className="m-0 text-[15px]">Raise the level to {nextLevel.label}?</h2>
+          <p className="m-0">
+            {earned[0]!.project}: {earned[0]!.why}
+          </p>
+          <p className="m-0 text-mut">
+            Nothing changes unless you choose it. Raising loosens the rules, so it asks you to type a phrase and waits ten
+            minutes before it applies.
+          </p>
+          <button
+            type="button"
+            className="btn justify-self-start"
+            disabled={busy}
+            onClick={() => {
+              setRaising(earned[0]!.project)
+              pickLevel(nextLevel.id)
+            }}
+          >
+            Raise to {nextLevel.label}
+          </button>
+        </section>
+      ) : null}
       {loose ? (
         <LooseningConfirm
           loosening={loose.loosening}
