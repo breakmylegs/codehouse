@@ -1,4 +1,5 @@
 import { noteCommit } from "./lineage.js"
+import { leaseFrom, type Lease } from "./lease.js"
 import type { IntentCheck } from "./intent-drift.js"
 import { adrContext, readAdrs } from "./adr.js"
 import { fitnessCheck, fitnessWords, hasFitness } from "./fitness.js"
@@ -1110,6 +1111,8 @@ export class Session extends EventEmitter<SessionEvents> {
   async start(): Promise<void> {
     const d = this.#deps
     const hookDeps: SessionHookDeps = {
+      // D-023: the approved plan's lease, asked about in Auto and Accept edits.
+      lease: () => this.#lease,
       sessionId: this.id,
       cwd: this.cwd,
       sessionKind: this.#opts.kind === "chat" ? "chat" : "code",
@@ -1212,6 +1215,12 @@ export class Session extends EventEmitter<SessionEvents> {
     const canUse = createCanUseTool({
       // D-005: while a task writes a test for a surviving mutant, edits outside test files ask.
       mutantTask: () => this.#mutantTask,
+      // D-023: the approved plan's lease, and setting it when a plan is approved.
+      lease: () => this.#lease,
+      onPlanApproved: (plan: string) => {
+        this.#lease = leaseFrom(plan)
+        this.emit("state", this.info())
+      },
       // D-036: and while it writes its tests first.
       testsFirst: () => this.#testsFirst,
       sessionId: this.id,
@@ -1582,6 +1591,9 @@ export class Session extends EventEmitter<SessionEvents> {
   memoryGiven(): Array<{ id: string; scope: string; topic: string; text: string }> {
     return this.#memoryGiven.map((m) => ({ ...m }))
   }
+
+  /** D-023: the lease the approved plan gives, in Auto and Accept edits. */
+  #lease: Lease | undefined
 
   /** D-040: the last intent check, and the drift it found. */
   #intentAt = 0

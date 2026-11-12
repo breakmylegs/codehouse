@@ -5,6 +5,7 @@ import {
   withProvenance,
   type Provenance,
 } from "./provenance.js"
+import { leaseReason, outsideLease, type Lease } from "./lease.js"
 import { apiBreak, apiReason } from "./api-surface.js"
 import { adrContradictions, adrReason, readAdrs } from "./adr.js"
 import { archCheck, archReason } from "./architecture.js"
@@ -111,6 +112,8 @@ export interface SessionHookDeps {
   locks?: Pick<TestLocks, "touched" | "repin">
   /** D-062: the Severe findings in what a commit would add; in Auto and Accept edits such a commit is asked about. */
   sast?: Pick<SastCommitGuard, "severe">
+  /** D-023: the lease an approved plan gives; outside it, a call in these modes is asked about. */
+  lease?: () => Lease | undefined
   /** D-057: the same for dependency versions the vulnerability snapshot lists. */
   vulns?: Pick<VulnCommitGuard, "matches">
   lockedCalls?: Map<string, string[]>
@@ -286,6 +289,12 @@ export function createFloorHook(deps: SessionHookDeps): HookCallback {
         deps.onDecision?.(input.tool_use_id, verdict)
         if (verdict.outcome === "deny")
           return denyOutput(`${verdict.reason} (rule ${verdict.ruleId})`)
+        // D-023: and a call outside the approved plan's lease.
+        const lease = deps.lease?.()
+        if (lease) {
+          const why = outsideLease(lease, deps.projectRoot ?? cwd, input.tool_name, toolInput)
+          if (why) return askOutput(leaseReason(why))
+        }
         // D-041: so does an edit that breaks the project's architecture rules, and (D-044) one against an ADR.
         if (["Edit", "Write", "MultiEdit"].includes(input.tool_name)) {
           const root = deps.projectRoot ?? cwd
