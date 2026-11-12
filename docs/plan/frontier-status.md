@@ -152,7 +152,7 @@ Status values: todo, in progress, built, built safe variant, listed for decision
 |---|---|---|---|---|---|
 | D-072 | Failure taxonomy | built | slice/D-072-failures | BUILD_REPORT "Frontier D-072 and D-069" | Six classes per project and model; tool failures now recorded as tool_failed |
 | D-069 | Hotspot map | built | slice/D-072-failures | BUILD_REPORT "Frontier D-072 and D-069" | Churn, complexity and agent failures per file |
-| D-032 | Agent-aware build provenance | todo | | | |
+| D-032 | Agent-aware build provenance | built | slice/D-032-slsa | BUILD_REPORT "Frontier D-032" | provenance.intoto.json with each release; sessions, approvals, evidence packs; never holds a release up |
 | D-047 | Capability map | todo | | | |
 | D-049 | NFR budgets | todo | | | |
 | D-051 | Personal data flow map | todo | | | |

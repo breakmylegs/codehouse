@@ -38,6 +38,9 @@ import {
 import { writeZip } from "../apps/host/src/update/zip.js"
 import { RELEASE_KEYS } from "../apps/host/src/update/manifest.js"
 import { redact } from "@gatehouse/policy"
+import { AuditRecord, listAuditFiles } from "@gatehouse/shared/audit"
+import { auditDir } from "@gatehouse/shared/node"
+import { provenance, type CommitNote } from "../apps/host/src/slsa.js"
 import { AuditWriter } from "@gatehouse/shared/audit"
 import { auditDir } from "@gatehouse/shared/node"
 import {
@@ -259,6 +262,7 @@ if (cmd === "version") {
   )
   console.log(`[release] ${v.version}: ${made.files.length} files in ${path.resolve(b)}`)
 } else if (cmd === "ship") {
+  const shipStarted = new Date()
   const key = releaseKey()
   const v = currentVersion()
   if (v.version.includes("-")) throw new Error(`${v.version}: commit your changes first.`)
@@ -364,6 +368,16 @@ if (cmd === "version") {
     ...fs.readFileSync(path.join(out, "routes.txt"), "utf8").split(/\r?\n/).filter(Boolean),
     ...fs.readdirSync(out).filter((f) => /^codeh-.*\.zip$/.test(f)),
   ].map((f) => path.join(out, f))
+  // D-032: the SLSA provenance statement, naming the sessions, approvals and evidence packs behind this release. A
+  // failure is said and the release goes on: it must never hold up an update.
+  try {
+    const p = path.join(out, "provenance.intoto.json")
+    fs.writeFileSync(p, JSON.stringify(releaseProvenance(files, v.version, undefined, shipStarted), null, 1) + "
+")
+    files.push(p)
+  } catch (e) {
+    console.log(`[release] no provenance statement: ${(e as Error).message}`)
+  }
   step("publish", "gh", [
     "release",
     "create",
@@ -403,4 +417,57 @@ if (cmd === "version") {
     "Usage: tsx scripts/release.ts version | stamp <dir> | publish <dir> <out> | ship [--skip-tests] | allow-skip-tests <why>",
   )
   process.exit(2)
+}
+
+/** D-032: the statement for a release, from the commits since the last one and their D-030 notes, and the audit log. */
+function releaseProvenance(files: string[], version: string, previous: string | undefined, started: Date): Record<string, unknown> {
+  // The last release's tag: HEAD is not tagged yet, so it is the newest tag behind it.
+  let since = previous
+  if (!since)
+    try {
+      since = git("describe", "--tags", "--abbrev=0", "--match", "v*", "HEAD")
+    } catch {
+      since = undefined
+    }
+  const commits = git("log", "--format=%H", ...(since ? [`${since}..HEAD`] : ["-n", "200"])).split(/\r?\n/).filter(Boolean)
+  const notes: CommitNote[] = []
+  for (const c of commits) {
+    let text: string
+    try {
+      text = execFileSync("git", ["notes", "--ref=codehouse", "show", c], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
+    } catch {
+      continue
+    }
+    try {
+      const n = JSON.parse(text) as { codehouse?: number; session?: string; auditSeq?: number; auditHash?: string; evidence?: string }
+      if (n.codehouse === 1 && n.session && typeof n.auditSeq === "number" && n.auditHash)
+        notes.push({ commit: c, session: n.session, auditSeq: n.auditSeq, auditHash: n.auditHash, ...(n.evidence ? { evidence: n.evidence } : {}) })
+    } catch {
+      // not a Codehouse note
+    }
+  }
+  const records: AuditRecord[] = []
+  const dir = auditDir()
+  if (notes.length && fs.existsSync(dir))
+    for (const file of listAuditFiles(dir).slice(-3))
+      for (const raw of fs.readFileSync(path.join(dir, file), "utf8").split("\n")) {
+        if (!raw) continue
+        try {
+          const r = AuditRecord.safeParse(JSON.parse(raw))
+          if (r.success) records.push(r.data)
+        } catch {
+          // a damaged line
+        }
+      }
+  return provenance({
+    files,
+    version,
+    commit: git("rev-parse", "HEAD"),
+    repository: `https://github.com/${REPO}`,
+    ...(since ? { previous: since } : {}),
+    notes,
+    records,
+    startedOn: started,
+    finishedOn: new Date(),
+  })
 }
