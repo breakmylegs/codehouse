@@ -131,6 +131,34 @@ describe("ApprovalCard", () => {
     expect(screen.getByRole("button", { name: /^Allow once/ })).toBeEnabled()
   })
 
+  it("needs a two-key chord to allow a High request by keyboard: no single key allows it (D-092)", async () => {
+    render(<ApprovalCard view={view()} />)
+    await allowReady()
+    const box = screen.getByLabelText("What will run")
+    // One Ctrl+Enter only arms it, and says so.
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true })
+    expect(sent).toEqual([])
+    expect(screen.getByText("Press Enter within 2 seconds to allow this High request.")).toBeInTheDocument()
+    // Enter on its own, not after the chord, allows nothing; after it, within the time, it allows.
+    fireEvent.keyDown(box, { key: "Enter" })
+    await waitFor(() => expect(sent).toEqual([{ type: "approve", requestId: "req-1", opened: true, shownMs: expect.any(Number) }]))
+    sent.length = 0
+    cleanup()
+    render(<ApprovalCard view={view({ id: "req-2" })} />)
+    await allowReady()
+    const box2 = screen.getByLabelText("What will run")
+    fireEvent.keyDown(box2, { key: "Enter" })
+    expect(sent).toEqual([])
+    // Too late: Ctrl+Enter, then Enter after more than two seconds, allows nothing.
+    const now = vi.spyOn(Date, "now")
+    now.mockReturnValue(1_000_000)
+    fireEvent.keyDown(box2, { key: "Enter", ctrlKey: true })
+    now.mockReturnValue(1_002_500)
+    fireEvent.keyDown(box2, { key: "Enter" })
+    now.mockRestore()
+    expect(sent).toEqual([])
+  })
+
   it("asks you to type allow before a Severe request is allowed, by button or keys (U4)", async () => {
     render(<ApprovalCard view={view({ verdict: { ...view().request.verdict, risk: 92 } })} />)
     await allowReady()

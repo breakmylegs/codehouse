@@ -148,7 +148,7 @@ Status values: todo, in progress, built, built safe variant, listed for decision
 | D-088 | Adaptive explanation depth | todo | | | |
 | D-089 | Review load meter | todo | | | |
 | D-091 | Narrated diffs and approvals | todo | | | |
-| D-092 | Safe keyboard approvals | todo | | | U4 built typed confirmation for Severe |
+| D-092 | Safe keyboard approvals | built | slice/D-092-keyboard | BUILD_REPORT "Frontier D-092" | High: Ctrl+Enter then Enter within 2 s; Severe still typed (U4) |
 | D-093 | Cognitive load presets | todo | | | |
 
 ## Wave 5: analytics, knowledge, multi-model and health

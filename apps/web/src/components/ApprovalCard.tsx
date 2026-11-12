@@ -37,6 +37,8 @@ const PHONE_TEXT: Record<PendingView["phone"], string> = {
 
 /** U4: the risk bands that slow Allow down: High waits a moment, Severe asks you to type "allow". */
 export const HIGH_RISK = 70
+/** D-092: how long after Ctrl+Enter the Enter that completes the chord counts. */
+export const CHORD_MS = 2000
 export const SEVERE_RISK = 85
 export const HIGH_DELAY_MS = 1000
 
@@ -106,6 +108,13 @@ export function ApprovalCard({ view }: { view: PendingView }) {
   // that appears under your cursor or hands is not allowed by the click or keys meant for something else; Severe asks
   // you to type "allow" first, which a keyboard, a mouse and a screen reader can all do.
   const high = req.kind === "permission" && req.verdict.risk >= HIGH_RISK
+  // D-092: when Ctrl+Enter was pressed on a High request; Enter within CHORD_MS then allows it.
+  const [chordAt, setChordAt] = useState<number>()
+  useEffect(() => {
+    if (chordAt === undefined) return
+    const t = setTimeout(() => setChordAt(undefined), CHORD_MS)
+    return () => clearTimeout(t)
+  }, [chordAt])
   const severe = req.kind === "permission" && req.verdict.risk >= SEVERE_RISK
   const [ready, setReady] = useState(!high)
   const [confirming, setConfirming] = useState<"allow" | "edited">()
@@ -233,10 +242,23 @@ export function ApprovalCard({ view }: { view: PendingView }) {
   // prompt can never approve something.
   function onKeyDown(e: React.KeyboardEvent) {
     if (busy || resolved || !connected) return
+    // D-092: High and Severe by keyboard take a chord: Ctrl+Enter, then Enter within two seconds. No single key allows.
+    if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && panel === "none" && chordAt !== undefined) {
+      e.preventDefault()
+      const inTime = Date.now() - chordAt <= CHORD_MS
+      setChordAt(undefined)
+      if (inTime) void allow()
+      return
+    }
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && panel === "none") {
       e.preventDefault()
+      if (high && !severe) {
+        setChordAt(Date.now())
+        return
+      }
       void allow()
     } else if (e.key === "Escape") {
+      setChordAt(undefined)
       e.preventDefault()
       if (panel !== "none") setPanel("none")
       else void deny()
@@ -445,6 +467,14 @@ export function ApprovalCard({ view }: { view: PendingView }) {
                       Unknown effects: {u}
                     </span>
                   ))}
+                </dd>
+              </>
+            ) : null}
+            {chordAt !== undefined ? (
+              <>
+                <dt className="sr-only">Keyboard</dt>
+                <dd role="status" className="m-0 font-semibold">
+                  Press Enter within 2 seconds to allow this High request.
                 </dd>
               </>
             ) : null}
