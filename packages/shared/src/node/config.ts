@@ -358,6 +358,8 @@ function build(loose: boolean) {
       .object({ thresholds: z.record(z.string().max(120), z.number().int().min(0).max(100)).optional() })
       .passthrough()
       .optional(),
+    /** D-089: the minutes of reviewing you have an hour; a session making more is warned about. Absent: no warning. */
+    reviewCapacityMinutes: z.number().int().min(0).max(600).optional(),
     /** D-087: send the notices that can wait as one summary this often, in minutes. Absent or 0: each at once. */
     noticeBatchMinutes: z.number().int().min(0).max(240).optional(),
     /** D-003: how long change evidence packs are kept. Absent: 90 days. */

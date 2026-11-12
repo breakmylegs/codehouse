@@ -66,6 +66,7 @@ interface Config {
   allowedLicences?: string[]
   evidence?: { retentionDays: number }
   noticeBatchMinutes?: number
+  reviewCapacityMinutes?: number
   dataClassification?: { default?: string; projects?: Record<string, string> }
   outputStyle?: string
   worktreeLocation?: { where: "beside" | "inside" | "folder"; folder?: string }
@@ -140,6 +141,8 @@ interface Values {
   evDays: string
   /** D-087: minutes between summaries of the notices that can wait; "0" sends each at once. */
   batch: string
+  /** D-089: minutes of reviewing an hour, or "" for no warning. */
+  reviewCap: string
   /** D-085: each project's classification, one "folder: level" to a line, and the default. */
   dcProjects: string
   dcDefault: string
@@ -207,6 +210,7 @@ function valuesOf(d: SettingsData): Values {
     licences: (c.allowedLicences ?? []).join("\n"),
     evDays: String(c.evidence?.retentionDays ?? 90),
     batch: String(c.noticeBatchMinutes ?? 0),
+    reviewCap: c.reviewCapacityMinutes ? String(c.reviewCapacityMinutes) : "",
     dcProjects: Object.entries(c.dataClassification?.projects ?? {})
       .map(([k, v]) => `${k}: ${v}`)
       .join("\n"),
@@ -321,6 +325,10 @@ function bodyOf(d: SettingsData, v: Values): Record<string, unknown> {
   const licences = lines(v.licences)
   if (licences.length) body.allowedLicences = licences
   else delete body.allowedLicences
+  // D-089: absent is no warning.
+  const cap = Math.round(Number(v.reviewCap))
+  if (v.reviewCap.trim() && cap > 0) body.reviewCapacityMinutes = cap
+  else if (d.saved.reviewCapacityMinutes !== undefined) body.reviewCapacityMinutes = 0
   // D-087: absent is each at once, so nothing is written until it is changed.
   const batch = Number(v.batch)
   if (batch > 0) body.noticeBatchMinutes = batch
@@ -433,6 +441,7 @@ export const DEFAULT_VALUES: Values = {
   licences: "",
   evDays: "90",
   batch: "0",
+  reviewCap: "",
   dcProjects: "",
   dcDefault: "internal",
   effortCap: "",
@@ -712,6 +721,7 @@ export function Settings() {
   const licChanged = differs(v, ["licences"])
   const evChanged = differs(v, ["evDays"])
   const batchChanged = differs(v, ["batch"])
+  const capChanged = differs(v, ["reviewCap"])
   const dcChanged = differs(v, ["dcProjects", "dcDefault"])
   const effortChanged = differs(v, ["effortCap"])
   const styleChanged = differs(v, ["style"])
@@ -1323,6 +1333,15 @@ export function Settings() {
                   value={v.licences}
                   onChange={(e) => change({ licences: e.target.value }, "Licences")}
                 />
+              </Field>
+            </Group>
+
+            <Group section="sessions" title="Review capacity" gap="gap-2" changed={capChanged}>
+              <Field
+                label="Minutes of reviewing you have an hour"
+                help="Changes shows about how long each change takes to review. With a number here, it warns when a session makes more than that an hour. Empty: no warning."
+              >
+                <input className="field w-28" inputMode="numeric" value={v.reviewCap} onChange={(e) => change({ reviewCap: e.target.value.replace(/[^0-9]/g, "") }, "Review capacity")} />
               </Field>
             </Group>
 

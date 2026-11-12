@@ -1,5 +1,6 @@
 import { RubberStamp } from "./rubber-stamp.js"
 import { NEVER_AUTO_APPROVED } from "./canuse.js"
+import { estimateReview, overCapacity } from "./review-load.js"
 import { arc42, deploymentFiles } from "./arc42.js"
 import { decisionsIn, draftAdr, nextNumber, readAdrs, writeAdr } from "./adr.js"
 import { draftMarkdown, threatDelta } from "./threat-delta.js"
@@ -994,7 +995,14 @@ export class HostServer {
           .filter((x) => x.change === "modified" && /\.[cm]?[jt]sx?$/i.test(x.path) && !TEST_FILE.test(x.path))
           .map((x) => x.path)
           .filter((p) => looksUntested(s.cwd, p, tests))
-        return { findings, untested }
+        // D-089: about how long the change takes to review, and whether it comes faster than you can review.
+        const auditDir = a.admin?.auditDir
+        const risk = auditDir
+          ? Math.max(0, ...sessionRecords(auditDir, s.id).filter((r) => Date.parse(r.ts) >= Date.parse(c.since.createdAt)).map((r) => r.verdict.risk))
+          : 0
+        const review = estimateReview({ files: c.files, risk, findings: findings.length })
+        const warning = overCapacity(review, c.since.createdAt, Date.now(), a.admin?.config().reviewCapacityMinutes)
+        return { findings, untested, review: { ...review, ...(warning ? { warning } : {}) } }
       }
       case "requirement_impact": {
         const s = this.#session(cmd.sessionId)

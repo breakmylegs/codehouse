@@ -24,6 +24,13 @@ import { send, useStore } from "../store"
 const LOCKFILE =
   /(^|[\\/])(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|cargo\.lock|poetry\.lock|uv\.lock|go\.sum|composer\.lock|packages\.lock\.json|pipfile\.lock|gemfile\.lock)$/i
 
+/** D-089: the review estimate, as apps/host/src/review-load.ts gives it. */
+interface Review {
+  minutes: number
+  basis: string
+  warning?: string
+}
+
 /** D-039: a changed requirement and what it is linked to. */
 interface Impact {
   id: string
@@ -126,6 +133,8 @@ export function ChangesPane({ sessionId, cwd }: { sessionId: string; cwd: string
   const [findings, setFindings] = useState<Finding[]>([])
   // D-066 and D-006: changed files nothing tests, and what replaying their captured behaviour found.
   const [untested, setUntested] = useState<string[]>([])
+  // D-089: how long the change takes to review.
+  const [review, setReview] = useState<Review>()
   const [untraced, setUntraced] = useState<Untraced[]>([])
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [impacts, setImpacts] = useState<Impact[]>([])
@@ -148,6 +157,7 @@ export function ChangesPane({ sessionId, cwd }: { sessionId: string; cwd: string
     const f = await send({ type: "change_findings", sessionId, ...(ref ? { ref } : {}) })
     setFindings(f.ok ? ((f.data as { findings?: Finding[] } | undefined)?.findings ?? []) : [])
     setUntested(f.ok ? ((f.data as { untested?: string[] } | undefined)?.untested ?? []) : [])
+    setReview(f.ok ? (f.data as { review?: Review } | undefined)?.review : undefined)
     // D-034: hunks neither the plan nor a requirement accounts for.
     const sc = await send({ type: "scope", sessionId, ...(ref ? { ref } : {}) })
     setUntraced(sc.ok ? ((sc.data as { unrequested?: Untraced[] } | undefined)?.unrequested ?? []) : [])
@@ -367,6 +377,12 @@ export function ChangesPane({ sessionId, cwd }: { sessionId: string; cwd: string
                 ))}
               </ul>
             </section>
+          ) : null}
+          {review?.minutes ? (
+            <p className="m-0 text-[13px]" aria-label="Review time">
+              About {review.minutes} minute{review.minutes === 1 ? "" : "s"} to review <span className="text-mut">({review.basis})</span>
+              {review.warning ? <span className="block font-semibold text-warn">{review.warning}</span> : null}
+            </p>
           ) : null}
           <ul className="m-0 grid list-none gap-1 p-0" aria-label="Changed files">
             {files.map((f) => (

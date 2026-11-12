@@ -146,7 +146,7 @@ Status values: todo, in progress, built, built safe variant, listed for decision
 | D-024 | Second confirmation for loosening | built | slice/D-024-loosening | BUILD_REPORT "Frontier D-024" | Safe variant: type loosen, then 10 minutes, Cancel on the Approver page, phone told; passkey co-signature listed for security |
 | D-087 | Interruption budget | built | slice/D-087-interruptions | BUILD_REPORT "Frontier D-087" | Fewer interruptions in Settings: finished sessions, digest and notes as one summary; requests and errors at once |
 | D-088 | Adaptive explanation depth | todo | | | |
-| D-089 | Review load meter | todo | | | |
+| D-089 | Review load meter | built | slice/D-089-review-load | BUILD_REPORT "Frontier D-089" | Minutes to review in Changes; Review capacity in Settings warns above it |
 | D-091 | Narrated diffs and approvals | todo | | | |
 | D-092 | Safe keyboard approvals | built | slice/D-092-keyboard | BUILD_REPORT "Frontier D-092" | High: Ctrl+Enter then Enter within 2 s; Severe still typed (U4) |
 | D-093 | Cognitive load presets | todo | | | |

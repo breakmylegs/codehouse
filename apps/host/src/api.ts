@@ -1794,6 +1794,7 @@ const LIVE_SETTINGS = [
   "allowedLicences",
   "evidence",
   "noticeBatchMinutes",
+  "reviewCapacityMinutes",
   "mutation",
   "dataClassification",
   "riskBudget",
