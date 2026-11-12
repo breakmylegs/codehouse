@@ -372,8 +372,7 @@ if (cmd === "version") {
   // failure is said and the release goes on: it must never hold up an update.
   try {
     const p = path.join(out, "provenance.intoto.json")
-    fs.writeFileSync(p, JSON.stringify(releaseProvenance(files, v.version, undefined, shipStarted), null, 1) + "
-")
+    fs.writeFileSync(p, JSON.stringify(releaseProvenance(files, v.version, undefined, shipStarted), null, 1) + "\n")
     files.push(p)
   } catch (e) {
     console.log(`[release] no provenance statement: ${(e as Error).message}`)
