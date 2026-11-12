@@ -39,11 +39,9 @@ import {
 import { writeZip } from "../apps/host/src/update/zip.js"
 import { RELEASE_KEYS } from "../apps/host/src/update/manifest.js"
 import { redact } from "@gatehouse/policy"
-import { AuditRecord, listAuditFiles } from "@gatehouse/shared/audit"
+import { AuditRecord, AuditWriter, listAuditFiles } from "@gatehouse/shared/audit"
 import { auditDir } from "@gatehouse/shared/node"
 import { provenance, type CommitNote } from "../apps/host/src/slsa.js"
-import { AuditWriter } from "@gatehouse/shared/audit"
-import { auditDir } from "@gatehouse/shared/node"
 import {
   checkSkipOverride,
   makeSkipOverride,
