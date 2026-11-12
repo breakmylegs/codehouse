@@ -1,4 +1,5 @@
 import clsx from "clsx"
+import { moveBetween, narrate } from "../lib/narrate"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { clock } from "../lib/format"
@@ -384,14 +385,17 @@ export function ChangesPane({ sessionId, cwd }: { sessionId: string; cwd: string
               {review.warning ? <span className="block font-semibold text-warn">{review.warning}</span> : null}
             </p>
           ) : null}
-          <ul className="m-0 grid list-none gap-1 p-0" aria-label="Changed files">
-            {files.map((f) => (
+          <ul className="m-0 grid list-none gap-1 p-0" aria-label="Changed files" onKeyDown={moveBetween}>
+            {files.map((f, fi) => (
               <li key={f.path} className="panel overflow-hidden">
                 <div className="flex items-center gap-2 px-2.5 py-1.5">
                   <button
                     type="button"
                     className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-2 border-0 bg-transparent p-0 text-left"
                     aria-expanded={open[f.path] === true}
+                    // D-091: one structured sentence for a screen reader; Alt+Down and Alt+Up move between changes.
+                    aria-label={narrate(f, fi, files.length, findings.filter((x) => x.file === f.path))}
+                    data-narrated=""
                     onClick={() => setOpen((o) => ({ ...o, [f.path]: !o[f.path] }))}
                   >
                     <span
