@@ -39,6 +39,7 @@ export function CodeInsights({ sessionId, onClose }: { sessionId: string; onClos
         <p className="m-0 text-mut">Reading the code…</p>
       ) : (
         <>
+          <WhyCode sessionId={sessionId} />
           <div className="grid gap-1">
             <h3 className="m-0 text-[13.5px] font-semibold">Business capabilities this change touches</h3>
             {data.capabilities.length ? (
@@ -146,5 +147,91 @@ export function CodeInsights({ sessionId, onClose }: { sessionId: string; onClos
         </>
       )}
     </section>
+  )
+}
+
+interface Why {
+  file: string
+  line: number
+  uncommitted?: true
+  commit?: { sha: string; author: string; date: string; subject: string; body: string }
+  note?: { session: string; auditSeq: number; auditHash: string; evidence?: string }
+  decisions: Array<{ seq: number; kind: "question" | "plan"; title: string; chosen: string; why?: string }>
+  adrs: Array<{ file: string; title: string; status: string; outcome?: string; because: "paths" | "session" | "mentions" }>
+}
+
+const BECAUSE = { paths: "it covers this file", session: "it was decided in the same session", mentions: "it names this file" } as const
+
+/** D-081: why a line is as it is, each part with where it came from. */
+function WhyCode({ sessionId }: { sessionId: string }) {
+  const [file, setFile] = useState("")
+  const [line, setLine] = useState("1")
+  const [answer, setAnswer] = useState<Why>()
+  const [error, setError] = useState<string>()
+  const ask = async () => {
+    setError(undefined)
+    setAnswer(undefined)
+    const r = await send({ type: "why_code", sessionId, path: file.trim(), line: Math.max(1, Number(line) || 1) })
+    if (r.ok) setAnswer(r.data as Why)
+    else setError(r.error?.message ?? "It could not be found")
+  }
+  return (
+    <div className="grid gap-1">
+      <h3 className="m-0 text-[13.5px] font-semibold">Why is this code like this?</h3>
+      <form
+        className="flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (file.trim()) void ask()
+        }}
+      >
+        <label className="flex items-center gap-1">
+          File <input className="field mono w-72" value={file} onChange={(e) => setFile(e.target.value)} placeholder="src/billing/total.ts" />
+        </label>
+        <label className="flex items-center gap-1">
+          Line <input className="field mono w-20" inputMode="numeric" value={line} onChange={(e) => setLine(e.target.value)} />
+        </label>
+        <button type="submit" className="btn !min-h-7" disabled={!file.trim()}>
+          Ask
+        </button>
+      </form>
+      {error ? (
+        <p role="alert" className="m-0 text-sev">
+          {error}
+        </p>
+      ) : null}
+      {answer ? (
+        <div role="status" className="grid gap-1">
+          {answer.uncommitted ? (
+            <p className="m-0">Line {answer.line} of {answer.file} is not committed yet: it is a change in hand, not in history.</p>
+          ) : answer.commit ? (
+            <p className="m-0">
+              Last changed in commit <span className="mono">{answer.commit.sha.slice(0, 10)}</span>, "{answer.commit.subject}", by {answer.commit.author} on{" "}
+              {new Date(answer.commit.date).toLocaleDateString()}.
+            </p>
+          ) : null}
+          {answer.commit?.body ? <pre className="mono m-0 whitespace-pre-wrap text-mut">{answer.commit.body}</pre> : null}
+          {answer.note ? (
+            <p className="m-0">
+              Codehouse's note on the commit: made in session <span className="mono">{answer.note.session.slice(0, 8)}</span>, audit record {answer.note.auditSeq}
+              {answer.note.evidence ? ", with an evidence pack" : ""}.
+            </p>
+          ) : answer.commit ? (
+            <p className="m-0 text-mut">The commit has no Codehouse note, so no session is named.</p>
+          ) : null}
+          {answer.decisions.map((d) => (
+            <p key={d.seq} className="m-0">
+              {d.kind === "plan" ? "Plan approved" : "Question answered"} in that session (audit record {d.seq}): {d.title}, chosen "{d.chosen}"{d.why ? `, because ${d.why}` : ""}.
+            </p>
+          ))}
+          {answer.adrs.map((a) => (
+            <p key={a.file} className="m-0">
+              Decision record <span className="mono">{a.file}</span>, "{a.title}" ({a.status}){a.outcome ? `: ${a.outcome}` : ""}; {BECAUSE[a.because]}.
+            </p>
+          ))}
+          {!answer.note && !answer.adrs.length && !answer.uncommitted ? <p className="m-0 text-mut">No decision record covers it.</p> : null}
+        </div>
+      ) : null}
+    </div>
   )
 }

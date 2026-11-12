@@ -166,7 +166,7 @@ Status values: todo, in progress, built, built safe variant, listed for decision
 | D-077 | Context efficiency report | built | slice/D-077-instruction-health | BUILD_REPORT "Frontier D-077, D-082 and D-083" | CLAUDE.md blocks whose code spans no tool call of the session used |
 | D-078 | Claim calibration score | built | slice/D-076-outcomes | BUILD_REPORT "Frontier D-076, D-100, D-078 and D-090" | Per model, Verified over Verified and Contradicted |
 | D-079 | Codebase tours | todo | | | |
-| D-081 | Why is this code like this | todo | | | |
+| D-081 | Why is this code like this | built | slice/D-081-why-code | BUILD_REPORT "Frontier D-081" | Blame, the D-030 note and its session's decisions, ADRs by paths, session or mention; in Code insights |
 | D-082 | Stale instruction detector | built | slice/D-077-instruction-health | BUILD_REPORT "Frontier D-077, D-082 and D-083" | Files not on disk and names in no source file, from the instructions' code spans |
 | D-083 | Ubiquitous language glossary | built | slice/D-077-instruction-health | BUILD_REPORT "Frontier D-077, D-082 and D-083" | Words of exported names and file names; built-in synonym groups flag a clash |
 | D-084 | Adversarial pair | todo | | | |
