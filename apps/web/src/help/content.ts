@@ -254,7 +254,7 @@ In Auto and Accept edits, an approved plan sets what the session may do by itsel
 
 When Claude works on an assumption it has not checked with you, it can record it: the progress card lists it with how to check it, until you choose **It holds**, and the change's evidence keeps the ones you have not.
 
-**Failures and hotspots...** in the same menu counts what has gone wrong (loops, tool errors, failing tests, undos, contradicted claims, denials) in this project, overall and by model, and lists the files changed most, most branchy and most often failed on.
+**Failures and hotspots...** in the same menu counts what has gone wrong (loops, tool errors, failing tests, undos, contradicted claims, denials) in this project, overall and by model, and lists the files changed most, most branchy and most often failed on. When you have undone changes to the same kind of file, or refused the same kind of call, three times, it proposes a line for the project's CLAUDE.md with the records behind it; **Add to CLAUDE.md** writes the line, and the change then waits for you to read and approve it like any other change to what the project tells Claude.
 
 **Code insights...** in the same menu reads the project's code without running anything. It names the business capabilities the change touches (list them, with the files that make each, in capabilities.yml in the project's .codehouse folder), the tests the change reaches through the imports (a quick set; a release still runs every test), where fields that look like personal data reach a log, storage or the network (a draft to check, since a name is only a hint), and exported code nothing uses, with the coverage report's evidence, in small slices to remove and review together.
 

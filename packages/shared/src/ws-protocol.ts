@@ -234,6 +234,9 @@ export const ClientCommand = z.discriminatedUnion("type", [
   }),
   /** D-047, D-051, D-068, D-065: capabilities touched, personal data flows, dead code and affected tests. Read only. */
   z.object({ type: z.literal("code_insights"), sessionId: Id, ref: z.string().min(1).max(500).optional() }),
+  /** D-073: lessons from repeated undos and refusals, and adding one to CLAUDE.md (which D-059 then asks you to approve). */
+  z.object({ type: z.literal("undo_lessons"), sessionId: Id }),
+  z.object({ type: z.literal("undo_lesson_apply"), sessionId: Id, key: z.string().min(1).max(600) }),
   /** D-076, D-100, D-078, D-090: cost per outcome, estimates, claim calibration and measured time. Read only. */
   z.object({ type: z.literal("outcomes"), sessionId: Id }),
   /** D-072, D-069: the failure taxonomy (this project and all) and the project's hotspots. Read only. */

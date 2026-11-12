@@ -165,7 +165,7 @@ Status values: todo, in progress, built, built safe variant, listed for decision
 | D-063 | Package provenance verification | todo | | | Safe variant |
 | D-065 | Test impact analysis | built | slice/D-047-code-insights | BUILD_REPORT "Frontier D-047, D-051, D-068 and D-065" | Tests a change reaches through the import graph; releases still run the gate |
 | D-068 | Dead code with evidence | built | slice/D-047-code-insights | BUILD_REPORT "Frontier D-047, D-051, D-068 and D-065" | Exports nothing uses, with coverage evidence, in slices of five; nothing removed by itself |
-| D-073 | Undo-learning loop | todo | | | |
+| D-073 | Undo-learning loop | built | slice/D-073-undo-lessons | BUILD_REPORT "Frontier D-073" | Three undos in one folder and file type, or refusals by one rule, propose a CLAUDE.md line; applying it goes through D-059 |
 | D-074 | Behaviour regression for Claude Code upgrades | todo | | | |
 | D-076 | Cost per outcome | built | slice/D-076-outcomes | BUILD_REPORT "Frontier D-076, D-100, D-078 and D-090" | Whole cost over edits that stayed; undone edits, hunks and reruns inside the figure |
 | D-100 | Estimates from history | built | slice/D-076-outcomes | BUILD_REPORT "Frontier D-076, D-100, D-078 and D-090" | 10th to 90th percentile with the sample size; under five sessions, not enough history |
