@@ -104,8 +104,9 @@ afterEach(() => {
   setScreenReaderMode(false)
 })
 
-const SCREENS: Array<[string, () => ReactElement]> = [
-  ["Home", () => <Home />],
+// What shows once a screen has loaded: Home is its picture alone, with no buttons (owner, 17 Nov).
+const SCREENS: Array<[string, () => ReactElement, ("button" | "img")?]> = [
+  ["Home", () => <Home />, "img"],
   ["a session", () => <Workspace />],
   ["Start a chat", () => <NewChat />],
   ["Projects", () => <Projects />],
@@ -114,11 +115,11 @@ const SCREENS: Array<[string, () => ReactElement]> = [
 ]
 
 describe("the accessibility scan", () => {
-  for (const [name, draw] of SCREENS)
+  for (const [name, draw, settled = "button"] of SCREENS)
     it(`finds nothing wrong on ${name}`, async () => {
       render(draw())
       // Let the first loads settle.
-      await screen.findAllByRole("button")
+      await screen.findAllByRole(settled)
       expect(await problems()).toEqual([])
     })
 
