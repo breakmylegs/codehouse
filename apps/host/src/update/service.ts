@@ -15,12 +15,15 @@ import { UpdateError, type UpdateSource } from "./source.js"
 import { readInstalled, stageRelease, type StageProgress } from "./stage.js"
 import { MANIFEST_FILE, MOVE_OVER_FILE, STAGED_MARKER } from "./tree.js"
 import { compareVersions, isNewer, parseVersion } from "./version.js"
+import { isTrack, type UpdateTrack } from "./tracks.js"
 import { macAppWhy } from "./why-mac.js" // Mac fork
 
 export interface UpdateSettings {
   checkEveryMinutes: number
   downloadInBackground: boolean
   skipped: string[]
+  /** T-133: which releases to follow. Absent: Stable. */
+  track?: UpdateTrack
 }
 
 export interface UpdateResult {
@@ -575,15 +578,22 @@ export class UpdateService extends EventEmitter<{
   }
 
   async setSettings(
-    p: Partial<Pick<UpdateSettings, "checkEveryMinutes" | "downloadInBackground">>,
+    p: Partial<Pick<UpdateSettings, "checkEveryMinutes" | "downloadInBackground" | "track">>,
   ): Promise<UpdateStatus> {
     if (
       p.checkEveryMinutes !== undefined &&
       !(UPDATE_INTERVALS as readonly number[]).includes(p.checkEveryMinutes)
     )
       throw new UpdateError(`Check every must be one of ${UPDATE_INTERVALS.join(", ")} minutes.`)
+    if (p.track !== undefined && !isTrack(p.track)) throw new UpdateError("The track is Stable or Nightly.")
+    const before = this.#o.settings().track ?? "stable"
     await this.#o.saveSettings({ ...this.#o.settings(), ...p })
     if (p.checkEveryMinutes !== undefined) this.#schedule()
+    // T-133: another track: what the other one offered is forgotten, and the new one is looked at now.
+    if (p.track !== undefined && p.track !== before) {
+      this.#latest = undefined
+      void this.check().catch(() => undefined)
+    }
     this.#changed()
     return this.status()
   }
@@ -654,7 +664,7 @@ export interface Updates {
   markStarted(pid: number): void
   skip(version: string): Promise<UpdateStatus>
   unskip(version: string): Promise<UpdateStatus>
-  setSettings(p: Partial<Pick<UpdateSettings, "checkEveryMinutes" | "downloadInBackground">>): Promise<UpdateStatus>
+  setSettings(p: Partial<Pick<UpdateSettings, "checkEveryMinutes" | "downloadInBackground" | "track">>): Promise<UpdateStatus>
   dismissResult(): UpdateStatus
   on(event: "status", listener: (s: UpdateStatus) => void): unknown
   on(event: "apply", listener: (a: { updater: string; plan: string }) => void): unknown

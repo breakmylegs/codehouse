@@ -12,6 +12,8 @@ const Settings = z
   .object({
     checkEveryMinutes: z.number().int().optional(),
     downloadInBackground: z.boolean().optional(),
+    // T-133: Stable or Nightly.
+    track: z.enum(["stable", "nightly"]).optional(),
   })
   .strict()
 const Token = z.object({ token: z.string().min(1).max(300) }).strict()

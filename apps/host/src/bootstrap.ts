@@ -145,6 +145,7 @@ import { UpdateService, type UpdateServiceOptions, type Updates } from "./update
 import { MacUpdateService } from "./update/service-mac.js" // Mac fork
 import { MAC_CHANNEL_TAG, MAC_UPDATE_FILE, MAC_UPDATE_SIGNATURE, macTag } from "./update/release-mac.js" // Mac fork
 import { GitHubSource } from "./update/source.js"
+import { nightlyChannel, TrackSource } from "./update/tracks.js"
 import { ChangelogStore } from "./update/changelog.js"
 import { UpdateTokenStore } from "./update/token.js"
 import { execFileSync } from "node:child_process"
@@ -1171,14 +1172,17 @@ export function createHost(opts: HostOptions = {}): Host {
       ? fs.readFileSync(env.GATEHOUSE_UPDATE_KEY_FILE, "utf8")
       : undefined
   if (testBase) log(`updates come from ${testBase} (a test setting)`)
-  const updateSource = new GitHubSource({
-    token: () => updateToken.get(),
-    ...(testBase ? { base: testBase } : {}),
-  })
+  // T-133: Stable (releases/latest, as always) or Nightly (the nightly-channel release), as Settings says.
+  const stableSource = new GitHubSource({ token: () => updateToken.get(), ...(testBase ? { base: testBase } : {}) })
+  const updateSource = new TrackSource(
+    () => (config.updates?.track === "nightly" ? "nightly" : "stable"),
+    stableSource,
+    new GitHubSource({ token: () => updateToken.get(), ...(testBase ? { base: testBase } : {}), channel: nightlyChannel }),
+  )
   // The changelog in Settings: read from the same releases, only when Settings asks, and kept for offline.
   const changelog = new ChangelogStore({
     file: path.join(gatehouseDataDir(env), "updates", "changelog.json"),
-    fetch: () => updateSource.changelog(),
+    fetch: () => stableSource.changelog(),
   })
   const updateOptions: UpdateServiceOptions = {
     installDir,
@@ -1193,6 +1197,7 @@ export function createHost(opts: HostOptions = {}): Host {
         checkEveryMinutes: u.checkEveryMinutes,
         downloadInBackground: u.downloadInBackground,
         skipped: u.skipped,
+        ...(u.track === "nightly" ? { track: "nightly" as const } : {}),
       }
     },
     saveSettings: async (u) => {

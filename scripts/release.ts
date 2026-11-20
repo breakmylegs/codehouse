@@ -27,6 +27,7 @@
 import { notesFor, parseLog, type Change } from "./platforms.js"
 import { execFileSync, spawnSync } from "node:child_process"
 import { publishRelease } from "./release-upload.js"
+import { isNightly, refreshNightlyChannel } from "./release-nightly.js"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -402,19 +403,35 @@ if (cmd === "version") {
     console.log(`[release] provenance not made, the release goes on without it: ${(e as Error).message}`)
   }
   // O28: one file at a time into a draft, each retried and checked, published only when all match.
-  console.log("[release] publish")
+  // T-133: a nightly release (ship --nightly) is never made Latest, so Stable copies never see it.
+  const nightly = isNightly(process.argv.slice(3))
+  const ghRun = (cmd: string, args: string[]) => {
+    const r = spawnSync(cmd, args, { cwd: root, encoding: "utf8", windowsHide: true })
+    return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? String(r.error ?? "") }
+  }
+  console.log(`[release] publish${nightly ? " (Nightly: not made Latest)" : ""}`)
   publishRelease({
-    run: (cmd, args) => {
-      const r = spawnSync(cmd, args, { cwd: root, encoding: "utf8", windowsHide: true })
-      return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? String(r.error ?? "") }
-    },
+    run: ghRun,
     repo: REPO,
     tag: `v${v.version}`,
-    title: `Codehouse ${v.version}`,
+    title: `Codehouse ${v.version}${nightly ? " (Nightly)" : ""}`,
     notesFile: path.join(out, "notes.md"),
     target: git("rev-parse", "HEAD"),
     files,
+    ...(nightly ? { latest: false } : {}),
   })
+  // A nightly is a prerelease too, so nothing that looks for the newest proper Windows release takes it.
+  if (nightly) {
+    const pre = ghRun("gh", ["release", "edit", `v${v.version}`, "--repo", REPO, "--prerelease", "--latest=false"])
+    if (pre.status !== 0) console.log(`[release] v${v.version} could not be marked a prerelease: ${pre.stderr.trim()}`)
+  }
+  // T-133: the Nightly track follows the newest release of either kind. A failure here is said; the release stands.
+  try {
+    refreshNightlyChannel(ghRun, REPO, [path.join(out, "update.json"), path.join(out, "update.sig")], git("rev-parse", "HEAD"))
+    console.log("[release] the Nightly track now offers this release too")
+  } catch (e) {
+    console.log(`[release] the Nightly track was not refreshed: ${(e as Error).message}`)
+  }
   console.log(
     `[release] Codehouse ${v.version} is out: https://github.com/${REPO}/releases/tag/v${v.version}`,
   )
@@ -436,7 +453,7 @@ if (cmd === "version") {
   console.log(`[release] ${v.version} may skip its tests until ${o.expiresAt}.`)
 } else {
   console.log(
-    "Usage: tsx scripts/release.ts version | stamp <dir> | publish <dir> <out> | ship [--skip-tests] | allow-skip-tests <why>",
+    "Usage: tsx scripts/release.ts version | stamp <dir> | publish <dir> <out> | ship [--skip-tests] [--nightly] | allow-skip-tests <why>",
   )
   process.exit(2)
 }

@@ -1,7 +1,7 @@
 import { useId, useState } from "react"
 import { toast } from "sonner"
 import { useStore } from "../store"
-import { onMac } from "../lib/platform-mac" // Mac fork
+import { isMac, onMac } from "../lib/platform-mac" // Mac fork
 import { INTERVALS, moveOverLine, noteLines, updateCall, when } from "../lib/update"
 
 /** Settings, Updates: the version you have, how often Codehouse looks for a newer one, skipped versions and going back. */
@@ -9,6 +9,7 @@ export function UpdatesPanel() {
   const u = useStore((s) => s.update)
   const intervalId = useId()
   const tokenId = useId()
+  const trackId = useId()
   const [confirmBack, setConfirmBack] = useState(false)
   const [token, setToken] = useState("")
 
@@ -108,6 +109,29 @@ export function UpdatesPanel() {
           ))}
         </select>
       </label>
+      {/* T-133: the Nightly track, Windows only (the Mac has its own channel). */}
+      {!isMac() ? (
+        <label htmlFor={trackId} className="grid gap-1 text-sm">
+          Follow
+          <select
+            id={trackId}
+            className="field"
+            value={(u.settings as { track?: string }).track === "nightly" ? "nightly" : "stable"}
+            onChange={async (e) => {
+              const track = e.target.value
+              if (await updateCall("PUT", "/api/update/settings", { track }))
+                toast(track === "nightly" ? "Saved: Codehouse follows the Nightly track" : "Saved: Codehouse follows the Stable track", { id: "settings" })
+            }}
+          >
+            <option value="stable">Stable releases</option>
+            <option value="nightly">Nightly: every release as soon as it is out</option>
+          </select>
+          <span className="text-xs text-mut">
+            Both are signed with the same key and checked the same way. Going back to Stable never takes you back a
+            version: you stay where you are until Stable passes it. Go back to the version before is below, as always.
+          </span>
+        </label>
+      ) : null}
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"

@@ -254,6 +254,8 @@ function build(loose: boolean) {
       skipped: z.array(z.string().max(40)).max(50).default([]),
       /** Download a new version as soon as it is found, so Update is quick. Nothing is installed until you say. */
       downloadInBackground: z.boolean().default(true),
+      /** T-133: which releases to follow. Absent: Stable. */
+      track: z.enum(["stable", "nightly"]).optional(),
     }).default({ checkEveryMinutes: 30, skipped: [], downloadInBackground: true }),
     /** Overrides the default rules file. */
     rulesPath: z.string().optional(),
