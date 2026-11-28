@@ -11,6 +11,11 @@ export default defineConfig({
     setupFiles: ["apps/web/test/setup.ts"],
     // O60: the whole suite, or a run with the browser checks, waits its turn behind another heavy run on this computer.
     globalSetup: ["scripts/vitest-heavy-lock.mjs"],
+    // 28 Nov: V8's optimising WebAssembly compiler, compiling the tree-sitter grammars a session's policy and outline
+    // load, made a test process's native memory jump by hundreds of megabytes and V8 then died ("Fatal process out of
+    // memory: Zone"): three crashes in three runs of the invariant tests, three passes in three with --liftoff-only.
+    // V8 reads it only at start, so each test process is started with it.
+    execArgv: ["--liftoff-only"],
     testTimeout: 60000,
     hookTimeout: 120000,
     maxWorkers: 4,
