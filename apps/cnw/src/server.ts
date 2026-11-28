@@ -21,6 +21,7 @@ import { fetchMetadata, registerSsoRoutes } from "./sso-routes.js"
 import { checkSettings, effective, grouped, newCertificate, type ServerSettings } from "./server-settings.js"
 import { bareHost } from "./tls.js"
 import { BackupError, makeBackup, openBackup, restoreFiles } from "./backup.js"
+import { rangeOf, RANGES, sumUsage, type RangeDays } from "./usage.js"
 import { alertEvents, kindsOf, nextSnapshot, type AlertEvent, type AlertKind, type Snapshot } from "./alerts.js"
 import { CHANNEL_KINDS, checkChannel, checkRule, ruleAllows, ruleAllowsAlert, sendMail, sendTo, type Channel, type ChannelKind } from "./channels.js"
 import { checkSubscription, sendPush, Vapid, type Subscription } from "./webpush.js"
@@ -561,6 +562,30 @@ export async function createCnw(o: CnwOptions) {
     const a = need(req, reply, "view")
     if (!a) return
     return await boardFor(a)
+  })
+  // O56, feature 4: tokens and cost across the computers this person sees, from each one's own usage report.
+  app.get("/api/usage", async (req, reply) => {
+    const a = need(req, reply, "view")
+    if (!a) return
+    const asked = Number((req.query as { days?: string }).days)
+    const days = (asked in RANGES ? asked : 7) as RangeDays
+    const range = rangeOf(days, (o.now ?? Date.now)())
+    const user = a.kind === "user" ? a.user : "allowed network"
+    const reports = await Promise.all(
+      hub
+        .status()
+        .filter((c) => sees(a, c.id))
+        .map(async (c) => {
+          if (!c.online) return { id: c.id, label: c.label, report: undefined }
+          try {
+            const r = await hub.http(c.id, { method: "GET", path: `/api/usage/report?from=${range.from}&to=${range.to}`, user, signedIn: a.kind === "user" })
+            return { id: c.id, label: c.label, report: r.status === 200 ? (JSON.parse(r.body.toString("utf8")) as unknown) : undefined }
+          } catch {
+            return { id: c.id, label: c.label, report: undefined }
+          }
+        }),
+    )
+    return { days, ...sumUsage(range, reports) }
   })
 
   // Signing in again, for a Severe approval: the password, checked as at sign-in, makes this sign-in recent.

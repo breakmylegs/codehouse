@@ -263,6 +263,13 @@ Under **Allowed networks** you can list address ranges, such as `192.168.1.0/24`
 it empty to always sign in. Ranges wider than /8 (IPv4) or /16 (IPv6) are refused. Even on an allowed network, changing
 this list, removing a computer and approving a Severe request need someone signed in.
 
+## Usage: tokens and cost across your computers
+
+The **Usage** tab adds up each computer's own usage report for Today, 7 days or 30 days: the total at API prices and
+in tokens, then by computer, by project and by model, the most first. It shows totals only, never a session, a prompt
+or a command, and keeps nothing. A computer that is offline or does not answer is named and left out, not counted as
+nothing. Plan limits and budgets come in a later release (ADR 0026).
+
 ## Notifications
 
 On You, **Notify this device** lets a closed tab or a locked phone hear when something newly waits on a computer

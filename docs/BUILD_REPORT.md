@@ -2342,6 +2342,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Tests: `apps/host/test/node-flags.test.ts` (the Approver's and Relay's arguments, Common.cs and start.ps1 with the same flag, and this Node accepting it). Three breaks, all caught. The console launcher compiles with the changed Common.cs.
 - **Still to run**: the update end-to-end check (`scripts/update-e2e.ts`) that packaging changes need. It packages the app, which this session cannot do at Low (2 GB); it runs before this is released.
 
+### O56.4 Neighbourhood Watch's usage page (feat/o56-alerts)
+
+- Owner, 25 Nov, fourth in the CNW list; built before the third because what is left of computer care makes a computer act, and this only reads. ADR 0026.
+- A Usage tab: the total at API prices and in tokens for Today, 7 days or 30 days, then by computer, project and model, from each computer's own `/api/usage/report` (its own prices applied there). Totals only; nothing kept on CNW. Every figure checked as read; a computer that cannot be asked is named, not counted as nothing; days kept before usage was split by project count in the totals and are said.
+- Computer care, read-only part: already there (each computer's version and update flag on the board, its connections and drops on Server, Health). Its acting part (update, safe mode, kill switch, sign out everywhere) waits for gated releases.
+- Not now: plan limits and budgets (next part).
+- Tests: `apps/cnw/test/usage.test.ts`, `usage-page.test.ts`. Six breaks, all caught.
+
 ### O56.2 Neighbourhood Watch's better alerts (feat/o56-alerts)
 
 - Owner, 25 Nov, second in the CNW list. ADR 0025.

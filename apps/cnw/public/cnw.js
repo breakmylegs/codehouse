@@ -357,6 +357,7 @@ function show() {
   main.replaceChildren()
   if (tab === "inbox") return inboxView()
   if (tab === "fleet") return fleetView()
+  if (tab === "usage") return void usageView()
   if (tab === "server") return void serverView()
   if (tab === "you") return void youView()
   return boardView()
@@ -442,6 +443,51 @@ const fleetFilter = (() => {
   }
 })()
 const keepFilter = () => sessionStorage.setItem("cnw.fleet", JSON.stringify(fleetFilter))
+
+/** O56, feature 4: tokens and cost across the computers you see, by computer, project and model (ADR 0026). */
+const USAGE_RANGES = [
+  [1, "Today"],
+  [7, "7 days"],
+  [30, "30 days"],
+]
+const money = (usd) => "$" + `${usd >= 100 ? Math.round(usd).toLocaleString("en-GB") : usd.toFixed(2)}`
+const tokenWords = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} billion` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} million` : n >= 1e3 ? `${Math.round(n / 1e3)} thousand` : String(Math.round(n)))
+async function usageView() {
+  main.append(el("h1", { text: "Usage" }))
+  const days = Number(sessionStorage.getItem("cnw-usage-days")) || 7
+  const bar = el("div", { class: "filters", role: "group", "aria-label": "Range" })
+  for (const [d, label] of USAGE_RANGES)
+    bar.append(
+      el("button", {
+        class: "btn",
+        "aria-pressed": d === days ? "true" : "false",
+        text: label,
+        onclick: () => (sessionStorage.setItem("cnw-usage-days", String(d)), show()),
+      }),
+    )
+  main.append(bar)
+  const r = await call("GET", `/api/usage?days=${days}`)
+  if (current() !== "usage") return
+  if (!r.ok) return void main.append(el("p", { class: "panel muted", text: r.json.error ?? "Usage could not be read." }))
+  const u = r.json
+  main.append(
+    el("p", { class: "usage-total", text: `${money(u.total.costUsd)} at API prices, ${tokenWords(u.total.tokens)} tokens, ${u.from === u.to ? "today" : `${u.from} to ${u.to}`}` }),
+  )
+  if (u.missing.length) main.append(el("p", { class: "muted", text: `Not counted, as they could not be asked: ${u.missing.map((m) => m.label).join(", ")}.` }))
+  if (u.unsplit.tokens || u.unsplit.costUsd)
+    main.append(el("p", { class: "muted", text: `${money(u.unsplit.costUsd)} of it is from days kept before usage was split by project and model, so it is in no project or model below.` }))
+  for (const [title, lines] of [
+    ["By computer", u.byComputer],
+    ["By project", u.byProject],
+    ["By model", u.byModel],
+  ]) {
+    const list = el("div", { class: "list", role: "list", "aria-label": title })
+    for (const l of lines)
+      list.append(el("div", { class: "usage-row", role: "listitem" }, el("span", { class: "usage-name", text: l.label }), el("span", { class: "usage-figs", text: `${money(l.costUsd)}, ${tokenWords(l.tokens)} tokens` })))
+    if (!lines.length) list.append(el("p", { class: "muted", text: "Nothing in this range." }))
+    main.append(el("section", { class: "panel" }, el("h2", { text: title }), list))
+  }
+}
 
 function fleetView() {
   main.append(el("h1", { text: "Sessions" }))

@@ -623,3 +623,11 @@ form > p:empty {
 fieldset.kinds { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; min-width: 0; }
 fieldset.kinds legend { padding: 0; margin-bottom: 4px; color: var(--mut); }
 fieldset.kinds .kind { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+
+/* O56, feature 4: the Usage page. A row is a name and its figures, wrapping onto two lines on a phone. */
+.usage-total { font-size: 1.25rem; margin: 8px 0 16px; }
+.usage-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; min-height: 44px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.usage-row:last-child { border-bottom: 0; }
+.usage-name { overflow-wrap: anywhere; }
+.usage-figs { color: var(--mut); font-variant-numeric: tabular-nums; }
+.filters .btn[aria-pressed="true"] { border-color: currentColor; font-weight: 600; }
