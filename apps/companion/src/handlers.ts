@@ -107,6 +107,8 @@ export interface CompanionDeps {
   handover?: HandoverClient
   /** T-135: asking the person for a secret for one command. Absent: request_secret is not offered. */
   secrets?: SecretClient
+  /** O60: raising the session's own resource level for a heavy run. Absent: the resource tools are not offered. */
+  resources?: ResourceClient
   /** D-065: a coding session's test impact analysis. Absent: affected_tests is not offered. */
   testImpact?: boolean
   /** G37: the debugger, with an adapter named in Settings. Absent: the debug tools are not offered. */
@@ -122,6 +124,12 @@ export interface DebugClient {
   step(kind: "continue" | "next" | "stepIn" | "stepOut" | "pause"): Promise<ToolText>
   state(): Promise<ToolText>
   stop(): Promise<ToolText>
+}
+
+/** O60: the session's resource level, raised for a heavy run once you allowed it, and put back. */
+export interface ResourceClient {
+  raise(level: "medium" | "higher" | "high", reason: string): Promise<ToolText>
+  restore(): Promise<ToolText>
 }
 
 export interface SecretClient {
@@ -239,6 +247,20 @@ export class CompanionHandlers {
   async requestSecret(name: string, reason: string, command: string): Promise<ToolText> {
     if (!this.#deps.secrets) return { text: "Secrets cannot be asked for in this session.", isError: true }
     return this.#deps.secrets.ask(name.trim(), oneLine(reason).slice(0, 300), command.trim())
+  }
+
+  /** O60: more of this computer for a heavy run, asked of the person on an approval card (rule resource-raise). */
+  async raiseResources(level: string, reason: string): Promise<ToolText> {
+    if (!this.#deps.resources) return { text: "This session's resources cannot be changed from here.", isError: true }
+    if (level !== "medium" && level !== "higher" && level !== "high") return { text: "level is medium, higher or high.", isError: true }
+    const why = oneLine(reason).slice(0, 300)
+    if (!why) return { text: "Not raised: say what needs it.", isError: true }
+    return this.#deps.resources.raise(level, why)
+  }
+
+  async restoreResources(): Promise<ToolText> {
+    if (!this.#deps.resources) return { text: "This session's resources cannot be changed from here.", isError: true }
+    return this.#deps.resources.restore()
   }
 
   /** D-037: an assumption Claude is working on, kept and shown until the person says it holds. */
@@ -366,6 +388,8 @@ export interface CompanionToolDef {
     | "write_handover"
     | "affected_tests"
     | "request_secret"
+    | "raise_resources"
+    | "restore_resources"
     | "debug_start"
     | "debug_set_breakpoints"
     | "debug_step"
@@ -755,5 +779,30 @@ export const TEST_IMPACT_TOOLS: readonly CompanionToolDef[] = [
       openWorldHint: false,
     },
     run: (h, a) => h.affectedTests(Array.isArray(a.files) ? a.files.map(String) : undefined),
+  },
+]
+
+/**
+ * O60 (owner, 27 Nov): a session at a low resource level asks you, on an approval card, for more memory for a heavy run
+ * (a release), and puts it back afterwards. Codehouse puts it back by itself as the turn ends.
+ */
+export const RESOURCE_TOOLS: readonly CompanionToolDef[] = [
+  {
+    name: "raise_resources",
+    description:
+      "Ask the person, on an approval card, to raise this session's resource level (memory and processor for everything it runs) for a heavy run that would otherwise run out of memory, such as a release. Levels: medium (4 GB), higher (8 GB), high (no cap). Say what needs it. Call restore_resources as soon as the run is over; Codehouse also puts it back when your turn ends.",
+    shape: {
+      level: z.enum(["medium", "higher", "high"]),
+      reason: z.string().min(1).max(500),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: (h, a) => h.raiseResources(String(a.level ?? ""), String(a.reason ?? "")),
+  },
+  {
+    name: "restore_resources",
+    description: "Put this session's resource level back to what it was before raise_resources.",
+    shape: {},
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: (h) => h.restoreResources(),
   },
 ]

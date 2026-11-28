@@ -83,7 +83,7 @@ import {
   type SessionMode,
 } from "./safety.js"
 import type { UsageStore } from "./usage.js"
-import { LEVELS, REPORT_SECONDS, type Limiter, type ResourceLevel } from "./limits.js"
+import { LEVEL_RANK, LEVELS, REPORT_SECONDS, type Limiter, type ResourceLevel } from "./limits.js"
 import { cpuSecondsOf } from "./energy.js"
 import { decideElicitation } from "./elicitation.js"
 import { readAgentsMd } from "./agents-md.js"
@@ -955,6 +955,8 @@ export class Session extends EventEmitter<SessionEvents> {
     throw new InstructionsChangedError(changed)
   }
   #resources: ResourceLevel = "high"
+  /** O60: the level before the session raised its own for a heavy run (raise_resources), put back after it. */
+  #raisedFrom: ResourceLevel | undefined
   readonly #account: string
   /** B25: the check Extreme approval carries on until, or none. */
   #goal: string | undefined
@@ -1787,6 +1789,8 @@ export class Session extends EventEmitter<SessionEvents> {
       this.#noteBackground(m)
     }
     if (msg.type === "result") {
+      // O60: a level the session raised for a heavy run lasts for the turn at most; it is put back as the turn ends.
+      if (this.#raisedFrom) void this.restoreResources("the turn ended").catch((e: Error) => this.#deps.log(`resource level not put back: ${e.message}`))
       // D-005: the task's turn is over: its scope ends, and the mutant is run again.
       const task = this.#mutantTask
       if (task) {
@@ -2785,6 +2789,43 @@ export class Session extends EventEmitter<SessionEvents> {
    * If the running job cannot be changed, the level still applies from its next start.
    */
   async setResources(level: ResourceLevel): Promise<void> {
+    // A level you choose is the one it keeps: nothing the session raised is put back over it.
+    this.#raisedFrom = undefined
+    await this.#applyResources(level, "resources_changed", "resources-changed", `Resources for this session set to ${level} from the desktop.`, "desktop", "human-desktop")
+  }
+
+  /**
+   * O60 (owner, 27 Nov): the session raises its own level for a heavy run, a release say, once you allowed its
+   * raise_resources call on an approval card (rule resource-raise). Only upwards; it is put back when the session says
+   * so (restore_resources) or as its turn ends, whichever comes first.
+   */
+  async raiseResources(level: ResourceLevel, reason: string): Promise<{ text: string; isError?: boolean }> {
+    if (!this.#deps.limiter) return { text: "Codehouse does not limit sessions on this computer, so there is nothing to raise.", isError: true }
+    if (LEVEL_RANK.indexOf(level) <= LEVEL_RANK.indexOf(this.#resources))
+      return { text: `Not raised: this session already runs at ${this.#resources}, which is ${level} or more.` }
+    const from = this.#raisedFrom ?? this.#resources
+    this.#raisedFrom = from
+    await this.#applyResources(level, "resources_raised", "resource-raise", `The session raised its resources from ${from} to ${level} for a heavy run: ${reason}`, "host", "rules")
+    return { text: `Raised from ${from} to ${level}. Codehouse puts it back to ${from} when you call restore_resources or when this turn ends.` }
+  }
+
+  /** O60: back to the level before raise_resources. */
+  async restoreResources(why = "the session asked"): Promise<{ text: string }> {
+    const back = this.#raisedFrom
+    if (!back) return { text: "Nothing to put back: the session has not raised its resources." }
+    this.#raisedFrom = undefined
+    await this.#applyResources(back, "resources_restored", "resource-raise", `The session's resources were put back to ${back}: ${why}.`, "host", "rules")
+    return { text: `Put back to ${back}.` }
+  }
+
+  async #applyResources(
+    level: ResourceLevel,
+    event: "resources_changed" | "resources_raised" | "resources_restored",
+    ruleId: string,
+    reason: string,
+    channel: "desktop" | "host",
+    decidedBy: "human-desktop" | "rules",
+  ): Promise<void> {
     const limiter = this.#deps.limiter
     if (!limiter) throw new Error("Codehouse cannot limit sessions here")
     if (this.#q)
@@ -2794,20 +2835,13 @@ export class Session extends EventEmitter<SessionEvents> {
     this.#resources = level
     await this.#deps.audit.record({
       session: this.id,
-      event: "resources_changed",
-      channel: "desktop",
+      event,
+      channel,
       tool: "session",
       cwd: this.cwd,
       project: this.project,
       input: { level, ...LEVELS[level] },
-      verdict: {
-        outcome: "allow",
-        ruleId: "resources-changed",
-        reason: `Resources for this session set to ${level} from the desktop.`,
-        risk: 0,
-        decidedBy: "human-desktop",
-        policyHash: "",
-      },
+      verdict: { outcome: "allow", ruleId, reason, risk: 0, decidedBy, policyHash: "" },
       latencyMs: 0,
     })
     this.emit("state", this.info())

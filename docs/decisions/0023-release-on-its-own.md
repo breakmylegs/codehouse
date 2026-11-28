@@ -27,36 +27,47 @@ needs me in a terminal again". What stopped releases in the week before, with th
 
 **The job object.** The owner asked to read the session's job cap and live use and confirm it was the cause.
 
-- This session's job is **Low** (`--memory-mb 2048`, Codehouse-Limits process 18924). `claude.exe` is in it.
-- But a tool's own processes are not. `IsProcessInJob` says the PowerShell tool's process and everything the Bash
-  tool starts are outside that job, and the release runs from those.
-- So the job's 2 GB was **not** the cause of the release's crash, and raising the session's level would not have
-  helped it.
-- What a release does have is the computer's memory, which was about 2 GB free while several sessions ran, and the
-  memory options its test processes started with (none, unlike every other run here).
-- **Measured afterwards** with the release's own setup and nothing published (a throwaway npm script under tsx running
-  the same test step): the crash is on a V8 background compile thread, and it comes and goes with the computer's free
-  memory, not with anything in the environment. Dropping all of npm's variables crashed once; dropping each group in
-  turn passed. With about 2 GB free it crashed every time.
-- **So the release waits for memory**: before its tests it waits, saying so, until the computer has 2.5 GB free (up to
-  20 minutes, then it stops with a clear message), and a test process that ran out of memory gets one more try once
-  there is room again.
+- This session's job is **Low** (`--memory-mb 2048`, flags 0x2220). `claude.exe` is in it.
+- **Corrected 28 Nov: the owner's hypothesis was right.** A first check, made from the PowerShell tool, found the
+  tool's process outside the job and this ADR first said tools run outside it. That holds for the PowerShell tool
+  only, whose processes break away. **Everything the Bash tool starts is inside the session's job**, with its 2 GB
+  cap, and the release ran from the Bash tool. Evidence: the job's query from a Bash-started Windows PowerShell shows
+  `job memory limit MB: 2048` and a peak of 2228 MB; the release's web build (Rolldown) ran out of memory from the Bash
+  tool (exit 3221226505) and built in 2.9 s from the PowerShell tool, on the same tree a minute apart.
+- The first headroom check missed the cap for a second reason: Node puts each child it starts in a job of its own
+  (libuv's, flags 0x3C00) inside the session's job, and asking "my job" with the null handle answers for that inner
+  job, which has no cap. PowerShell 7 goes further and starts outside both. The check now opens the session's job by
+  its name (`Local\Codehouse-<id>`, from `GATEHOUSE_JOB`, which the limiter now passes on, or by listing the Codehouse
+  jobs in this logon session), keeps every one the process is in, and reports the one with least room, through Windows
+  PowerShell. Tested for real in `limits-exe.test.ts` (a run inside a 1 GB job, through Node's own job, reads 1024).
+- **A second, separate cause** was V8's optimising WebAssembly compiler (TurboFan) compiling the tree-sitter grammars
+  the policy and outline load: a test process's native memory jumped by hundreds of MB and V8 died ("Fatal process out
+  of memory: Zone") on a background compile thread. Three crashes in three runs of the invariant tests, three passes
+  in three with `--liftoff-only`, which every test process now starts with (`vitest.config.ts`). It also came and went
+  with the computer's free memory, so the release waits, saying so, until 2.5 GB is free (up to 20 minutes, then it
+  stops with a clear message), and a test process that ran out of memory gets one more try once there is room.
 
 ## Decision
 
 - **The release, before anything long:**
   - it takes the heavy-run lock;
-  - it reads the job it runs in (`scripts/job-headroom.mjs`, read only, by asking each Codehouse job whether it holds
-    the process), and with less than 3 GB free there it stops, naming the level it needs. Today it runs outside a
-    job, so nothing stops it;
+  - it reads the job it runs in (`scripts/job-headroom.mjs`, read only, opened for query by name), and with less than
+    3 GB free there it stops, naming the level it needs and how to get it;
   - it says how much memory the computer has free.
 - **Its tests** run one file at a time with `--max-old-space-size=3072 --max-semi-space-size=4`, as every other run
   here does, each process stopped with everything it started if it hangs.
 - **A full gate recorded as complete for exactly the commit** is accepted in place of those tests.
 - **A release needs Medium (4 GB) or more** when it runs inside a session's job. Low (2 GB) is not enough.
-- **Raising the level through an approval card: not built.** A session's tools run outside its job, so a raise
-  changes nothing a release uses. Should Claude Code ever run tools inside the job, the preflight above would say so,
-  naming the level, and the session's Details already change it.
+- **Raising the level through an approval card** (built 28 Nov). The Companion's `raise_resources` tool (level
+  medium, higher or high, and why) asks you on an approval card: rule `resource-raise`, risk 30. Allowed, the Host
+  raises the session's job at once (only upwards) and records `resources_raised`. It goes back to where it was when
+  the session calls `restore_resources` (rule `resource-restore`, allowed, since it only lowers) or as the turn ends,
+  whichever is first, recorded as `resources_restored`. A level you choose on the session's Details meanwhile is kept
+  and nothing is put back over it. The job is never left or got round: the release runs inside it, at the level you
+  allowed.
+  - Extreme approval answers the card, as it answers every rule escalation (owner, 14 Nov), audited. Not added to
+    `EXTREME_ASKS`: the card gives a session more of the computer, not more permission, and it lasts one turn. Listed
+    for the owner to confirm.
 - **The routes file** is found in this checkout, then in the main worktree (`git rev-parse --git-common-dir`), then
   beside the release key (`scripts/release-routes.ts`, used by the release and `update-route-e2e.ts`). It stays
   git-ignored and is never committed.
@@ -87,3 +98,6 @@ needs me in a terminal again". What stopped releases in the week before, with th
   - the sweep, ours and orphaned only;
   - the headroom message naming the level;
   - the routes file found from a worktree.
+- `apps/host/test/limits-exe.test.ts`: the job's cap read from inside it, through Node's own job.
+- `apps/host/test/resources.test.ts`: raise only upwards, recorded, put back when asked and as the turn ends, and a
+  level you chose kept. `packages/policy/test/golden/07-mcp-unknown.yaml`: the two rules.

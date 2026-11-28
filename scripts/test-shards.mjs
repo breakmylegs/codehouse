@@ -19,6 +19,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { recordDevCheck } from "./dev-checks.mjs"
 import { gateRecord, notePassed } from "./gate-record.mjs"
+import { fits, jobHeadroom } from "./job-headroom.mjs"
 import { killTree, sweepBrowsers } from "./leftovers.mjs"
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
@@ -57,6 +58,23 @@ export function listTestFiles(base = root) {
 
 /** Files a process runs together (owner, 12 Nov: each file's own start took most of the test period). */
 export const BATCH = 8
+
+/** O60: below this much room in the session's job, not even one test file at a time fits. */
+export const JOB_MIN_MB = 1024
+
+/**
+ * O60, 28 Nov: inside a Codehouse session's job (the Bash tool's processes are), the job's cap is the limit, not the
+ * computer's free memory: a gate at Low (2 GB) started eight files in a process and died in 19 s. With the job's room
+ * known: too little for one file stops the run with the level it needs; under 3 GB, one file to a process and one
+ * process at a time; more, as many processes as 1.5 GB each allows. Outside a job, or with no cap, as before.
+ */
+export function jobPlan(h) {
+  if (!h || !h.limitMb) return { batch: BATCH }
+  const room = h.limitMb - h.usedMb
+  if (room < JOB_MIN_MB) return { batch: 1, maxWorkers: 1, stop: fits(JOB_MIN_MB, h).message }
+  if (room < 3072) return { batch: 1, maxWorkers: 1, note: `${room} MB free in this session's job: one file at a time` }
+  return { batch: BATCH, maxWorkers: Math.max(1, Math.floor(room / 1536)), note: `${room} MB free in this session's job` }
+}
 
 /** A run V8 stopped for want of memory (a crash of the process, not a test that failed). */
 export const crashedForMemory = (out) =>
@@ -152,7 +170,7 @@ export async function runShards(files, o = {}) {
         queue.length = 0
         if (running === 0) return done()
       }
-      while (queue.length && running < workersFor(free())) {
+      while (queue.length && running < Math.min(workersFor(free()), o.maxWorkers ?? Infinity)) {
         const batch = queue.shift()
         running++
         void (async () => {
@@ -195,13 +213,20 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const done = commit ? new Set(gateRecord(commit)?.passed ?? []) : new Set()
   const files = all.filter((f) => !done.has(f))
   const started = Date.now()
+  const plan = jobPlan(jobHeadroom())
+  if (plan.stop) {
+    console.log(`[shards] not started: ${plan.stop}`)
+    process.exit(4)
+  }
+  if (plan.note) console.log(`[shards] ${plan.note}`)
   console.log(
     `[shards] ${files.length} test files${done.size ? ` (${all.length - files.length} already passed for ${commit.slice(0, 12)})` : ""}, at most ${workersFor(os.freemem())} at once to start with`,
   )
   let r
   try {
     r = await runShards(files, {
-      batch: BATCH,
+      batch: plan.batch,
+      ...(plan.maxWorkers ? { maxWorkers: plan.maxWorkers } : {}),
       ...(budget ? { budgetMs: budget * 60_000 } : {}),
       ...(commit ? { onPassed: (f) => notePassed(commit, f) } : {}),
     })

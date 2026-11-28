@@ -2,6 +2,8 @@
 // and a file that fails twice fails the run.
 import { describe, expect, it } from "vitest"
 import {
+  BATCH,
+  jobPlan,
   listTestFiles,
   PER_FILE_BYTES,
   RESERVE_BYTES,
@@ -36,6 +38,28 @@ describe("memory-aware test sharding (C-001)", () => {
     most = 0
     free = 1 * GB
     await runShards(["a", "b", "c"], { freemem: () => free, run, log: () => undefined })
+    expect(most).toBe(1)
+  })
+
+  // O60, 28 Nov: a gate at Low (2 GB job, 877 MB in use) started eight files in a process and died in 19 s.
+  it("plans by the session's job: stops naming the level, one file at a time when tight, and as before with no cap", async () => {
+    expect(jobPlan(undefined)).toEqual({ batch: BATCH })
+    expect(jobPlan({ limitMb: 0, usedMb: 5000 })).toEqual({ batch: BATCH })
+    const stop = jobPlan({ limitMb: 1024, usedMb: 300 })
+    expect(stop.stop).toMatch(/Raise the session to Low/)
+    expect(jobPlan({ limitMb: 2048, usedMb: 877 })).toMatchObject({ batch: 1, maxWorkers: 1 })
+    expect(jobPlan({ limitMb: 2048, usedMb: 877 }).stop).toBeUndefined()
+    expect(jobPlan({ limitMb: 8192, usedMb: 1000 })).toMatchObject({ batch: BATCH, maxWorkers: 4 })
+    // The cap holds however much the computer has free.
+    let running = 0
+    let most = 0
+    const run = async () => {
+      most = Math.max(most, ++running)
+      await new Promise((r) => setTimeout(r, 20))
+      running--
+      return { ok: true, out: "" }
+    }
+    await runShards(["a", "b", "c", "d"], { freemem: () => 64 * GB, run, log: () => undefined, maxWorkers: 1 })
     expect(most).toBe(1)
   })
 

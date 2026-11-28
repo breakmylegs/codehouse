@@ -811,6 +811,18 @@ export function createHost(opts: HostOptions = {}): Host {
                     : { text: r === "declined" ? `The person declined to give ${name}.` : `Nobody answered the request for ${name} in 10 minutes.`, isError: true }
                 },
               },
+              // O60: more resources for a heavy run, once you allowed raise_resources (rule resource-raise), and back.
+              ...(deps.limiter
+                ? {
+                    resources: {
+                      raise: async (level: "medium" | "higher" | "high", reason: string) => {
+                        const s = manager.get(sessionId)
+                        return s ? s.raiseResources(level, reason) : { text: "This session is not running.", isError: true }
+                      },
+                      restore: async () => (await manager.get(sessionId)?.restoreResources()) ?? { text: "This session is not running." },
+                    },
+                  }
+                : {}),
               // E-055: a handover note, its files checked against the change, for the next session in the folder.
               handover: {
                 write: async (note: { state: string; next?: string[]; risks?: string[]; questions?: string[]; files?: string[] }) => {

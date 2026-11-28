@@ -55,6 +55,9 @@ escalate:
   - { id: session-handoff, tools: ["mcp__companion__offer_to_session"], risk: 85 }
   # G37: starting a program under the debugger runs it, so it asks you (only the Host's own Companion offers it).
   - { id: debug-start, tools: ["mcp__companion__debug_start"], risk: 60 }
+  # O60 (owner, 27 Nov): a session asks you to raise its own resource level for a heavy run (a release); the card is
+  # the request. Low risk: it gives the session more of this computer, not more permission.
+  - { id: resource-raise, tools: ["mcp__companion__raise_resources"], risk: 30 }
   - { id: unc-path, pathUnc: true, risk: 90 }
 
 allow:
@@ -72,6 +75,8 @@ allow:
   - { id: handover-tools, tools: ["mcp__companion__write_handover"], mcpSource: [sdk], sessionKinds: [code] }
   # T-135: a secret for one command, asked of you on the desktop; the tool itself sets nothing and sends nothing.
   - { id: secret-request-tools, tools: ["mcp__companion__request_secret"], mcpSource: [sdk], sessionKinds: [code] }
+  # O60: putting a raised resource level back only lowers it; only the Host's own in-process Companion offers it.
+  - { id: resource-restore, tools: ["mcp__companion__restore_resources"], mcpSource: [sdk], sessionKinds: [code] }
   # D-065: the tests a change affects; reads files and git log, runs nothing.
   - { id: test-impact-tools, tools: ["mcp__companion__affected_tests"], mcpSource: [sdk], sessionKinds: [code] }
   # Claude Code's own housekeeping (owner decision 1 Nov, CLAUDE.md invariant 2): the floor hook now asks in Manual

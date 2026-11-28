@@ -27,6 +27,9 @@ export const LEVELS: Record<
   higher: { cpu: 75, memoryMb: 8192, priority: "normal" },
 }
 
+/** O60: the levels from least to most, to tell a raise from a lowering. */
+export const LEVEL_RANK: readonly ResourceLevel[] = ["lowest", "low", "medium", "higher", "high"]
+
 export const levelArgs = (l: ResourceLevel) => [
   "--cpu",
   String(LEVELS[l].cpu),
@@ -124,7 +127,8 @@ export function limiter(exe: string): Limiter {
       const args = ["--name", job, ...levelArgs(level()), "--report", String(REPORT_SECONDS)]
       const child = spawn(exe, [...args, "--", o.command, ...o.args], {
         cwd: o.cwd,
-        env: o.env,
+        // O60: the job's name, so a release run in the session can read its own job's cap (scripts/job-headroom.mjs).
+        env: { ...o.env, GATEHOUSE_JOB: job },
         stdio: ["pipe", "pipe", "pipe"],
         windowsHide: true,
         signal: o.signal,

@@ -80,6 +80,40 @@ describe("resources per session", () => {
     })
   })
 
+  // O60 (owner, 27 Nov): a session at Low raises its own level for a release, once you allowed raise_resources on a card,
+  // and it goes back afterwards: when it says so, or as its turn ends.
+  it("raises its own level only upwards, records it, and puts it back when asked", async () => {
+    const session = await s.manager.start({ cwd: s.repo, resources: "low" })
+    expect((await session.raiseResources("low", "a release")).text).toMatch(/already runs at low/)
+    expect(session.info().resources).toBe("low")
+    const r = await session.raiseResources("medium", "a release")
+    expect(r.text).toMatch(/from low to medium/)
+    expect(set).toHaveBeenLastCalledWith(started?.job, "medium")
+    expect(session.info().resources).toBe("medium")
+    // Higher again: it still goes back to where it started, not to Medium.
+    await session.raiseResources("higher", "the web build too")
+    expect(session.info().resources).toBe("higher")
+    expect((await session.restoreResources()).text).toBe("Put back to low.")
+    expect(set).toHaveBeenLastCalledWith(started?.job, "low")
+    expect(session.info().resources).toBe("low")
+    expect((await session.restoreResources()).text).toMatch(/Nothing to put back/)
+    const events = s.records().filter((x) => x.session === session.id).map((x) => x.event)
+    expect(events.filter((e) => e === "resources_raised")).toHaveLength(2)
+    expect(events.filter((e) => e === "resources_restored")).toHaveLength(1)
+  })
+
+  it("puts a raised level back by itself as the turn ends, and keeps a level you chose over a raise", async () => {
+    const session = await s.manager.start({ cwd: s.repo, resources: "low" })
+    await session.raiseResources("high", "a release")
+    s.sdk.queries.at(-1)!.emit({ type: "result", subtype: "success", usage: {}, total_cost_usd: 0 })
+    await vi.waitFor(() => expect(session.info().resources).toBe("low"))
+    await session.raiseResources("medium", "a release")
+    await session.setResources("higher")
+    s.sdk.queries.at(-1)!.emit({ type: "result", subtype: "success", usage: {}, total_cost_usd: 0 })
+    await new Promise((r) => setTimeout(r, 200))
+    expect(session.info().resources).toBe("higher")
+  })
+
   it("still stops the session on the shadowing warning, which now comes through the limiter", async () => {
     const session = await s.manager.start({ cwd: s.repo })
     started?.onStderr("warning CLAUDE_SDK_CAN_USE_TOOL_SHADOWED: canUseTool will not be called")

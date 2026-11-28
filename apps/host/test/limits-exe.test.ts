@@ -4,6 +4,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import { pathToFileURL } from "node:url"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { limiter, REPORT_SECONDS, type JobUsage } from "../src/limits.js"
 
@@ -142,6 +143,34 @@ describe.skipIf(!csc)("Codehouse-Limits.exe", () => {
     }
     expect([alive(me), alive(grand)]).toEqual([false, false])
   })
+
+  // O60, 28 Nov: Node puts each child in a job of its own inside the session's, so asking "my job" with the null handle
+  // saw that one and no cap, and a release at Low went ahead and ran out of memory. The check finds the session's job by
+  // name: from GATEHOUSE_JOB, which the limiter passes on, and without it from the Codehouse jobs in this logon session.
+  it("lets a run inside the job read the job's memory cap, through Node's own job inside it (O60)", async () => {
+    const headroom = pathToFileURL(path.join(REPO, "scripts", "job-headroom.mjs")).href
+    const probe = `import(${JSON.stringify(headroom)}).then((m) => console.log(JSON.stringify(m.jobHeadroom() ?? null)))`
+    const { GATEHOUSE_JOB: _drop, ...env } = process.env
+    // Every job it is in: inside a session the session's job may be the tighter one, and is then the one it reports.
+    const caps = (o: string) => (JSON.parse(o.trim()) as { jobs: { limitMb: number }[] }).jobs.map((j) => j.limitMb)
+    const name = () => `Local\\Codehouse-test-${process.pid}-${++n}`
+    // Lowest (1024 MB), so it is the tightest even when the test itself runs inside a session at Low.
+    const child = limiter(exe).spawn(
+      name(),
+      () => "lowest",
+      () => undefined,
+    )({ command: process.execPath, args: ["-e", probe], env } as never) as unknown as ReturnType<typeof spawn>
+    let out = ""
+    child.stdout?.on("data", (d: Buffer) => (out += d.toString()))
+    await new Promise((r) => child.on("exit", r))
+    expect(caps(out)).toContain(1024)
+    const bare = spawnSync(
+      exe,
+      ["--name", name(), "--cpu", "0", "--memory-mb", "1024", "--priority", "normal", "--", process.execPath, "-e", probe],
+      { encoding: "utf8", windowsHide: true, env },
+    ).stdout.trim()
+    expect(caps(bare)).toContain(1024)
+  }, 120_000)
 
   it("refuses memory past the cap, to the command and what it starts", () => {
     const grab =

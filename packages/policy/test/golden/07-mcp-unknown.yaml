@@ -71,3 +71,7 @@
 - { t: WebSearch, q: "claude agent sdk", o: escalate, r: network }
 - { t: WebFetch, url: "file:///C:/x", o: escalate, r: network }
 - { t: WebFetch, url: "https://example.com/.env", o: escalate, r: network }
+- { t: mcp__companion__raise_resources, in: { level: "medium", reason: "the release" }, src: sdk, sk: code, o: escalate, r: resource-raise, note: "O60: raising its own level asks you" }
+- { t: mcp__companion__raise_resources, in: { level: "high", reason: "x" }, src: user, o: escalate, r: resource-raise, note: "from any source" }
+- { t: mcp__companion__restore_resources, in: {}, src: sdk, sk: code, o: allow, r: resource-restore }
+- { t: mcp__companion__restore_resources, in: {}, src: user, sk: code, o: escalate, r: no-rule, note: "a server of the same name from your settings is not the Companion" }
