@@ -2333,6 +2333,15 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 
 - **Mac: Deny and Allow once on the notification, locking, sleep, wake and power as they happen, and a folder from the Finder (owner, 25 Nov: "Lets do 2 3 and 4").** Described in `docs/mac.md` ("What it does that a browser tab does not"). No new dependency. **Decided by me, for the owner to confirm:** Allow once is offered on a notification only for a permission below High (risk under 70) that is not default to no, and asks for the Mac to be unlocked; High and Severe, questions and plans open the window. An answer from the notification is recorded on the desktop channel, as the wing beside the notch's is, so the audit keeps its channels and an older copy can still read it after an update is undone. A low battery (on battery at 20% or less) pauses Max approval sessions even with "Pause Max approval sessions on battery" off, and lets the Mac sleep; both come back on mains (stricter). Tests: notify-mac (Host and page), presence-mac, mac-events-mac, broker, power, quick. Break checks: the page allowing High, the Host offering Allow once for a default-to-no request, and the broker telling the phone twice each fail them.
 
+### O61 The installed Host and Approver start with --liftoff-only (feat/o60-raise)
+
+- Follows O60: V8's optimising WebAssembly compiler, compiling the tree-sitter grammars the policy (bash) and the outline load, made a test process die ("Fatal process out of memory: Zone") when memory was short, and the installed Host and Approver parse with the same grammars. V8 reads the flag only at start and refuses it in NODE_OPTIONS, so it goes on the command line.
+- `packaging/Common.cs` (`NodeFlags`, used by `Hosting.StartChild` for Codehouse.exe and Codehouse-Console.exe) starts the Host and the Relay with it; `bootstrap.ts` (`NODE_FLAGS`, in `childArgs`) starts the Approver and the local Relay with it; `scripts/start.ps1` does the same from the source folder.
+- An update stays safe: the new Codehouse.exe arrives with the update, and an older Codehouse.exe starting a newer Host only means the Host runs without the flag, as today. The Approver gets it from the Host either way. Node 22 and 24 accept the flag (the test checks this Node does).
+- Not changed: the Mac's launcher (`packaging/mac/`, the Mac's own files). Left for the Mac side to add, noted here.
+- Tests: `apps/host/test/node-flags.test.ts` (the Approver's and Relay's arguments, Common.cs and start.ps1 with the same flag, and this Node accepting it). Three breaks, all caught. The console launcher compiles with the changed Common.cs.
+- **Still to run**: the update end-to-end check (`scripts/update-e2e.ts`) that packaging changes need. It packages the app, which this session cannot do at Low (2 GB); it runs before this is released.
+
 ### O60 Releasing from a session with no terminal step (feat/o60)
 
 - Owner, 27 Nov. ADR 0023 has the evidence for each blocker and the decisions.

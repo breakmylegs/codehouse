@@ -242,11 +242,18 @@ export interface Host {
  * How to start another Codehouse program as a Node child: its built file when the package has one (apps/<name>/dist/
  * main.mjs, made by scripts/bundle.mjs), otherwise its TypeScript source through tsx.
  */
+/**
+ * O61, 28 Nov: V8 flags each Node child starts with: only the baseline WebAssembly compiler, since the optimising one,
+ * compiling the tree-sitter grammars, made a process die ("out of memory: Zone") when memory was short. V8 reads it only
+ * at start and not from NODE_OPTIONS. packaging/Common.cs (NodeFlags) starts the Host with the same.
+ */
+export const NODE_FLAGS = ["--liftoff-only"]
+
 export function childArgs(name: "approver" | "relay"): string[] {
   const built = path.join(REPO_ROOT, "apps", name, "dist", "main.mjs")
   return fs.existsSync(built)
-    ? [built]
-    : ["--import", tsxLoaderUrl(), path.join(REPO_ROOT, "apps", name, "src", "main.ts")]
+    ? [...NODE_FLAGS, built]
+    : [...NODE_FLAGS, "--import", tsxLoaderUrl(), path.join(REPO_ROOT, "apps", name, "src", "main.ts")]
 }
 
 /** The loader URL a child process in another folder needs to run TypeScript directly. */

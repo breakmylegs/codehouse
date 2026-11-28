@@ -170,6 +170,9 @@ internal static class Hosting
         catch (Exception ex) { return "the workspace links could not be checked: " + ex.Message; }
     }
 
+    /// <summary>O61: the V8 flags every Node child starts with (bootstrap.ts NODE_FLAGS has the same).</summary>
+    internal const string NodeFlags = "--liftoff-only";
+
     internal static Process StartChild(string node, string appDir, string entry, string extraArgs)
     {
         return StartChild(node, appDir, entry, extraArgs, false);
@@ -185,7 +188,10 @@ internal static class Hosting
         string run = entry.EndsWith(".mjs", StringComparison.OrdinalIgnoreCase)
             ? "\"" + entry + "\""
             : "\"" + Path.Combine(appDir, "node_modules", "tsx", "dist", "cli.mjs") + "\" \"" + entry + "\"";
-        psi.Arguments = run + (string.IsNullOrEmpty(extraArgs) ? "" : " " + extraArgs);
+        // O61, 28 Nov: V8's baseline WebAssembly compiler only. Its optimising one, compiling the tree-sitter grammars the
+        // policy and the outline load, made native memory jump by hundreds of MB and V8 died ("out of memory: Zone") when
+        // memory was short. V8 reads the flag only at start, and not from NODE_OPTIONS, so it goes on the command line.
+        psi.Arguments = NodeFlags + " " + run + (string.IsNullOrEmpty(extraArgs) ? "" : " " + extraArgs);
         psi.WorkingDirectory = appDir;
         psi.UseShellExecute = false;
         psi.CreateNoWindow = true;

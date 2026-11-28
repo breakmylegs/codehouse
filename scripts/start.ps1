@@ -48,6 +48,8 @@ if (-not (Test-Path (Join-Path $root 'apps/web/dist/index.html'))) {
 function Start-Child([string]$name, [string[]]$arguments) {
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   $psi.FileName = $node.Source
+  # O61: the baseline WebAssembly compiler only, as packaging/Common.cs starts them (bootstrap.ts NODE_FLAGS).
+  $psi.ArgumentList.Add('--liftoff-only')
   foreach ($a in $arguments) { $psi.ArgumentList.Add($a) }
   $psi.WorkingDirectory = $root
   $psi.Environment['GATEHOUSE_EXIT_ON_STDIN_CLOSE'] = '1'
