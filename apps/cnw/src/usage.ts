@@ -26,6 +26,35 @@ export interface FleetUsage {
   unsplit: Totals
   /** Computers that could not be asked (offline, or no answer): left out of every figure, and named. */
   missing: Array<{ id: string; label: string }>
+  /** O56: how close each computer's signed-in account is to its plan limits, where it can say. */
+  plans: PlanLine[]
+}
+
+export interface PlanLine {
+  id: string
+  label: string
+  plan?: string
+  limits: Array<{ label: string; percent: number }>
+  /** Extra usage beyond the plan, as a share of what the organisation allows. */
+  extraPercent?: number
+}
+
+/** A computer's /api/plan-usage answer, checked: undefined when it has no limits to show. */
+export function planOf(id: string, label: string, raw: unknown): PlanLine | undefined {
+  const u = raw && typeof raw === "object" ? (raw as { usage?: unknown }).usage : undefined
+  if (!u || typeof u !== "object") return undefined
+  const o = u as { plan?: unknown; limits?: unknown; extra?: unknown }
+  const pct = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : undefined)
+  const limits = (Array.isArray(o.limits) ? o.limits : [])
+    .slice(0, 10)
+    .map((l) => (l && typeof l === "object" ? (l as { label?: unknown; percent?: unknown }) : {}))
+    .flatMap((l) => {
+      const p = pct(l.percent)
+      return p === undefined ? [] : [{ label: name(l.label, "Limit"), percent: p }]
+    })
+  const extra = o.extra && typeof o.extra === "object" ? pct((o.extra as { percent?: unknown }).percent) : undefined
+  if (!limits.length && extra === undefined) return undefined
+  return { id, label, ...(typeof o.plan === "string" && o.plan ? { plan: name(o.plan, "") } : {}), limits, ...(extra !== undefined ? { extraPercent: extra } : {}) }
 }
 
 export const RANGES = { 1: "Today", 7: "7 days", 30: "30 days" } as const
@@ -56,8 +85,9 @@ const name = (v: unknown, fallback: string) => (typeof v === "string" && v.trim(
 /** Adds up each computer's report; a computer whose report is undefined is named as missing. */
 export function sumUsage(
   range: { from: string; to: string },
-  reports: Array<{ id: string; label: string; report: unknown }>,
+  reports: Array<{ id: string; label: string; report: unknown; plan?: unknown }>,
 ): FleetUsage {
+  const plans = reports.flatMap((r) => planOf(r.id, r.label, r.plan) ?? [])
   const byComputer = new Map<string, UsageLine>()
   const byProject = new Map<string, UsageLine>()
   const byModel = new Map<string, UsageLine>()
@@ -102,5 +132,6 @@ export function sumUsage(
     byModel: sorted(byModel),
     unsplit,
     missing,
+    plans,
   }
 }

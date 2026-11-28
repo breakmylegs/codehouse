@@ -579,8 +579,16 @@ export async function createCnw(o: CnwOptions) {
         .map(async (c) => {
           if (!c.online) return { id: c.id, label: c.label, report: undefined }
           try {
-            const r = await hub.http(c.id, { method: "GET", path: `/api/usage/report?from=${range.from}&to=${range.to}`, user, signedIn: a.kind === "user" })
-            return { id: c.id, label: c.label, report: r.status === 200 ? (JSON.parse(r.body.toString("utf8")) as unknown) : undefined }
+            const ask = (p: string) => hub.http(c.id, { method: "GET", path: p, user, signedIn: a.kind === "user" })
+            const read = (r: { status: number; body: Buffer }) => (r.status === 200 ? (JSON.parse(r.body.toString("utf8")) as unknown) : undefined)
+            const [r, p] = await Promise.all([ask(`/api/usage/report?from=${range.from}&to=${range.to}`), ask("/api/plan-usage").catch(() => undefined)])
+            let plan: unknown
+            try {
+              plan = p ? read(p) : undefined
+            } catch {
+              plan = undefined
+            }
+            return { id: c.id, label: c.label, report: read(r), plan }
           } catch {
             return { id: c.id, label: c.label, report: undefined }
           }

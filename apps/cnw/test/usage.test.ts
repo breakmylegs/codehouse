@@ -7,7 +7,7 @@ import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { createCnw } from "../src/server.js"
-import { rangeOf, sumUsage } from "../src/usage.js"
+import { planOf, rangeOf, sumUsage } from "../src/usage.js"
 
 let dir: string
 beforeEach(() => {
@@ -56,6 +56,22 @@ describe("adding up usage (O56)", () => {
     expect(u.missing).toEqual([{ id: "c3", label: "Old PC" }])
   })
 
+  it("reads plan limits, checked, and leaves out a computer with none to show", () => {
+    expect(planOf("c1", "Laptop", { usage: { plan: "max", limits: [{ label: "Weekly, all models", percent: 180 }, { label: 5, percent: -4 }, { percent: "x" }], extra: { percent: 12.6 } } })).toEqual({
+      id: "c1",
+      label: "Laptop",
+      plan: "max",
+      limits: [
+        { label: "Weekly, all models", percent: 100 },
+        { label: "Limit", percent: 0 },
+      ],
+      extraPercent: 13,
+    })
+    expect(planOf("c1", "Laptop", { usage: null })).toBeUndefined()
+    expect(planOf("c1", "Laptop", { usage: { limits: [] } })).toBeUndefined()
+    expect(sumUsage({ from: "2026-11-28", to: "2026-11-28" }, [{ id: "c1", label: "Laptop", report: { days: {} }, plan: { usage: null } }]).plans).toEqual([])
+  })
+
   it("lets nothing odd spoil the sum, and keeps today to today", () => {
     expect(rangeOf(1, Date.parse("2026-11-28T23:00:00Z"))).toEqual({ from: "2026-11-28", to: "2026-11-28" })
     const odd = { days: { "2026-11-28": { s1: { project: 5, total: { costUsd: -3, inputTokens: "9", outputTokens: Infinity }, models: { opus: null } }, s2: null } }, daysWithoutCells: "x" }
@@ -65,6 +81,8 @@ describe("adding up usage (O56)", () => {
     expect(u.missing).toEqual([])
   })
 })
+
+const plan = { plan: "enterprise", limits: [{ label: "5-hour limit", percent: 42.4, group: "session" }], at: "x" }
 
 describe("the usage endpoint (O56)", () => {
   it("asks each computer this person sees for its report over the range, and says which could not be asked", async () => {
@@ -88,7 +106,8 @@ describe("the usage endpoint (O56)", () => {
         if (m.type === "challenge") queueMicrotask(() => hub.agentMessage(sock, JSON.stringify({ type: "hello", computer: laptop.id, protocol: 2, signature: crypto.sign(null, Buffer.from(m.challenge as string), laptop.keys.privateKey).toString("base64url") })))
         if (m.type === "http") {
           asked.push(String(m.path))
-          queueMicrotask(() => hub.agentMessage(sock, JSON.stringify({ type: "http_reply", id: m.id, status: 200, body: Buffer.from(JSON.stringify(report)).toString("base64") })))
+          const answer = m.path === "/api/plan-usage" ? { usage: plan } : report
+          queueMicrotask(() => hub.agentMessage(sock, JSON.stringify({ type: "http_reply", id: m.id, status: 200, body: Buffer.from(JSON.stringify(answer)).toString("base64") })))
         }
       },
       close: () => undefined,
@@ -97,8 +116,8 @@ describe("the usage endpoint (O56)", () => {
     await new Promise((r) => setTimeout(r, 10))
     const r = await app.inject({ method: "GET", url: "/api/usage?days=7", headers: { cookie: headers.cookie } })
     expect(r.statusCode).toBe(200)
-    expect(asked).toEqual(["/api/usage/report?from=2026-11-22&to=2026-11-28"])
-    expect(r.json()).toMatchObject({ days: 7, total: { costUsd: 6.5 }, missing: [{ label: "Desktop" }] })
+    expect(asked.sort()).toEqual(["/api/plan-usage", "/api/usage/report?from=2026-11-22&to=2026-11-28"])
+    expect(r.json()).toMatchObject({ days: 7, total: { costUsd: 6.5 }, missing: [{ label: "Desktop" }], plans: [{ label: "Laptop", plan: "enterprise", limits: [{ label: "5-hour limit", percent: 42 }] }] })
     // An unknown range is 7 days; signed out, nothing.
     expect((await app.inject({ method: "GET", url: "/api/usage?days=999", headers: { cookie: headers.cookie } })).json().days).toBe(7)
     expect((await app.inject({ method: "GET", url: "/api/usage" })).statusCode).toBe(401)

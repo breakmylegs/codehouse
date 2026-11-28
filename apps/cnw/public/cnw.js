@@ -476,6 +476,26 @@ async function usageView() {
   if (u.missing.length) main.append(el("p", { class: "muted", text: `Not counted, as they could not be asked: ${u.missing.map((m) => m.label).join(", ")}.` }))
   if (u.unsplit.tokens || u.unsplit.costUsd)
     main.append(el("p", { class: "muted", text: `${money(u.unsplit.costUsd)} of it is from days kept before usage was split by project and model, so it is in no project or model below.` }))
+  // How close each computer's account is to its plan limits; 80% and over stands out.
+  if (u.plans?.length) {
+    const list = el("div", { class: "list", role: "list", "aria-label": "Plan limits" })
+    for (const p of u.plans)
+      list.append(
+        el(
+          "div",
+          { class: "usage-row", role: "listitem" },
+          el("span", { class: "usage-name", text: p.plan ? `${p.label} (${p.plan})` : p.label }),
+          el(
+            "span",
+            { class: "usage-figs" },
+            ...[...p.limits.map((l) => [l.label, l.percent]), ...(p.extraPercent !== undefined ? [["Extra usage", p.extraPercent]] : [])].map(([name, pc], i) =>
+              el("span", { class: pc >= 80 ? "usage-near" : "", text: `${i ? ", " : ""}${name} ${pc}%` }),
+            ),
+          ),
+        ),
+      )
+    main.append(el("section", { class: "panel" }, el("h2", { text: "Plan limits" }), list))
+  }
   for (const [title, lines] of [
     ["By computer", u.byComputer],
     ["By project", u.byProject],

@@ -25,9 +25,12 @@ mode, the kill switch) and is better built once releases can be gated again, whi
 - **Today** is the day in UTC on CNW; 7 and 30 days end today. A computer files usage by its own local day, so a few
   hours either side of midnight can fall in the next or last day.
 
+- **Plan limits** (added the same day): each computer's `/api/plan-usage`, how close its signed-in account is to
+  each limit (the 5-hour window, the weekly ones, extra usage), as its own meter shows. Percentages clamped to 0 to
+  100; a computer with none to show is left out; 80% and over stands out.
+
 ## Not now
 
-- **Plan limits** per account (each computer's `/api/plan-usage`): with budgets, in the next part.
 - **Budgets** per computer or project that alert, through the alert kinds of ADR 0025; stopping work at a budget is a
   separate switch, off by default, since it makes a computer act.
 
@@ -35,4 +38,4 @@ mode, the kill switch) and is better built once releases can be gated again, whi
 
 - Tests: `apps/cnw/test/usage.test.ts` (the sum by computer, project and model; the range; days before the split; a
   computer not asked; odd figures; the endpoint asking each computer seen for the range); `usage-page.test.ts` (the
-  total and each list, a computer not asked named, the range kept for the tab). Six breaks, all caught.
+  total and each list, a computer not asked named, the range kept for the tab, plan limits). Ten breaks, all caught.

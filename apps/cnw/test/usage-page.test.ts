@@ -17,6 +17,7 @@ const usage = (days: number) => ({
   byModel: [{ key: "opus", label: "opus", costUsd: 6.25, tokens: 1500 }],
   unsplit: { costUsd: 0, tokens: 0 },
   missing: [{ id: "c2", label: "Desktop" }],
+  plans: [{ id: "c1", label: "Laptop", plan: "enterprise", limits: [{ label: "5-hour limit", percent: 42 }, { label: "Weekly, all models", percent: 85 }] }],
 })
 
 beforeAll(async () => {
@@ -50,6 +51,9 @@ describe("the Usage page (O56)", () => {
     expect(list("By project")).toEqual(["billing$1,000, 2.0 million tokens"])
     expect(list("By model")).toEqual(["opus$6.25, 2 thousand tokens"])
     expect(document.body.textContent).toContain("Not counted, as they could not be asked: Desktop.")
+    expect(list("Plan limits")).toEqual(["Laptop (enterprise)5-hour limit 42%, Weekly, all models 85%"])
+    // 80% and over stands out.
+    expect([...document.querySelectorAll(".usage-near")].map((e) => e.textContent)).toEqual([", Weekly, all models 85%"])
   })
 
   it("starts at 7 days and keeps the range chosen for the tab", async () => {

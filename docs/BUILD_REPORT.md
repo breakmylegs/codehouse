@@ -2355,8 +2355,9 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Owner, 25 Nov, fourth in the CNW list; built before the third because what is left of computer care makes a computer act, and this only reads. ADR 0026.
 - A Usage tab: the total at API prices and in tokens for Today, 7 days or 30 days, then by computer, project and model, from each computer's own `/api/usage/report` (its own prices applied there). Totals only; nothing kept on CNW. Every figure checked as read; a computer that cannot be asked is named, not counted as nothing; days kept before usage was split by project count in the totals and are said.
 - Computer care, read-only part: already there (each computer's version and update flag on the board, its connections and drops on Server, Health). Its acting part (update, safe mode, kill switch, sign out everywhere) waits for gated releases.
-- Not now: plan limits and budgets (next part).
-- Tests: `apps/cnw/test/usage.test.ts`, `usage-page.test.ts`. Six breaks, all caught.
+- Plan limits: how close each computer's account is to each limit, from its `/api/plan-usage`; 80% and over stands out.
+- Not now: budgets (they alert, and stopping work at one makes a computer act).
+- Tests: `apps/cnw/test/usage.test.ts`, `usage-page.test.ts`. Ten breaks, all caught.
 
 ### O56.2 Neighbourhood Watch's better alerts (feat/o56-alerts)
 

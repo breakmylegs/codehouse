@@ -631,3 +631,4 @@ fieldset.kinds .kind { display: flex; align-items: center; gap: 8px; min-height:
 .usage-name { overflow-wrap: anywhere; }
 .usage-figs { color: var(--mut); font-variant-numeric: tabular-nums; }
 .filters .btn[aria-pressed="true"] { border-color: currentColor; font-weight: 600; }
+.usage-near { color: var(--warn); font-weight: 600; }

@@ -274,7 +274,8 @@ can run as a formula), and taking it is itself recorded. Owners and admins only.
 The **Usage** tab adds up each computer's own usage report for Today, 7 days or 30 days: the total at API prices and
 in tokens, then by computer, by project and by model, the most first. It shows totals only, never a session, a prompt
 or a command, and keeps nothing. A computer that is offline or does not answer is named and left out, not counted as
-nothing. Plan limits and budgets come in a later release (ADR 0026).
+nothing. **Plan limits** shows how close each computer's account is to its 5-hour and weekly limits; 80% and over
+stands out. Budgets come in a later release (ADR 0026).
 
 ## Notifications
 
