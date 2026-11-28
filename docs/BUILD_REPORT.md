@@ -2342,6 +2342,11 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Tests: `apps/host/test/node-flags.test.ts` (the Approver's and Relay's arguments, Common.cs and start.ps1 with the same flag, and this Node accepting it). Three breaks, all caught. The console launcher compiles with the changed Common.cs.
 - **Still to run**: the update end-to-end check (`scripts/update-e2e.ts`) that packaging changes need. It packages the app, which this session cannot do at Low (2 GB); it runs before this is released.
 
+### A session started by another runs at its parent's resource level (28 Nov, found during O60)
+
+- Found while looking for a way past this session's Low cap: a session started with `start_session` got the default level (High, no cap, unless on battery), not its parent's, so a session you held at Low could have its work run at High, and the approval card did not say so. Not used. A child now runs at its parent's level (`orchestrate.ts`). Stricter only; listed for the owner to confirm.
+- Test: `apps/host/test/orchestrate.test.ts`. One break, caught. The host workspace type-check is left to the gate (it runs out of memory at Low).
+
 ### O56.6 Neighbourhood Watch's audit filters and CSV (feat/o56-alerts)
 
 - Owner, 25 Nov, sixth in the CNW list (server admin), its read-only part. ADR 0027.

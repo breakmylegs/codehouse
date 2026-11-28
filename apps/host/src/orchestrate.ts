@@ -1,3 +1,4 @@
+import type { ResourceLevel } from "@gatehouse/shared/ws-protocol"
 import { LINK_MARK } from "./sessions.js"
 
 /**
@@ -49,7 +50,7 @@ export async function startChild(
     | {
         id: string
         cwd: string
-        info(): { mode: Mode; model?: string; local?: boolean; account?: string; title?: string; project: string }
+        info(): { mode: Mode; model?: string; local?: boolean; account?: string; title?: string; project: string; resources?: ResourceLevel }
         adopt(id: string): void
       }
     | undefined,
@@ -64,6 +65,7 @@ export async function startChild(
       model?: string
       account?: string
       title: string
+      resources?: ResourceLevel
     }): Promise<{ id: string; prompt(text: string): void }>
     record(input: Record<string, unknown>): Promise<unknown>
     /** E-052: told the new session's id, before its prompt is sent (so a result schema is known for it). */
@@ -82,6 +84,9 @@ export async function startChild(
       extreme: false,
       ...(info.model && !info.local ? { model: info.model } : {}),
       ...(info.account ? { account: info.account } : {}),
+      // 28 Nov: at its parent's resource level, never the default, so a session you held at Low cannot start one at
+      // High (no cap) and have its work run there.
+      ...(info.resources ? { resources: info.resources } : {}),
       title: title ?? `From ${info.title ?? info.project}`,
     })
   } catch (e) {

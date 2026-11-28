@@ -41,6 +41,19 @@ describe("sessions starting sessions (T-121)", () => {
     expect(started).toHaveLength(MAX_CHILDREN)
   })
 
+  // 28 Nov: a child runs at its parent's resource level, so a session held at Low cannot have work run at High.
+  it("starts the new session at its parent's resource level, not the default", async () => {
+    const started: Array<{ resources?: string }> = []
+    const d = {
+      counts: new Map<string, number>(),
+      start: async (o: { resources?: string }) => (started.push(o), { id: "c1", prompt: () => undefined }),
+      record: async () => undefined,
+    }
+    const me = { id: "p2", cwd: "C:\dev\shop", info: () => ({ mode: "default" as const, project: "shop", resources: "low" as const }), adopt: () => undefined }
+    await startChild(me, "Run the release", undefined, d)
+    expect(started[0]?.resources).toBe("low")
+  })
+
   it("waits until the session finishes, fails or ends, or the time is up", async () => {
     let state = "running"
     let clock = 0
