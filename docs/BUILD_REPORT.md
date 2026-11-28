@@ -2342,6 +2342,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Tests: `apps/host/test/node-flags.test.ts` (the Approver's and Relay's arguments, Common.cs and start.ps1 with the same flag, and this Node accepting it). Three breaks, all caught. The console launcher compiles with the changed Common.cs.
 - **Still to run**: the update end-to-end check (`scripts/update-e2e.ts`) that packaging changes need. It packages the app, which this session cannot do at Low (2 GB); it runs before this is released.
 
+### O56.1 Neighbourhood Watch's fleet view (feat/o56-fleet)
+
+- Owner, 25 Nov: the CNW features programme. `docs/design/cnw-features.md` compares Remote Control and Agent View, Marc Nuri's dashboard, Kandev, agent-fleet, Vibeyard, Mission Control and Agent Trail, and ranks the owner's list by value and risk: fleet view, better alerts, usage and spend, activity feed and digest, computer care, remote start and queue, server admin, integrations. ADR 0024 has the fleet view's decisions.
+- **Sessions tab** on CNW: every session on every paired computer, what needs you first, with state (Needs you, Stalled, Stopped, Working, Starting, Ready, Ended), project and branch, model, context fullness, last activity and PR links; filters for computer, project and state and a search box, kept for the tab; each row opens that session in a new tab (`/app/?computer=&session=`). One column on a phone, 44 px targets.
+- No new storage or fetch: `board.ts` keeps each session from the `/api/state` CNW already reads. Each computer adds `contextPct` (read as each turn ends) and `prs` (from a `gh pr create` that succeeded, `pr-links.ts`), both optional so older computers show less. Stalled: working but silent for over 10 minutes.
+- Every field is checked as it is read; a PR link must be an https address ending in `/pull/<n>`; the desktop opens on a session only for a name that looks like a session id.
+- Tests: `apps/cnw/test/fleet.test.ts`, `fleet-page.test.ts`, `apps/host/test/pr-links.test.ts`, `apps/web/test/session-address.test.tsx`. Ten breaks, all caught.
+
 ### O60 Releasing from a session with no terminal step (feat/o60)
 
 - Owner, 27 Nov. ADR 0023 has the evidence for each blocker and the decisions.

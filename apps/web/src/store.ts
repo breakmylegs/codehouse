@@ -254,6 +254,15 @@ const REMOTE = import.meta.env.VITE_CODEHOUSE_REMOTE === "cnw"
 export const MAIN_ROUTE: Route = "workspace"
 
 function readView(): { route: Route; panes: string[]; selectedSession?: string; focus: number } {
+  // O56: an address that names a session (Neighbourhood Watch's fleet view opens /app/?computer=<id>&session=<id>)
+  // opens on it, alone; the window's own view is kept for the next time.
+  try {
+    const params = new URLSearchParams(typeof location === "undefined" ? "" : location.search)
+    const asked = params.get("session")
+    if (asked && params.get("view") !== "pane" && /^[\w-]{1,100}$/.test(asked)) return { route: "workspace", panes: [], focus: 0, selectedSession: asked }
+  } catch {
+    // no address to read
+  }
   try {
     if (REMOTE || localStorage.getItem("gatehouse.setup") === "done") {
       const v = JSON.parse(localStorage.getItem(VIEW) ?? "null") as Record<string, unknown> | null

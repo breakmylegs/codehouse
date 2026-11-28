@@ -927,6 +927,9 @@ export class Session extends EventEmitter<SessionEvents> {
   readonly #instructionCalls = new Map<string, string[]>()
   /** D-061: results that looked like prompt injection, newest last, for the quarantine view. */
   #flagged: Array<{ tool: string; at: string; findings: InjectionFinding[] }> = []
+  /** O56: its context's fullness as last read, and the pull requests it opened (gh pr create), newest last. */
+  #contextPct: number | undefined
+  #prs: Array<{ url: string; number: number }> = []
   #instructionsSeen: string | undefined
 
   /**
@@ -1152,6 +1155,9 @@ export class Session extends EventEmitter<SessionEvents> {
       // D-059: what the project tells Claude changed outside Codehouse and waits for your review.
       ...(this.#instructionsSeen !== undefined ? { instructionsChanged: true } : {}),
       ...(this.#flagged.length ? { flagged: this.#flagged } : {}),
+      // O56: for Neighbourhood Watch's fleet view: how full its context was when last read, and the PRs it opened.
+      ...(this.#contextPct !== undefined ? { contextPct: this.#contextPct } : {}),
+      ...(this.#prs.length ? { prs: this.#prs } : {}),
       ...(this.#extreme && (this.#carry.status().turns > 0 || this.#carry.status().ended)
         ? { carryOn: this.#carry.status() }
         : {}),
@@ -1369,6 +1375,8 @@ export class Session extends EventEmitter<SessionEvents> {
       onToolOutput: (_tool, output) => {
         if (this.#pins.noteOutput(output)) this.emit("state", this.info())
       },
+      // O56: the pull requests it opened, for the fleet view.
+      onPullRequests: (urls) => this.notePullRequests(urls),
       // G19 and D-075: the same failure three times in a row with nothing changed, or an edit undone twice, is first
       // told to Claude (the hook passes the words on); doing it again stops the turn.
       onToolOutcome: (tool, input, error) => {
@@ -1791,6 +1799,8 @@ export class Session extends EventEmitter<SessionEvents> {
     if (msg.type === "result") {
       // O60: a level the session raised for a heavy run lasts for the turn at most; it is put back as the turn ends.
       if (this.#raisedFrom) void this.restoreResources("the turn ended").catch((e: Error) => this.#deps.log(`resource level not put back: ${e.message}`))
+      // O56: how full its context is now, read once each turn ends, for the fleet view (never fatal).
+      setTimeout(() => void this.contextUsage().catch(() => undefined), 500)
       // D-005: the task's turn is over: its scope ends, and the mutant is run again.
       const task = this.#mutantTask
       if (task) {
@@ -2385,7 +2395,29 @@ export class Session extends EventEmitter<SessionEvents> {
       getContextUsage?: (o: { detail: "summary" }) => Promise<unknown>
     }
     if (!q.getContextUsage) throw new Error("This version of Claude Code cannot report its context")
-    return await q.getContextUsage({ detail: "summary" })
+    const u = await q.getContextUsage({ detail: "summary" })
+    // O56: kept, so the fleet view can say how full it is without asking.
+    const pct = (u as { percentage?: unknown } | undefined)?.percentage
+    if (typeof pct === "number" && Number.isFinite(pct)) {
+      const next = Math.max(0, Math.min(100, Math.round(pct)))
+      if (next !== this.#contextPct) {
+        this.#contextPct = next
+        this.emit("state", this.info())
+      }
+    }
+    return u
+  }
+
+  /** O56: pull requests a command opened (from gh pr create's output), kept for the fleet view. */
+  notePullRequests(urls: string[]): void {
+    let changed = false
+    for (const url of urls) {
+      const m = /^https:\/\/[^\s"<>]+\/pull\/(\d+)$/.exec(url)
+      if (!m || this.#prs.some((p) => p.url === url)) continue
+      this.#prs = [...this.#prs, { url, number: Number(m[1]) }].slice(-10)
+      changed = true
+    }
+    if (changed) this.emit("state", this.info())
   }
 
   /**

@@ -26,6 +26,35 @@ export interface Waiting {
   expiresAt?: string
 }
 
+/**
+ * O56, the fleet view (owner, 25 Nov; docs/design/cnw-features.md): one session on one computer, from what the computer
+ * already sends for the board (its GET /api/state), never a transcript. Stalled: working by its own account, but nothing
+ * from it for longer than the owner's setting.
+ */
+export type FleetState = "waiting" | "working" | "stalled" | "starting" | "idle" | "error" | "ended"
+export interface FleetSession {
+  computer: string
+  computerLabel: string
+  sessionId: string
+  title: string
+  project: string
+  state: FleetState
+  kind: "code" | "chat"
+  branch?: string
+  model?: string
+  /** How full its context is, 0 to 100, as the computer last read it. */
+  contextPct?: number
+  /** When it last did something, ISO. */
+  activeAt?: string
+  /** Pull requests it opened, newest last. */
+  prs?: Array<{ url: string; number: number }>
+  /** Requests of its waiting on you. */
+  waiting: number
+}
+
+/** How long a working session may say nothing before the fleet view calls it stalled (owner's setting; 10 minutes). */
+export const STALL_MS = 10 * 60_000
+
 export interface BoardRow {
   id: string
   label: string
@@ -40,10 +69,64 @@ export interface BoardRow {
   /** Absent when the computer is offline or did not answer. */
   sessions?: { total: number; working: number; waiting: number }
   waiting: Waiting[]
+  /** O56: each of its sessions, for the fleet view. Absent when it is offline or did not answer. */
+  fleet?: FleetSession[]
   kill?: boolean
   safeMode?: boolean
   /** Why there is nothing more: offline, or it did not answer. */
   note?: string
+}
+
+/** O56: one session as the fleet view shows it, from the computer's own SessionInfo; anything unexpected left out. */
+export function fleetSession(c: { id: string; label: string }, raw: Record<string, unknown>, waiting: number, now: number, stallMs = STALL_MS): FleetSession | undefined {
+  const sessionId = str(raw.id, 100)
+  if (!sessionId) return undefined
+  const st = str(raw.state, 20)
+  const activeAt = str(raw.activeAt, 40) || str(raw.createdAt, 40)
+  const quiet = activeAt ? now - (Date.parse(activeAt) || now) : 0
+  const state: FleetState =
+    st === "waiting" || waiting > 0
+      ? "waiting"
+      : st === "running"
+        ? quiet > stallMs
+          ? "stalled"
+          : "working"
+        : st === "starting" || st === "error" || st === "ended"
+          ? st
+          : "idle"
+  const branch = str(obj(raw.worktree).branch, 120)
+  const pct = typeof raw.contextPct === "number" && Number.isFinite(raw.contextPct) ? Math.max(0, Math.min(100, Math.round(raw.contextPct))) : undefined
+  const prs = Array.isArray(raw.prs)
+    ? raw.prs
+        .map(obj)
+        .filter((p) => typeof p.url === "string" && /^https:\/\/[^\s"<>]+\/pull\/\d+$/.test(p.url))
+        .slice(-5)
+        .map((p) => ({ url: str(p.url, 300), number: typeof p.number === "number" ? p.number : Number(/\/pull\/(\d+)$/.exec(String(p.url))?.[1] ?? 0) }))
+    : []
+  return {
+    computer: c.id,
+    computerLabel: c.label,
+    sessionId,
+    title: str(raw.title, 160) || str(raw.project, 120),
+    project: str(raw.project, 120),
+    state,
+    kind: raw.kind === "chat" ? "chat" : "code",
+    ...(branch ? { branch } : {}),
+    ...(str(raw.model, 80) ? { model: str(raw.model, 80) } : {}),
+    ...(pct !== undefined ? { contextPct: pct } : {}),
+    ...(activeAt ? { activeAt } : {}),
+    ...(prs.length ? { prs } : {}),
+    waiting,
+  }
+}
+
+const FLEET_RANK: Record<FleetState, number> = { waiting: 0, stalled: 1, error: 2, working: 3, starting: 4, idle: 5, ended: 6 }
+
+/** O56: every session on every computer, what needs you first, then by when it last did something, newest first. */
+export function fleetOrder(rows: BoardRow[]): FleetSession[] {
+  return rows
+    .flatMap((r) => r.fleet ?? [])
+    .sort((a, b) => FLEET_RANK[a.state] - FLEET_RANK[b.state] || (Date.parse(b.activeAt ?? "") || 0) - (Date.parse(a.activeAt ?? "") || 0))
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
@@ -57,7 +140,7 @@ export function whatOf(tool: string, input: unknown): string {
 }
 
 /** A computer's GET /api/state, kept to what the board needs. Anything unexpected is left out, never trusted. */
-export function summarise(c: { id: string; label: string }, state: unknown): Pick<BoardRow, "sessions" | "waiting" | "kill" | "safeMode"> {
+export function summarise(c: { id: string; label: string }, state: unknown, now = Date.now(), stallMs = STALL_MS): Pick<BoardRow, "sessions" | "waiting" | "fleet" | "kill" | "safeMode"> {
   const s = obj(state)
   const sessions = Array.isArray(s.sessions) ? s.sessions.map(obj) : []
   const pending = Array.isArray(s.pending) ? s.pending.map(obj) : []
@@ -95,6 +178,11 @@ export function summarise(c: { id: string; label: string }, state: unknown): Pic
       waiting: sessions.filter((x) => x.state === "waiting").length,
     },
     waiting,
+    // O56: each session, ended ones from the last day only, so the fleet view is about now.
+    fleet: sessions
+      .filter((x) => x.state !== "ended" || now - (Date.parse(str(x.activeAt, 40) || str(x.createdAt, 40)) || 0) < 86_400_000)
+      .map((x) => fleetSession(c, x, waiting.filter((w) => w.sessionId === str(x.id, 100)).length, now, stallMs))
+      .filter((x): x is FleetSession => x !== undefined),
     ...(kill ? { kill } : {}),
     ...(safeMode ? { safeMode } : {}),
   }
@@ -104,10 +192,10 @@ export function summarise(c: { id: string; label: string }, state: unknown): Pic
  * The board's order: computers with something waiting first (the oldest wait first), then working, then the rest,
  * then those offline. The inbox: every waiting request, oldest first.
  */
-export function order(rows: BoardRow[]): { board: BoardRow[]; inbox: Waiting[] } {
+export function order(rows: BoardRow[]): { board: BoardRow[]; inbox: Waiting[]; fleet: FleetSession[] } {
   const oldest = (r: BoardRow) => (r.waiting.length ? Math.min(...r.waiting.map((w) => Date.parse(w.since) || Infinity)) : Infinity)
   const rank = (r: BoardRow) => (!r.online ? 3 : r.waiting.length ? 0 : (r.sessions?.working ?? 0) > 0 ? 1 : 2)
   const board = [...rows].sort((a, b) => rank(a) - rank(b) || oldest(a) - oldest(b) || a.label.localeCompare(b.label))
   const inbox = rows.flatMap((r) => r.waiting).sort((a, b) => (Date.parse(a.since) || 0) - (Date.parse(b.since) || 0))
-  return { board, inbox }
+  return { board, inbox, fleet: fleetOrder(rows) }
 }

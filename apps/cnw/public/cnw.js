@@ -342,7 +342,8 @@ async function refresh(tell) {
   }
   // The board and the inbox follow; the Server and You pages are left alone while you type in them.
   const tab = current()
-  if (tell && (tab === "board" || tab === "inbox")) show()
+  // The fleet view follows too, unless you are typing in its search box.
+  if (tell && (tab === "board" || tab === "inbox" || (tab === "fleet" && document.activeElement?.id !== "fleet-search"))) show()
 }
 
 const current = () => (location.hash || "#board").slice(1)
@@ -355,6 +356,7 @@ function show() {
   }
   main.replaceChildren()
   if (tab === "inbox") return inboxView()
+  if (tab === "fleet") return fleetView()
   if (tab === "server") return void serverView()
   if (tab === "you") return void youView()
   return boardView()
@@ -426,6 +428,90 @@ function boardView() {
     main.append(l)
   }
   main.append(pairPanel())
+}
+
+// O56, the fleet view (owner, 25 Nov): every session on every paired computer, from what each computer already sends for
+// the board (never a transcript). Filters by computer, project and state, a search box, and each row opens that session
+// on its computer in a new tab.
+const FLEET_WORDS = { waiting: "Needs you", stalled: "Stalled", error: "Stopped", working: "Working", starting: "Starting", idle: "Ready", ended: "Ended" }
+const fleetFilter = (() => {
+  try {
+    return { computer: "", project: "", state: "", q: "", ...JSON.parse(sessionStorage.getItem("cnw.fleet") ?? "{}") }
+  } catch {
+    return { computer: "", project: "", state: "", q: "" }
+  }
+})()
+const keepFilter = () => sessionStorage.setItem("cnw.fleet", JSON.stringify(fleetFilter))
+
+function fleetView() {
+  main.append(el("h1", { text: "Sessions" }))
+  const all = board.fleet ?? []
+  const pick = (key, label, values, word = (v) => v) => {
+    const s = el("select", { "aria-label": label, onchange: () => ((fleetFilter[key] = s.value), keepFilter(), show()) })
+    s.append(el("option", { value: "", text: `Every ${label.toLowerCase()}` }))
+    for (const v of values) s.append(el("option", { value: v, text: word(v) }))
+    s.value = values.includes(fleetFilter[key]) ? fleetFilter[key] : ""
+    return s
+  }
+  const computers = [...new Map(all.map((s) => [s.computer, s.computerLabel])).entries()]
+  const computerSel = pick("computer", "Computer", computers.map(([id]) => id), (id) => computers.find(([c]) => c === id)?.[1] ?? id)
+  const projectSel = pick("project", "Project", [...new Set(all.map((s) => s.project).filter(Boolean))].sort())
+  const stateSel = pick("state", "State", Object.keys(FLEET_WORDS).filter((k) => all.some((s) => s.state === k)), (k) => FLEET_WORDS[k])
+  const search = el("input", { id: "fleet-search", type: "search", placeholder: "Search sessions", "aria-label": "Search sessions", value: fleetFilter.q })
+  search.addEventListener("input", () => {
+    fleetFilter.q = search.value
+    keepFilter()
+    draw()
+  })
+  main.append(el("div", { class: "filters" }, computerSel, projectSel, stateSel, search))
+  const list = el("div", { class: "list", role: "list", "aria-label": "Sessions" })
+  main.append(list)
+  const draw = () => {
+    const q = fleetFilter.q.trim().toLowerCase()
+    const shown = all.filter(
+      (s) =>
+        (!fleetFilter.computer || s.computer === fleetFilter.computer) &&
+        (!fleetFilter.project || s.project === fleetFilter.project) &&
+        (!fleetFilter.state || s.state === fleetFilter.state) &&
+        (!q || [s.title, s.project, s.computerLabel, s.branch ?? "", s.model ?? ""].some((v) => v.toLowerCase().includes(q))),
+    )
+    list.replaceChildren()
+    if (!all.length) list.append(el("p", { class: "item muted", text: "No sessions on any computer that is online." }))
+    else if (!shown.length) list.append(el("p", { class: "item muted", text: "No session matches." }))
+    for (const s of shown) list.append(fleetRow(s))
+  }
+  draw()
+}
+
+function fleetRow(s) {
+  const lit = s.state === "waiting" || s.state === "stalled" || s.state === "error"
+  const meta = [
+    s.computerLabel,
+    s.title !== s.project ? s.project : "",
+    s.branch ? `branch ${s.branch}` : "",
+    s.model ?? "",
+    s.contextPct !== undefined ? `context ${s.contextPct}% full` : "",
+    s.activeAt ? `${waited(s.activeAt)} ago` : "",
+  ].filter(Boolean)
+  return el(
+    "div",
+    { role: "listitem", class: `item fleet-row${lit ? " lit" : ""}`, "data-state": s.state },
+    el(
+      "a",
+      {
+        class: "fleet-open",
+        href: `/app/?computer=${encodeURIComponent(s.computer)}&session=${encodeURIComponent(s.sessionId)}`,
+        target: "_blank",
+        rel: "noopener",
+        "aria-label": `${s.title} on ${s.computerLabel}: ${FLEET_WORDS[s.state]}${s.waiting ? `, ${s.waiting} waiting on you` : ""}. Opens in a new tab.`,
+      },
+      el("span", { class: `fleet-state ${s.state}`, text: FLEET_WORDS[s.state] }),
+      el("span", {}, el("span", { class: "name", text: s.title }), el("br"), el("span", { class: "meta", text: meta.join(", ") })),
+    ),
+    s.prs?.length
+      ? el("span", { class: "fleet-prs" }, ...s.prs.map((p) => el("a", { href: p.url, target: "_blank", rel: "noopener", text: `PR #${p.number}` })))
+      : null,
+  )
 }
 
 function pairPanel() {

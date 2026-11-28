@@ -137,6 +137,15 @@ computer paired before that moves to the root by itself the next time it connect
 Codehouse: it shows the root's fingerprint, which you compare with the Server panel's, and keeps this computer as it is
 on CNW. Untick **Share this computer's sessions** to stop for a while, or **Unpair** to end it.
 
+## Sessions: every session on every computer
+
+The **Sessions** tab lists every session on every paired computer that is online, with what needs you first, then what has stalled or stopped, then what is working, then the rest. Each row shows the session's state (Needs you, Stalled, Stopped, Working, Starting, Ready, Ended), its computer and project, its branch when it runs in a worktree, its model, how full its context is, when it last did something, and the pull requests it opened. A row opens that session on its computer in a new tab.
+
+- **Stalled** means the session says it is working but has done nothing for more than 10 minutes.
+- Filter by computer, project and state, and search by name, project, computer, branch or model. The filter is kept for the browser tab.
+- Ended sessions from the last day are listed; older ones are not.
+- Nothing new is stored on the server: the rows come from what each computer already sends for the board, and never include a transcript.
+
 ## Single sign-on
 
 CNW can sign people in through your organisation's identity provider, with OpenID Connect or SAML 2.0, beside its own

@@ -1,4 +1,5 @@
 import { tutorOverlay } from "./tutor.js"
+import { pullRequestsOpened } from "./pr-links.js"
 import { consumersOf, consumersWords } from "./contract-check.js"
 import { LEASE_MODES, outsideLease, type ScopeLease } from "./scope-lease.js"
 import {
@@ -158,6 +159,8 @@ export interface SessionHookDeps {
   onCommitted?: (cwd: string) => void
   /** D-008: what a shell command printed, read for counterexamples. */
   onToolOutput?: (tool: string, output: string) => void
+  /** O56: the pull requests a command opened (gh pr create), for the fleet view. */
+  onPullRequests?: (urls: string[]) => void
   /** G19: how each call ended: with the error when it failed, undefined when it worked. */
   /** D-061: a result that looked like prompt injection, for the screen and the record. */
   onInjection?: (tool: string, findings: InjectionFinding[], toolUseId?: string) => void
@@ -511,6 +514,11 @@ export function createPostToolHook(deps: SessionHookDeps): HookCallback {
         )
       // E-018: a plan the session printed is kept for the apply that follows.
       if (input.hook_event_name === "PostToolUse" && (input.tool_name === "Bash" || input.tool_name === "PowerShell")) deps.onCommandOutput?.(input.tool_response)
+      // O56: a pull request the session opened, for Neighbourhood Watch's fleet view.
+      if (input.hook_event_name === "PostToolUse" && (input.tool_name === "Bash" || input.tool_name === "PowerShell") && deps.onPullRequests) {
+        const urls = pullRequestsOpened(asRecord(input.tool_input).command, input.tool_response)
+        if (urls.length) deps.onPullRequests(urls)
+      }
       if ((input.tool_name === "Bash" || input.tool_name === "PowerShell") && !interrupted) deps.onCommandStarted?.(asRecord(input.tool_input))
       // D-017: a subagent's report carries the taint of what it read.
       if (

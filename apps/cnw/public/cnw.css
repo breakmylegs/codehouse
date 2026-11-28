@@ -532,3 +532,89 @@ body.out::before {
 form > p:empty {
   display: none;
 }
+
+/* O56, the fleet view: every session on every computer, with filters; one column on a phone. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.filters select,
+.filters input[type="search"] {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+.filters input[type="search"] {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.fleet-row {
+  grid-template-columns: 1fr auto;
+}
+.fleet-open {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+.fleet-open .meta {
+  overflow-wrap: anywhere;
+}
+.fleet-state {
+  display: inline-grid;
+  place-items: center;
+  min-width: 88px;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--sunk);
+  font: 600 13px var(--display);
+}
+.fleet-state.waiting,
+.fleet-state.stalled {
+  background: var(--yellow);
+  color: var(--yellow-ink);
+}
+.fleet-state.error {
+  background: var(--sev);
+  color: var(--acc-ink);
+}
+.fleet-state.working {
+  color: var(--ok);
+}
+.fleet-prs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fleet-prs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
+  color: var(--acc);
+}
+@media (max-width: 640px) {
+  .fleet-row {
+    grid-template-columns: 1fr;
+  }
+  .filters select {
+    flex: 1 1 45%;
+  }
+}
+@media (forced-colors: active) {
+  .fleet-state {
+    border: 1px solid CanvasText;
+  }
+}

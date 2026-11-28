@@ -717,6 +717,10 @@ export const SessionInfo = z.object({
   historyUntil: z.string().max(100).optional(),
   /** Works in a git worktree Codehouse made for it (B10). Absent from older Hosts. */
   worktree: z.object({ branch: z.string(), repo: z.string() }).optional(),
+  /** O56: how full its context was when last read (each turn's end), 0 to 100, for Neighbourhood Watch's fleet view. */
+  contextPct: z.number().min(0).max(100).optional(),
+  /** O56: pull requests it opened (gh pr create that succeeded), newest last, for the fleet view. */
+  prs: z.array(z.object({ url: z.string().max(300), number: z.number().int() })).max(10).optional(),
   /**
    * Owner, 9 Nov: your bypass of the limits in Settings for this session, while it lasts: until when, the most it may
    * spend, and what it has spent so far. When either runs out the limits apply again.
