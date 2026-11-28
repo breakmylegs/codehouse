@@ -1034,6 +1034,28 @@ function computersPanel() {
   return panel
 }
 
+/** O56: what a channel or device is told of (apps/cnw/src/alerts.ts ALERT_KINDS); requests waiting by default. */
+const ALERT_KINDS = [
+  ["needs-me", "Needs me"],
+  ["finished", "Finished"],
+  ["pr", "Pull request opened"],
+  ["error", "Stopped with an error"],
+  ["stalled", "Stalled"],
+  ["offline", "Computer offline"],
+  ["outdated", "Codehouse out of date"],
+]
+function kindPicker(chosen = ["needs-me"]) {
+  const boxes = ALERT_KINDS.map(([k, label]) => [k, el("input", { type: "checkbox", value: k, checked: chosen.includes(k) }), label])
+  const node = el(
+    "fieldset",
+    { class: "kinds" },
+    el("legend", { text: "Tell of" }),
+    ...boxes.map(([, box, label]) => el("label", { class: "kind" }, box, el("span", { text: label }))),
+  )
+  return { node, value: () => boxes.filter(([, b]) => b.checked).map(([k]) => k) }
+}
+const kindsText = (kinds) => (kinds && kinds.length ? kinds : ["needs-me"]).map((k) => (ALERT_KINDS.find(([x]) => x === k) ?? [k, k])[1].toLowerCase()).join(", ")
+
 /**
  * You: Web Push for this device, so a closed tab or a locked phone hears when something waits. It needs a service
  * worker, which a browser allows only when it trusts this server's certificate; when it does not, the reason is said.
@@ -1050,6 +1072,7 @@ function pushPanel() {
     return panel
   }
   const only = el("input", { type: "checkbox" })
+  const pick = kindPicker()
   const turnOn = el("button", {
     class: "btn primary",
     text: "Notify this device",
@@ -1063,7 +1086,7 @@ function pushPanel() {
         await navigator.serviceWorker.ready
         const raw = Uint8Array.from(atob(key.json.publicKey.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0))
         const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw })
-        const r = await call("POST", "/api/push/subscribe", { subscription: sub.toJSON(), minRisk: only.checked ? 70 : 0 })
+        const r = await call("POST", "/api/push/subscribe", { subscription: sub.toJSON(), minRisk: only.checked ? 70 : 0, kinds: pick.value() })
         say.textContent = r.ok ? "On: this device hears when something newly waits, even with the tab closed." : (r.json.error ?? "Not turned on.")
       } catch (e) {
         say.textContent =
@@ -1082,8 +1105,9 @@ function pushPanel() {
     },
   })
   panel.append(
-    el("p", { class: "muted", text: "CNW tells this device when something newly waits on a computer you see: the computer, the tool, the project and the risk, never the command. Only this browser can read it." }),
-    el("label", { style: "display:flex;gap:8px;align-items:center" }, only, el("span", { text: "Only High and Severe requests" })),
+    el("p", { class: "muted", text: "CNW tells this device of what you tick below, on the computers you see. A request says the computer, the tool, the project and the risk, never the command. Only this browser can read it." }),
+    pick.node,
+    el("label", { style: "display:flex;gap:8px;align-items:center" }, only, el("span", { text: "Of requests, only High and Severe" })),
     el("div", { class: "row-actions" }, turnOn, test),
     say,
   )
@@ -1103,8 +1127,8 @@ async function channelsPanel() {
     telegram: { name: "Telegram", fields: [["chat", "The chat id, or @channel"]], secret: "The bot token" },
     webhook: { name: "Webhook", fields: [["url", "The address, https://..."]], secret: "A secret to sign each call with (optional)" },
   }
-  const ruleText = (rule) => `${rule.minRisk ? (rule.minRisk >= 85 ? "Severe only" : "High and Severe") : "every request"}${rule.quiet ? `, quiet ${rule.quiet.from} to ${rule.quiet.to}` : ""}`
-  panel.append(el("p", { class: "muted", text: "Besides notifications on your devices, CNW can tell a channel when something newly waits: the computer, the tool, the project and the risk, never the command. No channel can point into this server's own network." }))
+  const ruleText = (rule) => `${kindsText(rule.kinds)}; ${rule.minRisk ? (rule.minRisk >= 85 ? "Severe requests only" : "High and Severe requests") : "every request"}${rule.quiet ? `, quiet ${rule.quiet.from} to ${rule.quiet.to}` : ""}`
+  panel.append(el("p", { class: "muted", text: "Besides notifications on your devices, CNW can tell a channel when something newly waits (the computer, the tool, the project and the risk, never the command), and of what else you choose: a session finished, a pull request, an error, a stalled session, a computer offline or out of date. No channel can point into this server's own network." }))
   for (const c of r.json.channels)
     panel.append(
       el(
@@ -1149,19 +1173,21 @@ async function channelsPanel() {
   draw()
   const risk = el("select", { "aria-label": "Which requests" })
   for (const [v, t] of [["0", "Every request"], ["70", "High and Severe"], ["85", "Severe only"]]) risk.append(el("option", { value: v, text: t }))
+  const chPick = kindPicker()
   const qFrom = el("input", { placeholder: "22:00", inputmode: "numeric", "aria-label": "Quiet from" })
   const qTo = el("input", { placeholder: "07:00", inputmode: "numeric", "aria-label": "Quiet until" })
   panel.append(
     el("h2", { text: "Add a channel" }),
     el("label", {}, el("span", { text: "Kind" }), kind),
     fields,
-    el("label", {}, el("span", { text: "Tell it about" }), risk),
+    chPick.node,
+    el("label", {}, el("span", { text: "Which requests" }), risk),
     el("div", { class: "row-actions", style: "align-items:end" }, el("label", {}, el("span", { text: "Quiet from" }), qFrom), el("label", {}, el("span", { text: "until" }), qTo)),
     el("button", {
       class: "btn primary",
       text: "Add it",
       onclick: async () => {
-        const body = { kind: kind.value, ...Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value])), rule: { minRisk: Number(risk.value), ...(qFrom.value || qTo.value ? { quiet: { from: qFrom.value, to: qTo.value } } : {}) } }
+        const body = { kind: kind.value, ...Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value])), rule: { minRisk: Number(risk.value), kinds: chPick.value(), ...(qFrom.value || qTo.value ? { quiet: { from: qFrom.value, to: qTo.value } } : {}) } }
         const a = await call("POST", "/api/channels", body)
         if (!a.ok) return void (say.textContent = a.json.error ?? "Not added.")
         show()

@@ -618,3 +618,8 @@ form > p:empty {
     border: 1px solid CanvasText;
   }
 }
+
+/* O56: what a channel or device is told of: one box per kind, each a full 44 px target, wrapping on a phone. */
+fieldset.kinds { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; min-width: 0; }
+fieldset.kinds legend { padding: 0; margin-bottom: 4px; color: var(--mut); }
+fieldset.kinds .kind { display: flex; align-items: center; gap: 8px; min-height: 44px; }

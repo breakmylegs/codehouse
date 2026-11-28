@@ -278,6 +278,16 @@ Notification channels. Each has its own rule (every request, High and Severe, or
 hours) and a Test button. Passwords and tokens are kept sealed and never shown again. With email set up, invites are
 emailed, and **Forgot your password?** on the sign-in page emails a link to set a new one.
 
+### What it tells of
+
+Each device and each channel ticks what it hears about (**Tell of**): **Needs me** (a request newly waiting, as
+before), **Finished** (a session that was working is ready again), **Pull request opened**, **Stopped with an error**,
+**Stalled** (working, but silent for 10 minutes), **Computer offline** and **Codehouse out of date**. A device or
+channel set up before these existed hears of requests only, until you change it. The risk choice is for requests; a
+channel's computers and quiet hours hold for every kind. A notification about a session opens that session on its
+computer, one about a pull request opens the pull request, and one about a computer opens the board. Approve and
+Deny on the notification itself come in a later release (ADR 0025).
+
 ## Updates
 
 **On the server, one command** (from any folder; the script works on the clone it sits in):

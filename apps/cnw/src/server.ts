@@ -21,7 +21,8 @@ import { fetchMetadata, registerSsoRoutes } from "./sso-routes.js"
 import { checkSettings, effective, grouped, newCertificate, type ServerSettings } from "./server-settings.js"
 import { bareHost } from "./tls.js"
 import { BackupError, makeBackup, openBackup, restoreFiles } from "./backup.js"
-import { CHANNEL_KINDS, checkChannel, checkRule, ruleAllows, sendMail, sendTo, type Channel, type ChannelKind } from "./channels.js"
+import { alertEvents, kindsOf, nextSnapshot, type AlertEvent, type AlertKind, type Snapshot } from "./alerts.js"
+import { CHANNEL_KINDS, checkChannel, checkRule, ruleAllows, ruleAllowsAlert, sendMail, sendTo, type Channel, type ChannelKind } from "./channels.js"
 import { checkSubscription, sendPush, Vapid, type Subscription } from "./webpush.js"
 import { base32, hashRecovery, newSecret, otpauthUri, recoveryCodes, Sealer, verifyCode } from "./totp.js"
 import { commandAllowed, httpAllowed, roleMay, roleOf, ROLES, seesComputer, type Role } from "./roles.js"
@@ -680,21 +681,21 @@ export async function createCnw(o: CnwOptions) {
   // newly waits on a computer they see, at the risk they chose. A push says the computer, the tool, the project and
   // the risk band, never the command (as the ntfy channel's rule), and only the subscribed browser can read it.
   const vapid = new Vapid(o.dataDir, sealer)
-  const pushStore = new JsonStore<{ subs: Array<{ user: string; sub: Subscription; minRisk: number; at: string }> }>(o.dataDir, "push", () => ({ subs: [] }))
+  const pushStore = new JsonStore<{ subs: Array<{ user: string; sub: Subscription; minRisk: number; at: string; kinds?: AlertKind[] }> }>(o.dataDir, "push", () => ({ subs: [] }))
   const subject = origin
   app.get("/api/push/key", async (req, reply) => {
     const a = need(req, reply, "view")
     if (!a || a.kind !== "user") return reply.code(401).send({ error: "Sign in first." })
-    return { publicKey: vapid.publicKey, subscribed: pushStore.read().subs.filter((x) => x.user === a.user).map((x) => ({ endpointHost: new URL(x.sub.endpoint).hostname, minRisk: x.minRisk })) }
+    return { publicKey: vapid.publicKey, subscribed: pushStore.read().subs.filter((x) => x.user === a.user).map((x) => ({ endpointHost: new URL(x.sub.endpoint).hostname, minRisk: x.minRisk, kinds: kindsOf(x.kinds) })) }
   })
   app.post("/api/push/subscribe", async (req, reply) => {
     const a = need(req, reply, "view")
     if (!a || a.kind !== "user") return reply.code(401).send({ error: "Sign in first." })
-    const b = (req.body ?? {}) as { subscription?: unknown; minRisk?: unknown }
+    const b = (req.body ?? {}) as { subscription?: unknown; minRisk?: unknown; kinds?: unknown }
     const sub = checkSubscription(b.subscription)
     if (typeof sub === "string") return reply.code(422).send({ error: sub })
     const minRisk = b.minRisk === 70 ? 70 : 0
-    pushStore.update((v) => ({ subs: [...v.subs.filter((x) => x.sub.endpoint !== sub.endpoint), { user: a.user, sub, minRisk, at: new Date((o.now ?? Date.now)()).toISOString() }].filter((x, i, all) => all.filter((y) => y.user === x.user).indexOf(x) < 10) }))
+    pushStore.update((v) => ({ subs: [...v.subs.filter((x) => x.sub.endpoint !== sub.endpoint), { user: a.user, sub, minRisk, at: new Date((o.now ?? Date.now)()).toISOString(), ...(Array.isArray(b.kinds) ? { kinds: kindsOf(b.kinds) } : {}) }].filter((x, i, all) => all.filter((y) => y.user === x.user).indexOf(x) < 10) }))
     record(a.user, "push-on", `a device (${new URL(sub.endpoint).hostname})${minRisk ? ", High and Severe only" : ""}`)
     return { ok: true }
   })
@@ -715,13 +716,42 @@ export async function createCnw(o: CnwOptions) {
   })
   // What waited at the last look, by computer: only requests newly waiting are told, and the first look tells nothing.
   const told = new Map<string, Set<string>>()
+  // O56: the last look at each computer, for what changed since (alerts.ts).
+  const snaps = new Map<string, Snapshot>()
+  /** O56: tells each channel and device that chose this kind and sees this computer. */
+  const tellAlert = async (e: AlertEvent, subs: ReturnType<typeof pushStore.read>["subs"]): Promise<number> => {
+    let n = 0
+    for (const c of channelStore.read().channels.filter((x) => x.on && ruleAllowsAlert(x.rule, e, new Date((o.now ?? Date.now)())))) {
+      try {
+        await sendTo(c, secretOf(c), { title: e.title, body: e.body, url: e.url.startsWith("/") ? `${origin}${e.url}` : e.url }, channelDeps)
+        n++
+      } catch (err) {
+        log(`channel ${c.kind}: ${(err as Error).message}`)
+      }
+    }
+    for (const s of subs) {
+      const u = userOf(s.user)
+      if (!u || !seesComputer(u.computers, e.computer) || !kindsOf(s.kinds).includes(e.kind)) continue
+      const r = await sendPush(s.sub, { title: e.title, body: e.body, tag: e.tag, url: e.url }, vapid, subject, o.post)
+      if (r === "sent") n++
+      if (r === "gone") pushStore.update((v) => ({ subs: v.subs.filter((x) => x.sub.endpoint !== s.sub.endpoint) }))
+    }
+    return n
+  }
   const pushLook = async (): Promise<number> => {
     const subs = pushStore.read().subs
-    if (!subs.length && !channelStore.read().channels.some((c) => c.on)) return 0
+    if (!subs.length && !channelStore.read().channels.some((c) => c.on)) {
+      snaps.clear()
+      return 0
+    }
     let sent = 0
-    for (const c of hub.status().filter((x) => x.online)) {
+    for (const c of hub.status()) {
       boardCache.delete(c.id)
       const row = await rowOf(c, "Neighbourhood Watch notifications", false)
+      const was = snaps.get(c.id)
+      snaps.set(c.id, nextSnapshot(was, row))
+      for (const e of alertEvents(was, row)) sent += await tellAlert(e, subs)
+      if (!c.online) continue
       const before = told.get(c.id)
       const now = new Set(row.waiting.map((w) => w.requestId))
       told.set(c.id, now)
@@ -730,7 +760,7 @@ export async function createCnw(o: CnwOptions) {
         sent += await tellChannels(w)
         for (const s of subs) {
           const u = userOf(s.user)
-          if (!u || !seesComputer(u.computers, c.id) || w.risk < s.minRisk) continue
+          if (!u || !seesComputer(u.computers, c.id) || w.risk < s.minRisk || !kindsOf(s.kinds).includes("needs-me")) continue
           const band = w.risk >= 85 ? "Severe" : w.risk >= 70 ? "High" : w.risk >= 40 ? "Moderate" : "Low"
           const r = await sendPush(s.sub, { title: `${c.label} needs you`, body: `${w.tool} in ${w.project}, ${band} ${w.risk}`, tag: `${c.id}/${w.requestId}`, url: "/#inbox" }, vapid, subject, o.post)
           if (r === "sent") sent++

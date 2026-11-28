@@ -2342,6 +2342,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Tests: `apps/host/test/node-flags.test.ts` (the Approver's and Relay's arguments, Common.cs and start.ps1 with the same flag, and this Node accepting it). Three breaks, all caught. The console launcher compiles with the changed Common.cs.
 - **Still to run**: the update end-to-end check (`scripts/update-e2e.ts`) that packaging changes need. It packages the app, which this session cannot do at Low (2 GB); it runs before this is released.
 
+### O56.2 Neighbourhood Watch's better alerts (feat/o56-alerts)
+
+- Owner, 25 Nov, second in the CNW list. ADR 0025.
+- Seven kinds (`apps/cnw/src/alerts.ts`): needs me, finished, pull request opened, stopped with an error, stalled, computer offline, Codehouse out of date. Worked out from two looks at the board CNW already takes every 15 seconds: nothing new asked of a computer, nothing kept but the last look. The first look and a session seen for the first time tell nothing; a computer that did not answer keeps its sessions, so nothing is told twice.
+- Each channel and each device ticks its kinds (Tell of, on the channel form and on You). One saved before tells of requests only, as it did. The risk floor is for requests; a channel's computers and quiet hours hold every kind. A session's alert opens that session, a PR alert the PR, a computer's the board.
+- **Not now, as its own step (2b)**: Approve and Deny in a push notification (single-use codes, under 70, audited, with a threat-model entry), quiet hours for a device, and silent pushes for what does not need you.
+- Tests: `apps/cnw/test/alerts.test.ts`, `alerts-page.test.ts`. Nine breaks: eight caught; the ninth (dropping `ruleAllows`' own needs-me check) changed nothing, since `ruleAllowsAlert` checks the kinds too, so the redundant line was taken out.
+
 ### O56.1 Neighbourhood Watch's fleet view (feat/o56-fleet)
 
 - Owner, 25 Nov: the CNW features programme. `docs/design/cnw-features.md` compares Remote Control and Agent View, Marc Nuri's dashboard, Kandev, agent-fleet, Vibeyard, Mission Control and Agent Trail, and ranks the owner's list by value and risk: fleet view, better alerts, usage and spend, activity feed and digest, computer care, remote start and queue, server admin, integrations. ADR 0024 has the fleet view's decisions.

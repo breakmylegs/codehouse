@@ -2,6 +2,7 @@ import crypto from "node:crypto"
 import dns from "node:dns"
 import net from "node:net"
 import tls from "node:tls"
+import { kindsOf, type AlertKind } from "./alerts.js"
 
 /**
  * Notification channels and rules (owner, 17 Nov; deferred from uplift phase 3): beside Web Push, CNW can tell you by
@@ -23,6 +24,8 @@ export interface Rule {
   computers?: string[]
   /** Quiet hours, local time "22:00" to "07:00"; absent for none. */
   quiet?: { from: string; to: string }
+  /** O56: what it tells of (alerts.ts); absent for requests waiting only, as before. */
+  kinds?: AlertKind[]
 }
 
 export interface Channel {
@@ -78,7 +81,14 @@ export async function assertOutside(host: string, lookup: (h: string) => Promise
 /** Whether a rule tells about this request now. */
 export function ruleAllows(rule: Rule, w: { computer: string; risk: number }, now: Date): boolean {
   if (w.risk < rule.minRisk) return false
-  if (rule.computers && !rule.computers.includes(w.computer)) return false
+  // A rule that did not choose needs-me tells of no request (ruleAllowsAlert checks the kinds).
+  return ruleAllowsAlert(rule, { kind: "needs-me", computer: w.computer }, now)
+}
+
+/** O56: whether a rule tells of this kind of happening on this computer now (the risk floor is for requests only). */
+export function ruleAllowsAlert(rule: Rule, e: { kind: AlertKind; computer: string }, now: Date): boolean {
+  if (!kindsOf(rule.kinds).includes(e.kind)) return false
+  if (rule.computers && !rule.computers.includes(e.computer)) return false
   if (rule.quiet) {
     const min = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
     const m = now.getHours() * 60 + now.getMinutes()
@@ -94,7 +104,7 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
 
 /** A rule as typed, checked. */
 export function checkRule(r: unknown): Rule | string {
-  const o = (r && typeof r === "object" ? r : {}) as { minRisk?: unknown; computers?: unknown; quiet?: { from?: unknown; to?: unknown } | null }
+  const o = (r && typeof r === "object" ? r : {}) as { minRisk?: unknown; computers?: unknown; quiet?: { from?: unknown; to?: unknown } | null; kinds?: unknown }
   const minRisk = o.minRisk === 70 ? 70 : o.minRisk === 85 ? 85 : 0
   const computers = Array.isArray(o.computers) ? o.computers.filter((c): c is string => typeof c === "string").slice(0, 100) : undefined
   let quiet: Rule["quiet"]
@@ -104,7 +114,9 @@ export function checkRule(r: unknown): Rule | string {
     if (!TIME.test(from) || !TIME.test(to)) return "Quiet hours are two times such as 22:00 and 07:00."
     quiet = { from, to }
   }
-  return { minRisk, ...(computers && computers.length ? { computers } : {}), ...(quiet ? { quiet } : {}) }
+  // O56: kinds kept only when given, so a rule saved as before reads as before.
+  const kinds = Array.isArray(o.kinds) ? kindsOf(o.kinds) : undefined
+  return { minRisk, ...(computers && computers.length ? { computers } : {}), ...(quiet ? { quiet } : {}), ...(kinds ? { kinds } : {}) }
 }
 
 /** What each kind needs, checked; the secret is returned apart, to be sealed. */
