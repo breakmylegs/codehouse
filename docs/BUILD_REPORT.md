@@ -2342,6 +2342,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Tests: `apps/host/test/node-flags.test.ts` (the Approver's and Relay's arguments, Common.cs and start.ps1 with the same flag, and this Node accepting it). Three breaks, all caught. The console launcher compiles with the changed Common.cs.
 - **Still to run**: the update end-to-end check (`scripts/update-e2e.ts`) that packaging changes need. It packages the app, which this session cannot do at Low (2 GB); it runs before this is released.
 
+### O56.6 Neighbourhood Watch's audit filters and CSV (feat/o56-alerts)
+
+- Owner, 25 Nov, sixth in the CNW list (server admin), its read-only part. ADR 0027.
+- Server, Audit log: search by words (who, what, detail) and by From and Until days; Download CSV with the same filters, owner or admin only, not cached, and recorded (`audit-exported`). Every CSV cell is quoted, and one a spreadsheet would run as a formula is made text.
+- Already there: disk space and memory on Server, Health; caddy renews the certificate (ADR 0020).
+- Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
+- Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
+
 ### O56.4 Neighbourhood Watch's usage page (feat/o56-alerts)
 
 - Owner, 25 Nov, fourth in the CNW list; built before the third because what is left of computer care makes a computer act, and this only reads. ADR 0026.

@@ -263,6 +263,12 @@ Under **Allowed networks** you can list address ranges, such as `192.168.1.0/24`
 it empty to always sign in. Ranges wider than /8 (IPv4) or /16 (IPv6) are refused. Even on an allowed network, changing
 this list, removing a computer and approving a Severe request need someone signed in.
 
+## The audit log
+
+Server, **Audit log** lists what changed CNW's settings and who did it, newest first. Search it by words (who, what or
+the detail) and by From and Until days; **Download CSV** takes the same entries as a file a spreadsheet opens (no cell
+can run as a formula), and taking it is itself recorded. Owners and admins only.
+
 ## Usage: tokens and cost across your computers
 
 The **Usage** tab adds up each computer's own usage report for Today, 7 days or 30 days: the total at API prices and

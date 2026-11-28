@@ -894,11 +894,25 @@ function backupPanel() {
 /** Server: the audit log of what was changed and answered in CNW, newest first. */
 async function auditPanel() {
   const panel = el("section", { class: "panel" }, el("h2", { text: "Audit log" }))
-  const list = el("div", { class: "list", role: "list" })
+  const list = el("div", { class: "list", role: "list", "aria-label": "Audit log" })
+  // O56, feature 6: filters by words and dates, and the same as CSV.
+  const words = el("input", { type: "search", placeholder: "Who or what", "aria-label": "Search the audit log" })
+  const from = el("input", { type: "date", "aria-label": "From" })
+  const to = el("input", { type: "date", "aria-label": "Until" })
+  const csv = el("a", { class: "btn", text: "Download CSV", download: "" })
   let before
   const more = el("button", { class: "btn", text: "Older" })
+  const query = () => {
+    const p = new URLSearchParams()
+    if (words.value.trim()) p.set("q", words.value.trim())
+    if (from.value) p.set("from", from.value)
+    if (to.value) p.set("to", to.value)
+    return p.toString()
+  }
   const load = async () => {
-    const r = await call("GET", `/api/audit?limit=30${before ? `&before=${encodeURIComponent(before)}` : ""}`)
+    const q = query()
+    csv.setAttribute("href", `/api/audit.csv${q ? `?${q}` : ""}`)
+    const r = await call("GET", `/api/audit?limit=30${q ? `&${q}` : ""}${before ? `&before=${encodeURIComponent(before)}` : ""}`)
     for (const e of r.json.entries ?? [])
       list.append(
         el(
@@ -910,11 +924,20 @@ async function auditPanel() {
       )
     before = r.json.more
     more.hidden = !before
+    if (!list.children.length) list.append(el("p", { class: "item muted", text: query() ? "Nothing matches." : "Nothing yet." }))
   }
+  const again = () => {
+    before = undefined
+    list.replaceChildren()
+    void load()
+  }
+  let typing
+  words.addEventListener("input", () => (clearTimeout(typing), (typing = setTimeout(again, 300))))
+  from.addEventListener("change", again)
+  to.addEventListener("change", again)
   more.addEventListener("click", load)
   await load()
-  if (!list.children.length) list.append(el("p", { class: "item muted", text: "Nothing yet." }))
-  panel.append(list, more)
+  panel.append(el("div", { class: "filters" }, words, from, to, csv), list, more)
   return panel
 }
 

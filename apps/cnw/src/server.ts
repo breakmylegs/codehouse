@@ -21,6 +21,7 @@ import { fetchMetadata, registerSsoRoutes } from "./sso-routes.js"
 import { checkSettings, effective, grouped, newCertificate, type ServerSettings } from "./server-settings.js"
 import { bareHost } from "./tls.js"
 import { BackupError, makeBackup, openBackup, restoreFiles } from "./backup.js"
+import { auditCsv, filterAudit, filterOf } from "./audit-view.js"
 import { rangeOf, RANGES, sumUsage, type RangeDays } from "./usage.js"
 import { alertEvents, kindsOf, nextSnapshot, type AlertEvent, type AlertKind, type Snapshot } from "./alerts.js"
 import { CHANNEL_KINDS, checkChannel, checkRule, ruleAllows, ruleAllowsAlert, sendMail, sendTo, type Channel, type ChannelKind } from "./channels.js"
@@ -1139,10 +1140,25 @@ export async function createCnw(o: CnwOptions) {
     if (!need(req, reply, "server")) return
     const q = req.query as { before?: string; limit?: string }
     const limit = Math.max(1, Math.min(200, Number(q.limit) || 50))
-    const all = [...audit.read().entries].reverse()
+    // O56, feature 6: filtered by who, words and dates (audit-view.ts).
+    const all = filterAudit([...audit.read().entries].reverse(), filterOf(req.query as Record<string, unknown>))
     const from = q.before ? all.findIndex((x) => x.at < String(q.before)) : 0
     const page = from < 0 ? [] : all.slice(from, from + limit)
     return { entries: page, total: all.length, ...(from >= 0 && from + limit < all.length ? { more: page.at(-1)?.at } : {}) }
+  })
+
+  // O56, feature 6: the audit log as CSV, with the same filters; taking it is itself recorded.
+  app.get("/api/audit.csv", async (req, reply) => {
+    const a = need(req, reply, "server")
+    if (!a) return
+    const f = filterOf(req.query as Record<string, unknown>)
+    const rows = filterAudit([...audit.read().entries].reverse(), f)
+    record(a.kind === "user" ? a.user : "allowed network", "audit-exported", `${rows.length} entries as CSV${Object.keys(f).length ? ", filtered" : ""}`)
+    return reply
+      .header("content-type", "text/csv; charset=utf-8")
+      .header("content-disposition", `attachment; filename="cnw-audit-${new Date((o.now ?? Date.now)()).toISOString().slice(0, 10)}.csv"`)
+      .header("cache-control", "no-store")
+      .send(auditCsv(rows))
   })
 
   // Renaming a computer, and its tags (groups on the board).
