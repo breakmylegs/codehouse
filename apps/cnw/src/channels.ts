@@ -88,7 +88,8 @@ export function ruleAllows(rule: Rule, w: { computer: string; risk: number }, no
 /** O56: whether a rule tells of this kind of happening on this computer now (the risk floor is for requests only). */
 export function ruleAllowsAlert(rule: Rule, e: { kind: AlertKind; computer: string }, now: Date): boolean {
   if (!kindsOf(rule.kinds).includes(e.kind)) return false
-  if (rule.computers && !rule.computers.includes(e.computer)) return false
+  // An alert about several computers (a budget for all of them, say) is not held back by a rule's computers.
+  if (rule.computers && e.computer && !rule.computers.includes(e.computer)) return false
   if (rule.quiet) {
     const min = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
     const m = now.getHours() * 60 + now.getMinutes()

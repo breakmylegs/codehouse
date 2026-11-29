@@ -509,6 +509,70 @@ async function usageView() {
     if (!lines.length) list.append(el("p", { class: "muted", text: "Nothing in this range." }))
     main.append(el("section", { class: "panel" }, el("h2", { text: title }), list))
   }
+  main.append(await budgetsPanel(u))
+}
+
+/** O56, 4: budgets that alert ("Budget reached"), never stopping anything. Anyone sees them; an owner or admin sets them. */
+const PERIOD_WORDS = { 1: "today", 7: "7 days", 30: "30 days" }
+async function budgetsPanel(u) {
+  const panel = el("section", { class: "panel" }, el("h2", { text: "Budgets" }))
+  const r = await call("GET", "/api/budgets")
+  const say = el("p", { class: "muted", role: "status" })
+  const can = me.role === "owner" || me.role === "admin"
+  panel.append(el("p", { class: "muted", text: "A budget tells the channels and devices that chose Budget reached, once a period. It never stops any work." }))
+  const list = el("div", { class: "list", role: "list", "aria-label": "Budgets" })
+  for (const b of r.json.budgets ?? [])
+    list.append(
+      el(
+        "div",
+        { class: "usage-row", role: "listitem" },
+        el("span", { class: "usage-name", text: `${money(b.usd)} for ${b.for}, ${PERIOD_WORDS[b.period]}` }),
+        can
+          ? el("button", {
+              class: "btn",
+              text: "Remove",
+              "aria-label": `Remove the budget of ${money(b.usd)} for ${b.for}`,
+              onclick: async () => {
+                const d = await call("DELETE", `/api/budgets/${encodeURIComponent(b.id)}`)
+                if (!d.ok) return void (say.textContent = d.json.error ?? "Not removed.")
+                show()
+              },
+            })
+          : null,
+      ),
+    )
+  if (!(r.json.budgets ?? []).length) list.append(el("p", { class: "muted", text: "No budgets." }))
+  panel.append(list)
+  if (can) {
+    const scope = el("select", { "aria-label": "Budget for" })
+    scope.append(el("option", { value: "all", text: "Every computer" }))
+    for (const c of u.byComputer) scope.append(el("option", { value: `computer:${c.key}`, text: c.label }))
+    for (const p of u.byProject) scope.append(el("option", { value: `project:${p.key}`, text: `Project ${p.label}` }))
+    const period = el("select", { "aria-label": "Over" })
+    for (const [v, t] of Object.entries(PERIOD_WORDS)) period.append(el("option", { value: v, text: t }))
+    period.value = "30"
+    const usd = el("input", { type: "number", min: "1", step: "1", inputmode: "decimal", "aria-label": "Amount in dollars", placeholder: "100" })
+    panel.append(
+      el(
+        "div",
+        { class: "filters" },
+        scope,
+        period,
+        usd,
+        el("button", {
+          class: "btn primary",
+          text: "Add budget",
+          onclick: async () => {
+            const d = await call("POST", "/api/budgets", { scope: scope.value, period: Number(period.value), usd: Number(usd.value) })
+            if (!d.ok) return void (say.textContent = d.json.error ?? "Not added.")
+            show()
+          },
+        }),
+      ),
+    )
+  }
+  panel.append(say)
+  return panel
 }
 
 function fleetView() {
@@ -1134,6 +1198,7 @@ const ALERT_KINDS = [
   ["stalled", "Stalled"],
   ["offline", "Computer offline"],
   ["outdated", "Codehouse out of date"],
+  ["budget", "Budget reached"],
 ]
 function kindPicker(chosen = ["needs-me"]) {
   const boxes = ALERT_KINDS.map(([k, label]) => [k, el("input", { type: "checkbox", value: k, checked: chosen.includes(k) }), label])

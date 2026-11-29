@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest"
 
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"))
 const asked: string[] = []
+const budgetPosts: unknown[] = []
 const usage = (days: number) => ({
   days,
   from: days === 1 ? "2026-11-28" : "2026-11-22",
@@ -27,7 +28,12 @@ beforeAll(async () => {
   const json = (body: unknown) => ({ ok: true, status: 200, json: async () => body })
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string) => {
+    vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
+      if (url === "/api/budgets" && init?.method === "POST") {
+        budgetPosts.push(JSON.parse(init.body ?? "{}"))
+        return json({ budgets: [] })
+      }
+      if (url === "/api/budgets") return json({ budgets: [{ id: "b1", scope: "computer:c1", period: 1, usd: 25, for: "Laptop" }] })
       if (url === "/api/me") return json({ access: "user", user: "ana@example.com", email: "ana@example.com", role: "owner", csrf: "t", passkeys: true })
       if (url === "/api/board") return json({ board: [], inbox: [], fleet: [] })
       if (url.startsWith("/api/usage")) {
@@ -63,5 +69,16 @@ describe("the Usage page (O56)", () => {
     expect(asked.at(-1)).toBe("/api/usage?days=1")
     expect(sessionStorage.getItem("cnw-usage-days")).toBe("1")
     expect(document.querySelector('[aria-label="Range"] button[aria-pressed="true"]')?.textContent).toBe("Today")
+  })
+
+  // O56, 4: budgets that alert, listed for anyone, set by an owner or admin.
+  it("lists the budgets and lets an owner add one", async () => {
+    await vi.waitFor(() => expect(document.querySelector('[role="list"][aria-label="Budgets"]')).toBeTruthy())
+    const rows = [...document.querySelectorAll('[role="list"][aria-label="Budgets"] [role="listitem"]')].map((r) => r.querySelector(".usage-name")?.textContent)
+    expect(rows).toEqual(["$25.00 for Laptop, today"])
+    const amount = document.querySelector<HTMLInputElement>('input[aria-label="Amount in dollars"]')!
+    amount.value = "100"
+    ;[...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Add budget")!.click()
+    await vi.waitFor(() => expect(budgetPosts).toEqual([{ scope: "all", period: 30, usd: 100 }]))
   })
 })

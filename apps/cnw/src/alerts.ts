@@ -6,7 +6,7 @@ import type { BoardRow, FleetState } from "./board.js"
  * (needs-me), as it always did. Everything here is worked out from two looks at the board, a few seconds apart: nothing
  * new is asked of a computer and nothing is kept but the last look.
  */
-export const ALERT_KINDS = ["needs-me", "finished", "pr", "error", "stalled", "offline", "outdated"] as const
+export const ALERT_KINDS = ["needs-me", "finished", "pr", "error", "stalled", "offline", "outdated", "budget"] as const
 export type AlertKind = (typeof ALERT_KINDS)[number]
 
 /** What a channel or device saved before O56 tells: requests waiting, nothing else. */
@@ -20,6 +20,7 @@ export const KIND_LABEL: Record<AlertKind, string> = {
   stalled: "Stalled",
   offline: "Computer offline",
   outdated: "Codehouse out of date",
+  budget: "Budget reached",
 }
 
 /** The kinds as saved, checked: unknown ones dropped, none at all meaning the default. Read tolerantly (older and newer). */
@@ -45,6 +46,7 @@ export function snapshotOf(row: BoardRow): Snapshot {
 
 export interface AlertEvent {
   kind: Exclude<AlertKind, "needs-me">
+  /** The computer it is about; empty for one about several (a budget for every computer or a project). */
   computer: string
   title: string
   body: string

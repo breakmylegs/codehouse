@@ -284,7 +284,9 @@ The **Usage** tab adds up each computer's own usage report for Today, 7 days or 
 in tokens, then by computer, by project and by model, the most first. It shows totals only, never a session, a prompt
 or a command, and keeps nothing. A computer that is offline or does not answer is named and left out, not counted as
 nothing. **Plan limits** shows how close each computer's account is to its 5-hour and weekly limits; 80% and over
-stands out. Budgets come in a later release (ADR 0026).
+stands out. **Budgets** set an amount for every computer, a computer or a project over today, 7 or 30 days; when it is
+reached, the channels and devices that chose **Budget reached** are told, once a period. A budget never stops any work.
+An owner or admin sets them (ADR 0030).
 
 ## Notifications
 
@@ -305,7 +307,7 @@ emailed, and **Forgot your password?** on the sign-in page emails a link to set 
 
 Each device and each channel ticks what it hears about (**Tell of**): **Needs me** (a request newly waiting, as
 before), **Finished** (a session that was working is ready again), **Pull request opened**, **Stopped with an error**,
-**Stalled** (working, but silent for 10 minutes), **Computer offline** and **Codehouse out of date**. A device or
+**Stalled** (working, but silent for 10 minutes), **Computer offline**, **Codehouse out of date** and **Budget reached**. A device or
 channel set up before these existed hears of requests only, until you change it. The risk choice is for requests; a
 channel's computers and quiet hours hold for every kind. A notification about a session opens that session on its
 computer, one about a pull request opens the pull request, and one about a computer opens the board.

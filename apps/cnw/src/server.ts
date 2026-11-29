@@ -22,6 +22,7 @@ import { checkSettings, effective, grouped, newCertificate, type ServerSettings 
 import { bareHost } from "./tls.js"
 import { BackupError, makeBackup, openBackup, restoreFiles } from "./backup.js"
 import { auditCsv, filterAudit, filterOf } from "./audit-view.js"
+import { budgetsReached, checkBudget, periodText, scopeText, type BudgetFile, type BudgetPeriod } from "./budgets.js"
 import { PUSH_ALLOW_BELOW, PushCodes } from "./push-codes.js"
 import { rangeOf, RANGES, sumUsage, type RangeDays } from "./usage.js"
 import { alertEvents, kindsOf, nextSnapshot, type AlertEvent, type AlertKind, type Snapshot } from "./alerts.js"
@@ -566,21 +567,13 @@ export async function createCnw(o: CnwOptions) {
     return await boardFor(a)
   })
   // O56, feature 4: tokens and cost across the computers this person sees, from each one's own usage report.
-  app.get("/api/usage", async (req, reply) => {
-    const a = need(req, reply, "view")
-    if (!a) return
-    const asked = Number((req.query as { days?: string }).days)
-    const days = (asked in RANGES ? asked : 7) as RangeDays
-    const range = rangeOf(days, (o.now ?? Date.now)())
-    const user = a.kind === "user" ? a.user : "allowed network"
+  /** Each computer's own usage report over a range, for the computers given (O56, 4). */
+  const collectUsage = async (range: { from: string; to: string }, computers: ReturnType<Hub["status"]>, user: string, signedIn: boolean) => {
     const reports = await Promise.all(
-      hub
-        .status()
-        .filter((c) => sees(a, c.id))
-        .map(async (c) => {
+      computers.map(async (c) => {
           if (!c.online) return { id: c.id, label: c.label, report: undefined }
           try {
-            const ask = (p: string) => hub.http(c.id, { method: "GET", path: p, user, signedIn: a.kind === "user" })
+            const ask = (p: string) => hub.http(c.id, { method: "GET", path: p, user, signedIn })
             const read = (r: { status: number; body: Buffer }) => (r.status === 200 ? (JSON.parse(r.body.toString("utf8")) as unknown) : undefined)
             const [r, p] = await Promise.all([ask(`/api/usage/report?from=${range.from}&to=${range.to}`), ask("/api/plan-usage").catch(() => undefined)])
             let plan: unknown
@@ -595,7 +588,43 @@ export async function createCnw(o: CnwOptions) {
           }
         }),
     )
-    return { days, ...sumUsage(range, reports) }
+    return sumUsage(range, reports)
+  }
+  app.get("/api/usage", async (req, reply) => {
+    const a = need(req, reply, "view")
+    if (!a) return
+    const asked = Number((req.query as { days?: string }).days)
+    const days = (asked in RANGES ? asked : 7) as RangeDays
+    const range = rangeOf(days, (o.now ?? Date.now)())
+    const user = a.kind === "user" ? a.user : "allowed network"
+    return { days, ...(await collectUsage(range, hub.status().filter((c) => sees(a, c.id)), user, a.kind === "user")) }
+  })
+
+  // O56, 4: budgets that alert (budgets.ts). Anyone who looks sees them; an owner or admin sets them.
+  const budgetStore = new JsonStore<BudgetFile>(o.dataDir, "budgets", () => ({ budgets: [] }))
+  const labelOf = (id: string) => paired.read().computers.find((c) => c.id === id)?.label
+  const budgetView = () => budgetStore.read().budgets.map((b) => ({ ...b, for: scopeText(b, labelOf) }))
+  app.get("/api/budgets", async (req, reply) => (need(req, reply, "view") ? { budgets: budgetView() } : undefined))
+  app.post("/api/budgets", async (req, reply) => {
+    const a = need(req, reply, "server")
+    if (!a) return
+    const b = checkBudget(req.body, paired.read().computers.map((c) => c.id))
+    if (typeof b === "string") return reply.code(422).send({ error: b })
+    if (budgetStore.read().budgets.length >= 50) return reply.code(409).send({ error: "Fifty budgets at most." })
+    const made = { id: crypto.randomBytes(6).toString("hex"), ...b }
+    budgetStore.update((v) => ({ ...v, budgets: [...v.budgets, made] }))
+    record(a.kind === "user" ? a.user : "allowed network", "budget-added", `$${b.usd} for ${scopeText(b, labelOf)}, ${periodText(b.period)}`)
+    return { budgets: budgetView() }
+  })
+  app.delete("/api/budgets/:id", async (req, reply) => {
+    const a = need(req, reply, "server")
+    if (!a) return
+    const id = (req.params as { id: string }).id
+    const b = budgetStore.read().budgets.find((x) => x.id === id)
+    if (!b) return reply.code(404).send({ error: "There is no such budget." })
+    budgetStore.update((v) => ({ budgets: v.budgets.filter((x) => x.id !== id), told: Object.fromEntries(Object.entries(v.told ?? {}).filter(([k]) => k !== id)) }))
+    record(a.kind === "user" ? a.user : "allowed network", "budget-removed", `$${b.usd} for ${scopeText(b, labelOf)}, ${periodText(b.period)}`)
+    return { budgets: budgetView() }
   })
 
   // Signing in again, for a Severe approval: the password, checked as at sign-in, makes this sign-in recent.
@@ -821,6 +850,28 @@ export async function createCnw(o: CnwOptions) {
     }
     return sent
   }
+  /** O56, 4: the budgets reached since the last look, each told once for its period. Every 15 minutes. */
+  const budgetLook = async (): Promise<number> => {
+    const file = budgetStore.read()
+    if (!file.budgets.length) return 0
+    const now = (o.now ?? Date.now)()
+    const usage: Partial<Record<BudgetPeriod, Awaited<ReturnType<typeof collectUsage>>>> = {}
+    for (const p of [...new Set(file.budgets.map((b) => b.period))]) usage[p] = await collectUsage(rangeOf(p, now), hub.status(), "Neighbourhood Watch budgets", false)
+    let sent = 0
+    const subs = pushStore.read().subs
+    for (const r of budgetsReached(file, usage)) {
+      budgetStore.update((v) => ({ ...v, told: { ...(v.told ?? {}), [r.budget.id]: r.from } }))
+      const computer = r.budget.scope.startsWith("computer:") ? r.budget.scope.slice(9) : ""
+      sent += await tellAlert(
+        { kind: "budget", computer, title: `Budget reached: $${r.budget.usd}`, body: `${scopeText(r.budget, labelOf)} has spent $${r.spent.toFixed(2)} ${periodText(r.budget.period)}, at API prices.`, url: "/#usage", tag: `budget/${r.budget.id}/${r.from}` },
+        subs,
+      )
+    }
+    return sent
+  }
+  const budgetTimer = setInterval(() => void budgetLook().catch((e: Error) => log(`budgets: ${e.message}`)), 15 * 60_000)
+  budgetTimer.unref()
+  app.addHook("onClose", async () => clearInterval(budgetTimer))
   const pushTimer = setInterval(() => void pushLook().catch((e: Error) => log(`push: ${e.message}`)), 15_000)
   pushTimer.unref()
   app.addHook("onClose", async () => clearInterval(pushTimer))
@@ -1396,5 +1447,5 @@ export async function createCnw(o: CnwOptions) {
   if (fs.existsSync(path.join(web, "index.html")))
     await app.register(fastifyStatic, { root: web, prefix: "/app/", decorateReply: false, index: ["index.html"] })
 
-  return { app, hub, pushLook }
+  return { app, hub, pushLook, budgetLook }
 }

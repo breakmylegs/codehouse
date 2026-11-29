@@ -2367,6 +2367,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### O56.4b Neighbourhood Watch's budgets (feat/o56-push-actions)
+
+- Owner, 25 Nov (usage and spend, the part ADR 0026 left). ADR 0030.
+- A budget: $ at API prices over today, 7 or 30 days, for every computer, a computer or a project. Every 15 minutes CNW adds up the usage reports and tells the channels and devices that chose the new kind **Budget reached**, once a period (kept across restarts). Owner or admin sets them, recorded; anyone who looks sees them.
+- Not built: stopping work at a budget (it makes a computer act; separate switch, off by default, with feature 8).
+- Found while building it: my edit scripts passed replacement text to `String.replace`, which reads `$$` as one `$`, and dropped dollar signs (the Usage page's amounts were caught by its test the same day). Edits now use a function replacement.
+- Tests: `apps/cnw/test/budgets.test.ts`, `usage-page.test.ts`. Six breaks, all caught.
+
 ### O56.3 Neighbourhood Watch's computer care (feat/o56-push-actions)
 
 - Owner, 25 Nov, third in the CNW list. ADR 0029, threat model T176.
