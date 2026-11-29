@@ -2367,6 +2367,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### O56.6b and O56.7a Personal API tokens and /metrics (feat/o56-tokens)
+
+- Owner, 25 Nov (server admin's /metrics, integrations' per-person tokens). ADR 0032, threat model T177.
+- Tokens: shown once, hashed, ten each, made and removed on You (recorded). `read` opens board, usage, activity and budgets (GET) as that person; `metrics` opens /metrics (counts only). No write scope. A Bearer request is judged by its token alone and only on those routes.
+- **Found and fixed**: the CSRF check passed for any access whose value was empty against a request that sent none, so only the GET-only rule kept a read token from adding a budget. It now never passes for a token or an empty value.
+- Tests: `apps/cnw/test/tokens.test.ts`. Seven breaks: five caught, one equivalent (a token managing tokens is already shut out by the route list), one that exposed the CSRF gap (fixed; both guards removed together is caught).
+
 ### O56.5 Neighbourhood Watch's activity feed and daily digest (feat/o56-activity)
 
 - Owner, 25 Nov, fifth in the CNW list. ADR 0031.

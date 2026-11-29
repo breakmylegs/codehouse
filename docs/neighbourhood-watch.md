@@ -277,6 +277,14 @@ Only when, which computer and session, what kind and which project are kept, for
 said. An owner or admin can switch it off (which forgets what was kept) and choose a **daily digest**: yesterday's
 counts, to one channel, each morning at an hour in UTC (ADR 0031).
 
+## API tokens and metrics
+
+On You, **API tokens** makes a token for a script or a dashboard, shown once. **Read** lets it read the board, usage,
+activity and budgets as you (`Authorization: Bearer cnwt_...` on `GET /api/board` and the others); **Metrics** lets
+Prometheus or Uptime Kuma read counts at `GET /metrics` (computers online and offline, out of date, requests waiting,
+sessions, kill switches engaged), never a name. No token can answer, change or pair anything, or reach a computer's own
+pages (ADR 0032).
+
 ## Looking after a computer
 
 A computer whose Codehouse is out of date shows **Get the update ready** and **Update and restart now** under its row on

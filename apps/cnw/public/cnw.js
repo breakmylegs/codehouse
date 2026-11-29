@@ -1238,7 +1238,7 @@ async function youView() {
     ssoBack.linked = false
     toast("Single sign-on is linked to your account.")
   }
-  main.append(acct, note, pushPanel(), keys, totpPanel(), sso, await devicesPanel(), computersPanel())
+  main.append(acct, note, pushPanel(), keys, totpPanel(), sso, await devicesPanel(), await tokensPanel(), computersPanel())
 }
 
 /** Removing a computer: on You, away from the board, with what it means said first. */
@@ -1566,6 +1566,57 @@ function updateActions(c) {
     el("button", { class: "btn", text: "Update and restart now", onclick: () => go(true) }),
     say,
   )
+}
+
+/** O56 (ADR 0032): personal API tokens. Read opens the board, usage, activity and budgets as you; metrics opens /metrics. */
+async function tokensPanel() {
+  const panel = el("section", { class: "panel" }, el("h2", { text: "API tokens" }))
+  const say = el("p", { class: "muted", role: "status" })
+  const shown = el("p", { class: "mono", hidden: true })
+  panel.append(el("p", { class: "muted", text: "For a script or a dashboard: a token reads the board, usage, activity and budgets as you (read), or the counts at /metrics (metrics). None can answer, change or pair anything. It is shown once." }))
+  const r = await call("GET", "/api/tokens")
+  for (const t of r.json.tokens ?? [])
+    panel.append(
+      el(
+        "div",
+        { class: "row-actions", style: "align-items:center" },
+        el("span", { style: "flex:1", text: `${t.name} (${t.scopes.join(", ")}), made ${when(t.created)}${t.lastUsed ? `, last used ${when(t.lastUsed)}` : ", not used yet"}` }),
+        el("button", {
+          class: "btn danger",
+          text: "Remove",
+          "aria-label": `Remove the token ${t.name}`,
+          onclick: async () => {
+            await call("DELETE", `/api/tokens/${encodeURIComponent(t.id)}`)
+            show()
+          },
+        }),
+      ),
+    )
+  const name = el("input", { autocomplete: "off", "aria-label": "Token name", placeholder: "Grafana" })
+  const read = el("input", { type: "checkbox", checked: true })
+  const metrics = el("input", { type: "checkbox" })
+  panel.append(
+    el("div", { class: "row-actions", style: "align-items:end;flex-wrap:wrap" },
+      el("label", {}, el("span", { text: "Name" }), name),
+      el("label", { class: "kind" }, read, el("span", { text: "Read" })),
+      el("label", { class: "kind" }, metrics, el("span", { text: "Metrics" })),
+      el("button", {
+        class: "btn primary",
+        text: "Make a token",
+        onclick: async () => {
+          const scopes = [read.checked ? "read" : "", metrics.checked ? "metrics" : ""].filter(Boolean)
+          const m = await call("POST", "/api/tokens", { name: name.value, scopes })
+          if (!m.ok) return void (say.textContent = m.json.error ?? "Not made.")
+          shown.hidden = false
+          shown.textContent = m.json.secret
+          say.textContent = "Copy it now: it is not shown again."
+        },
+      }),
+    ),
+    shown,
+    say,
+  )
+  return panel
 }
 
 async function devicesPanel() {

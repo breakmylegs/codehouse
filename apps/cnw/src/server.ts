@@ -23,6 +23,7 @@ import { bareHost } from "./tls.js"
 import { BackupError, makeBackup, openBackup, restoreFiles } from "./backup.js"
 import { auditCsv, filterAudit, filterOf } from "./audit-view.js"
 import { addActivity, ACTIVITY_KINDS, dayCounts, digestDue, digestText, isOn, recent, type ActivityEntry, type ActivityFile } from "./activity.js"
+import { checkToken, makeToken, MAX_TOKENS_EACH, tokenFor, tokenView, type TokenFile } from "./tokens.js"
 import { budgetsReached, checkBudget, periodText, scopeText, type BudgetFile, type BudgetPeriod } from "./budgets.js"
 import { PUSH_ALLOW_BELOW, PushCodes } from "./push-codes.js"
 import { rangeOf, RANGES, sumUsage, type RangeDays } from "./usage.js"
@@ -173,7 +174,26 @@ export async function createCnw(o: CnwOptions) {
       .split(";")
       .map((c) => c.trim().split("="))
       .find(([k]) => k === COOKIE)?.[1]
-  const access = (req: FastifyRequest): Access => accessOf(ipOf(req), cookieOf(req), sessions, ranges())
+  // O56 (ADR 0032): a request with a Bearer header is judged by its token alone, never by a cookie or the allow list, and
+  // a token counts only on these read routes; anywhere else it is as if signed out.
+  const tokenStore = new JsonStore<TokenFile>(o.dataDir, "tokens", () => ({ tokens: [] }))
+  const TOKEN_READ = new Set(["/api/board", "/api/usage", "/api/activity", "/api/budgets"])
+  const usedToken = (id: string) => {
+    const t = (o.now ?? Date.now)()
+    const was = tokenStore.read().tokens.find((x) => x.id === id)?.lastUsed
+    if (!was || t - Date.parse(was) > 60_000) tokenStore.update((v) => ({ tokens: v.tokens.map((x) => (x.id === id ? { ...x, lastUsed: new Date(t).toISOString() } : x)) }))
+  }
+  const access = (req: FastifyRequest): Access => {
+    if (req.headers.authorization !== undefined) {
+      const t = tokenFor(req.headers.authorization, tokenStore.read())
+      const route = req.url.split("?")[0] ?? ""
+      if (!t || !t.scopes.includes("read") || (req.method !== "GET" && req.method !== "HEAD") || !TOKEN_READ.has(route)) return { kind: "none" }
+      if (!users.read().users.some((u) => u.name === t.user)) return { kind: "none" }
+      usedToken(t.id)
+      return { kind: "user", user: t.user, passkey: false, csrf: "", confirmedAt: 0, token: true }
+    }
+    return accessOf(ipOf(req), cookieOf(req), sessions, ranges())
+  }
   const setCookie = (reply: FastifyReply, id: string, maxAge: number) =>
     reply.header("set-cookie", `${COOKIE}=${id}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`)
 
@@ -1461,6 +1481,67 @@ export async function createCnw(o: CnwOptions) {
     paired.update((p) => ({ computers: [...p.computers, computer], pending: r.pending }))
     log(`Computer paired: ${computer.label}`)
     return { computer: computer.id }
+  })
+
+  // O56 (ADR 0032): personal API tokens, managed only from a signed-in browser (never with a token).
+  app.get("/api/tokens", async (req, reply) => {
+    const a = need(req, reply, "view")
+    if (!a || a.kind !== "user" || a.token) return a ? reply.code(401).send({ error: "Sign in first." }) : undefined
+    return { tokens: tokenStore.read().tokens.filter((t) => t.user === a.user).map(tokenView) }
+  })
+  app.post("/api/tokens", async (req, reply) => {
+    const a = need(req, reply, "view")
+    if (!a || a.kind !== "user" || a.token) return a ? reply.code(401).send({ error: "Sign in first." }) : undefined
+    const b = checkToken(req.body)
+    if (typeof b === "string") return reply.code(422).send({ error: b })
+    if (tokenStore.read().tokens.filter((t) => t.user === a.user).length >= MAX_TOKENS_EACH) return reply.code(409).send({ error: `${MAX_TOKENS_EACH} tokens each at most. Remove one first.` })
+    const { secret, token } = makeToken(a.user, b.name, b.scopes, new Date((o.now ?? Date.now)()))
+    tokenStore.update((v) => ({ tokens: [...v.tokens, token] }))
+    record(a.user, "token-made", `${b.name} (${b.scopes.join(", ")})`)
+    return { secret, token: tokenView(token) }
+  })
+  app.delete("/api/tokens/:id", async (req, reply) => {
+    const a = need(req, reply, "view")
+    if (!a || a.kind !== "user" || a.token) return a ? reply.code(401).send({ error: "Sign in first." }) : undefined
+    const id = (req.params as { id: string }).id
+    const t = tokenStore.read().tokens.find((x) => x.id === id && x.user === a.user)
+    if (!t) return reply.code(404).send({ error: "There is no such token." })
+    tokenStore.update((v) => ({ tokens: v.tokens.filter((x) => x.id !== id) }))
+    record(a.user, "token-removed", t.name)
+    return { ok: true }
+  })
+  // O56, feature 6: read-only counts for Prometheus or Uptime Kuma, with a token that has the metrics scope. Counts only,
+  // for the computers the token's person sees; never a name.
+  app.get("/metrics", async (req, reply) => {
+    const t = tokenFor(req.headers.authorization, tokenStore.read())
+    const u = t && t.scopes.includes("metrics") ? userOf(t.user) : undefined
+    if (!t || !u) return reply.code(401).header("www-authenticate", 'Bearer realm="cnw"').send("A token with the metrics scope is needed.\n")
+    usedToken(t.id)
+    const seen = hub.status().filter((c) => seesComputer(u.computers, c.id))
+    const rows = await Promise.all(seen.map((c) => rowOf(c, t.user, false)))
+    const sum = (f: (r: (typeof rows)[number]) => number) => rows.reduce((n, r) => n + f(r), 0)
+    const lines = [
+      "# HELP cnw_computers Paired computers this token's person sees, by whether they are connected.",
+      "# TYPE cnw_computers gauge",
+      `cnw_computers{state="online"} ${rows.filter((r) => r.online).length}`,
+      `cnw_computers{state="offline"} ${rows.filter((r) => !r.online).length}`,
+      "# HELP cnw_computers_out_of_date Connected computers whose Codehouse needs an update.",
+      "# TYPE cnw_computers_out_of_date gauge",
+      `cnw_computers_out_of_date ${rows.filter((r) => r.needsUpdate === "codehouse").length}`,
+      "# HELP cnw_requests_waiting Requests waiting on a person, across these computers.",
+      "# TYPE cnw_requests_waiting gauge",
+      `cnw_requests_waiting ${sum((r) => r.waiting.length)}`,
+      "# HELP cnw_sessions Sessions on these computers, by what they are doing.",
+      "# TYPE cnw_sessions gauge",
+      `cnw_sessions{state="working"} ${sum((r) => r.sessions?.working ?? 0)}`,
+      `cnw_sessions{state="waiting"} ${sum((r) => r.sessions?.waiting ?? 0)}`,
+      `cnw_sessions{state="total"} ${sum((r) => r.sessions?.total ?? 0)}`,
+      "# HELP cnw_kill_switch_engaged Computers with the kill switch engaged.",
+      "# TYPE cnw_kill_switch_engaged gauge",
+      `cnw_kill_switch_engaged ${rows.filter((r) => r.kill).length}`,
+      "",
+    ]
+    return reply.type("text/plain; version=0.0.4").header("cache-control", "no-store").send(lines.join("\n"))
   })
 
   app.get("/agent", { websocket: true }, (socket) => {

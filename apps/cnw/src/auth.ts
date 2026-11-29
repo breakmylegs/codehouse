@@ -121,7 +121,8 @@ export class Throttle {
 }
 
 /** What a request may do: signed in, from an allow-listed address, or neither. */
-export type Access = { kind: "user"; user: string; passkey: boolean; csrf: string; confirmedAt: number } | { kind: "allowlisted" } | { kind: "none" }
+/** O56: token, set when the access is a personal API token (tokens.ts), which only ever reads. */
+export type Access = { kind: "user"; user: string; passkey: boolean; csrf: string; confirmedAt: number; token?: true } | { kind: "allowlisted" } | { kind: "none" }
 
 export function accessOf(ip: string, sessionId: string | undefined, sessions: Sessions, ranges: readonly Range[]): Access {
   const s = sessions.get(sessionId)
@@ -145,6 +146,8 @@ export function may(access: Access, action: string): boolean {
 /** Constant-time check of a CSRF token. */
 export function csrfOk(access: Access, sent: string | undefined): boolean {
   if (access.kind !== "user") return access.kind === "allowlisted"
+  // O56: a token (or any access with no CSRF value) never passes: an empty value would match a request that sent none.
+  if (access.token || !access.csrf) return false
   const a = Buffer.from(access.csrf)
   const b = Buffer.from(sent ?? "")
   return a.length === b.length && crypto.timingSafeEqual(a, b)
