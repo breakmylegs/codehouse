@@ -2367,6 +2367,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### O56.2b Approve and Deny on a Neighbourhood Watch notification (feat/o56-push-actions)
+
+- Owner, 25 Nov (better alerts, the part ADR 0025 left). ADR 0028, threat model T175.
+- A push for a request newly waiting, to someone whose role answers, carries single-use codes: Deny always, Approve only under High (70). They travel only inside the encrypted push; CNW keeps their hashes for ten minutes, and using one uses up both. `POST /api/push/act` takes the code alone (exempt from the CSRF token, still CNW's own origin), answers what CNW issued it for, reads the risk again and refuses Approve at High or over, checks the person's role and computers again, and records `push-allow` or `push-deny`. A viewer gets no buttons.
+- The service worker shows the buttons only with their codes and sends a button's code and nothing else. Fixed with it: a pull request alert now opens the pull request (an https address ending in /pull/<n>), not the inbox.
+- Tests: `apps/cnw/test/push-actions.test.ts`, `sw.test.ts`. Nine breaks, all caught.
+
 ### O56.4 Neighbourhood Watch's usage page (feat/o56-alerts)
 
 - Owner, 25 Nov, fourth in the CNW list; built before the third because what is left of computer care makes a computer act, and this only reads. ADR 0026.

@@ -22,6 +22,7 @@ import { checkSettings, effective, grouped, newCertificate, type ServerSettings 
 import { bareHost } from "./tls.js"
 import { BackupError, makeBackup, openBackup, restoreFiles } from "./backup.js"
 import { auditCsv, filterAudit, filterOf } from "./audit-view.js"
+import { PUSH_ALLOW_BELOW, PushCodes } from "./push-codes.js"
 import { rangeOf, RANGES, sumUsage, type RangeDays } from "./usage.js"
 import { alertEvents, kindsOf, nextSnapshot, type AlertEvent, type AlertKind, type Snapshot } from "./alerts.js"
 import { CHANNEL_KINDS, checkChannel, checkRule, ruleAllows, ruleAllowsAlert, sendMail, sendTo, type Channel, type ChannelKind } from "./channels.js"
@@ -186,7 +187,7 @@ export async function createCnw(o: CnwOptions) {
     if (o2 && o2 !== origin && !req.url.startsWith("/agent") && !samlAcs) return reply.code(403).send({ error: "Wrong origin." })
     // /agent is a computer, not a browser: no cookie gives it anything, and it proves itself with the pairing code or
     // its signed key, so a CSRF token means nothing there.
-    if (req.method !== "GET" && req.method !== "HEAD" && !req.url.startsWith("/agent") && !req.url.startsWith("/api/login") && !req.url.startsWith("/api/setup") && !req.url.startsWith("/api/passkey/login") && !req.url.startsWith("/api/invite/accept") && !req.url.startsWith("/api/password/") && !samlAcs) {
+    if (req.method !== "GET" && req.method !== "HEAD" && !req.url.startsWith("/agent") && !req.url.startsWith("/api/login") && !req.url.startsWith("/api/setup") && !req.url.startsWith("/api/passkey/login") && !req.url.startsWith("/api/invite/accept") && !req.url.startsWith("/api/password/") && !req.url.startsWith("/api/push/act") && !samlAcs) {
       if (!csrfOk(access(req), String(req.headers["x-csrf-token"] ?? ""))) return reply.code(403).send({ error: "Sign in again." })
     }
   })
@@ -748,6 +749,8 @@ export async function createCnw(o: CnwOptions) {
     const results = await Promise.all(mine.map((x) => sendPush(x.sub, { title: "Neighbourhood Watch", body: "Notifications reach this device.", url: "/#you" }, vapid, subject, o.post)))
     return { sent: results.filter((r) => r === "sent").length, of: results.length }
   })
+  // O56, 2b: single-use Approve and Deny codes for notifications (push-codes.ts).
+  const pushCodes = new PushCodes(() => (o.now ?? Date.now)())
   // What waited at the last look, by computer: only requests newly waiting are told, and the first look tells nothing.
   const told = new Map<string, Set<string>>()
   // O56: the last look at each computer, for what changed since (alerts.ts).
@@ -796,7 +799,21 @@ export async function createCnw(o: CnwOptions) {
           const u = userOf(s.user)
           if (!u || !seesComputer(u.computers, c.id) || w.risk < s.minRisk || !kindsOf(s.kinds).includes("needs-me")) continue
           const band = w.risk >= 85 ? "Severe" : w.risk >= 70 ? "High" : w.risk >= 40 ? "Moderate" : "Low"
-          const r = await sendPush(s.sub, { title: `${c.label} needs you`, body: `${w.tool} in ${w.project}, ${band} ${w.risk}`, tag: `${c.id}/${w.requestId}`, url: "/#inbox" }, vapid, subject, o.post)
+          // O56, 2b: a person whose role answers gets Deny on the notification, and Approve too under High.
+          const codes = roleMay(roleOf(u.role), "answer") ? pushCodes.issue(s.user, c.id, w.requestId, w.risk) : undefined
+          const r = await sendPush(
+            s.sub,
+            {
+              title: `${c.label} needs you`,
+              body: `${w.tool} in ${w.project}, ${band} ${w.risk}`,
+              tag: `${c.id}/${w.requestId}`,
+              url: "/#inbox",
+              ...(codes ? { actions: [...(codes.allow ? [{ action: "allow", title: "Approve" }] : []), { action: "deny", title: "Deny" }], codes } : {}),
+            },
+            vapid,
+            subject,
+            o.post,
+          )
           if (r === "sent") sent++
           if (r === "gone") pushStore.update((v) => ({ subs: v.subs.filter((x) => x.sub.endpoint !== s.sub.endpoint) }))
         }
@@ -860,6 +877,31 @@ export async function createCnw(o: CnwOptions) {
     boardCache.delete(c.id)
     record(user, `inbox-${b.data.decision}`, `${c.label}: ${w.tool} in ${w.project} (risk ${w.risk})`)
     return { ok: true, sent: `Sent to ${c.label}. Its own rules decide; the inbox shows what it did.` }
+  })
+
+  // O56, 2b: Approve or Deny from a notification. The single-use code is the credential (no cookie, no CSRF token, as a
+  // service worker has neither); what it answers is what CNW kept when it issued the code. The risk is read again from
+  // the computer, and Approve is refused at High or over whatever the code says; the computer's own rules still decide.
+  app.post("/api/push/act", async (req, reply) => {
+    const code = String((req.body as { code?: unknown })?.code ?? "")
+    const p = pushCodes.use(code)
+    if (!p) return reply.code(410).send({ error: "That notification's buttons have been used or have run out. Open Neighbourhood Watch to answer." })
+    const u = userOf(p.user)
+    if (!u || !roleMay(roleOf(u.role), "answer") || !seesComputer(u.computers, p.computer))
+      return reply.code(403).send({ error: "Your account can no longer answer for that computer." })
+    const c = hub.status().find((x) => x.id === p.computer)
+    if (!c?.online) return reply.code(409).send({ error: "That computer is not connected." })
+    boardCache.delete(c.id)
+    const row = await rowOf(c, p.user, false)
+    const w = row.waiting.find((x) => x.requestId === p.requestId)
+    if (!w) return reply.code(410).send({ error: "That request is no longer waiting: it was answered or ended." })
+    if (p.decision === "allow" && w.risk >= PUSH_ALLOW_BELOW)
+      return reply.code(403).send({ error: "This is High or Severe now: open Neighbourhood Watch to answer it." })
+    const sent = hub.commandAs(c.id, p.user, false, { type: p.decision === "allow" ? "approve" : "deny", requestId: w.requestId })
+    if (sent !== "sent") return reply.code(409).send({ error: "That computer is not connected." })
+    boardCache.delete(c.id)
+    record(p.user, `push-${p.decision}`, `${c.label}: ${w.tool} in ${w.project} (risk ${w.risk}), from a notification`)
+    return { ok: true, sent: `${p.decision === "allow" ? "Approved" : "Denied"} on ${c.label}. Its own rules decide.` }
   })
 
   // Uplift phase 4: a second factor (TOTP), set up from You. Set-up shows the key and an otpauth link for the

@@ -299,8 +299,12 @@ before), **Finished** (a session that was working is ready again), **Pull reques
 **Stalled** (working, but silent for 10 minutes), **Computer offline** and **Codehouse out of date**. A device or
 channel set up before these existed hears of requests only, until you change it. The risk choice is for requests; a
 channel's computers and quiet hours hold for every kind. A notification about a session opens that session on its
-computer, one about a pull request opens the pull request, and one about a computer opens the board. Approve and
-Deny on the notification itself come in a later release (ADR 0025).
+computer, one about a pull request opens the pull request, and one about a computer opens the board.
+
+A request under High risk has **Approve** and **Deny** on its notification, and a High or Severe one has **Deny** only
+(open Neighbourhood Watch to approve it). The buttons work once, for ten minutes, and only for you; a tap answers on
+that computer, whose own rules still decide, and shows what happened. Someone whose role only looks gets no buttons
+(ADR 0028).
 
 ## Updates
 
