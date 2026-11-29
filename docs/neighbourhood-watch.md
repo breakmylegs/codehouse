@@ -269,6 +269,15 @@ Server, **Audit log** lists what changed CNW's settings and who did it, newest f
 the detail) and by From and Until days; **Download CSV** takes the same entries as a file a spreadsheet opens (no cell
 can run as a formula), and taking it is itself recorded. Owners and admins only.
 
+## Looking after a computer
+
+A computer whose Codehouse is out of date shows **Get the update ready** and **Update and restart now** under its row on
+the board, for an owner or an admin. The first has its own updater download and check the update, which it switches to
+when someone there chooses Update; the second also switches, after you confirm, which restarts Codehouse there and stops
+its sessions until it is back. The kill switch can be engaged from a computer's window in Neighbourhood Watch, and is
+re-armed only at that computer. **Sign out everywhere** on You signs you out on every device; an owner or admin can do it
+for someone else on Server, People (ADR 0029).
+
 ## Usage: tokens and cost across your computers
 
 The **Usage** tab adds up each computer's own usage report for Today, 7 days or 30 days: the total at API prices and

@@ -632,3 +632,5 @@ fieldset.kinds .kind { display: flex; align-items: center; gap: 8px; min-height:
 .usage-figs { color: var(--mut); font-variant-numeric: tabular-nums; }
 .filters .btn[aria-pressed="true"] { border-color: currentColor; font-weight: 600; }
 .usage-near { color: var(--warn); font-weight: 600; }
+/* O56, 3: telling an out-of-date computer to update, under its row on the board; wraps on a phone. */
+.update-actions { flex-wrap: wrap; gap: 8px; padding: 4px 0 12px; align-items: center; }

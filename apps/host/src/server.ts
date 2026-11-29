@@ -1480,6 +1480,9 @@ export class HostServer {
       case "kill":
         return await a.kill.engage("desktop", "Kill switch from the desktop")
       case "rearm":
+        // O56, 3 (29 Nov): a stop is undone only at this computer. Neighbourhood Watch can stop it (kill above), never
+        // re-arm it, so the relay alone, or anyone signed in to it, cannot undo a stop.
+        if (VIA.getStore()) throw new CommandError("desktop-only", "The kill switch is re-armed on this computer only, in its Codehouse window. From Neighbourhood Watch it can be engaged, not re-armed.")
         return await a.kill.rearm("desktop")
       case "changes": {
         const s = this.#session(cmd.sessionId)

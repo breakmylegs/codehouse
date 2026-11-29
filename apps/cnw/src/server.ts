@@ -1046,6 +1046,22 @@ export async function createCnw(o: CnwOptions) {
     record(a.user, "person-changed", `${name}${b.data.role ? ` now ${b.data.role}` : ""}${b.data.computers !== undefined ? `, ${b.data.computers === null ? "every computer" : `${b.data.computers.length} computer(s)`}` : ""}`)
     return { people: peopleView() }
   })
+  // O56, 3: sign a person out on every device, as Remote Control does. Yourself, or (owner or admin) someone else; only an
+  // owner signs an owner out. Their sessions end at once, this one included when it is your own.
+  app.post("/api/people/:name/signout", async (req, reply) => {
+    const name = (req.params as { name: string }).name
+    const self = access(req)
+    const own = self.kind === "user" && self.user === name
+    const a = need(req, reply, own ? "view" : "people")
+    if (!a || a.kind !== "user") return
+    const them = userOf(name)
+    if (!them) return reply.code(404).send({ error: "There is no such person." })
+    if (!own && roleOf(them.role) === "owner" && !roleMay(roleOf(userOf(a.user)?.role), "owners")) return reply.code(403).send({ error: "Only an owner can sign an owner out." })
+    sessions.endUser(name)
+    record(a.user, "signed-out-everywhere", own ? "themselves, on every device" : `${name}, on every device`)
+    return { ok: true }
+  })
+
   app.delete("/api/people/:name", async (req, reply) => {
     const a = need(req, reply, "people")
     if (!a || a.kind !== "user") return
@@ -1209,6 +1225,38 @@ export async function createCnw(o: CnwOptions) {
       .header("content-disposition", `attachment; filename="cnw-audit-${new Date((o.now ?? Date.now)()).toISOString().slice(0, 10)}.csv"`)
       .header("cache-control", "no-store")
       .send(auditCsv(rows))
+  })
+
+  // O56, 3: tell an out-of-date computer to update, through its own in-app updater (signed as now). By default it gets the
+  // update ready, and the person at that computer chooses when to switch; "now" also switches, which restarts Codehouse
+  // there and stops its sessions until it is back.
+  app.post("/api/computers/:id/update", async (req, reply) => {
+    const a = need(req, reply, "command")
+    if (!a) return
+    const id = (req.params as { id: string }).id
+    const now = (req.body as { now?: unknown } | undefined)?.now === true
+    const c = hub.status().find((x) => x.id === id && sees(a, x.id))
+    if (!c?.online) return reply.code(409).send({ error: "That computer is not connected." })
+    const user = a.kind === "user" ? a.user : "allowed network"
+    const call = async (method: string, p: string, body?: unknown) => {
+      const r = await hub.http(c.id, { method, path: p, user, signedIn: a.kind === "user", ...(body ? { body: JSON.stringify(body) } : {}) })
+      let j: Record<string, unknown> = {}
+      try {
+        j = JSON.parse(r.body.toString("utf8")) as Record<string, unknown>
+      } catch {
+        j = {}
+      }
+      return { status: r.status, j }
+    }
+    const checked = await call("POST", "/api/update/check")
+    if (checked.status !== 200) return reply.code(502).send({ error: String(checked.j.error ?? "It could not check for updates.") })
+    const latest = (checked.j.latest as { version?: unknown } | undefined)?.version
+    if (checked.j.canInstall === false) return reply.code(409).send({ error: String(checked.j.why ?? "It cannot update itself (it runs from its source folder, say).") })
+    if (checked.j.available !== true || typeof latest !== "string") return { ok: true, sent: `${c.label} has the newest Codehouse.` }
+    const done = await call("POST", now ? "/api/update/install" : "/api/update/prepare", { version: latest })
+    if (done.status !== 200) return reply.code(502).send({ error: String(done.j.error ?? "It did not take the update.") })
+    record(user, now ? "computer-update-now" : "computer-update-ready", `${c.label} to ${latest}`)
+    return { ok: true, sent: now ? `${c.label} is updating to ${latest} and will restart.` : `${c.label} is getting ${latest} ready; it switches when someone there chooses Update.` }
   })
 
   // Renaming a computer, and its tags (groups on the board).

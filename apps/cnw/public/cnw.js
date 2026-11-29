@@ -420,6 +420,8 @@ function boardView() {
         ),
         el("span", { class: "meta", text: lit ? `${c.waiting.length} waiting` : "Open" }),
         ),
+        // O56, 3: an out-of-date computer can be told to update, by an owner or an admin, through its own updater.
+        c.online && c.needsUpdate === "codehouse" && (me.role === "owner" || me.role === "admin") ? updateActions(c) : null,
       ),
     )
   }
@@ -1386,6 +1388,24 @@ function totpPanel() {
 }
 
 /** You: where you are signed in, each with Sign out. */
+/** O56, 3: get the update ready on a computer (it switches when someone there chooses), or update and restart it now. */
+function updateActions(c) {
+  const say = el("span", { class: "muted", role: "status" })
+  const go = async (now) => {
+    if (now && !(await ask(`Update ${c.label} now?`, "Codehouse there restarts, and its sessions stop until it is back.", "Update and restart"))) return
+    say.textContent = "Asking it..."
+    const r = await call("POST", `/api/computers/${encodeURIComponent(c.id)}/update`, { now })
+    say.textContent = r.ok ? r.json.sent : (r.json.error ?? "It did not take the update.")
+  }
+  return el(
+    "div",
+    { class: "row-actions update-actions" },
+    el("button", { class: "btn", text: "Get the update ready", onclick: () => go(false) }),
+    el("button", { class: "btn", text: "Update and restart now", onclick: () => go(true) }),
+    say,
+  )
+}
+
 async function devicesPanel() {
   const panel = el("section", { class: "panel" }, el("h2", { text: "Signed-in devices" }))
   const r = await call("GET", "/api/devices")
@@ -1407,6 +1427,18 @@ async function devicesPanel() {
             }),
       ),
     )
+  // O56, 3: every device at once, this one included.
+  panel.append(
+    el("button", {
+      class: "btn danger",
+      text: "Sign out everywhere",
+      onclick: async () => {
+        if (!(await ask("Sign out on every device?", "Every device signed in as you is signed out at once, this one too.", "Sign out everywhere"))) return
+        await call("POST", `/api/people/${encodeURIComponent(me.user)}/signout`)
+        location.reload()
+      },
+    }),
+  )
   return panel
 }
 
@@ -1440,6 +1472,17 @@ async function peoplePanel() {
         { class: "row-actions", style: "align-items:center" },
         el("span", { style: "flex:1", text: `${p.email ?? p.name}${p.computers ? `, ${p.computers.length} computer(s)` : ""}${p.totp ? ", second factor on" : ""}` }),
         sel,
+        p.name === me.user
+          ? null
+          : el("button", {
+              class: "btn",
+              text: "Sign out everywhere",
+              onclick: async () => {
+                if (!(await ask(`Sign ${p.email ?? p.name} out everywhere?`, "Every device they are signed in on is signed out at once. They can sign in again.", "Sign them out"))) return
+                const d = await call("POST", `/api/people/${encodeURIComponent(p.name)}/signout`)
+                say.textContent = d.ok ? `${p.email ?? p.name} is signed out everywhere.` : (d.json.error ?? "Not signed out.")
+              },
+            }),
         p.name === me.user
           ? null
           : el("button", {

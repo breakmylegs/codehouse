@@ -2367,6 +2367,16 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### O56.3 Neighbourhood Watch's computer care (feat/o56-push-actions)
+
+- Owner, 25 Nov, third in the CNW list. ADR 0029, threat model T176.
+- **The kill switch is re-armed at the computer only**: the Host refuses `rearm` from Neighbourhood Watch. Found: an owner signed in to CNW could re-arm it through the remote window, and a computer cannot check a CNW user's passkey. Engaging it from CNW still works. **For the owner to confirm** (stricter only).
+- Safe mode is not switched from CNW: Codehouse has no command for it (doctor, start flag or crashes start it).
+- **Update an out-of-date computer** from the board (owner or admin): Get the update ready, or Update and restart now after a confirmation, through the computer's own updater; recorded.
+- **Sign out everywhere**: yourself on You; someone else on Server, People (owner or admin; only an owner for an owner); recorded.
+- Already there: version and update flag on the board; connections and drops on Server, Health.
+- Tests: `apps/host/test/cnw-remote.test.ts`, `apps/cnw/test/computer-care.test.ts`, `computer-care-page.test.ts`. Six breaks, all caught.
+
 ### O56.2b Approve and Deny on a Neighbourhood Watch notification (feat/o56-push-actions)
 
 - Owner, 25 Nov (better alerts, the part ADR 0025 left). ADR 0028, threat model T175.

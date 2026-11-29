@@ -107,6 +107,18 @@ describe("commands from Neighbourhood Watch (O41)", () => {
     expect(decision?.verdict.reason).toContain("Neighbourhood Watch")
   })
 
+  // O56, 3 (29 Nov): Neighbourhood Watch can stop a computer, never undo the stop, so the relay alone cannot.
+  it("engages the kill switch from Neighbourhood Watch, and re-arms it only at the computer", async () => {
+    const socket = new FakeSocket()
+    server.attachRemote(socket as never, { user: "ana", signedIn: true })
+    expect(await command(socket, { type: "kill" })).toMatchObject({ ok: true })
+    expect(s.kill.isEngaged()).toBe(true)
+    expect(await command(socket, { type: "rearm" })).toMatchObject({ ok: false, error: { code: "desktop-only" } })
+    expect(s.kill.isEngaged()).toBe(true)
+    await s.kill.rearm("desktop")
+    expect(s.kill.isEngaged()).toBe(false)
+  })
+
   it("refuses a command it cannot record, and the request goes on waiting", async () => {
     const socket = new FakeSocket()
     server.attachRemote(socket as never, { user: "ana", signedIn: true })
