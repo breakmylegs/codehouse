@@ -2367,6 +2367,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### O56.5 Neighbourhood Watch's activity feed and daily digest (feat/o56-activity)
+
+- Owner, 25 Nov, fifth in the CNW list. ADR 0031.
+- CNW keeps what happened (waiting, finished, pull request, error, stalled, offline, out of date) as metadata only (time, computer, kind, session, project), for 30 days, whether or not anyone is told; an owner or admin can switch it off, which forgets what was kept.
+- An Activity tab: today, 7 or 30 days, by day, filtered by kind; a session's entry opens it. Each person sees their computers.
+- A daily digest of yesterday's counts to one chosen channel at a chosen hour (UTC), once a day, counts only.
+- Tests: `apps/cnw/test/activity.test.ts`, `activity-page.test.ts`. Nine breaks, all caught (one only after the test gained a person who sees another computer).
+
 ### O56.4b Neighbourhood Watch's budgets (feat/o56-push-actions)
 
 - Owner, 25 Nov (usage and spend, the part ADR 0026 left). ADR 0030.

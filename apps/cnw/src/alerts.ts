@@ -54,6 +54,9 @@ export interface AlertEvent {
   url: string
   /** Stable for one happening, so a device shows it once (the notification's tag). */
   tag: string
+  /** O56, 5: for the activity feed, the session and project it is about, when it is about one. */
+  session?: string
+  project?: string
 }
 
 const BUSY: readonly FleetState[] = ["working", "starting", "waiting", "stalled"]
@@ -76,16 +79,16 @@ export function alertEvents(before: Snapshot | undefined, row: BoardRow): AlertE
     const where = `${s.title || "A session"} in ${s.project || "its folder"}`
     if (s.state !== was.state) {
       if (s.state === "error")
-        out.push({ kind: "error", computer: row.id, title: `${row.label}: stopped with an error`, body: where, url: at(s.sessionId), tag: `${row.id}/${s.sessionId}/error` })
+        out.push({ kind: "error", computer: row.id, title: `${row.label}: stopped with an error`, body: where, url: at(s.sessionId), tag: `${row.id}/${s.sessionId}/error` , session: s.sessionId, project: s.project })
       else if (s.state === "stalled")
-        out.push({ kind: "stalled", computer: row.id, title: `${row.label}: stalled`, body: `${where} has said nothing for a while.`, url: at(s.sessionId), tag: `${row.id}/${s.sessionId}/stalled` })
+        out.push({ kind: "stalled", computer: row.id, title: `${row.label}: stalled`, body: `${where} has said nothing for a while.`, url: at(s.sessionId), tag: `${row.id}/${s.sessionId}/stalled` , session: s.sessionId, project: s.project })
       else if (s.state === "idle" && BUSY.includes(was.state))
-        out.push({ kind: "finished", computer: row.id, title: `${row.label}: finished`, body: where, url: at(s.sessionId), tag: `${row.id}/${s.sessionId}/finished` })
+        out.push({ kind: "finished", computer: row.id, title: `${row.label}: finished`, body: where, url: at(s.sessionId), tag: `${row.id}/${s.sessionId}/finished` , session: s.sessionId, project: s.project })
     }
     const prs = s.prs ?? []
     if (prs.length > was.prs) {
       const pr = prs[prs.length - 1]!
-      out.push({ kind: "pr", computer: row.id, title: `${row.label}: pull request #${pr.number}`, body: where, url: pr.url, tag: `${row.id}/${s.sessionId}/pr/${pr.number}` })
+      out.push({ kind: "pr", computer: row.id, title: `${row.label}: pull request #${pr.number}`, body: where, url: pr.url, tag: `${row.id}/${s.sessionId}/pr/${pr.number}` , session: s.sessionId, project: s.project })
     }
   }
   return out

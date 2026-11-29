@@ -358,6 +358,7 @@ function show() {
   if (tab === "inbox") return inboxView()
   if (tab === "fleet") return fleetView()
   if (tab === "usage") return void usageView()
+  if (tab === "activity") return void activityView()
   if (tab === "server") return void serverView()
   if (tab === "you") return void youView()
   return boardView()
@@ -445,6 +446,102 @@ const fleetFilter = (() => {
   }
 })()
 const keepFilter = () => sessionStorage.setItem("cnw.fleet", JSON.stringify(fleetFilter))
+
+/** O56, feature 5: what happened across the computers you see, by day: metadata only, for 30 days (ADR 0031). */
+const ACTIVITY_WORDS = {
+  waiting: "a request waited on you",
+  finished: "a session finished",
+  pr: "a pull request was opened",
+  error: "a session stopped with an error",
+  stalled: "a session stalled",
+  offline: "went offline",
+  outdated: "fell out of date",
+}
+async function activityView() {
+  main.append(el("h1", { text: "Activity" }))
+  const days = Number(sessionStorage.getItem("cnw-activity-days")) || 7
+  const kind = sessionStorage.getItem("cnw-activity-kind") ?? ""
+  const range = el("div", { class: "filters", role: "group", "aria-label": "Range" })
+  for (const [d, label] of [
+    [1, "Today"],
+    [7, "7 days"],
+    [30, "30 days"],
+  ])
+    range.append(el("button", { class: "btn", "aria-pressed": d === days ? "true" : "false", text: label, onclick: () => (sessionStorage.setItem("cnw-activity-days", String(d)), show()) }))
+  const pick = el("select", { "aria-label": "What happened", onchange: () => (sessionStorage.setItem("cnw-activity-kind", pick.value), show()) })
+  pick.append(el("option", { value: "", text: "Everything" }))
+  for (const [k, t] of Object.entries(ACTIVITY_WORDS)) pick.append(el("option", { value: k, text: t.replace(/^a /, "").replace(/^./, (c) => c.toUpperCase()) }))
+  pick.value = kind
+  range.append(pick)
+  main.append(range)
+  const r = await call("GET", `/api/activity?days=${days}`)
+  if (current() !== "activity") return
+  if (!r.ok) return void main.append(el("p", { class: "panel muted", text: r.json.error ?? "Activity could not be read." }))
+  if (!r.json.on) main.append(el("p", { class: "panel muted", text: "The activity feed is switched off, so nothing is kept." }))
+  const shown = r.json.entries.filter((e) => !kind || e.kind === kind)
+  let day = ""
+  let list
+  for (const e of shown) {
+    const d = e.at.slice(0, 10)
+    if (d !== day) {
+      day = d
+      list = el("div", { class: "list", role: "list", "aria-label": `Activity on ${d}` })
+      main.append(el("h2", { text: d }), list)
+    }
+    const what = e.kind === "offline" || e.kind === "outdated" ? `${e.computerLabel} ${ACTIVITY_WORDS[e.kind]}` : `${e.computerLabel}: ${ACTIVITY_WORDS[e.kind]}${e.project ? `, ${e.project}` : ""}`
+    list.append(
+      el(
+        "div",
+        { class: "usage-row", role: "listitem" },
+        el("span", { class: "usage-figs", text: e.at.slice(11, 16) }),
+        e.session && e.kind !== "waiting"
+          ? el("a", { class: "usage-name", href: `/app/?computer=${encodeURIComponent(e.computer)}&session=${encodeURIComponent(e.session)}`, target: "_blank", rel: "noopener", text: what })
+          : el("span", { class: "usage-name", text: what }),
+      ),
+    )
+  }
+  if (!shown.length && r.json.on) main.append(el("p", { class: "panel muted", text: "Nothing in this range." }))
+  if (me.role === "owner" || me.role === "admin") main.append(await activitySettings(r.json))
+}
+
+/** Owner or admin: keep the feed or not, and the daily digest (counts only) to one channel. */
+async function activitySettings(a) {
+  const panel = el("section", { class: "panel" }, el("h2", { text: "Keeping it" }))
+  const say = el("p", { class: "muted", role: "status" })
+  const put = async (body, done) => {
+    const r = await call("PUT", "/api/activity/settings", body)
+    say.textContent = r.ok ? done : (r.json.error ?? "Not saved.")
+    if (r.ok) show()
+  }
+  panel.append(
+    el("p", { class: "muted", text: "Only when, which computer and session, what kind and which project are kept, for 30 days; never a command or what was said." }),
+    a.on
+      ? el("button", { class: "btn", text: "Switch it off and forget what is kept", onclick: async () => (await ask("Switch the activity feed off?", "What is kept is forgotten now, and nothing more is kept until it is switched on.", "Switch it off")) && put({ on: false }, "Switched off.") })
+      : el("button", { class: "btn", text: "Switch it on", onclick: () => put({ on: true }, "Switched on.") }),
+  )
+  const ch = await call("GET", "/api/channels")
+  const channels = ch.ok ? ch.json.channels : []
+  const channel = el("select", { "aria-label": "Digest channel" })
+  channel.append(el("option", { value: "", text: "No digest" }))
+  for (const c of channels) channel.append(el("option", { value: c.id, text: `${c.kind}${c.config.url ? ` (${new URL(c.config.url).hostname})` : c.config.to ? ` (${c.config.to})` : ""}` }))
+  channel.value = a.digest?.channel ?? ""
+  const hour = el("select", { "aria-label": "Digest hour (UTC)" })
+  for (let h = 0; h < 24; h++) hour.append(el("option", { value: String(h), text: `${String(h).padStart(2, "0")}:00 UTC` }))
+  hour.value = String(a.digest?.hour ?? 7)
+  panel.append(
+    el("h2", { text: "Daily digest" }),
+    el("p", { class: "muted", text: "Yesterday's counts (what waited, finished, stopped, stalled, and pull requests), to one channel each morning. Counts only, never a name." }),
+    el(
+      "div",
+      { class: "filters" },
+      channel,
+      hour,
+      el("button", { class: "btn primary", text: "Save", onclick: () => put({ digest: channel.value ? { channel: channel.value, hour: Number(hour.value) } : null }, "Saved.") }),
+    ),
+    say,
+  )
+  return panel
+}
 
 /** O56, feature 4: tokens and cost across the computers you see, by computer, project and model (ADR 0026). */
 const USAGE_RANGES = [

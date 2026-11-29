@@ -22,6 +22,7 @@ import { checkSettings, effective, grouped, newCertificate, type ServerSettings 
 import { bareHost } from "./tls.js"
 import { BackupError, makeBackup, openBackup, restoreFiles } from "./backup.js"
 import { auditCsv, filterAudit, filterOf } from "./audit-view.js"
+import { addActivity, ACTIVITY_KINDS, dayCounts, digestDue, digestText, isOn, recent, type ActivityEntry, type ActivityFile } from "./activity.js"
 import { budgetsReached, checkBudget, periodText, scopeText, type BudgetFile, type BudgetPeriod } from "./budgets.js"
 import { PUSH_ALLOW_BELOW, PushCodes } from "./push-codes.js"
 import { rangeOf, RANGES, sumUsage, type RangeDays } from "./usage.js"
@@ -600,6 +601,47 @@ export async function createCnw(o: CnwOptions) {
     return { days, ...(await collectUsage(range, hub.status().filter((c) => sees(a, c.id)), user, a.kind === "user")) }
   })
 
+  // O56, 5: the activity feed (activity.ts): what happened, by day, metadata only, for the computers each person sees.
+  const activityStore = new JsonStore<ActivityFile>(o.dataDir, "activity", () => ({ entries: [] }))
+  app.get("/api/activity", async (req, reply) => {
+    const a = need(req, reply, "view")
+    if (!a) return
+    const f = activityStore.read()
+    const days = Number((req.query as { days?: string }).days) || 7
+    return {
+      on: isOn(f),
+      kinds: ACTIVITY_KINDS,
+      entries: recent(f, days, (o.now ?? Date.now)(), (id) => sees(a, id)).map((e) => ({ ...e, computerLabel: labelOf(e.computer) ?? "A computer no longer paired" })),
+      ...(f.digest ? { digest: f.digest } : {}),
+    }
+  })
+  app.put("/api/activity/settings", async (req, reply) => {
+    const a = need(req, reply, "server")
+    if (!a) return
+    const b = (req.body ?? {}) as { on?: unknown; digest?: { channel?: unknown; hour?: unknown } | null }
+    const who = a.kind === "user" ? a.user : "allowed network"
+    if (b.digest) {
+      const hour = Number(b.digest.hour)
+      const channel = String(b.digest.channel ?? "")
+      if (!Number.isInteger(hour) || hour < 0 || hour > 23) return reply.code(422).send({ error: "The digest's hour is 0 to 23 (UTC)." })
+      if (!channelStore.read().channels.some((c) => c.id === channel)) return reply.code(422).send({ error: "Choose one of the channels set up on this page." })
+    }
+    activityStore.update((f) => {
+      let next: ActivityFile = { ...f }
+      // Switched off: what was kept is forgotten too.
+      if (b.on === false) next = { ...next, on: false, entries: [] }
+      if (b.on === true) next = { ...next, on: true }
+      if (b.digest === null) {
+        const { digest: _d, ...rest } = next
+        next = rest
+      } else if (b.digest) next = { ...next, digest: { channel: String(b.digest.channel), hour: Number(b.digest.hour) } }
+      return next
+    })
+    record(who, "activity-settings", `${b.on === false ? "feed off, kept activity forgotten" : b.on === true ? "feed on" : "feed unchanged"}${b.digest === null ? ", no digest" : b.digest ? `, digest at ${Number(b.digest.hour)}:00 UTC` : ""}`)
+    const f = activityStore.read()
+    return { on: isOn(f), ...(f.digest ? { digest: f.digest } : {}) }
+  })
+
   // O56, 4: budgets that alert (budgets.ts). Anyone who looks sees them; an owner or admin sets them.
   const budgetStore = new JsonStore<BudgetFile>(o.dataDir, "budgets", () => ({ budgets: [] }))
   const labelOf = (id: string) => paired.read().computers.find((c) => c.id === id)?.label
@@ -806,23 +848,32 @@ export async function createCnw(o: CnwOptions) {
   }
   const pushLook = async (): Promise<number> => {
     const subs = pushStore.read().subs
-    if (!subs.length && !channelStore.read().channels.some((c) => c.on)) {
+    // O56, 5: the activity feed needs the looks too, so they stop only when nobody is told and nothing is kept.
+    const telling = subs.length > 0 || channelStore.read().channels.some((c) => c.on)
+    if (!telling && !isOn(activityStore.read())) {
       snaps.clear()
       return 0
     }
     let sent = 0
+    const at = new Date((o.now ?? Date.now)()).toISOString()
+    const seen: ActivityEntry[] = []
     for (const c of hub.status()) {
       boardCache.delete(c.id)
       const row = await rowOf(c, "Neighbourhood Watch notifications", false)
       const was = snaps.get(c.id)
       snaps.set(c.id, nextSnapshot(was, row))
-      for (const e of alertEvents(was, row)) sent += await tellAlert(e, subs)
+      for (const e of alertEvents(was, row)) {
+        seen.push({ at, computer: e.computer, kind: e.kind as ActivityEntry["kind"], ...(e.session ? { session: e.session } : {}), ...(e.project ? { project: e.project } : {}) })
+        if (telling) sent += await tellAlert(e, subs)
+      }
       if (!c.online) continue
       const before = told.get(c.id)
       const now = new Set(row.waiting.map((w) => w.requestId))
       told.set(c.id, now)
       if (!before) continue
       for (const w of row.waiting.filter((x) => !before.has(x.requestId))) {
+        seen.push({ at, computer: c.id, kind: "waiting", project: w.project })
+        if (!telling) continue
         sent += await tellChannels(w)
         for (const s of subs) {
           const u = userOf(s.user)
@@ -848,8 +899,29 @@ export async function createCnw(o: CnwOptions) {
         }
       }
     }
+    if (seen.length) activityStore.update((f) => addActivity(f, seen, (o.now ?? Date.now)()))
     return sent
   }
+
+  /** O56, 5: the daily digest, counts only, to the one channel chosen, once a day after its hour (UTC). Hourly. */
+  const digestLook = async (): Promise<boolean> => {
+    const f = activityStore.read()
+    const day = digestDue(f, new Date((o.now ?? Date.now)()))
+    if (!day || !f.digest) return false
+    const c = channelStore.read().channels.find((x) => x.id === f.digest!.channel && x.on)
+    activityStore.update((v) => ({ ...v, digestSent: day }))
+    if (!c) return false
+    try {
+      await sendTo(c, secretOf(c), { title: `Neighbourhood Watch, ${day}`, body: digestText(dayCounts(f, day)), url: `${origin}/#activity` }, channelDeps)
+      return true
+    } catch (e) {
+      log(`digest: ${(e as Error).message}`)
+      return false
+    }
+  }
+  const digestTimer = setInterval(() => void digestLook().catch((e: Error) => log(`digest: ${e.message}`)), 60 * 60_000)
+  digestTimer.unref()
+  app.addHook("onClose", async () => clearInterval(digestTimer))
   /** O56, 4: the budgets reached since the last look, each told once for its period. Every 15 minutes. */
   const budgetLook = async (): Promise<number> => {
     const file = budgetStore.read()
@@ -1447,5 +1519,5 @@ export async function createCnw(o: CnwOptions) {
   if (fs.existsSync(path.join(web, "index.html")))
     await app.register(fastifyStatic, { root: web, prefix: "/app/", decorateReply: false, index: ["index.html"] })
 
-  return { app, hub, pushLook, budgetLook }
+  return { app, hub, pushLook, budgetLook, digestLook }
 }

@@ -269,6 +269,14 @@ Server, **Audit log** lists what changed CNW's settings and who did it, newest f
 the detail) and by From and Until days; **Download CSV** takes the same entries as a file a spreadsheet opens (no cell
 can run as a formula), and taking it is itself recorded. Owners and admins only.
 
+## Activity: what happened, by day
+
+The **Activity** tab lists what happened across the computers you see: requests that waited, sessions that finished,
+stopped or stalled, pull requests opened, and computers that went offline or out of date, for today, 7 or 30 days.
+Only when, which computer and session, what kind and which project are kept, for 30 days; never a command or what was
+said. An owner or admin can switch it off (which forgets what was kept) and choose a **daily digest**: yesterday's
+counts, to one channel, each morning at an hour in UTC (ADR 0031).
+
 ## Looking after a computer
 
 A computer whose Codehouse is out of date shows **Get the update ready** and **Update and restart now** under its row on
