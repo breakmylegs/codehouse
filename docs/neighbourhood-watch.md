@@ -285,6 +285,13 @@ Prometheus or Uptime Kuma read counts at `GET /metrics` (computers online and of
 sessions, kill switches engaged), never a name. No token can answer, change or pair anything, or reach a computer's own
 pages (ADR 0032).
 
+## A backup kept off the server
+
+On the Server page, **A backup kept off the server** puts the same encrypted backup in a WebDAV folder (Nextcloud, a
+NAS, rclone) each day after an hour you choose (UTC), or now. It is encrypted with your passphrase before it leaves, so
+the store only sees ciphertext; keep the passphrase somewhere else, as nobody can open the backups without it. An owner
+who signed in within the last five minutes sets it (ADR 0034).
+
 ## Home Assistant
 
 On the Server page, **Home Assistant (MQTT)** publishes to your MQTT broker (TLS on by default) under a prefix such as

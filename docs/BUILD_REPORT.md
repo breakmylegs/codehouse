@@ -2367,6 +2367,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### O56.6c A Neighbourhood Watch backup kept off the server (feat/o56-backup)
+
+- Owner, 25 Nov (server admin). ADR 0034, threat model T179.
+- Daily after an hour (UTC), the same encrypted backup goes to a WebDAV folder the owner names; Back up now too. The passphrase and password are sealed; never inside CNW's own network; an owner who signed in recently; recorded; a failure kept and shown.
+- The backup now holds the newer stores (channels, devices, budgets, activity, tokens, MQTT, this setting).
+- Not built: S3 (request signing, later); pruning old copies.
+- Tests: `apps/cnw/test/backup-offsite.test.ts`. Seven breaks, all caught (one after adding setup with no passphrase).
+
 ### O56.7b Neighbourhood Watch publishes to Home Assistant over MQTT (feat/o56-tokens)
 
 - Owner, 25 Nov (integrations). ADR 0033, threat model T178.

@@ -21,6 +21,7 @@ import { fetchMetadata, registerSsoRoutes } from "./sso-routes.js"
 import { checkSettings, effective, grouped, newCertificate, type ServerSettings } from "./server-settings.js"
 import { bareHost } from "./tls.js"
 import { BackupError, makeBackup, openBackup, restoreFiles } from "./backup.js"
+import { checkOffsite, offsiteDue, putOffsite, type OffsiteConfig } from "./backup-offsite.js"
 import { auditCsv, filterAudit, filterOf } from "./audit-view.js"
 import { addActivity, ACTIVITY_KINDS, dayCounts, digestDue, digestText, isOn, recent, type ActivityEntry, type ActivityFile } from "./activity.js"
 import { checkMqtt, messagesFor, publish as mqttPublish, type MqttConfig } from "./mqtt.js"
@@ -63,6 +64,8 @@ export interface CnwOptions {
   /** Asks the updater to apply the Server page's settings; for tests. */
   applySettings?: (s: { host: string; tls: string; port: string }) => Promise<{ ok: boolean; message: string }>
   now?: () => number
+  /** O56: how a host name is looked up before CNW sends to it (its own network refused), replaced in tests. */
+  lookup?: (h: string) => Promise<Array<{ address: string }>>
   /** O56, 7: the MQTT publisher, replaced in tests. */
   mqtt?: typeof mqttPublish
   log?: (line: string) => void
@@ -1301,6 +1304,77 @@ export async function createCnw(o: CnwOptions) {
     const day = new Date((o.now ?? Date.now)()).toISOString().slice(0, 10)
     return reply.header("content-disposition", `attachment; filename="neighbourhood-watch-${day}.cnwbackup"`).type("application/octet-stream").send(text)
   })
+  // O56, 6 (ADR 0034): a backup kept off the server, daily, on a WebDAV store an owner names; encrypted before it leaves.
+  const offsiteStore = new JsonStore<{ config?: OffsiteConfig; sealedPass?: string; sealedPassphrase?: string; lastDay?: string; lastError?: string; lastUrl?: string }>(o.dataDir, "offsite", () => ({}))
+  const offsiteView = () => {
+    const v = offsiteStore.read()
+    return v.config ? { on: true, ...v.config, passSet: Boolean(v.sealedPass), ...(v.lastDay ? { lastDay: v.lastDay } : {}), ...(v.lastError ? { lastError: v.lastError } : {}) } : { on: false }
+  }
+  const open = (s?: string) => (s ? sealer.open(s).toString("utf8") : undefined)
+  app.get("/api/backup/offsite", async (req, reply) => {
+    const a = need(req, reply, "server")
+    if (!a || a.kind !== "user" || !roleMay(roleFor(a), "owners")) return a ? reply.code(403).send({ error: "Only an owner sets the backup." }) : undefined
+    return offsiteView()
+  })
+  app.put("/api/backup/offsite", async (req, reply) => {
+    const a = need(req, reply, "server")
+    if (!recentOwner(a, reply)) return
+    const b = (req.body ?? {}) as Record<string, unknown>
+    const who = (a as { user: string }).user
+    if (b.on === false) {
+      offsiteStore.update(() => ({}))
+      record(who, "backup-offsite-off", "the backup kept off the server")
+      return offsiteView()
+    }
+    const c = checkOffsite(b)
+    if (typeof c === "string") return reply.code(422).send({ error: c })
+    const passphrase = typeof b.passphrase === "string" ? b.passphrase : ""
+    const had = offsiteStore.read().sealedPassphrase
+    if (!had && passphrase.length < 12) return reply.code(422).send({ error: "A passphrase of 12 characters or more: the backups cannot be opened without it. Keep it somewhere else." })
+    if (passphrase && (passphrase.length < 12 || passphrase.length > 500)) return reply.code(422).send({ error: "A passphrase of 12 characters or more." })
+    const pass = typeof b.pass === "string" && b.pass ? b.pass.slice(0, 200) : undefined
+    offsiteStore.update((v) => ({
+      config: c,
+      sealedPassphrase: passphrase ? sealer.seal(Buffer.from(passphrase, "utf8")) : v.sealedPassphrase,
+      ...(pass ? { sealedPass: sealer.seal(Buffer.from(pass, "utf8")) } : v.sealedPass ? { sealedPass: v.sealedPass } : {}),
+      ...(v.lastDay ? { lastDay: v.lastDay } : {}),
+    }))
+    record(who, "backup-offsite-set", `to ${new URL(c.url).hostname}, daily after ${c.hour}:00 UTC`)
+    return offsiteView()
+  })
+  /** Makes today's backup and puts it on the store, if due or when asked; records the result. */
+  const offsiteRun = async (force = false): Promise<{ ok: boolean; message: string }> => {
+    const v = offsiteStore.read()
+    const now = new Date((o.now ?? Date.now)())
+    const day = force ? now.toISOString().slice(0, 10) : offsiteDue(v.config, v.lastDay, now)
+    if (!v.config || !day) return { ok: false, message: "Nothing is due." }
+    const passphrase = open(v.sealedPassphrase)
+    if (!passphrase) return { ok: false, message: "No passphrase is set." }
+    try {
+      const url = await putOffsite(v.config, open(v.sealedPass), day, makeBackup(o.dataDir, passphrase, now.getTime()), o.post ?? ((u, init) => fetch(u, { ...init, body: new Uint8Array(init.body), signal: AbortSignal.timeout(60_000) })), o.lookup)
+      offsiteStore.update((x) => {
+        const { lastError: _e, ...rest } = x
+        return { ...rest, lastDay: day, lastUrl: url }
+      })
+      record("Neighbourhood Watch", "backup-offsite", `a backup was put on ${new URL(url).hostname}`)
+      return { ok: true, message: `Put on ${new URL(url).hostname} as ${url.split("/").pop()}.` }
+    } catch (e) {
+      const why = (e as Error).message
+      offsiteStore.update((x) => ({ ...x, lastError: `${day}: ${why}` }))
+      log(`offsite backup: ${why}`)
+      return { ok: false, message: why }
+    }
+  }
+  app.post("/api/backup/offsite/run", async (req, reply) => {
+    const a = need(req, reply, "server")
+    if (!recentOwner(a, reply)) return
+    const r = await offsiteRun(true)
+    return r.ok ? r : reply.code(502).send({ error: r.message })
+  })
+  const offsiteTimer = setInterval(() => void offsiteRun().catch((e: Error) => log(`offsite backup: ${e.message}`)), 30 * 60_000)
+  offsiteTimer.unref()
+  app.addHook("onClose", async () => clearInterval(offsiteTimer))
+
   app.post("/api/restore", { bodyLimit: 50 * 1024 * 1024 }, async (req, reply) => {
     const a = need(req, reply, "server")
     if (!recentOwner(a, reply)) return
@@ -1664,5 +1738,5 @@ export async function createCnw(o: CnwOptions) {
   if (fs.existsSync(path.join(web, "index.html")))
     await app.register(fastifyStatic, { root: web, prefix: "/app/", decorateReply: false, index: ["index.html"] })
 
-  return { app, hub, pushLook, budgetLook, digestLook }
+  return { app, hub, pushLook, budgetLook, digestLook, offsiteRun }
 }

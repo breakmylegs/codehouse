@@ -843,7 +843,7 @@ async function serverView() {
   main.append(el("h1", { text: "Server" }))
   if (me.access !== "user") return main.append(el("p", { class: "panel muted", text: "Sign in to see and change the server's settings, even on an allowed network." }))
   if (me.role !== "owner" && me.role !== "admin") return main.append(el("p", { class: "panel muted", text: "Your role looks and answers; an owner or an admin runs the server." }))
-  main.append(await healthPanel(), await serverPanel(), await ssoPanel(), await peoplePanel(), await channelsPanel(), await mqttPanel(), await allowPanel(), await updatesPanel(), backupPanel(), await auditPanel())
+  main.append(await healthPanel(), await serverPanel(), await ssoPanel(), await peoplePanel(), await channelsPanel(), await mqttPanel(), await allowPanel(), await updatesPanel(), backupPanel(), await offsitePanel(), await auditPanel())
 }
 
 /** O52: single sign-on, OpenID Connect and SAML, set here; the client secret is sealed and never shown again. */
@@ -1029,6 +1029,64 @@ async function updatesPanel() {
 }
 
 /** Server: Backup and restore, for an owner. The passphrase is the only way to open the file: keep it. */
+/** O56, 6 (ADR 0034): a backup kept off the server, daily, on a WebDAV store; encrypted with the passphrase first. */
+async function offsitePanel() {
+  const panel = el("section", { class: "panel" }, el("h2", { text: "A backup kept off the server" }))
+  if (me.role !== "owner") return panel.append(el("p", { class: "muted", text: "An owner sets the backup kept off the server." })), panel
+  const r = await call("GET", "/api/backup/offsite")
+  const v = r.ok ? r.json : { on: false }
+  const say = el("p", { class: "muted", role: "status" })
+  const fresh = (x) => (x.status === 428 ? "Sign in again first (sign out and in): a backup holds everything." : (x.json.error ?? "That did not work."))
+  panel.append(
+    el("p", {
+      class: "muted",
+      text: "Each day after the hour you choose (UTC), CNW makes the same backup as above, encrypted with your passphrase, and puts it in a WebDAV folder (Nextcloud, a NAS, rclone). The store only ever sees it encrypted. Keep the passphrase somewhere else: without it nobody can open the backups.",
+    }),
+  )
+  if (v.on) panel.append(el("p", { class: v.lastError ? "warn" : "muted", text: v.lastError ? `The last try failed: ${v.lastError}` : v.lastDay ? `The last backup was put there on ${v.lastDay}.` : "None has been put there yet." }))
+  const url = el("input", { type: "url", value: v.url ?? "", autocomplete: "off", "aria-label": "WebDAV folder", placeholder: "https://cloud.example.com/remote.php/dav/files/ana/cnw/" })
+  const user = el("input", { value: v.user ?? "", autocomplete: "off", "aria-label": "WebDAV user" })
+  const pass = el("input", { type: "password", autocomplete: "new-password", "aria-label": "WebDAV password", placeholder: v.passSet ? "Kept, sealed. Type to replace it." : "" })
+  const phrase = el("input", { type: "password", autocomplete: "new-password", minlength: "12", "aria-label": "Backup passphrase", placeholder: v.on ? "Kept, sealed. Type to replace it." : "12 characters or more" })
+  const hour = el("select", { "aria-label": "Hour (UTC)" })
+  for (let h = 0; h < 24; h++) hour.append(el("option", { value: String(h), text: `${String(h).padStart(2, "0")}:00 UTC` }))
+  hour.value = String(v.hour ?? 3)
+  panel.append(
+    el("label", {}, el("span", { text: "WebDAV folder" }), url),
+    el("label", {}, el("span", { text: "User" }), user),
+    el("label", {}, el("span", { text: "Password" }), pass),
+    el("label", {}, el("span", { text: "Backup passphrase" }), phrase),
+    el("label", {}, el("span", { text: "Each day after" }), hour),
+    el(
+      "div",
+      { class: "row-actions" },
+      el("button", {
+        class: "btn primary",
+        text: "Save",
+        onclick: async () => {
+          const d = await call("PUT", "/api/backup/offsite", { url: url.value, user: user.value, hour: Number(hour.value), ...(pass.value ? { pass: pass.value } : {}), ...(phrase.value ? { passphrase: phrase.value } : {}) })
+          say.textContent = d.ok ? "Saved." : fresh(d)
+          if (d.ok) show()
+        },
+      }),
+      v.on
+        ? el("button", {
+            class: "btn",
+            text: "Back up now",
+            onclick: async () => {
+              say.textContent = "Making it..."
+              const d = await call("POST", "/api/backup/offsite/run")
+              say.textContent = d.ok ? d.json.message : fresh(d)
+            },
+          })
+        : null,
+      v.on ? el("button", { class: "btn danger", text: "Switch off", onclick: async () => ((await call("PUT", "/api/backup/offsite", { on: false })).ok ? show() : (say.textContent = "Sign in again first.")) }) : null,
+    ),
+    say,
+  )
+  return panel
+}
+
 function backupPanel() {
   const panel = el("section", { class: "panel" }, el("h2", { text: "Backup and restore" }))
   if (me.role !== "owner") return panel.append(el("p", { class: "muted", text: "An owner makes and restores backups." })), panel
