@@ -2342,6 +2342,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Tests: `apps/host/test/node-flags.test.ts` (the Approver's and Relay's arguments, Common.cs and start.ps1 with the same flag, and this Node accepting it). Three breaks, all caught. The console launcher compiles with the changed Common.cs.
 - **Still to run**: the update end-to-end check (`scripts/update-e2e.ts`) that packaging changes need. It packages the app, which this session cannot do at Low (2 GB); it runs before this is released.
 
+### A built MCP server's own time to start (29 Nov, for the Home Assistant servers)
+
+- Owner, 29 Nov: two MCP servers for Home Assistant, reached over ssh. The config one commits Home Assistant's config before it answers, about 40 s, and Codehouse gave every built server 20 s to start and list its tools.
+- Each built server now has its own **time to start** (`startSec`, 5 to 600 s, 20 unless set), on Codehouse, MCP beside processor and memory. Read tolerantly: an older list has none and gets 20; an odd value reads as 20. An older Codehouse keeps the field and ignores it.
+- Tests: `apps/host/test/mcp-builder.test.ts` (a server that answers after 7 s fails at 5 s and runs at 20 s; the field read tolerantly and checked). Three breaks, all caught.
+
 ### A session started by another runs at its parent's resource level (28 Nov, found during O60)
 
 - Found while looking for a way past this session's Low cap: a session started with `start_session` got the default level (High, no cap, unless on battery), not its parent's, so a session you held at Low could have its work run at High, and the approval card did not say so. Not used. A child now runs at its parent's level (`orchestrate.ts`). Stricter only; listed for the owner to confirm.

@@ -122,7 +122,8 @@ export class McpRunner {
       lastErr = (lastErr + d.toString("utf8")).slice(-2000)
     })
     const client = new Client({ name: "codehouse", version: "1" })
-    const timeout = this.#d.startTimeoutMs ?? 20_000
+    // Its own start time when set (29 Nov: a server reached over ssh that commits a config first takes about 40 s).
+    const timeout = this.#d.startTimeoutMs ?? s.startSec * 1000
     try {
       await withTimeout(client.connect(transport), timeout, "It did not answer as an MCP server in time.")
       const listed = await withTimeout(client.listTools(), timeout, "It did not list its tools in time.")

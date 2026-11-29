@@ -20,10 +20,18 @@ export interface BuiltServer {
   memoryMb: number
   /** The file Node runs, inside its folder. */
   entry: string
+  /**
+   * 29 Nov: how long it may take to start and list its tools, in seconds (20 unless set). A server that does work before
+   * it answers, such as one reached over ssh that first commits a config, needs longer.
+   */
+  startSec: number
   createdAt: string
 }
 
 export const DEFAULT_LIMITS = { cpu: 20, memoryMb: 512 } as const
+/** How long a server may take to start, in seconds, unless set; and the most it may be set to. */
+export const DEFAULT_START_SEC = 20
+export const MAX_START_SEC = 600
 
 const ENTRY = /^[A-Za-z0-9_][A-Za-z0-9_./-]{0,120}\.(mjs|cjs|js)$/
 
@@ -40,6 +48,7 @@ function readOne(v: unknown): BuiltServer | undefined {
     cpu: num(o.cpu, 100, DEFAULT_LIMITS.cpu),
     memoryMb: num(o.memoryMb, 65536, DEFAULT_LIMITS.memoryMb),
     entry,
+    startSec: typeof o.startSec === "number" && Number.isInteger(o.startSec) && o.startSec >= 5 && o.startSec <= MAX_START_SEC ? o.startSec : DEFAULT_START_SEC,
     createdAt: typeof o.createdAt === "string" ? o.createdAt : "",
   }
 }
@@ -142,18 +151,21 @@ export class BuiltServers {
   }
 
   /** Changes how it runs; only these fields, each checked. */
-  async update(name: string, p: { autostart?: boolean; cpu?: number; memoryMb?: number }): Promise<BuiltServer> {
+  async update(name: string, p: { autostart?: boolean; cpu?: number; memoryMb?: number; startSec?: number }): Promise<BuiltServer> {
     if (!this.get(name)) throw new Error(`There is no server called ${name}.`)
     const int = (v: number | undefined, max: number) => (v === undefined ? undefined : Number.isInteger(v) && v >= 0 && v <= max ? v : NaN)
     const cpu = int(p.cpu, 100)
     const memoryMb = int(p.memoryMb, 65536)
     if (Number.isNaN(cpu) || Number.isNaN(memoryMb)) throw new Error("The processor share is 0 to 100 and the memory 0 to 65536 MB (0 for no cap).")
     if (memoryMb !== undefined && memoryMb > 0 && memoryMb < 64) throw new Error("Give it at least 64 MB, or 0 for no cap.")
+    const startSec = int(p.startSec, MAX_START_SEC)
+    if (Number.isNaN(startSec) || (startSec !== undefined && startSec < 5)) throw new Error(`It may take 5 to ${MAX_START_SEC} seconds to start.`)
     await this.#write(name, (old) => ({
       ...old,
       ...(p.autostart !== undefined ? { autostart: p.autostart } : {}),
       ...(cpu !== undefined ? { cpu } : {}),
       ...(memoryMb !== undefined ? { memoryMb } : {}),
+      ...(startSec !== undefined ? { startSec } : {}),
     }))
     return this.get(name)!
   }

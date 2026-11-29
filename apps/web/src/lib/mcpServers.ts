@@ -7,6 +7,8 @@ export interface BuiltServerView {
   cpu: number
   memoryMb: number
   entry: string
+  /** How long it may take to start, in seconds (older Hosts send none: 20). */
+  startSec?: number
   state: "stopped" | "starting" | "running" | "failed"
   error?: string
   tools: Array<{ name: string; description?: string }>
@@ -16,7 +18,7 @@ export interface BuiltServerView {
 
 export const listServers = () => api<{ servers: BuiltServerView[] }>("GET", "/api/mcp-servers")
 export const createServer = (name: string) => api<BuiltServerView>("POST", "/api/mcp-servers", { name })
-export const changeServer = (name: string, c: { autostart?: boolean; cpu?: number; memoryMb?: number }) =>
+export const changeServer = (name: string, c: { autostart?: boolean; cpu?: number; memoryMb?: number; startSec?: number }) =>
   api<BuiltServerView>("PUT", `/api/mcp-servers/${encodeURIComponent(name)}`, c)
 export const runServer = (name: string, action: "start" | "stop" | "restart") =>
   api<BuiltServerView>("POST", `/api/mcp-servers/${encodeURIComponent(name)}/${action}`, {})

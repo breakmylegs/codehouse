@@ -20,6 +20,8 @@ const STATE: Record<BuiltServerView["state"], { word: string; className: string 
 
 const CPU = [0, 10, 20, 50, 75]
 const MEMORY = [256, 512, 1024, 2048, 0]
+/** How long a server may take to start: longer for one that does work first (over ssh, say). */
+const START_SEC = [20, 30, 60, 90, 120, 180, 300]
 
 /**
  * O39, the MCP builder: servers you build with Claude, run by Codehouse inside the limits you set, and given to a code
@@ -194,6 +196,16 @@ function ServerRow({
             {[...new Set([...MEMORY, s.memoryMb])].map((n) => (
               <option key={n} value={n}>
                 {n === 0 ? "No limit" : n >= 1024 ? `${n / 1024} GB` : `${n} MB`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex items-center gap-2">
+          Time to start
+          <select className="field" value={s.startSec ?? 20} onChange={(e) => void act(s.name, () => changeServer(s.name, { startSec: Number(e.target.value) }), "Saved. It applies the next time it starts.")}>
+            {[...new Set([...START_SEC, s.startSec ?? 20])].sort((a, b) => a - b).map((n) => (
+              <option key={n} value={n}>
+                {n < 60 ? `${n} seconds` : `${n / 60} minute${n === 60 ? "" : "s"}`}
               </option>
             ))}
           </select>

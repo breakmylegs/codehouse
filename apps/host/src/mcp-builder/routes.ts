@@ -23,6 +23,7 @@ const Change = z.object({
   autostart: z.boolean().optional(),
   cpu: z.number().int().min(0).max(100).optional(),
   memoryMb: z.number().int().min(0).max(65536).optional(),
+  startSec: z.number().int().min(5).max(600).optional(),
 })
 
 export function registerMcpBuilderRoutes(app: FastifyInstance, d: McpRouteDeps): void {

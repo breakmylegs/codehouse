@@ -126,6 +126,22 @@ server.connect(new StdioServerTransport())
     }
   }, 90_000)
 
+  // 29 Nov: a server reached over ssh that commits its config first takes about 40 s to answer; 20 s for every server
+  // failed it. Each server now has its own time to start.
+  it("waits for a server as long as its own time to start, and no longer", async () => {
+    const store = new BuiltServers(path.join(dir, "d5"))
+    await store.create("slow")
+    const src = fs.readFileSync(path.join(store.folder("slow"), "server.cjs"), "utf8")
+    fs.writeFileSync(path.join(store.folder("slow"), "server.cjs"), src.replace("server.connect(", "setTimeout(() => server.connect(").replace(/\}\)\s*$/, "}), 7000)\n"))
+    const runner = new McpRunner({ store, log: () => undefined })
+    runners.push(runner)
+    await store.update("slow", { startSec: 5 })
+    expect(await runner.start("slow")).toMatchObject({ state: "failed", error: expect.stringMatching(/in time/) })
+    await store.update("slow", { startSec: 20 })
+    expect(await runner.start("slow")).toMatchObject({ state: "running", tools: [expect.objectContaining({ name: "hello" })] })
+    await runner.stop("slow")
+  }, 60_000)
+
   it("reads its list tolerantly, keeps what it does not know, and checks names and limits", async () => {
     const data = path.join(dir, "d4")
     fs.mkdirSync(data, { recursive: true })
@@ -143,6 +159,14 @@ server.connect(new StdioServerTransport())
     expect(raw.servers).toContain("junk")
     await expect(store.update("ok-one", { cpu: 101 })).rejects.toThrow(/0 to 100/)
     await expect(store.update("ok-one", { memoryMb: 10 })).rejects.toThrow(/64 MB/)
+    // The time to start: 20 s unless set, 5 to 600, anything else read as the default.
+    expect(store.get("ok-one")!.startSec).toBe(20)
+    await expect(store.update("ok-one", { startSec: 4 })).rejects.toThrow(/5 to 600 seconds/)
+    await store.update("ok-one", { startSec: 90 })
+    expect(store.get("ok-one")!.startSec).toBe(90)
+    raw.servers[0].startSec = "soon"
+    fs.writeFileSync(path.join(data, "mcp-servers.json"), JSON.stringify(raw))
+    expect(new BuiltServers(data).get("ok-one")!.startSec).toBe(20)
     await expect(store.create("Bad Name")).rejects.toThrow(/lower case/)
     await expect(store.create("ok-one")).rejects.toThrow(/already/)
     expect(() => store.folder("../x")).toThrow()
