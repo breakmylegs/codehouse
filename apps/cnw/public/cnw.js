@@ -843,7 +843,7 @@ async function serverView() {
   main.append(el("h1", { text: "Server" }))
   if (me.access !== "user") return main.append(el("p", { class: "panel muted", text: "Sign in to see and change the server's settings, even on an allowed network." }))
   if (me.role !== "owner" && me.role !== "admin") return main.append(el("p", { class: "panel muted", text: "Your role looks and answers; an owner or an admin runs the server." }))
-  main.append(await healthPanel(), await serverPanel(), await ssoPanel(), await peoplePanel(), await channelsPanel(), await allowPanel(), await updatesPanel(), backupPanel(), await auditPanel())
+  main.append(await healthPanel(), await serverPanel(), await ssoPanel(), await peoplePanel(), await channelsPanel(), await mqttPanel(), await allowPanel(), await updatesPanel(), backupPanel(), await auditPanel())
 }
 
 /** O52: single sign-on, OpenID Connect and SAML, set here; the client secret is sealed and never shown again. */
@@ -1446,6 +1446,65 @@ async function channelsPanel() {
         show()
       },
     }),
+    say,
+  )
+  return panel
+}
+
+/** O56, 7 (ADR 0033): Home Assistant over MQTT: counts and states only, published, never subscribed. */
+async function mqttPanel() {
+  const panel = el("section", { class: "panel" }, el("h2", { text: "Home Assistant (MQTT)" }))
+  const r = await call("GET", "/api/mqtt")
+  if (!r.ok) return panel.append(el("p", { class: "muted", text: r.json.error ?? "Not available." })), panel
+  const v = r.json
+  const say = el("p", { class: "muted", role: "status" })
+  panel.append(
+    el("p", {
+      class: "muted",
+      text: "Publishes counts and states to your MQTT broker for Home Assistant: how many requests wait, how many sessions work, and each computer online or not by its id, never a name. It listens to nothing, so nothing can be approved or started over MQTT.",
+    }),
+  )
+  const host = el("input", { value: v.host ?? "", autocomplete: "off", autocapitalize: "none", spellcheck: "false", "aria-label": "Broker host", placeholder: "homeassistant.local" })
+  const port = el("input", { value: v.port ? String(v.port) : "", inputmode: "numeric", "aria-label": "Port", placeholder: "8883" })
+  const useTls = el("input", { type: "checkbox", checked: v.on ? v.tls : true })
+  const prefix = el("input", { value: v.prefix ?? "codehouse", autocomplete: "off", "aria-label": "Topic prefix" })
+  const user = el("input", { value: v.user ?? "", autocomplete: "off", "aria-label": "User" })
+  const pass = el("input", { type: "password", autocomplete: "new-password", "aria-label": "Password", placeholder: v.passSet ? "Kept, sealed. Type to replace it." : "" })
+  const save = async () => {
+    const d = await call("PUT", "/api/mqtt", { host: host.value, port: port.value, tls: useTls.checked, prefix: prefix.value, user: user.value, ...(pass.value ? { pass: pass.value } : {}) })
+    say.textContent = d.ok ? "Saved. It publishes at the next change." : (d.json.error ?? "Not saved.")
+  }
+  panel.append(
+    el("label", {}, el("span", { text: "Broker host" }), host),
+    el("div", { class: "row-actions", style: "align-items:end;flex-wrap:wrap" }, el("label", {}, el("span", { text: "Port" }), port), el("label", { class: "kind" }, useTls, el("span", { text: "TLS" }))),
+    el("label", {}, el("span", { text: "Topic prefix" }), prefix),
+    el("label", {}, el("span", { text: "User (if the broker asks)" }), user),
+    el("label", {}, el("span", { text: "Password" }), pass),
+    el(
+      "div",
+      { class: "row-actions" },
+      el("button", { class: "btn primary", text: "Save", onclick: save }),
+      v.on
+        ? el("button", {
+            class: "btn",
+            text: "Test",
+            onclick: async () => {
+              const t = await call("POST", "/api/mqtt/test")
+              say.textContent = t.ok ? "Published a test message. Check that it arrived." : (t.json.error ?? "It did not publish.")
+            },
+          })
+        : null,
+      v.on
+        ? el("button", {
+            class: "btn danger",
+            text: "Switch off",
+            onclick: async () => {
+              await call("PUT", "/api/mqtt", { on: false })
+              show()
+            },
+          })
+        : null,
+    ),
     say,
   )
   return panel

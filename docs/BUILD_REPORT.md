@@ -2367,6 +2367,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### O56.7b Neighbourhood Watch publishes to Home Assistant over MQTT (feat/o56-tokens)
+
+- Owner, 25 Nov (integrations). ADR 0033, threat model T178.
+- Publish only, MQTT 3.1.1, retained, written in CNW (no new dependency): `waiting`, `working`, `online`, and each computer's ON or OFF by its id, never a name; only when something changed. Nothing is subscribed, so nothing can be approved or started over MQTT.
+- The broker on the Server page (TLS on by default), never inside CNW's own network; the password sealed; owner or admin; recorded.
+- Tests: `apps/cnw/test/mqtt.test.ts`. Seven breaks, all caught.
+
 ### O56.6b and O56.7a Personal API tokens and /metrics (feat/o56-tokens)
 
 - Owner, 25 Nov (server admin's /metrics, integrations' per-person tokens). ADR 0032, threat model T177.

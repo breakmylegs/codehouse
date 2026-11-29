@@ -23,6 +23,7 @@ import { bareHost } from "./tls.js"
 import { BackupError, makeBackup, openBackup, restoreFiles } from "./backup.js"
 import { auditCsv, filterAudit, filterOf } from "./audit-view.js"
 import { addActivity, ACTIVITY_KINDS, dayCounts, digestDue, digestText, isOn, recent, type ActivityEntry, type ActivityFile } from "./activity.js"
+import { checkMqtt, messagesFor, publish as mqttPublish, type MqttConfig } from "./mqtt.js"
 import { checkToken, makeToken, MAX_TOKENS_EACH, tokenFor, tokenView, type TokenFile } from "./tokens.js"
 import { budgetsReached, checkBudget, periodText, scopeText, type BudgetFile, type BudgetPeriod } from "./budgets.js"
 import { PUSH_ALLOW_BELOW, PushCodes } from "./push-codes.js"
@@ -62,6 +63,8 @@ export interface CnwOptions {
   /** Asks the updater to apply the Server page's settings; for tests. */
   applySettings?: (s: { host: string; tls: string; port: string }) => Promise<{ ok: boolean; message: string }>
   now?: () => number
+  /** O56, 7: the MQTT publisher, replaced in tests. */
+  mqtt?: typeof mqttPublish
   log?: (line: string) => void
   /** O52, tests only: an OpenID Connect provider or SAML metadata on plain http on this machine. */
   ssoAllowHttp?: boolean
@@ -621,6 +624,64 @@ export async function createCnw(o: CnwOptions) {
     return { days, ...(await collectUsage(range, hub.status().filter((c) => sees(a, c.id)), user, a.kind === "user")) }
   })
 
+  // O56, 7 (ADR 0033): the MQTT publisher for Home Assistant, set by an owner or admin. Counts and states only.
+  const mqttStore = new JsonStore<{ config?: MqttConfig; sealedPass?: string }>(o.dataDir, "mqtt", () => ({}))
+  const mqttView = () => {
+    const v = mqttStore.read()
+    return v.config ? { on: true, ...v.config, passSet: Boolean(v.sealedPass) } : { on: false }
+  }
+  const mqttPass = () => {
+    const s = mqttStore.read().sealedPass
+    return s ? sealer.open(s).toString("utf8") : undefined
+  }
+  let mqttLast = ""
+  app.get("/api/mqtt", async (req, reply) => (need(req, reply, "server") ? mqttView() : undefined))
+  app.put("/api/mqtt", async (req, reply) => {
+    const a = need(req, reply, "server")
+    if (!a) return
+    const b = (req.body ?? {}) as Record<string, unknown>
+    const who = a.kind === "user" ? a.user : "allowed network"
+    if (b.on === false) {
+      mqttStore.update(() => ({}))
+      mqttLast = ""
+      record(who, "mqtt-off", "the MQTT publisher")
+      return mqttView()
+    }
+    const c = checkMqtt(b)
+    if (typeof c === "string") return reply.code(422).send({ error: c })
+    const pass = typeof b.pass === "string" && b.pass ? b.pass.slice(0, 200) : undefined
+    mqttStore.update((v) => ({ config: c, ...(pass ? { sealedPass: sealer.seal(Buffer.from(pass, "utf8")) } : b.clearPass === true ? {} : v.sealedPass ? { sealedPass: v.sealedPass } : {}) }))
+    mqttLast = ""
+    record(who, "mqtt-set", `${c.host}:${c.port}${c.tls ? " (TLS)" : ""}, topics ${c.prefix}/...`)
+    return mqttView()
+  })
+  app.post("/api/mqtt/test", async (req, reply) => {
+    const a = need(req, reply, "server")
+    if (!a) return
+    const c = mqttStore.read().config
+    if (!c) return reply.code(409).send({ error: "Set the broker first." })
+    try {
+      await (o.mqtt ?? mqttPublish)(c, mqttPass(), [[`${c.prefix}/test`, new Date((o.now ?? Date.now)()).toISOString()]])
+      return { ok: true }
+    } catch (e) {
+      return reply.code(502).send({ error: (e as Error).message })
+    }
+  })
+  /** Publishes the fleet's counts when they changed since the last time (called after each look). */
+  const mqttTell = async (rows: Array<{ id: string; online: boolean; waiting: unknown[]; sessions?: { working: number } }>) => {
+    const c = mqttStore.read().config
+    if (!c) return
+    const messages = messagesFor(c.prefix, { waiting: rows.reduce((n, r) => n + r.waiting.length, 0), working: rows.reduce((n, r) => n + (r.sessions?.working ?? 0), 0), computers: rows.map((r) => ({ id: r.id, online: r.online })) })
+    const key = JSON.stringify(messages)
+    if (key === mqttLast) return
+    try {
+      await (o.mqtt ?? mqttPublish)(c, mqttPass(), messages)
+      mqttLast = key
+    } catch (e) {
+      log(`mqtt: ${(e as Error).message}`)
+    }
+  }
+
   // O56, 5: the activity feed (activity.ts): what happened, by day, metadata only, for the computers each person sees.
   const activityStore = new JsonStore<ActivityFile>(o.dataDir, "activity", () => ({ entries: [] }))
   app.get("/api/activity", async (req, reply) => {
@@ -870,16 +931,18 @@ export async function createCnw(o: CnwOptions) {
     const subs = pushStore.read().subs
     // O56, 5: the activity feed needs the looks too, so they stop only when nobody is told and nothing is kept.
     const telling = subs.length > 0 || channelStore.read().channels.some((c) => c.on)
-    if (!telling && !isOn(activityStore.read())) {
+    if (!telling && !isOn(activityStore.read()) && !mqttStore.read().config) {
       snaps.clear()
       return 0
     }
     let sent = 0
     const at = new Date((o.now ?? Date.now)()).toISOString()
     const seen: ActivityEntry[] = []
+    const rows: BoardRow[] = []
     for (const c of hub.status()) {
       boardCache.delete(c.id)
       const row = await rowOf(c, "Neighbourhood Watch notifications", false)
+      rows.push(row)
       const was = snaps.get(c.id)
       snaps.set(c.id, nextSnapshot(was, row))
       for (const e of alertEvents(was, row)) {
@@ -920,6 +983,7 @@ export async function createCnw(o: CnwOptions) {
       }
     }
     if (seen.length) activityStore.update((f) => addActivity(f, seen, (o.now ?? Date.now)()))
+    await mqttTell(rows)
     return sent
   }
 

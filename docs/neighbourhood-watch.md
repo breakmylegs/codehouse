@@ -285,6 +285,13 @@ Prometheus or Uptime Kuma read counts at `GET /metrics` (computers online and of
 sessions, kill switches engaged), never a name. No token can answer, change or pair anything, or reach a computer's own
 pages (ADR 0032).
 
+## Home Assistant
+
+On the Server page, **Home Assistant (MQTT)** publishes to your MQTT broker (TLS on by default) under a prefix such as
+`codehouse`: `codehouse/waiting` (requests waiting), `codehouse/working` (sessions working), `codehouse/online`
+(computers connected), and `codehouse/computer/<id>/online` (ON or OFF). Counts and states only, never a name, and it
+listens to nothing, so nothing can be approved or started from Home Assistant (ADR 0033).
+
 ## Looking after a computer
 
 A computer whose Codehouse is out of date shows **Get the update ready** and **Update and restart now** under its row on
