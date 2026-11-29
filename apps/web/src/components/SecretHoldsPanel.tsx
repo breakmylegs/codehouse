@@ -26,7 +26,11 @@ export function SecretHoldsPanel() {
   const [confirming, setConfirming] = useState<string>()
   const load = useCallback(async () => {
     const r = await send({ type: "secret_holds" })
-    if (r.ok) setRepos((r.data as { repos: Held[] }).repos)
+    // An older Host answers without a list (or not at all): nothing held, rather than a crash.
+    if (r.ok) {
+      const list = (r.data as { repos?: unknown } | undefined)?.repos
+      setRepos(Array.isArray(list) ? (list as Held[]) : [])
+    }
     else setError(r.error?.message ?? "Could not read what is held.")
   }, [])
   useEffect(() => void load(), [load])

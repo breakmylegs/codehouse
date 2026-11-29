@@ -2342,6 +2342,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Tests: `apps/host/test/node-flags.test.ts` (the Approver's and Relay's arguments, Common.cs and start.ps1 with the same flag, and this Node accepting it). Three breaks, all caught. The console launcher compiles with the changed Common.cs.
 - **Still to run**: the update end-to-end check (`scripts/update-e2e.ts`) that packaging changes need. It packages the app, which this session cannot do at Low (2 GB); it runs before this is released.
 
+### Held for secrets survives a reply with no list (29 Nov, found by the gate)
+
+- The first gate of this series failed three files. Two were O59's Held for secrets panel, already on main: it took the Host's reply to hold a list, and a reply without one (an older Host, or a test that stubs every command) threw. It now shows nothing held. `settings-restart.test.tsx` counted every command Settings sent, so it now leaves out the panel's own read.
+- The third, `commit-scan.test.ts` ("is not refused for a commit on another local branch that the push does not send"), failed twice under the gate's load and passed 22 of 22 alone; watched in the next gate.
+- Test: `apps/web/test/secret-holds.test.tsx` (a reply with no list). One break, caught.
+
 ### A built MCP server's own time to start (29 Nov, for the Home Assistant servers)
 
 - Owner, 29 Nov: two MCP servers for Home Assistant, reached over ssh. The config one commits Home Assistant's config before it answers, about 40 s, and Codehouse gave every built server 20 s to start and list its tools.

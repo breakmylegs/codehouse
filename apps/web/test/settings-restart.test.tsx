@@ -18,7 +18,8 @@ vi.mock("../src/store", async (orig) => {
   return {
     ...actual,
     send: vi.fn(async (cmd: { type: string }) => {
-      sent.push(cmd)
+      // What Settings reads by itself as it opens (O59: what is held for secrets) is not what this test is about.
+      if (cmd.type !== "secret_holds") sent.push(cmd)
       return cmd.type === "restart" ? restartReply : { ok: true }
     }),
   }

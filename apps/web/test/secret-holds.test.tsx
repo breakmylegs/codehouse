@@ -4,6 +4,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+// 29 Nov: a Host from before O59 answers without a list.
+let olderHost = false
 const sent: Array<{ type: string } & Record<string, unknown>> = []
 let held = [
   {
@@ -18,7 +20,7 @@ vi.mock("../src/store", async (orig) => {
     ...actual,
     send: vi.fn(async (cmd: { type: string } & Record<string, unknown>) => {
       sent.push(cmd)
-      if (cmd.type === "secret_holds") return { ok: true, data: { repos: held } }
+      if (cmd.type === "secret_holds") return olderHost ? { ok: true } : { ok: true, data: { repos: held } }
       if (cmd.type === "secret_allow_once") held = held.map((h) => ({ ...h, findings: h.findings.map((f) => ({ ...f, allowedOnce: true })) }))
       if (cmd.type === "secret_holds_clear") held = []
       return { ok: true, data: {} }
@@ -45,6 +47,16 @@ describe("Held for secrets (O59)", () => {
       expect(sent).toContainEqual({ type: "secret_allow_once", repo: "C:/dev/peter", kind: "a password in a web address", file: "scripts/update.sh", line: 496 }),
     )
     expect(await screen.findByText("Allowed once, for the next commit or push")).toBeTruthy()
+  })
+
+  it("shows nothing held, not a crash, when the Host sends no list", async () => {
+    olderHost = true
+    try {
+      render(<SecretHoldsPanel />)
+      expect(await screen.findByText(/^Nothing is held./)).toBeTruthy()
+    } finally {
+      olderHost = false
+    }
   })
 
   it("clears a repository's holds", async () => {
