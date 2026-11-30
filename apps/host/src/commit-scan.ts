@@ -220,16 +220,51 @@ export async function repoTop(cwd: string, run: Git = git): Promise<string> {
   return run(cwd, ["rev-parse", "--show-toplevel"]).then((s) => s.trim() || cwd, () => cwd)
 }
 
-export const git: Git = (cwd, args) =>
-  new Promise((resolve, reject) => {
-    execFile(
-      "git",
-      args,
-      // Never a credential prompt: asking a remote what it has (ls-remote) fails rather than waits.
-      { cwd, windowsHide: true, timeout: 20_000, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } },
-      (e, stdout) => (e ? reject(e) : resolve(String(stdout))),
-    )
+/** How long one git command may take before the answer is "could not ask". */
+export const GIT_WAIT_MS = 20_000
+
+/**
+ * Runs a command and gives its output, or fails within `ms` whatever it does. Fixed 30 Nov: execFile's own timeout
+ * stops only the command itself; on Windows a git asking a local remote (ls-remote) leaves its sh and git-upload-pack
+ * holding the output open, so the answer never came and a push decision hung (once 42 seconds, once for good). Now its
+ * input is closed at once, and at the limit the call fails, which every caller already takes as "could not ask": more
+ * is read, never less (fail closed). What it started is stopped as well as can be (taskkill /T, which on a busy
+ * computer does not always reach a grandchild); the answer never waits on that.
+ */
+export function runBounded(file: string, args: string[], o: { cwd: string; env?: NodeJS.ProcessEnv }, ms = GIT_WAIT_MS): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let done = false
+    const child = execFile(file, args, { cwd: o.cwd, windowsHide: true, maxBuffer: 64 * 1024 * 1024, ...(o.env ? { env: o.env } : {}) }, (e, stdout) => {
+      if (done) return
+      done = true
+      clearTimeout(t)
+      if (e) reject(e)
+      else resolve(String(stdout))
+    })
+    child.stdin?.end()
+    const t = setTimeout(() => {
+      if (done) return
+      done = true
+      stopTree(child.pid)
+      reject(new Error(`${path.basename(file)} did not answer in ${Math.round(ms / 1000)} seconds`))
+    }, ms)
   })
+}
+
+/** Stops a process and everything it started (taskkill /T on Windows; elsewhere the process itself). */
+function stopTree(pid: number | undefined): void {
+  if (!pid) return
+  if (process.platform === "win32") execFile("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true }, () => undefined)
+  else
+    try {
+      process.kill(pid, "SIGKILL")
+    } catch {
+      // gone already
+    }
+}
+
+// Never a credential prompt: asking a remote what it has (ls-remote) fails rather than waits.
+export const git: Git = (cwd, args) => runBounded("git", args, { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } })
 
 /** A new file larger than this is not read (a secret is in text, and the commit would be odd anyway). */
 const MAX_NEW_FILE = 1024 * 1024
