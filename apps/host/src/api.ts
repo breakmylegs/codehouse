@@ -65,7 +65,9 @@ import type { Health } from "@gatehouse/shared"
 import { registerProviderRoutes } from "./providers/api.js"
 import { readItModels } from "./providers/it-models.js"
 import { registerHousekeepingRoutes } from "./housekeeping.js"
-import { registerLibraryRoutes } from "./library-api.js"
+import { registerLibraryRoutes, saveUserRules, userRulesText } from "./library-api.js"
+import { registerSyncRoutes } from "./sync/routes.js"
+import type { SyncService } from "./sync/service.js"
 import { registerUpdateRoutes } from "./update-api.js"
 import { ChangelogStore, registerChangelogRoutes } from "./update/changelog.js"
 import { makeAuditBundle } from "./audit-bundle.js"
@@ -218,6 +220,8 @@ export interface AdminContext {
   titles?: TitleDeps
   /** O41: Neighbourhood Watch, paired and run from Settings. */
   cnw?: CnwService
+  /** E-003: your rules kept in step with your other computers, through Neighbourhood Watch. */
+  sync?: SyncService
   /** O42: each session's ten-minute summaries. */
   timeline?: Parameters<typeof registerTimelineRoutes>[1]
   /** O39: the MCP servers you build. */
@@ -1353,6 +1357,14 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
     })
   }
   if (ctx.cnw) registerCnwRoutes(app, ctx.cnw)
+  if (ctx.sync) {
+    // E-003: incoming rules are saved through the very checks a save from the desktop has.
+    ctx.sync.connect(
+      (rules, confirm, from) => saveUserRules(ctx, rules, confirm, from),
+      () => userRulesText(ctx),
+    )
+    registerSyncRoutes(app, ctx.sync)
+  }
   if (ctx.timeline) registerTimelineRoutes(app, ctx.timeline)
   if (ctx.mcp) registerMcpBuilderRoutes(app, ctx.mcp)
   if (ctx.triageFolder)

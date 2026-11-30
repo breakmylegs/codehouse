@@ -191,47 +191,70 @@ export function registerLibraryRoutes(app: FastifyInstance, ctx: AdminContext): 
   })
 
   app.put("/api/library", async (req, reply) => {
-    const file = userRulesPath(ctx)
-    if (!file) return bad(reply, 409, "Your rules file is not set up on this Host.")
-    const parsed = parseBody(req.body)
-    if (!parsed.user)
-      return bad(reply, 422, "Those rules are not valid, so nothing was saved.", {
-        errors: parsed.errors,
-      })
-    const cand = dryLoad(ctx, parsed.user)
-    if (!cand.policy)
-      return bad(reply, 422, "Those rules do not load, so nothing was saved.", {
-        errors: cand.errors,
-      })
-    const before = readUserRules(file, []) ?? { version: 1 as const }
     // D-026: the body is your rules alone, so the typed phrase comes as ?confirm=.
     const confirm = (req.query as Record<string, unknown> | undefined)?.confirm
-    const text = stringifyYaml(parsed.user)
-    const refused = await regressionGate(ctx, cand.policy, confirm, {
-      from: sha256(stringifyYaml(before)),
-      to: sha256(text),
-    })
-    if (refused) return bad(reply, 409, refused.error, { regression: refused.regression })
-    fs.mkdirSync(path.dirname(file), { recursive: true })
-    await writeFileAtomic(file, text)
-    ctx.store.load()
-    const changed = changes(before, parsed.user)
-    const recorded = await ctx.audit.record({
-      session: "desktop",
-      event: "policy_library_changed",
-      channel: "desktop",
-      tool: "policy",
-      input: { changed },
-      verdict: {
-        outcome: "allow",
-        ruleId: "policy-library-changed",
-        reason: "Your rules or packs were changed from the desktop.",
-        risk: 0,
-        decidedBy: "human-desktop",
-        policyHash: ctx.store.current?.hash ?? "",
-      },
-      latencyMs: 0,
-    })
-    return { ok: true, hash: ctx.store.current?.hash, changed, audited: recorded }
+    const r = await saveUserRules(ctx, req.body, confirm)
+    if ("error" in r) return bad(reply, r.status, r.error, r.extra)
+    return r
   })
+}
+
+export type SaveResult =
+  | { ok: true; hash: string | undefined; changed: string[]; audited: boolean }
+  | { error: string; status: number; extra?: object }
+
+/**
+ * Saves your rules after every check a save from the desktop has: valid, the whole policy loads, and D-024's gate (a
+ * change that would allow what was held asks for the typed phrase). E-003 (ADR 0040): your other computer's rules,
+ * once you accept them, come through here too, recorded as from that computer.
+ */
+export async function saveUserRules(ctx: AdminContext, body: unknown, confirm: unknown, from?: { computer: string; auto: boolean }): Promise<SaveResult> {
+  const file = userRulesPath(ctx)
+  if (!file) return { status: 409, error: "Your rules file is not set up on this Host." }
+  const parsed = parseBody(body)
+  if (!parsed.user) return { status: 422, error: "Those rules are not valid, so nothing was saved.", extra: { errors: parsed.errors } }
+  const cand = dryLoad(ctx, parsed.user)
+  if (!cand.policy) return { status: 422, error: "Those rules do not load, so nothing was saved.", extra: { errors: cand.errors } }
+  const before = readUserRules(file, []) ?? { version: 1 as const }
+  const text = stringifyYaml(parsed.user)
+  const refused = await regressionGate(ctx, cand.policy, confirm, {
+    from: sha256(stringifyYaml(before)),
+    to: sha256(text),
+  })
+  if (refused) return { status: 409, error: refused.error, extra: { regression: refused.regression } }
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  await writeFileAtomic(file, text)
+  ctx.store.load()
+  const changed = changes(before, parsed.user)
+  const recorded = await ctx.audit.record({
+    session: "desktop",
+    event: from ? "policy_synced" : "policy_library_changed",
+    channel: "desktop",
+    tool: "policy",
+    input: { changed, ...(from ? { from: from.computer, auto: from.auto } : {}) },
+    verdict: {
+      outcome: "allow",
+      ruleId: from ? "policy-synced" : "policy-library-changed",
+      reason: from
+        ? from.auto
+          ? `Your rules from ${from.computer} only tighten, so they were applied at once (Neighbourhood Watch, kept in step).`
+          : `You accepted your rules from ${from.computer} (Neighbourhood Watch, kept in step).`
+        : "Your rules or packs were changed from the desktop.",
+      risk: 0,
+      decidedBy: from?.auto ? "rules" : "human-desktop",
+      policyHash: ctx.store.current?.hash ?? "",
+    },
+    latencyMs: 0,
+  })
+  return { ok: true, hash: ctx.store.current?.hash, changed, audited: recorded }
+}
+
+/** Your rules file's text now, or undefined when there is none. */
+export function userRulesText(ctx: AdminContext): string | undefined {
+  const file = userRulesPath(ctx)
+  try {
+    return file ? fs.readFileSync(file, "utf8") : undefined
+  } catch {
+    return undefined
+  }
 }

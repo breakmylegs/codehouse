@@ -2367,6 +2367,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### E-003 Your rules kept in step between your computers (feat/e3-sync)
+
+- Enhancements rank 3. ADR 0040, threat model T183.
+- Settings, Neighbourhood Watch, "Keep your rules in step": the same passphrase on each computer gives an AES-256-GCM key (scrypt), kept only sealed (DPAPI or Keychain). CNW's new box (`POST /agent/sync`, `apps/cnw/src/sync.ts`) keeps the sealed blob, who put it and a number; each request is signed by the computer's paired key over a fresh single-use request. Every minute the Host looks first: a change from the other computer that only tightens is saved at once through the same checks as a desktop save (`saveUserRules`, refactored out of PUT /api/library); anything else waits as a proposal (Apply them here, with D-024's phrase when it would allow what was held; Keep mine). An older version is never taken. At the computer only.
+- **For the owner to confirm**: only your rules in this step (remembered choices, prompts and appearance later); CNW rather than a git repository; the last change put wins within a minute.
+- **CNW needs this version** for it to work (an older one: "Neighbourhood Watch needs updating"); bump CNW and rebuild on the VM.
+- Tests: `apps/host/test/sync.test.ts`, `apps/cnw/test/sync.test.ts`; regression: `apps/host/test/api.test.ts` (the library routes).
+
 ### E-005 Notes on a plan, and what changed since the last one (feat/e2-away-windows)
 
 - Enhancements rank 5. ADR 0039.

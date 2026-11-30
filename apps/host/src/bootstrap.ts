@@ -97,6 +97,7 @@ import { SessionSettler } from "./session-settle.js"
 import { createTimelineWriter } from "./timeline-writer.js"
 import { chatFolderOf } from "./triage.js"
 import { CnwService } from "./cnw/service.js"
+import { SyncService } from "./sync/service.js"
 import { bridgeFor } from "./mcp-builder/bridge.js"
 import { McpRunner } from "./mcp-builder/runner.js"
 import { BuiltServers } from "./mcp-builder/store.js"
@@ -1299,6 +1300,17 @@ export function createHost(opts: HostOptions = {}): Host {
     open: async (b) => Buffer.from(await sealer().unprotect(new Uint8Array(b))),
     log,
   })
+  // E-003: your rules kept in step with your other computers through CNW, end to end encrypted; off until you set a
+  // passphrase. The admin API gives it the save of your rules (api.ts).
+  const sync = new SyncService({
+    dataDir: gatehouseDataDir(env),
+    cnw,
+    seal: async (b) => Buffer.from(await sealer().protect(new Uint8Array(b))),
+    open: async (b) => Buffer.from(await sealer().unprotect(new Uint8Array(b))),
+    audit,
+    log,
+  })
+  sync.start()
   const phoneStore = new PhoneStore(path.join(gatehouseDataDir(env), "phone.json"), sealer())
   const phone = new PhoneService({
     store: phoneStore,
@@ -2034,6 +2046,7 @@ export function createHost(opts: HostOptions = {}): Host {
       pwsh,
       // O41: Settings, Connectors, Neighbourhood Watch (GET /api/cnw, pairing, on and off).
       cnw,
+      sync,
       // O42: a session's timeline of ten-minute summaries.
       timeline: {
         timeline,
@@ -2590,6 +2603,7 @@ export function createHost(opts: HostOptions = {}): Host {
       power.stop()
       traceServer?.close()
       cnw.stop()
+      sync.stop()
       timeline.stop()
       settler.stop()
       // O39: the servers you built stop with Codehouse.

@@ -1,11 +1,13 @@
+import crypto from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import type { HostAudit } from "../hostaudit.js"
 import type { RemoteVia } from "../server.js"
+import { syncSignText } from "../sync/sync-core.js"
 import { CnwConnector, type ConnectorOptions, type VirtualSocket } from "./connector.js"
-import { checkUrl, pair, type Pairing } from "./pairing.js"
+import { checkUrl, pair, pinnedPost, verifiedPost, type Pairing } from "./pairing.js"
 import { checkRootPem, grouped, pemSha256, trustFor, type Trust } from "./trust.js"
 
 /**
@@ -38,6 +40,8 @@ export interface CnwDeps {
   log: (line: string) => void
   /** For tests. */
   trustFor?: (u: URL) => Promise<Trust | undefined>
+  /** For tests: how a sync request is posted. */
+  post?: (u: URL, body: unknown) => Promise<{ status: number; json: Record<string, unknown> }>
 }
 
 export class CnwService {
@@ -205,6 +209,22 @@ export class CnwService {
 
   stop(): void {
     this.#conn?.stop()
+  }
+
+  /**
+   * E-003 (ADR 0040): one request to CNW's sync box, signed with this computer's paired key over its time, a fresh
+   * nonce, the operation, the kind and the blob's hash, over the same verified connection as pairing. The label is the
+   * one this computer was paired under, for "from" in what the other computer is shown.
+   */
+  async sync(op: "put" | "get", kind: string, blob?: string): Promise<{ status: number; json: Record<string, unknown> }> {
+    const s = this.saved()
+    if (!s) throw new Error("This computer is not paired with Neighbourhood Watch.")
+    if (!s.on) throw new Error("Neighbourhood Watch is turned off on this computer.")
+    const key = crypto.createPrivateKey({ key: await this.#d.open(fs.readFileSync(this.#keyFile)), format: "der", type: "pkcs8" })
+    const r = { computer: s.computerId, at: Date.now(), nonce: crypto.randomBytes(18).toString("base64url"), op, kind, ...(blob !== undefined ? { blob } : {}) }
+    const sig = crypto.sign(null, Buffer.from(syncSignText(r)), key).toString("base64url")
+    const url = new URL("/agent/sync", checkUrl(s.url))
+    return await (this.#d.post ?? ((u, b) => (s.trust ? verifiedPost(u, b, s.trust) : pinnedPost(u, b, s.certSha256))))(url, { ...r, sig })
   }
 }
 
