@@ -30,6 +30,7 @@ import { SessionCode } from "../components/SessionCode"
 import clsx from "clsx"
 import { EmptyState } from "../components/EmptyState"
 import { WorktreesPanel } from "../components/WorktreesPanel"
+import { LaunchProfiles } from "../components/LaunchProfiles"
 
 /** The built-in models (T-016: pickers use useModels(), which adds your own from Settings). */
 export const MODELS = BUILT_IN_MODELS
@@ -587,6 +588,9 @@ export function Sessions() {
           </p>
         ) : null}
       </form>
+
+      {/* E-011: a set-up you start often, in one go. */}
+      <LaunchProfiles />
 
       <WorktreesPanel />
 

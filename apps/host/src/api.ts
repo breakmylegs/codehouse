@@ -69,6 +69,7 @@ import { registerHousekeepingRoutes } from "./housekeeping.js"
 import { registerLibraryRoutes, saveUserRules, userRulesText } from "./library-api.js"
 import { registerSyncRoutes } from "./sync/routes.js"
 import { registerPromptSecretRoutes } from "./prompt-secrets.js"
+import { LaunchProfiles, registerLaunchProfileRoutes } from "./launch-profiles.js"
 import type { SyncService } from "./sync/service.js"
 import { registerUpdateRoutes } from "./update-api.js"
 import { ChangelogStore, registerChangelogRoutes } from "./update/changelog.js"
@@ -1383,6 +1384,8 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
   if (ctx.cnw) registerCnwRoutes(app, ctx.cnw)
   // E-009: whether a prompt or a paste holds a secret, before it goes to Claude.
   registerPromptSecretRoutes(app, () => ctx.config().redactTerms ?? [])
+  // E-011: launch profiles, started through create_session like any start.
+  registerLaunchProfileRoutes(app, { profiles: new LaunchProfiles(gatehouseDataDir(ctx.env)), audit: ctx.audit })
   if (ctx.sync) {
     // E-003: incoming rules are saved through the very checks a save from the desktop has.
     ctx.sync.connect(
