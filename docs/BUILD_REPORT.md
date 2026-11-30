@@ -2367,6 +2367,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### B2 /tasks: background work across sessions (feat/tasks-view)
+
+- Owner, 30 Nov, item 10 of the Claude Code comparison. `/tasks`, or **Background tasks...** in the session menu, lists what every session has working in the background, by kind (shell, monitor, subagent, workflow, MCP task, from `task_type`), with how long it has run, what it did last (`task_progress`: its summary or the tool it used) and Stop (the existing `stop_task`, recorded). Below them, the last ten that ended in each session, Finished, Failed or Stopped, with Claude Code's summary.
+- **Show output** on a finished shell or Monitor task gives the end of what it printed, at most 8 KiB, with escape sequences taken out and redacted before it leaves the Host (invariant 12). The file is the one Claude Code names on `task_notification` (`output_file`), read only if it is that task's own: `<tmp>/claude-<user>/.../tasks/<task id>.output`, followed through links (`isTaskOutputFile`).
+- Not possible yet: a running task's output. The SDK (0.3.329) describes a `get_task_output` control request but gives `Query` no method for it; when it does, Show output can work while a task runs.
+- Tests: `apps/host/test/tasks-view.test.ts`, `server.test.ts` (the output, redacted and without escapes), `apps/web/test/tasks-panel.test.tsx`. Break: the output file not held to the task's own folder, caught.
+
 ### B1 Ask about the lines you selected (feat/ask-about-lines)
 
 - Owner, 30 Nov, the first of the bigger pieces from the Claude Code comparison (item 14, an IDE's selection as context). In the file view, **Ask about this file** puts `@path` in the session's prompt box; with lines selected it reads **Ask about lines 10 to 20** and puts `@path:10-20`, which the prompt box writes out as "(lines 10 to 20)" when you send (F15). It goes through `composeIn`, so nothing is sent by itself. A selection that ends at the start of a line does not take that line. A VS Code or JetBrains extension is out of scope.

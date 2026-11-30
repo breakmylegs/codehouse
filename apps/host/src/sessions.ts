@@ -300,6 +300,51 @@ export class LimitPausedError extends Error {
   }
 }
 
+/** /tasks: a background task that ended. */
+export interface FinishedTask {
+  id: string
+  description: string
+  status: "completed" | "failed" | "stopped"
+  endedAt: string
+  type?: string
+  summary?: string
+  outputFile?: string
+}
+const FINISHED_TASKS = 10
+const TASK_OUTPUT_BYTES = 8 * 1024
+
+/** Claude Code's task type in a word: shell, subagent, monitor, workflow or MCP task. */
+export function taskTypeOf(raw: unknown): string | undefined {
+  if (typeof raw !== "string" || !raw) return undefined
+  if (/monitor/i.test(raw)) return "monitor"
+  if (/bash|shell/i.test(raw)) return "shell"
+  if (/agent/i.test(raw)) return "subagent"
+  if (/workflow/i.test(raw)) return "workflow"
+  if (/mcp/i.test(raw)) return "MCP task"
+  return raw.slice(0, 30)
+}
+
+/** A task's output file: Claude Code's own (its tasks folder in a claude- folder of the temporary folder), named for the task, followed through links. */
+export function isTaskOutputFile(file: string, taskId: string): boolean {
+  if (!/^[\w-]{1,100}$/.test(taskId) || path.basename(file) !== `${taskId}.output`) return false
+  try {
+    const real = fs.realpathSync(file)
+    const roots = [os.tmpdir(), "/tmp", "/private/tmp"].flatMap((r) => {
+      try {
+        return [fs.realpathSync(r)]
+      } catch {
+        return []
+      }
+    })
+    // Claude Code's own: <tmp>/claude-<user>/.../tasks/<id>.output.
+    const root = roots.find((r) => real.startsWith(r + path.sep))
+    if (!root || path.basename(path.dirname(real)) !== "tasks") return false
+    return /^claude-/.test(path.relative(root, real).split(path.sep)[0] ?? "")
+  } catch {
+    return false
+  }
+}
+
 export type SessionState = "starting" | "idle" | "running" | "waiting" | "error" | "ended"
 
 export interface SessionInfo {
@@ -355,7 +400,9 @@ export interface SessionInfo {
   /** What is still working in the background after the turn ended, by description. */
   background?: string[]
   /** O21: the same work with when each began. */
-  backgroundTasks?: Array<{ id: string; description: string; startedAt: string }>
+  backgroundTasks?: Array<{ id: string; description: string; startedAt: string; type?: string; progress?: string }>
+  /** /tasks: the background tasks that ended in this session, newest last. */
+  finishedTasks?: Array<Omit<FinishedTask, "outputFile"> & { output?: true }>
   /** C-004: suspended to free memory; Start again brings it back on the same conversation. */
   suspended?: boolean
   /** D-001: how many weakenings of the tests Extreme approval approved in this session. */
@@ -773,7 +820,9 @@ export class Session extends EventEmitter<SessionEvents> {
   readonly #verdicts = new Map<string, Verdict>()
   /** Background tasks still working (subagents, shell commands), by task id, from Claude Code's own list. */
   /** O21: each task's description and when it began, for how long it has run. */
-  readonly #background = new Map<string, { description: string; startedAt: number }>()
+  readonly #background = new Map<string, { description: string; startedAt: number; type?: string; progress?: string }>()
+  /** /tasks: the background tasks that ended, newest last, at most FINISHED_TASKS. */
+  readonly #finished: FinishedTask[] = []
   /** Extreme approval's run of automatic turns since your last message. */
   readonly #carry = new CarryOn(() => carryOnLimits(this.#deps.config().extremeCarryOn))
   /** The session's total cost after its last turn, so a run counts only what it spends. */
@@ -1120,8 +1169,13 @@ export class Session extends EventEmitter<SessionEvents> {
               id,
               description: b.description,
               startedAt: new Date(b.startedAt).toISOString(),
+              ...(b.type ? { type: b.type } : {}),
+              ...(b.progress ? { progress: b.progress } : {}),
             })),
           }
+        : {}),
+      ...(this.#finished.length
+        ? { finishedTasks: this.#finished.map(({ outputFile, ...t }) => ({ ...t, ...(outputFile ? { output: true as const } : {}) })) }
         : {}),
       ...(this.#deps.limiter ? { resources: this.#resources } : {}),
       ...(this.#deps.config().effortCap ? { effortCap: this.#deps.config().effortCap } : {}),
@@ -1893,18 +1947,64 @@ export class Session extends EventEmitter<SessionEvents> {
       const before = new Map(this.#background)
       this.#background.clear()
       for (const t of m.tasks as Array<Record<string, unknown>>)
-        if (typeof t.task_id === "string" && t.ambient !== true)
+        if (typeof t.task_id === "string" && t.ambient !== true) {
+          const was = before.get(t.task_id)
+          const type = taskTypeOf(t.task_type) ?? was?.type
           this.#background.set(t.task_id, {
             description: typeof t.description === "string" ? t.description : "",
-            startedAt: before.get(t.task_id)?.startedAt ?? Date.now(),
+            startedAt: was?.startedAt ?? Date.now(),
+            ...(type ? { type } : {}),
+            ...(was?.progress ? { progress: was.progress } : {}),
           })
+        }
       this.emit("state", this.info())
-    } else if (
-      sub === "task_notification" &&
-      typeof m.task_id === "string" &&
+    } else if (sub === "task_progress" && typeof m.task_id === "string") {
+      // /tasks: what the task did last, in its own words or by the tool it used.
+      const t = this.#background.get(m.task_id)
+      const said = typeof m.summary === "string" && m.summary ? m.summary : typeof m.last_tool_name === "string" ? `using ${m.last_tool_name}` : ""
+      if (t && said && said !== t.progress) {
+        t.progress = said.slice(0, 300)
+        this.emit("state", this.info())
+      }
+    } else if (sub === "task_notification" && typeof m.task_id === "string") {
+      const t = this.#background.get(m.task_id)
       this.#background.delete(m.task_id)
-    )
+      const status = m.status === "completed" || m.status === "failed" || m.status === "stopped" ? m.status : "completed"
+      this.#finished.push({
+        id: m.task_id,
+        description: t?.description ?? "",
+        status,
+        endedAt: new Date().toISOString(),
+        ...(t?.type ? { type: t.type } : {}),
+        ...(typeof m.summary === "string" && m.summary ? { summary: m.summary.slice(0, 500) } : {}),
+        ...(typeof m.output_file === "string" && m.output_file ? { outputFile: m.output_file } : {}),
+      })
+      if (this.#finished.length > FINISHED_TASKS) this.#finished.splice(0, this.#finished.length - FINISHED_TASKS)
       this.emit("state", this.info())
+    }
+  }
+
+  /**
+   * /tasks: the end of a finished shell or Monitor task's output, at most 8 KiB, from the file Claude Code named for it.
+   * Read only if that file is the task's own (its id, .output) in the computer's temporary folder; the caller redacts it.
+   */
+  taskOutput(taskId: string): string | undefined {
+    const file = this.#finished.find((t) => t.id === taskId)?.outputFile
+    if (!file || !isTaskOutputFile(file, taskId)) return undefined
+    try {
+      const fd = fs.openSync(fs.realpathSync(file), "r")
+      try {
+        const size = fs.fstatSync(fd).size
+        const length = Math.min(size, TASK_OUTPUT_BYTES)
+        const buf = Buffer.alloc(length)
+        fs.readSync(fd, buf, 0, length, size - length)
+        return buf.toString("utf8")
+      } finally {
+        fs.closeSync(fd)
+      }
+    } catch {
+      return undefined
+    }
   }
 
   #fatal(e: Error): void {

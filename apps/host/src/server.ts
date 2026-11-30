@@ -3250,6 +3250,14 @@ export class HostServer {
           throw new CommandError("not-found", "That task is not running in this session, or the stop could not be recorded.")
         return { stopped: true }
       }
+      case "task_output": {
+        const out = this.#session(cmd.sessionId).taskOutput(cmd.taskId)
+        if (out === undefined) throw new CommandError("not-found", "That task's output is not there any more.")
+        // Invariant 12: redacted before it leaves the Host. Escape sequences go, as the terminal would have drawn them.
+        // eslint-disable-next-line no-control-regex
+        const plain = out.replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]/g, "")
+        return { output: redactString(plain, { terms: a.admin?.config().redactTerms ?? [] }) }
+      }
       case "context_usage":
         return await this.#session(cmd.sessionId).contextUsage()
       case "session_details": {

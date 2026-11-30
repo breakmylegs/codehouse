@@ -826,6 +826,33 @@ describe("commands over the WebSocket", () => {
     await c.send({ type: "close_session", sessionId })
   })
 
+  it("gives the end of a finished task's output, redacted and without escape sequences (/tasks)", async () => {
+    const created = await c.send({ type: "create_session", cwd: s.repo, mode: "default" })
+    const sessionId = (created.data as { sessionId: string }).sessionId
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "claude-test-"))
+    try {
+      fs.mkdirSync(path.join(dir, "tasks"))
+      const file = path.join(dir, "tasks", "b1x2.output")
+      fs.writeFileSync(file, "x".repeat(9000) + "\x1b[32mok\x1b[0m key AKIA" + "ABCDEFGHIJKLMNOP\n")
+      const q = s.sdk.queries.at(-1)!
+      q.emit({ type: "system", subtype: "background_tasks_changed", tasks: [{ task_id: "b1x2", task_type: "local_bash", description: "npm run dev" }] })
+      q.emit({ type: "system", subtype: "task_notification", task_id: "b1x2", status: "completed", output_file: file, summary: "exited 0" })
+      await vi.waitFor(async () => {
+        const r = await c.send({ type: "task_output", sessionId, taskId: "b1x2" })
+        expect(r.ok).toBe(true)
+        const out = (r.data as { output: string }).output
+        expect(out.length).toBeLessThanOrEqual(8 * 1024)
+        expect(out).toMatch(/ok key \S*\[REDACTED/)
+        expect(out).not.toContain("AKIA")
+        expect(out).not.toContain("\x1b")
+      })
+      expect(await c.send({ type: "task_output", sessionId, taskId: "nope" })).toMatchObject({ ok: false, error: { code: "not-found" } })
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+      await c.send({ type: "close_session", sessionId })
+    }
+  })
+
   it("records which of several runs in worktrees you kept, by session and branch (G25)", async () => {
     const wts = new Worktrees(path.join(s.repo, "..", "g25-data"))
     s.deps.worktrees = wts

@@ -6,6 +6,7 @@ import { withQuote } from "../lib/quote"
 import { recallStep, rememberSent, type Recall } from "../lib/promptRecall"
 import { HistorySearch } from "../components/HistorySearch"
 import { StatusLine, StatusLinePanel } from "../components/StatusLine"
+import { TasksPanel } from "../components/TasksPanel"
 import { builtinPrompt, type BuiltinCommand, type LocalFinding } from "../lib/builtinCommands"
 import { isMac } from "../lib/platform-mac" // Mac fork: Command-R as well as Ctrl+R
 import { Decisions } from "../components/Decisions"
@@ -219,6 +220,7 @@ const SLASH: Array<{ cmd: string; help: string }> = [
   { cmd: "/fast", help: "Turn fast mode on or off: faster replies, billed as extra usage" },
   { cmd: "/model", help: "Change model, for example /model claude-sonnet-5-5" },
   { cmd: "/btw", help: "Ask a side question about this session, without interrupting it" },
+  { cmd: "/tasks", help: "See what every session has working in the background, and what ended, with its output" },
   { cmd: "/statusline", help: "Choose what the line under the session bar shows: folder, branch, context, cost, turns, time" },
   { cmd: "/init", help: "Ask Claude to write the project's CLAUDE.md; you see the file before it is written" },
   { cmd: "/security-review", help: "Ask Claude to review this branch's changes for security problems, with Codehouse's own check" },
@@ -494,12 +496,21 @@ function SessionPane({
   const [effortOpen, setEffortOpen] = useState(false)
   // /statusline, or Status line... in the menu: what the line under the session bar shows.
   const [statusOpen, setStatusOpen] = useState(false)
+  // /tasks, or Background tasks... in the menu: what every session has working in the background, and what ended.
+  const [tasksOpen, setTasksOpen] = useState(false)
   useEffect(() => {
     const on = (e: Event) => {
       if ((e as CustomEvent<string>).detail === session?.id) setStatusOpen(true)
     }
+    const onTasks = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === session?.id) setTasksOpen(true)
+    }
     window.addEventListener(STATUS_LINE_EVENT, on)
-    return () => window.removeEventListener(STATUS_LINE_EVENT, on)
+    window.addEventListener(TASKS_EVENT, onTasks)
+    return () => {
+      window.removeEventListener(STATUS_LINE_EVENT, on)
+      window.removeEventListener(TASKS_EVENT, onTasks)
+    }
   }, [session?.id])
   const [registerOpen, setRegisterOpen] = useState(false)
   const [noticesOpen, setNoticesOpen] = useState(false)
@@ -842,6 +853,7 @@ function SessionPane({
     ...(chat ? [] : [{ label: "Release readiness...", onSelect: () => setReadyOpen(true) }]),
     { label: "Effort and billing...", onSelect: () => setEffortOpen(true) },
     { label: "Status line...", onSelect: () => setStatusOpen(true) },
+    { label: "Background tasks...", onSelect: () => setTasksOpen(true) },
     { label: "AI system register...", onSelect: () => setRegisterOpen(true) },
     ...(chat ? [] : [{ label: "Third-party notices...", onSelect: () => setNoticesOpen(true) }]),
     { label: "Retention and legal hold...", onSelect: () => setRetentionOpen(true) },
@@ -1156,6 +1168,11 @@ function SessionPane({
       {readyOpen ? (
         <div className="max-h-[60vh] overflow-auto px-3 pt-2">
           <ReadinessPanel sessionId={session.id} onClose={() => setReadyOpen(false)} />
+        </div>
+      ) : null}
+      {tasksOpen ? (
+        <div className="max-h-[60vh] overflow-auto px-3 pt-2">
+          <TasksPanel onClose={() => setTasksOpen(false)} />
         </div>
       ) : null}
       {statusOpen ? (
@@ -2149,6 +2166,8 @@ function ContextMeter({
 const INSTRUCTIONS_EVENT = "codehouse-instructions-changed"
 /** /statusline in a pane's prompt box opens that pane's status line choices. */
 const STATUS_LINE_EVENT = "codehouse-status-line"
+/** /tasks in a pane's prompt box opens that pane's list of background tasks. */
+const TASKS_EVENT = "codehouse-tasks"
 
 /** D-059: the review of a change to what the project tells Claude, looked at again after each turn and refusal. */
 function InstructionsFor({ session }: { session: SessionInfo }) {
@@ -2997,6 +3016,10 @@ function Composer({
         case "/statusline":
           setText("")
           window.dispatchEvent(new CustomEvent(STATUS_LINE_EVENT, { detail: sessionId }))
+          return
+        case "/tasks":
+          setText("")
+          window.dispatchEvent(new CustomEvent(TASKS_EVENT, { detail: sessionId }))
           return
         case "/init":
         case "/security-review": {

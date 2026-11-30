@@ -553,6 +553,8 @@ export const ClientCommand = z.discriminatedUnion("type", [
   /** How full a session's context is. */
   z.object({ type: z.literal("context_usage"), sessionId: Id }),
   z.object({ type: z.literal("stop_task"), sessionId: Id, taskId: z.string().min(1).max(200) }),
+  /** /tasks: the end of a finished shell or Monitor task's output, redacted. Read only. */
+  z.object({ type: z.literal("task_output"), sessionId: Id, taskId: z.string().min(1).max(200) }),
   /** O21: the computer, repository and branch, and the connectors of a session, for its details panel. */
   z.object({ type: z.literal("session_details"), sessionId: Id }),
   /** Summarise the older conversation: now between turns, or straight after the running one. */
@@ -625,7 +627,32 @@ export const SessionInfo = z.object({
   background: z.array(z.string()).optional(),
   /** O21: the same work with when each began, for how long it has run. Absent from older Hosts. */
   backgroundTasks: z
-    .array(z.object({ id: z.string(), description: z.string(), startedAt: z.string() }))
+    .array(
+      z.object({
+        id: z.string(),
+        description: z.string(),
+        startedAt: z.string(),
+        /** /tasks: shell, subagent, monitor, workflow or MCP task. Absent from older Hosts. */
+        type: z.string().optional(),
+        /** /tasks: what it did last. */
+        progress: z.string().optional(),
+      }),
+    )
+    .optional(),
+  /** /tasks: background tasks that ended, newest last; output: the end of what it printed can be read (task_output). */
+  finishedTasks: z
+    .array(
+      z.object({
+        id: z.string(),
+        description: z.string(),
+        status: z.enum(["completed", "failed", "stopped"]),
+        endedAt: z.string(),
+        type: z.string().optional(),
+        summary: z.string().optional(),
+        output: z.literal(true).optional(),
+      }),
+    )
+    .max(10)
     .optional(),
   /** C-004: suspended to free memory; Start again brings it back on the same conversation. Absent from older Hosts. */
   suspended: z.boolean().optional(),
