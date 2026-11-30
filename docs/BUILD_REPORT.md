@@ -2367,6 +2367,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### Q5 A status line you choose (feat/status-line)
+
+- Owner, 30 Nov, the last quick win from the Claude Code comparison. `/statusline`, or **Status line...** in the session menu, opens a short list: folder, git branch, context used, spent in this session, turns, time since it started. What you tick is shown as one line of small text under the session bar, in every pane. Nothing ticked (the default) draws no line, so nothing changes until you choose.
+- Unlike Claude Code's, it runs no command of yours: every field is what Codehouse already has (the session's info, the usage totals, and the branch from `session_details`, read again when a turn ends). The choice is kept in the window's storage (`gatehouse.statusline`), read tolerantly: a field another version does not know is left out.
+- Tests: `apps/web/test/status-line.test.tsx`. Break: the line not drawn under the session bar, caught.
+
 ### Q4 /init and /security-review (feat/init-security-review)
 
 - Owner, 30 Nov, quick wins from the Claude Code comparison. Both are built into the bundled Claude Code (0.3.329), and a session that offers them already got them through the composer's pass-through; neither was in Codehouse's own list, so they did not show when you typed /, and a session that did not offer them answered "Unknown command".

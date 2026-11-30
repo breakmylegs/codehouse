@@ -2,6 +2,7 @@ import { holdNotice } from "./lib/screenshare"
 import { noteOpen } from "./lib/lastOpen"
 import { readKinds, worthTelling } from "./lib/notifyKinds"
 import { readInit, type SessionMeta } from "./lib/sessionMeta"
+import { readStatusFields, saveStatusFields, type StatusField } from "./lib/statusLine"
 import type { UpdateStatus } from "./lib/update"
 import type {
   ClientCommand,
@@ -151,6 +152,9 @@ export interface State {
   /** The session bar and the activity detail are folded away, in every pane at once (owner, 31 Oct, O3). */
   barFolded: boolean
   setBarFolded: (folded: boolean) => void
+  /** What the status line under the session bar shows, in every pane (/statusline). None: no line. */
+  statusFields: StatusField[]
+  setStatusFields: (fields: StatusField[]) => void
   notify: boolean
   /** Requests you have looked at. A new one stays lit on the board until it is in here. */
   seen: Record<string, true>
@@ -386,6 +390,11 @@ export const useStore = create<State>((set, get) => ({
   setBarFolded: (folded) => {
     saveFlag("gatehouse.sessionbar.folded", folded)
     set({ barFolded: folded })
+  },
+  statusFields: readStatusFields(),
+  setStatusFields: (fields) => {
+    saveStatusFields(fields)
+    set({ statusFields: fields })
   },
   notify: localStorage.getItem("gatehouse.notify") === "1",
   seen: {},
