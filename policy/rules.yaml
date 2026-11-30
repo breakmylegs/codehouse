@@ -79,6 +79,9 @@ allow:
   - { id: resource-restore, tools: ["mcp__companion__restore_resources"], mcpSource: [sdk], sessionKinds: [code] }
   # D-065: the tests a change affects; reads files and git log, runs nothing.
   - { id: test-impact-tools, tools: ["mcp__companion__affected_tests"], mcpSource: [sdk], sessionKinds: [code] }
+  # Code intelligence: definitions, uses, types and errors from the Host's language services; reads files in the
+  # session's folder the floor lets it read, runs nothing.
+  - { id: code-intel-tools, tools: ["mcp__companion__code_intel"], mcpSource: [sdk], sessionKinds: [code] }
   # Claude Code's own housekeeping (owner decision 1 Nov, CLAUDE.md invariant 2): the floor hook now asks in Manual
   # mode too, so these reach the Approver where Claude Code used to allow them by itself. None does anything outside
   # the session on its own: whatever a subagent, a skill or a slash command then does goes through the hook again.

@@ -195,6 +195,8 @@ import { EgressProxy } from "./egress-proxy.js"
 import { TestExplorer } from "./test-explorer.js"
 import { refreshSeedRules, type SeedResult } from "./seed-rules.js"
 import { LanguageServers } from "./lsp-client.js"
+import { codeIntel } from "./code-intel.js"
+import { TsService } from "./ts-service.js"
 import { Debugger, debugClient } from "./dap-client.js"
 import { Sharing } from "./share.js"
 import { UpdateTokenStore } from "./update/token.js"
@@ -519,6 +521,10 @@ export function createHost(opts: HostOptions = {}): Host {
   // Every account's past sessions, each added one read in a worker with its own folder, so a session on an added
   // account shows its conversation again after a restart. `accounts` is made further down and asked only when read.
   const accountReader = new AccountReader({ log })
+  // G34: the language servers you named in Settings, for the file view and for Claude's code_intel.
+  const languageServers = new LanguageServers({ servers: () => config.languageServers, env, log })
+  // Claude's code_intel: a TypeScript service of its own, started at its first question, ended with the Host.
+  let claudeTs: TsService | undefined
   const history = new SessionHistory(
     everyAccount(
       {
@@ -808,6 +814,18 @@ export function createHost(opts: HostOptions = {}): Host {
           ? {
               // D-065: the tests a change affects, for the inner loop.
               testImpact: true,
+              // Code intelligence, read only, with the file view's checks (code-intel.ts).
+              codeIntel: {
+                ask: (op, file, line, column) =>
+                  codeIntel(
+                    { engine, ts: { ask: (o, r, f, p) => (claudeTs ??= new TsService({ log })).ask(o, r, f, p) }, lsp: languageServers },
+                    manager.get(sessionId)?.cwd ?? cwd,
+                    op,
+                    file,
+                    line,
+                    column,
+                  ),
+              },
               // G37: the debugger, when an adapter is named in Settings; Claude's actions are audited as Claude's.
               ...(config.debugAdapters?.length ? { debug: debugClient(debuggerSvc, sessionId, () => manager.get(sessionId)?.cwd ?? cwd) } : {}),
               // T-135: a secret for one command, asked of you on the desktop only.
@@ -2105,7 +2123,7 @@ export function createHost(opts: HostOptions = {}): Host {
     // G37: the debugger, for the window's panel.
     debugger: debuggerSvc,
     // G34: the language servers you named in Settings, started for a folder at its first look.
-    languageServers: new LanguageServers({ servers: () => config.languageServers, env, log }),
+    languageServers,
     // G38: your runs from the test explorer, audited and stopped by the kill switch, like the terminal's commands.
     tests: new TestExplorer({ audit, killed: () => kill.isEngaged(), policyHash: () => store.current?.hash ?? "none", log, env }),
       pickFolder: (start) => {
@@ -2604,6 +2622,7 @@ export function createHost(opts: HostOptions = {}): Host {
     },
     async stop() {
       accountReader.close()
+      await claudeTs?.close()
       // E-096: an orderly stop, so this start is not counted as a crash.
       safeMode.noteCleanStop()
       // First, so the sessions closed below come back next time.

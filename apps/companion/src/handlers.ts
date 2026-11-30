@@ -111,10 +111,17 @@ export interface CompanionDeps {
   resources?: ResourceClient
   /** D-065: a coding session's test impact analysis. Absent: affected_tests is not offered. */
   testImpact?: boolean
+  /** Code intelligence for a coding session, read only, run by the Host. Absent: code_intel is not offered. */
+  codeIntel?: CodeIntelClient
   /** G37: the debugger, with an adapter named in Settings. Absent: the debug tools are not offered. */
   debug?: DebugClient
   now?: () => number
   checkpoint?: typeof defaultCheckpoint
+}
+
+/** Where a name is defined and used, and what is wrong in a file, from the Host's language services. */
+export interface CodeIntelClient {
+  ask(op: "definition" | "references" | "diagnostics" | "info", file: string, line?: number, column?: number): Promise<ToolText>
 }
 
 /** G37: the debugger, run by the Host; each call is audited there as Claude's. */
@@ -194,6 +201,15 @@ export class CompanionHandlers {
    * D-065: the tests a change affects, for the inner loop: by imports and by history, from the files given or, when
    * none are, the changes in the working tree since the last commit. The whole suite still runs before work is done.
    */
+  /** Code intelligence: the Host's answer, or why there is none here. */
+  async codeIntel(op: string, file: string, line?: number, column?: number): Promise<ToolText> {
+    const c = this.#deps.codeIntel
+    if (!c) return { text: "Code intelligence is not available in this session.", isError: true }
+    if (op !== "definition" && op !== "references" && op !== "diagnostics" && op !== "info")
+      return { text: "Ask for definition, references, diagnostics or info.", isError: true }
+    return c.ask(op, file, line, column)
+  }
+
   async affectedTests(files: string[] | undefined): Promise<ToolText> {
     const cwd = this.#deps.cwd
     let changed = (files ?? []).map((f) => f.replace(/\\/g, "/")).filter(Boolean).slice(0, 500)
@@ -387,6 +403,7 @@ export interface CompanionToolDef {
     | "declare_assumption"
     | "write_handover"
     | "affected_tests"
+    | "code_intel"
     | "request_secret"
     | "raise_resources"
     | "restore_resources"
@@ -779,6 +796,24 @@ export const TEST_IMPACT_TOOLS: readonly CompanionToolDef[] = [
       openWorldHint: false,
     },
     run: (h, a) => h.affectedTests(Array.isArray(a.files) ? a.files.map(String) : undefined),
+  },
+]
+
+/** Code intelligence, offered to a coding session (CompanionDeps.codeIntel). Reads files only. */
+export const CODE_INTEL_TOOLS: readonly CompanionToolDef[] = [
+  {
+    name: "code_intel",
+    description:
+      "Ask the language service about code in this folder, faster and more exact than searching: where the name at a line and column is defined (definition), every place it is used (references), its type and documentation (info), or the errors and warnings in a file (diagnostics, no line needed). Lines and columns count from 1. TypeScript and JavaScript always; other languages when a language server is set up for them.",
+    shape: {
+      op: z.enum(["definition", "references", "info", "diagnostics"]),
+      file: z.string().min(1).max(500),
+      line: z.number().int().min(1).max(1_000_000).optional(),
+      column: z.number().int().min(1).max(100_000).optional(),
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: (h, a) =>
+      h.codeIntel(String(a.op ?? ""), String(a.file ?? ""), typeof a.line === "number" ? a.line : undefined, typeof a.column === "number" ? a.column : undefined),
   },
 ]
 

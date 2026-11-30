@@ -2367,6 +2367,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### B4 Code intelligence for Claude (feat/code-intel)
+
+- Owner, 30 Nov, item 12 of the Claude Code comparison. A coding session's Companion offers `code_intel`, read only: where the name at a line and column is defined, every place it is used, its type and documentation, or the errors and warnings in a file. TypeScript and JavaScript from TypeScript's own language service, always; other languages from a language server you named in Settings (G34). Claude Code's own LSP tool needs LSP plugins, which the marketplace refuses, so this is Codehouse's.
+- The same checks as the file view's (`apps/host/src/code-intel.ts`): the file must be in the session's folder, not one the floor keeps from being read (a secrets file), and at most 1 MB; answers outside the folder are left out and paths are given from it; at most 50 places are listed.
+- Rule `code-intel-tools` allows it from the Host's own in-process Companion in a coding session only; from a chat, or a server of the same name from your settings, it asks (golden cases in `07-mcp-unknown.yaml`).
+- It has a TypeScript service of its own, started at its first question, so Claude's questions never wait behind the file view's; it ends with the Host. Its memory cap is the same 768 MB.
+- Tests: `apps/host/test/code-intel.test.ts` (against a real TypeScript project in a temporary folder), the policy golden cases. Break: the floor's check left out, caught.
+
 ### B3 Vim keys in the prompt box (feat/vim)
 
 - Owner, 30 Nov, item 7 of the Claude Code comparison. `/vim` turns vim keys on or off in every prompt box (kept in the window's storage, off by default). Insert mode types as usual; Esc goes to normal mode, shown as NORMAL beside Send. Normal mode has h j k l, w b e, 0 ^ $, gg G, x X, d c y with a motion or doubled (dd, cw, yy), D C, p P, u, i a I A o O, counts (3w, 2dd), and Enter sends as in insert mode. Ctrl, Command and Option shortcuts stay the box's own, and an open list of commands or files keeps Esc.

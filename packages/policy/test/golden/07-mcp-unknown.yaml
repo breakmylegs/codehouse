@@ -29,6 +29,9 @@
 - { t: mcp__companion__affected_tests, in: { files: ["src/a.ts"] }, src: sdk, sk: code, o: allow, r: test-impact-tools }
 - { t: mcp__companion__affected_tests, in: {}, src: sdk, sk: chat, o: escalate, r: no-rule, note: "D-065: a chat has no project tests" }
 - { t: mcp__companion__affected_tests, in: {}, src: user, sk: code, o: escalate, r: no-rule, note: "a server of the same name from your settings is not the Companion" }
+- { t: mcp__companion__code_intel, in: { op: definition, file: "src/a.ts", line: 3, column: 7 }, src: sdk, sk: code, o: allow, r: code-intel-tools }
+- { t: mcp__companion__code_intel, in: { op: diagnostics, file: "src/a.ts" }, src: sdk, sk: chat, o: escalate, r: no-rule, note: "a chat has no project code" }
+- { t: mcp__companion__code_intel, in: { op: references, file: "src/a.ts" }, src: user, sk: code, o: escalate, r: no-rule, note: "a server of the same name from your settings is not the Companion" }
 - { t: mcp__companion__read_linked_session, in: { session: "s2" }, src: user, o: escalate, r: no-rule, note: "a server of the same name from your settings is not the Companion" }
 - { t: mcp__companion__debug_start, in: { adapter: "Python", program: "app.py" }, src: sdk, sk: code, o: escalate, r: debug-start, note: "G37: starting a program under the debugger runs it, so it asks you" }
 - { t: mcp__companion__debug_start, in: { adapter: "Python", program: "app.py" }, src: user, sk: code, o: escalate, r: debug-start, note: "from any source" }
