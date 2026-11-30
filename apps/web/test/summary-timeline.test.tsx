@@ -41,7 +41,11 @@ describe("a session's Timeline (O42)", () => {
     expect(await screen.findByText(/Nothing yet/)).toBeTruthy()
     unmount()
     reply = { ok: true, status: 200, data: { enabled: false, nodes: [] } }
-    render(<SummaryTimeline sessionId="s1" onClose={() => undefined} />)
-    expect(await screen.findByText(/Summaries are off/)).toBeTruthy()
+    // Owner, 30 Nov: off unless switched on, and the session's Audit trail is always there instead.
+    const onAuditTrail = vi.fn()
+    render(<SummaryTimeline sessionId="s1" onClose={() => undefined} onAuditTrail={onAuditTrail} />)
+    expect((await screen.findByText(/Summaries are off/)).textContent).toMatch(/always in its Audit trail/)
+    fireEvent.click(screen.getByRole("button", { name: "Open the Audit trail" }))
+    expect(onAuditTrail).toHaveBeenCalledTimes(1)
   })
 })

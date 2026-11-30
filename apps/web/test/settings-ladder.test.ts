@@ -46,12 +46,15 @@ describe("who is told, and when (E-094)", () => {
 })
 
 describe("the timeline's summaries (O42)", () => {
-  it("are on unless turned off, and only off is saved", () => {
+  // Owner, 30 Nov: off unless switched on; people choose them.
+  it("are off unless switched on, and only on is saved", () => {
     const d = data()
-    expect(valuesOf(d).tlOn).toBe(true)
+    expect(valuesOf(d).tlOn).toBe(false)
     expect(bodyOf(d, valuesOf(d))).not.toHaveProperty("timelineSummaries")
-    expect(bodyOf(d, { ...valuesOf(d), tlOn: false }).timelineSummaries).toBe(false)
-    expect(valuesOf(data({ timelineSummaries: false })).tlOn).toBe(false)
+    expect(bodyOf(d, { ...valuesOf(d), tlOn: true }).timelineSummaries).toBe(true)
+    // An older copy's false, switched off again here, is taken out rather than kept.
+    expect(bodyOf(data({ timelineSummaries: false }), valuesOf(data({ timelineSummaries: false })))).not.toHaveProperty("timelineSummaries")
+    expect(valuesOf(data({ timelineSummaries: true })).tlOn).toBe(true)
   })
 })
 

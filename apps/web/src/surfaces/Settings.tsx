@@ -374,7 +374,7 @@ export function valuesOf(d: SettingsData): Values {
     ladPhone: String(c.escalationLadder?.phoneAfterMinutes ?? 0),
     ladPush: String(c.escalationLadder?.pushAfterMinutes ?? 0),
     ladHere: c.escalationLadder?.onlyWhenHere === true,
-    tlOn: c.timelineSummaries !== false,
+    tlOn: c.timelineSummaries === true,
     batPause: c.pauseExtremeOnBattery === true,
     slowFast: c.slowFastApprovals === true,
     holdNet: c.holdNetworkAfterInjection === true,
@@ -658,8 +658,9 @@ export function bodyOf(d: SettingsData, v: Values): Record<string, unknown> {
   }
   if (v.psOn) delete body.promptSuggestions
   else body.promptSuggestions = false
-  if (v.tlOn) delete body.timelineSummaries
-  else body.timelineSummaries = false
+  // Owner, 30 Nov: summaries are off unless you switch them on.
+  if (v.tlOn) body.timelineSummaries = true
+  else delete body.timelineSummaries
   if (v.onePassword) body.onePassword = true
   else delete body.onePassword
   if (v.batPause) body.pauseExtremeOnBattery = true
@@ -773,7 +774,7 @@ export const DEFAULT_VALUES: Values = {
   ladPhone: "0",
   ladPush: "0",
   ladHere: false,
-  tlOn: true,
+  tlOn: false,
   batPause: false,
   slowFast: false,
   holdNet: false,
@@ -1813,6 +1814,10 @@ export function Settings() {
               <p className="m-0 text-sm text-mut">
                 Claude writes a few sentences from the session's messages and tool calls, with your redaction list applied
                 first. It uses a little of your plan each time, and never runs for a model on this computer.
+              </p>
+              <p className="m-0 text-sm text-mut">
+                Off unless you switch it on. Either way, each session&apos;s Audit trail (its calls and decisions, in the
+                session&apos;s menu) is always there.
               </p>
             </Group>
 

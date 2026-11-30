@@ -1089,7 +1089,14 @@ function SessionPane({
       ) : null}
       {summaries ? (
         <div className="px-3 pt-2">
-          <SummaryTimeline sessionId={session.id} onClose={() => setSummaries(false)} />
+          <SummaryTimeline
+            sessionId={session.id}
+            onClose={() => setSummaries(false)}
+            onAuditTrail={() => {
+              setSummaries(false)
+              setTimeline(true)
+            }}
+          />
         </div>
       ) : null}
       {testsFirst ? (
