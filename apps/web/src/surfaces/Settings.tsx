@@ -80,6 +80,7 @@ interface Config {
   slowFastApprovals?: boolean
   /** O58: true makes a prompt-injection flag hold network commands. */
   holdNetworkAfterInjection?: boolean
+  remoteStart?: boolean
   onePassword?: boolean
   /** T-020: false turns off the suggested next prompt. */
   promptSuggestions?: boolean
@@ -212,6 +213,7 @@ interface Values {
   slowFast: boolean
   /** O58: Hold network commands after a prompt-injection flag. */
   holdNet: boolean
+  remoteStart: boolean
   onePassword: boolean
   /** T-020: a suggested next prompt after each turn. */
   psOn: boolean
@@ -376,6 +378,7 @@ export function valuesOf(d: SettingsData): Values {
     batPause: c.pauseExtremeOnBattery === true,
     slowFast: c.slowFastApprovals === true,
     holdNet: c.holdNetworkAfterInjection === true,
+    remoteStart: c.remoteStart === true,
     onePassword: c.onePassword === true,
     psOn: c.promptSuggestions !== false,
     cmText: modelsText(c.customModels ?? []),
@@ -667,6 +670,8 @@ export function bodyOf(d: SettingsData, v: Values): Record<string, unknown> {
   // O58: off is no setting at all.
   if (v.holdNet) body.holdNetworkAfterInjection = true
   else delete body.holdNetworkAfterInjection
+  if (v.remoteStart) body.remoteStart = true
+  else delete body.remoteStart
   // E-094: saved only when a channel waits; all at once is no setting at all.
   if (v.ladPhone === "0" && v.ladPush === "0") delete body.escalationLadder
   else
@@ -772,6 +777,7 @@ export const DEFAULT_VALUES: Values = {
   batPause: false,
   slowFast: false,
   holdNet: false,
+  remoteStart: false,
   onePassword: false,
   psOn: true,
   cmText: "",
@@ -1091,6 +1097,7 @@ export function Settings() {
   const batChanged = differs(v, ["batPause"])
   const slowChanged = differs(v, ["slowFast"])
   const holdChanged = differs(v, ["holdNet"])
+  const remoteStartChanged = differs(v, ["remoteStart"])
   const psChanged = differs(v, ["psOn"])
   const cmChanged = differs(v, ["cmText"])
   const settleChanged = differs(v, ["settleDays"])
@@ -1846,6 +1853,19 @@ export function Settings() {
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={v.holdNet} onChange={(e) => change({ holdNet: e.target.checked }, "Hold network commands after a prompt-injection flag")} />
                 Hold network commands after a prompt-injection flag
+              </label>
+            </Group>
+
+            <Group section="safety" title="Let Neighbourhood Watch start sessions" gap="gap-2" changed={remoteStartChanged}>
+              <p className="m-0 text-sm text-mut">
+                Off unless you switch it on here. On, someone with an owner or admin role in Neighbourhood Watch can start a session
+                on this computer from its window there, never in Extreme approval; every one of its requests still comes to you.
+                Off, nothing starts from there by any route. Prompts to sessions already running, and answers, are not affected.
+                It can be changed only at this computer.
+              </p>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={v.remoteStart} onChange={(e) => change({ remoteStart: e.target.checked }, "Let Neighbourhood Watch start sessions")} />
+                Let Neighbourhood Watch start sessions
               </label>
             </Group>
 

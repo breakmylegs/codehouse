@@ -9,6 +9,7 @@ import { appendRemember, PolicyEngine, PolicyStore, redact } from "@gatehouse/po
 import { AuditWriter } from "@gatehouse/shared/audit"
 import { GatehouseConfig } from "@gatehouse/shared/node"
 import { registerApi, queryAudit, regressionsOf, type AdminContext } from "../src/api.js"
+import { VIA_HEADER } from "../src/remote-context.js"
 import { HostAudit } from "../src/hostaudit.js"
 import { AI_MARK, ArtifactStore } from "../src/artifacts.js"
 import { MemoryStore } from "../src/memory.js"
@@ -801,6 +802,27 @@ describe("settings endpoints", () => {
     expect(r.json().errors).toEqual(["fromNewer: not a setting Codehouse knows"])
     expect((await put({ fromNewer: { a: 1 }, typo: true })).statusCode).toBe(422)
     fs.rmSync(path.join(root, "config.json"))
+  })
+
+  // O56, 8 (30 Nov): whether Neighbourhood Watch may start sessions is changed at the computer only.
+  it("changes Let Neighbourhood Watch start sessions at the computer only, never through Neighbourhood Watch", async () => {
+    const put = (body: unknown) => app.inject({ method: "PUT", url: "/api/settings", payload: body as object })
+    // As Neighbourhood Watch sends it (HostServer.localHttp): marked with its sender.
+    const remotePut = (body: unknown) => app.inject({ method: "PUT", url: "/api/settings", headers: { [VIA_HEADER]: JSON.stringify({ user: "ana", signedIn: true }) }, payload: body as object })
+    try {
+      fs.writeFileSync(path.join(root, "config.json"), JSON.stringify({ expectedOrg: "ACN - Premium" }))
+      const remote = await remotePut({ expectedOrg: "ACN - Premium", remoteStart: true })
+      expect(remote.statusCode).toBe(403)
+      expect(remote.json().error).toMatch(/changed at this computer only/)
+      expect(JSON.parse(fs.readFileSync(path.join(root, "config.json"), "utf8")).remoteStart).toBeUndefined()
+      // Something else still saves through CNW, the switch left as it is.
+      expect((await remotePut({ expectedOrg: "ACN - Premium", hardTimeoutMs: 60_000 })).statusCode).toBe(200)
+      expect((await put({ expectedOrg: "ACN - Premium", remoteStart: true })).statusCode).toBe(200)
+      expect(JSON.parse(fs.readFileSync(path.join(root, "config.json"), "utf8")).remoteStart).toBe(true)
+      expect((await remotePut({ expectedOrg: "ACN - Premium" })).statusCode).toBe(403)
+    } finally {
+      fs.rmSync(path.join(root, "config.json"), { force: true })
+    }
   })
 
   it("refuses a change to what the organisation locked, and a push channel with the phone turned off (T-067)", async () => {

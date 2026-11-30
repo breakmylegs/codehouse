@@ -1,4 +1,5 @@
 import { changeSize, reviewMinutes } from "@gatehouse/shared/contracts"
+import { remoteOf } from "./remote-context.js"
 import { RememberFor } from "@gatehouse/shared/ws-protocol"
 import { listDevices, screenshot } from "./devices-panel.js"
 import type { Listening } from "./session-ports.js"
@@ -1768,6 +1769,9 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
       return bad(reply, 422, "Those settings are not valid.", {
         errors: strangers.map((k) => `${k}: not a setting Codehouse knows`),
       })
+    // O56, 8: whether Neighbourhood Watch may start sessions is changed only at this computer, never through CNW.
+    if (remoteOf(req.headers as Record<string, unknown>) && JSON.stringify((parsed.data as { remoteStart?: unknown }).remoteStart === true) !== JSON.stringify((onDisk as { remoteStart?: unknown } | undefined)?.remoteStart === true))
+      return bad(reply, 403, "Whether Neighbourhood Watch may start sessions is changed at this computer only.")
     // T-067: what the organisation locked is not changed here, and no push channel is turned on with the phone off.
     const managed = ctx.store.current?.managedSettings
     const locked = lockedChanges(managed, (onDisk ?? {}) as Record<string, unknown>, parsed.data as Record<string, unknown>)
@@ -2505,6 +2509,8 @@ const LIVE_SETTINGS = [
   "slowFastApprovals",
   // O58: read at each network command after a prompt-injection flag.
   "holdNetworkAfterInjection",
+  // O56, 8: read at each session start.
+  "remoteStart",
   // T-134: read each time a credential is needed.
   "onePassword",
   // T-020: read when a session starts.

@@ -285,6 +285,13 @@ Prometheus or Uptime Kuma read counts at `GET /metrics` (computers online and of
 sessions, kill switches engaged), never a name. No token can answer, change or pair anything, or reach a computer's own
 pages (ADR 0032).
 
+## Starting a session from Neighbourhood Watch
+
+A computer's window in Neighbourhood Watch can start a session there only when that computer allows it: Settings,
+Safety, **Let Neighbourhood Watch start sessions**, off unless switched on at the computer itself. A session started that
+way never runs in Extreme approval, and its requests come to you like any other. Prompts to sessions already running,
+and answers, work as before (ADR 0035).
+
 ## A backup kept off the server
 
 On the Server page, **A backup kept off the server** puts the same encrypted backup in a WebDAV folder (Nextcloud, a

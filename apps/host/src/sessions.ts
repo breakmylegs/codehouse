@@ -83,6 +83,7 @@ import {
   type SessionMode,
 } from "./safety.js"
 import type { UsageStore } from "./usage.js"
+import { remoteNow } from "./remote-context.js"
 import { LEVEL_RANK, LEVELS, REPORT_SECONDS, type Limiter, type ResourceLevel } from "./limits.js"
 import { cpuSecondsOf } from "./energy.js"
 import { decideElicitation } from "./elicitation.js"
@@ -3159,6 +3160,14 @@ export class SessionManager extends EventEmitter<ManagerEvents> {
 
   async #start(opts: StartSessionOptions): Promise<Session> {
     if (this.#deps.kill.isEngaged()) throw new KillSwitchEngagedError()
+    // O56, 8 (30 Nov): from Neighbourhood Watch, by any route (a new session, a team, a tutor, an adversary), a session
+    // starts only when this computer allows it, and never in Extreme approval. Here, where every start ends up.
+    if (remoteNow()) {
+      if ((this.#deps.config() as { remoteStart?: unknown }).remoteStart !== true)
+        throw new Error("This computer does not let Neighbourhood Watch start sessions. Switch it on at the computer: Settings, Neighbourhood Watch.")
+      if (opts.extreme || (opts as { extremeMax?: unknown }).extremeMax)
+        throw new Error("A session started from Neighbourhood Watch never runs in Extreme approval. Start it in Manual, Plan, Accept edits or Auto.")
+    }
     // B37: IT's policy for this computer is there but does not check out, so nothing starts until it does.
     const managed = this.#deps.managedPolicyProblem?.()
     if (managed) throw new ManagedPolicyError(managed)

@@ -4,7 +4,7 @@ import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import type { HostAudit } from "../hostaudit.js"
 import type { RemoteVia } from "../server.js"
-import { CnwConnector, type VirtualSocket } from "./connector.js"
+import { CnwConnector, type ConnectorOptions, type VirtualSocket } from "./connector.js"
 import { checkUrl, pair, type Pairing } from "./pairing.js"
 import { checkRootPem, grouped, pemSha256, trustFor, type Trust } from "./trust.js"
 
@@ -43,6 +43,7 @@ export interface CnwDeps {
 export class CnwService {
   readonly #d: CnwDeps
   #attach: ((s: VirtualSocket, via: RemoteVia) => void) | undefined
+  #localHttp: ConnectorOptions["localHttp"]
   #conn: CnwConnector | undefined
 
   constructor(d: CnwDeps) {
@@ -123,8 +124,9 @@ export class CnwService {
   }
 
   /** Called once the Host's server is up: CNW's commands join it as clients. */
-  async start(attach: (s: VirtualSocket, via: RemoteVia) => void): Promise<void> {
+  async start(attach: (s: VirtualSocket, via: RemoteVia) => void, localHttp?: NonNullable<ConnectorOptions["localHttp"]>): Promise<void> {
     this.#attach = attach
+    this.#localHttp = localHttp
     const s = this.saved()
     if (s?.on) await this.#connect(s)
   }
@@ -147,6 +149,8 @@ export class CnwService {
       ...(s.trust ? { trust: s.trust } : {}),
       version: this.#d.version,
       attach: this.#attach,
+      // O56 (30 Nov): the API tunnel, answered by this computer's own server (declared in O41, never passed until now).
+      ...(this.#localHttp ? { localHttp: this.#localHttp } : {}),
       log: this.#d.log,
     })
     // ADR 0020: a leaf-pinned pairing moved to CNW's root by itself: kept, and recorded.

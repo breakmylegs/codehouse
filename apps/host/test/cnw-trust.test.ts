@@ -29,7 +29,7 @@ const until = async (ok: () => boolean, ms = 15_000) => {
 
 /** A CNW stand-in at https://127.0.0.1:<port>: /agent/ca gives the root, /agent/pair answers, /agent speaks the challenge. */
 async function fakeCnw(o: { tls: { key: string; cert: string }; root?: string; port?: number; welcomeCa?: boolean }) {
-  const state = { root: o.root, hellos: 0, refusals: [] as Array<{ computer: string; ok: boolean }>, pairs: 0, challenge: "" }
+  const state = { root: o.root, hellos: 0, refusals: [] as Array<{ computer: string; ok: boolean }>, pairs: 0, challenge: "", agents: [] as Array<import("ws").WebSocket>, replies: [] as Array<Record<string, unknown>> }
   const keys = new Map<string, crypto.KeyObject>()
   const server = https.createServer(o.tls, (req, res) => {
     let b = ""
@@ -55,7 +55,10 @@ async function fakeCnw(o: { tls: { key: string; cert: string }; root?: string; p
       const signed = (text: string) => !!key && crypto.verify(null, Buffer.from(text), key, Buffer.from(m.signature, "base64url"))
       if (m.type === "hello" && signed(challenge)) {
         state.hellos++
+        state.agents.push(ws)
         ws.send(JSON.stringify({ type: "welcome", protocol: 2, ...(state.root && o.welcomeCa !== false ? { ca: state.root } : {}) }))
+      } else if (m.type === "http_reply") {
+        state.replies.push(m as unknown as Record<string, unknown>)
       } else if (m.type === "refused") {
         state.refusals.push({ computer: m.computer, ok: signed(refusedText(challenge)) && !signed(challenge) })
         ws.close(4000)
@@ -199,6 +202,30 @@ describe.skipIf(!opensslPath)("CNW's certificate, trusted through caddy's root (
     await svc.trustAgain(seen.root!)
     expect(svc.saved()).toMatchObject({ computerId: "c1", trust: { kind: "root", sha256: sha256Of(root.cert) } })
     expect(recorded).toEqual(["cnw_trusted_again"])
+  }, 60_000)
+
+  // O56 (30 Nov): the API tunnel was declared in O41 and never passed to the connector, so every page or board call
+  // CNW made to a computer was answered "Not available". The service now passes what main.ts gives it.
+  it("answers CNW's API calls through this computer's own server, once the service is started with it", async () => {
+    const cnw = await fakeCnw({ tls: served(makeLeaf(int), int), root: root.cert })
+    const { p, key } = await paired(cnw.url)
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gh-cnw-tunnel-"))
+    close.push(async () => fs.rmSync(dir, { recursive: true, force: true }))
+    const svc = new CnwService({ dataDir: dir, version: "x", audit: { record: async () => true } as never, seal: async (b) => b, open: async (b) => b, log: () => undefined })
+    close.push(async () => svc.stop())
+    fs.writeFileSync(path.join(dir, "neighbourhood-watch.json"), JSON.stringify({ url: cnw.url, computerId: "c1", certSha256: p.certSha256, trust: p.trust, on: true }))
+    fs.writeFileSync(path.join(dir, "neighbourhood-watch.key"), key)
+    const asked: Array<{ method: string; path: string; user: string }> = []
+    await svc.start(
+      () => undefined,
+      async (req) => (asked.push({ method: req.method, path: req.path, user: req.user }), { status: 200, contentType: "application/json", body: Buffer.from('{"sessions":[]}') }),
+    )
+    await until(() => cnw.state.agents.length > 0)
+    cnw.state.agents[0]!.send(JSON.stringify({ type: "http", id: "h1", method: "GET", path: "/api/state", user: "ana", signedIn: true }))
+    await until(() => cnw.state.replies.length > 0)
+    expect(asked).toEqual([{ method: "GET", path: "/api/state", user: "ana" }])
+    expect(cnw.state.replies[0]).toMatchObject({ type: "http_reply", id: "h1", status: 200 })
+    expect(Buffer.from(String(cnw.state.replies[0]!.body), "base64").toString("utf8")).toBe('{"sessions":[]}')
   }, 60_000)
 
   it("pins nothing it was given unless CNW's own certificate checks against it", async () => {

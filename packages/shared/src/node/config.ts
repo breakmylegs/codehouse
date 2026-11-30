@@ -154,6 +154,12 @@ function build(loose: boolean) {
      * owner's choice): a flag is still shown and recorded, and holds nothing. B32 and the floor are unchanged.
      */
     holdNetworkAfterInjection: z.boolean().optional(),
+    /**
+     * O56, 8 (30 Nov): "Allow Neighbourhood Watch to start sessions". Off unless true, and changed only at this computer:
+     * from Neighbourhood Watch, no session starts by any route; with it on, one starts, never in Extreme approval.
+     * Prompts to sessions already running are not affected.
+     */
+    remoteStart: z.boolean().optional(),
     /** T-134: credential fields may hold 1Password references, read with op when needed. Off unless true. */
     onePassword: z.boolean().optional(),
     escalationLadder: obj({

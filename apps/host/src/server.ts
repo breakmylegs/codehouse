@@ -45,7 +45,6 @@ import { inlineScriptArgs, powerShellExe } from "@gatehouse/policy"
 import { ANALYZER_SCRIPT, modernise, type AnalyzerRun } from "./pwsh-modernise.js"
 import { MigrationStore, planMigration, sourcesIn, waveState, wavePrompt, type MigrationPlan } from "./migration.js"
 import { ensureRunner, fuzzTargets, pinLines, runFuzz } from "./fuzz.js"
-import { AsyncLocalStorage } from "node:async_hooks"
 import { TerminalScrollback } from "./terminal-scrollback.js"
 import { RubberStamp } from "./rubber-stamp.js"
 import { NEVER_AUTO_APPROVED } from "./canuse.js"
@@ -271,12 +270,9 @@ export interface HostServerOptions {
   staticDir?: string
 }
 
-/** O41: who a command from Neighbourhood Watch came from. */
-export interface RemoteVia {
-  user: string
-  signedIn: boolean
-}
-const VIA = new AsyncLocalStorage<RemoteVia>()
+// O41: who a command from Neighbourhood Watch came from (remote-context.ts, shared with the admin API and sessions).
+import { VIA, VIA_HEADER, viaOfHeader, type RemoteVia } from "./remote-context.js"
+export type { RemoteVia }
 /** The deciding channel for the command running now. */
 const channelNow = (): "desktop" | "cnw" => (VIA.getStore() ? "cnw" : "desktop")
 
@@ -365,6 +361,9 @@ export class HostServer {
           .code(result.status)
           .header("cache-control", "no-store")
           .send({ error: result.error })
+      // O56 (30 Nov): a call from Neighbourhood Watch (localHttp) runs, to its end, as from its CNW sender.
+      const via = viaOfHeader(req.headers[VIA_HEADER])
+      if (via) VIA.enterWith(via)
       return undefined
     })
     await app.register(websocket, {
@@ -376,6 +375,11 @@ export class HostServer {
     })
     app.get("/ws", { websocket: true }, (socket) => this.#onSocket(socket))
     app.get("/api/state", async () => this.#snapshot())
+    // O56 (30 Nov): whether this request came through Neighbourhood Watch, and from whom: its own sender only.
+    app.get("/api/remote", async () => {
+      const via = VIA.getStore()
+      return via ? { remote: true, user: via.user, signedIn: via.signedIn } : { remote: false }
+    })
     if (this.#opts.app.admin) registerApi(app, this.#opts.app.admin)
 
     const dir = this.#opts.staticDir
@@ -588,6 +592,42 @@ export class HostServer {
   }
 
   // ---- commands in ----
+
+  /**
+   * O41, O56 (30 Nov): an API call from Neighbourhood Watch (a page of this computer opened through CNW), answered here
+   * in-process with this server's own token and Host header (invariant 7), inside VIA, so every route can tell it came
+   * from CNW and from whom. A change is recorded first (cnw_http) and refused when it cannot be. Before this was wired
+   * (it was declared in O41 and never passed), every such call was answered "Not available".
+   */
+  async localHttp(req: { method: string; path: string; body?: string; user: string; signedIn: boolean }): Promise<{ status: number; contentType: string; body: Buffer }> {
+    const json = (status: number, o: unknown) => ({ status, contentType: "application/json", body: Buffer.from(JSON.stringify(o)) })
+    if (!req.path.startsWith("/api/")) return json(404, { error: "not found" })
+    const via: RemoteVia = { user: req.user, signedIn: req.signedIn }
+    const method = req.method.toUpperCase()
+    if (method !== "GET" && method !== "HEAD") {
+      const recorded = await this.#opts.app.audit
+        .record({
+          session: "cnw",
+          event: "cnw_http",
+          channel: "desktop",
+          tool: "cnw",
+          input: { method, path: req.path.split("?")[0], user: via.user, signedIn: via.signedIn },
+          verdict: { outcome: "allow", ruleId: "cnw-http", reason: `Sent from Codehouse Neighbourhood Watch by ${via.user}.`, risk: 0, decidedBy: "human-desktop", policyHash: "" },
+          latencyMs: 0,
+        })
+        .catch(() => false)
+      if (!recorded) return json(503, { error: "It could not be recorded, so it was not done." })
+    }
+    const r = await VIA.run(via, () =>
+      this.#fastify.inject({
+        method: method as "GET",
+        url: req.path,
+        headers: { host: `127.0.0.1:${this.#port}`, authorization: `Bearer ${this.#opts.token}`, [VIA_HEADER]: JSON.stringify(via), ...(req.body !== undefined ? { "content-type": "application/json" } : {}) },
+        ...(req.body !== undefined ? { payload: req.body } : {}),
+      }),
+    )
+    return { status: r.statusCode, contentType: String(r.headers["content-type"] ?? "application/json"), body: r.rawPayload }
+  }
 
   /**
    * O41: a connection from Codehouse Neighbourhood Watch, as one more client. Its commands run with who sent them, so

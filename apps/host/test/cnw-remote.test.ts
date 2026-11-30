@@ -48,6 +48,7 @@ beforeAll(async () => {
 }, 90000)
 afterAll(async () => {
   for (const x of s.manager.liveSessions()) await x.close()
+  await server.close().catch(() => undefined)
   await s.stop()
 })
 
@@ -117,6 +118,54 @@ describe("commands from Neighbourhood Watch (O41)", () => {
     expect(s.kill.isEngaged()).toBe(true)
     await s.kill.rearm("desktop")
     expect(s.kill.isEngaged()).toBe(false)
+  })
+
+  // O56, 8 (30 Nov): from Neighbourhood Watch a session starts only when this computer allows it, never in Extreme.
+  it("starts no session from Neighbourhood Watch unless this computer allows it, and never in Extreme approval", async () => {
+    const socket = new FakeSocket()
+    server.attachRemote(socket as never, { user: "ana", signedIn: true })
+    const config = s.deps.config() as { remoteStart?: boolean }
+    const before = s.manager.liveSessions().length
+    try {
+      const off = await command(socket, { type: "create_session", cwd: s.repo })
+      expect(off).toMatchObject({ ok: false })
+      expect(JSON.stringify(off)).toMatch(/does not let Neighbourhood Watch start sessions/)
+      expect(s.manager.liveSessions()).toHaveLength(before)
+      config.remoteStart = true
+      expect(JSON.stringify(await command(socket, { type: "create_session", cwd: s.repo, extreme: true }))).toMatch(/never runs in Extreme approval/)
+      expect(s.manager.liveSessions()).toHaveLength(before)
+      expect(await command(socket, { type: "create_session", cwd: s.repo })).toMatchObject({ ok: true })
+      expect(s.manager.liveSessions()).toHaveLength(before + 1)
+      // At the desk it never mattered.
+      delete config.remoteStart
+      await s.manager.start({ cwd: s.repo })
+      expect(s.manager.liveSessions()).toHaveLength(before + 2)
+    } finally {
+      delete config.remoteStart
+    }
+  })
+
+  // O56 (30 Nov): the API tunnel, declared in O41 and never wired, so every page call through CNW said "Not available".
+  it("answers a page's API call from Neighbourhood Watch in-process, recording a change first", async () => {
+    // Its routes exist once it is listening, as in Codehouse (main.ts starts it before Neighbourhood Watch).
+    await server.start()
+    const got = await server.localHttp({ method: "GET", path: "/api/state", user: "ana", signedIn: true })
+    expect(got.status).toBe(200)
+    expect(JSON.parse(got.body.toString("utf8"))).toHaveProperty("sessions")
+    expect((await server.localHttp({ method: "GET", path: "/elsewhere", user: "ana", signedIn: true })).status).toBe(404)
+    // The route runs as from its CNW sender, to its end (header, then the request hook); a call at the desk does not.
+    const who = await server.localHttp({ method: "GET", path: "/api/remote", user: "ana", signedIn: true })
+    expect(JSON.parse(who.body.toString("utf8"))).toEqual({ remote: true, user: "ana", signedIn: true })
+    await server.localHttp({ method: "POST", path: "/api/nothing-here", body: "{}", user: "ana", signedIn: true })
+    expect(JSON.parse(s.records().filter((r) => r.event === "cnw_http").at(-1)!.inputJson)).toEqual({ method: "POST", path: "/api/nothing-here", user: "ana", signedIn: true })
+    // A change that cannot be recorded is not made.
+    const original = s.audit.record.bind(s.audit)
+    s.audit.record = async (e) => (e.event === "cnw_http" ? false : original(e))
+    try {
+      expect((await server.localHttp({ method: "POST", path: "/api/nothing-here", body: "{}", user: "ana", signedIn: true })).status).toBe(503)
+    } finally {
+      s.audit.record = original
+    }
   })
 
   it("refuses a command it cannot record, and the request goes on waiting", async () => {

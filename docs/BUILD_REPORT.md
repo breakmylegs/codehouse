@@ -2367,6 +2367,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### O56.8 Starting sessions from Neighbourhood Watch, and the API tunnel wired (feat/o56-backup)
+
+- Owner, 25 Nov, last in the CNW list. ADR 0035, threat model T180.
+- **Found: remote start already worked with no switch** (the remote window could send `create_session`, Extreme included). Now: "Let Neighbourhood Watch start sessions" (Settings, Safety), off unless set, changed at the computer only; from CNW no session starts by any route without it, and never in Extreme approval. The check is in `SessionManager.start`.
+- **Found: the API tunnel was never wired** (O41 declared `localHttp` and never passed it), so every HTTP call CNW made to a computer, the board's `/api/state` included, was answered "Not available" on real computers; tests used fake computers. Now `HostServer.localHttp` answers in-process with the Host's own token, records a change first (`cnw_http`), and the service passes it on. The board, inbox, push alerts, fleet, Usage, budgets and the update button need this on each computer (a Codehouse update).
+- `remote-context.ts`: who a request came from, for commands (a store) and API calls (a header turned into the store by the request hook, since the store does not survive Fastify's inject; probed).
+- Tests: `apps/host/test/cnw-remote.test.ts`, `api.test.ts`, `cnw-trust.test.ts`. Seven breaks, all caught (two after the tests gained an unrecorded change and the started service).
+
 ### O56.6c A Neighbourhood Watch backup kept off the server (feat/o56-backup)
 
 - Owner, 25 Nov (server admin). ADR 0034, threat model T179.
