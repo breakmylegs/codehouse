@@ -1,4 +1,5 @@
 import { Worker } from "node:worker_threads"
+import { workerScript } from "./worker-path.js"
 
 /**
  * C-032 (frontier, Wave 3): TypeScript's own language service for the file view: what is wrong with a file
@@ -32,7 +33,7 @@ export class TsService {
   }
 
   #start(): Worker {
-    const w = new Worker(this.#o.script ?? new URL("./ts-worker.mjs", import.meta.url), {
+    const w = new Worker(this.#o.script ?? workerScript("ts-worker.mjs", import.meta.url), {
       resourceLimits: { maxOldGenerationSizeMb: this.#o.memoryMb ?? 768 },
     })
     const capMb = this.#o.memoryMb ?? 768

@@ -127,6 +127,10 @@ Floor hook output (deny only, invariant 2):
 
 `PermissionRequest` is also a hook event, with an allow/deny `decision` output that can carry `updatedPermissions`. Gatehouse does not register it.
 
+### Sessions of an added account (30 Nov)
+
+- `listSessions`, `getSessionMessages` and `renameSession` take only the project folder (`dir`); the Claude Code folder is read from `process.env.CLAUDE_CONFIG_DIR` at each call (falling back to `~/.claude`). An added account's sessions are therefore read in a worker thread started with that account's environment (`apps/host/src/history-worker.mjs`), never by changing the Host's own.
+
 ### AskUserQuestion and ExitPlanMode
 
 - `AskUserQuestion` arrives through `canUseTool` with input `{ questions: [{ question, header, options: [{ label, description, preview? }, 2 to 4], multiSelect? }, 1 to 4] }`.

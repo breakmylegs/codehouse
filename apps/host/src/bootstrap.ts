@@ -152,7 +152,8 @@ import {
   useShadowCheckpoints,
 } from "@gatehouse/shared/node"
 import { AccountMonitor, type QueryFn } from "./account.js"
-import { Accounts, type AccountEntry } from "./accounts.js"
+import { Accounts, MAIN_ACCOUNT, type AccountEntry } from "./accounts.js"
+import { AccountReader, everyAccount } from "./account-history.js"
 import { APPROVER_TIMEOUT_MS, ApproverClient } from "./approver-client.js"
 import { ApproverProcess, freePort, generateToken } from "./approver-process.js"
 import { Broker } from "./broker.js"
@@ -515,12 +516,20 @@ export function createHost(opts: HostOptions = {}): Host {
   }
 
   const sessionMeta = new SessionMetaStore(path.join(gatehouseDataDir(env), "sessions.json"))
+  // Every account's past sessions, each added one read in a worker with its own folder, so a session on an added
+  // account shows its conversation again after a restart. `accounts` is made further down and asked only when read.
+  const accountReader = new AccountReader({ log })
   const history = new SessionHistory(
-    {
-      listSessions: listSessions as unknown as SessionSdk["listSessions"],
-      getSessionMessages: getSessionMessages as unknown as SessionSdk["getSessionMessages"],
-      renameSession,
-    },
+    everyAccount(
+      {
+        listSessions: listSessions as unknown as SessionSdk["listSessions"],
+        getSessionMessages: getSessionMessages as unknown as SessionSdk["getSessionMessages"],
+        renameSession,
+      },
+      () => accounts.all().filter((a) => a.id !== MAIN_ACCOUNT).map((a) => ({ id: a.id, env: accounts.env(a.id) })),
+      accountReader,
+      log,
+    ),
     sessionMeta,
   )
   // Ask about code: the linked session read from Claude Code's own record of it, and as it is now when it is open.
@@ -2594,6 +2603,7 @@ export function createHost(opts: HostOptions = {}): Host {
           .catch((e: Error) => log(`trace receiver: not started (${e.message})`))
     },
     async stop() {
+      accountReader.close()
       // E-096: an orderly stop, so this start is not counted as a crash.
       safeMode.noteCleanStop()
       // First, so the sessions closed below come back next time.
