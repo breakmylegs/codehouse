@@ -7,6 +7,7 @@ Research for the owner, 30 Nov 2026. Read-only review of `C:\dev\gh-o56` (main a
 Built in rank order; each with tests, break checks and an ADR, and a threat-model entry where it touches security.
 
 - Rank 1, deferred-execution guard: built (ADR 0036, T181).
+- Rank 5, plan notes and revision diff: built (ADR 0039).
 - Rank 4, MCP tool-definition pinning: built for the servers you build in Codehouse (ADR 0038, T182). Scanning the first listing for poisoning is not built: owner decision O58 says a flag holds nothing unless asked, and these servers are the session's own work.
 - Rank 2, Windows away detection: built (ADR 0037); actionable Windows notifications (Deny and Open on a toast) not yet: they need a WinRT notification helper in the window app, a packaging change.
 

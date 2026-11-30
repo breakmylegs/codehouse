@@ -2367,6 +2367,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### E-005 Notes on a plan, and what changed since the last one (feat/e2-away-windows)
+
+- Enhancements rank 5. ADR 0039.
+- `PlanReview.tsx` under a plan card: select text in the plan, Comment, Remove or Replace, an overall note; **Keep planning** sends one structured message (a deny with a message, so no new permission path, audited as before). A revised plan shows the lines added and removed since the session's last plan (the window keeps the last five per session). The card's keys (Escape denies, Ctrl+Enter approves) never fire from the notes. Desktop only.
+- **For the owner to confirm**: the history is the window's, so a plan from before a restart is not compared with.
+- Tests: `apps/web/test/plan-review.test.tsx`. Six breaks, all caught.
+
 ### E-004 Pinning the tools of a server you built (feat/e4-mcp-pin)
 
 - Enhancements rank 4 (the MCP "rug pull"). ADR 0038, threat model T182.
