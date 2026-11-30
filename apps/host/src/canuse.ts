@@ -147,6 +147,15 @@ function label(toolName: string, input: Record<string, unknown>): string {
   return `${toolName} ${text}`.slice(0, 80)
 }
 
+/** The longest plan you may approve after editing it. */
+export const MAX_PLAN_EDIT = 100_000
+
+function withoutPlan(o: Record<string, unknown>): Record<string, unknown> {
+  const rest = { ...o }
+  delete rest.plan
+  return rest
+}
+
 function sameInput(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
   try {
     return canonicalize(a) === canonicalize(b)
@@ -1074,7 +1083,25 @@ async function ask(
     verdict,
     signal: options.signal,
   })
-  const recorded = humanVerdict(verdict, resolution)
+  // The plan as you edited it before approving (the broker takes an edit only from the desktop, invariant 11). Only its
+  // text may change, and the edited plan goes through the floor and the full policy again (invariant 10).
+  let planEdit: string | undefined
+  let blocked: Verdict | undefined
+  if (kind === "plan" && resolution.outcome === "allow" && resolution.updatedInput !== undefined) {
+    const e = resolution.updatedInput
+    if (typeof e.plan !== "string" || !e.plan.trim() || e.plan.length > MAX_PLAN_EDIT || !sameInput(withoutPlan(e), withoutPlan(input)))
+      blocked = {
+        ...verdict,
+        outcome: "deny",
+        ruleId: "plan-edit-invalid",
+        reason: `Only the plan's text can be edited, up to ${MAX_PLAN_EDIT} characters.`,
+      }
+    else if (e.plan !== input.plan) {
+      planEdit = e.plan
+      blocked = await recheckEdited(deps, toolName, { ...input, plan: planEdit }, options)
+    }
+  }
+  const recorded = blocked ?? humanVerdict(verdict, resolution)
   const written = await deps.audit.record({
     session: deps.sessionId,
     event: kind === "question" ? "question_answered" : "plan_decision",
@@ -1084,7 +1111,12 @@ async function ask(
     cwd: deps.cwd,
     project: deps.project,
     // D-038: a question's answers are kept with it (redacted like any record), so the decision can become an ADR.
-    input: { ...input, ...counts, ...(kind === "question" && resolution.answers ? { answers: resolution.answers } : {}) },
+    input: {
+      ...input,
+      ...(planEdit !== undefined ? { plan: planEdit, planBefore: input.plan, edited: true } : {}),
+      ...counts,
+      ...(kind === "question" && resolution.answers ? { answers: resolution.answers } : {}),
+    },
     verdict: recorded,
     latencyMs: resolution.waitedMs,
   })
@@ -1096,6 +1128,11 @@ async function ask(
       )
     if (kind === "question") {
       return allow({ ...input, answers: resolution.answers ?? {} }, toolUseID)
+    }
+    if (blocked) return deny(`Your edit of the plan was blocked: ${blocked.reason} (rule ${blocked.ruleId})`, toolUseID)
+    if (planEdit !== undefined) {
+      deps.onPlanApproved?.(planEdit)
+      return allow({ ...input, plan: planEdit }, toolUseID)
     }
     if (typeof input.plan === "string") deps.onPlanApproved?.(input.plan)
     return allow(input, toolUseID)

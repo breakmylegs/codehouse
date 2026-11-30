@@ -507,3 +507,28 @@ describe("ApprovalCard", () => {
     expect(screen.getByLabelText("What will run").textContent!.length).toBeLessThanOrEqual(1500)
   })
 })
+
+describe("a plan edited before it is approved", () => {
+  const plan = () =>
+    view(
+      { kind: "plan", toolName: "ExitPlanMode", input: {}, verdict: { outcome: "escalate", ruleId: "exit-plan-mode", reason: "Claude wants to leave plan mode and start work.", risk: 0, decidedBy: "rules", policyHash: "h" } },
+      { rawInput: { plan: "1. Add the discount" }, defaultToNo: false },
+    )
+
+  it("sends your version as an edited input, and Undo my edits goes back to Claude's", async () => {
+    render(<ApprovalCard view={plan()} />)
+    fireEvent.click(screen.getByRole("button", { name: "Edit plan" }))
+    const box = screen.getByRole("textbox", { name: "The plan as you will approve it" })
+    fireEvent.change(box, { target: { value: "1. Add the discount\n2. Test it" } })
+    fireEvent.click(screen.getByRole("button", { name: /^Undo my edits/ }))
+    expect(screen.getByRole("button", { name: /^Approve plan/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Edit plan" }))
+    fireEvent.change(screen.getByRole("textbox", { name: "The plan as you will approve it" }), { target: { value: "1. Add the discount\n2. Test it" } })
+    const approve = screen.getByRole("button", { name: /^Approve edited plan/ })
+    await waitFor(() => expect(approve).toBeEnabled())
+    fireEvent.click(approve)
+    await waitFor(() =>
+      expect(sent).toContainEqual(expect.objectContaining({ type: "approve", requestId: "req-1", updatedInput: { plan: "1. Add the discount\n2. Test it" } })),
+    )
+  })
+})

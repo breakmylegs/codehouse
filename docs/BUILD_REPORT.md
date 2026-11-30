@@ -2367,6 +2367,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### Q3 Edit a plan before approving it (feat/plan-edit)
+
+- Owner, 30 Nov, a quick win from the Claude Code comparison. **Edit plan** on a plan's card opens the plan in a box; **Approve edited plan** sends your version as an edited input (`updatedInput.plan`), and **Undo my edits** goes back to Claude's.
+- In `canuse.ts`, an edited plan may change only its text (not empty, at most 100,000 characters, every other key the same, else rule `plan-edit-invalid`). It goes through the floor and the full policy again (invariant 10) and a deny blocks the approval. The approved plan is what Claude carries on with, what the scope lease (D-023) is drawn from, and what `plan_decision` records, with `planBefore` and `edited: true`.
+- The broker already takes an edited input only from the desktop or CNW, so the phone and push channels approve a plan as it is (invariant 11). Extreme approval approves Claude's plan unchanged, as before.
+- Not verified live yet: that Claude's tool result quotes the edited text (sdk-notes).
+- Tests: `apps/host/test/plan-edit.test.ts`, `apps/web/test/approval-card.test.tsx`. Break: the edited plan not checked again, caught.
+
 ### Q2 Ctrl+R searches your prompts (feat/history-search)
 
 - Owner, 30 Nov, a quick win from the Claude Code comparison. Ctrl+R in the prompt box (and Command-R on a Mac, like every Ctrl shortcut here) opens **Search your prompts**: every word you type must match, newest first, each prompt once, no /commands. Enter puts the one chosen in the box for you to send or change; Ctrl+R or Up for an older match, Down for a newer one; Esc leaves the box as it was.

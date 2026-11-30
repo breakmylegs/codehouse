@@ -183,8 +183,17 @@ export function ApprovalCard({ view }: { view: PendingView }) {
 
   const deny = (msg?: string) =>
     run({ type: "deny", requestId: req.id, ...(msg?.trim() ? { message: msg.trim() } : {}) })
+  // A plan you edited before approving it: sent as an edited input, so the Host checks it again (invariant 10).
+  const [planEdit, setPlanEdit] = useState<string>()
+  const planOf = req.kind === "plan" && typeof view.rawInput.plan === "string" ? view.rawInput.plan : undefined
+  const editedPlan = planEdit !== undefined && planEdit !== planOf ? planEdit : undefined
   const allowNow = (typedConfirm = false) =>
-    run({ type: "approve", requestId: req.id, ...(typedConfirm ? { typed: true } : {}) })
+    run({
+      type: "approve",
+      requestId: req.id,
+      ...(editedPlan !== undefined ? { updatedInput: { ...view.rawInput, plan: editedPlan } } : {}),
+      ...(typedConfirm ? { typed: true } : {}),
+    })
   /** Allow, once it may be used: a Severe request asks you to type "allow" first. */
   const allow = async () => {
     if (!ready) return false
@@ -371,6 +380,33 @@ export function ApprovalCard({ view }: { view: PendingView }) {
                 )}
                 <CopyButton text={planText} what="the plan" />
               </div>
+              {planEdit === undefined ? (
+                <button
+                  type="button"
+                  className="btn justify-self-start"
+                  disabled={busy || !!resolved || !connected}
+                  onClick={() => setPlanEdit(planText)}
+                >
+                  Edit plan
+                </button>
+              ) : (
+                <div className="grid gap-1">
+                  <span className="text-[13px] font-semibold" aria-hidden="true">The plan as you will approve it</span>
+                  <textarea
+                    aria-label="The plan as you will approve it"
+                    className="field mono min-h-[12em] text-[13px]"
+                    value={planEdit}
+                    onChange={(e) => setPlanEdit(e.target.value)}
+                    onKeyDown={(e) => e.stopPropagation()}
+                  />
+                  <span className="text-[12.5px] text-mut">
+                    Claude carries on with your version. It is checked against your rules again before it is approved.{" "}
+                    <button type="button" className="composer-link" onClick={() => setPlanEdit(undefined)}>
+                      Undo my edits
+                    </button>
+                  </span>
+                </div>
+              )}
               {/* E-005: what changed since the last plan, and notes sent back with Keep planning. */}
               <PlanReview
                 plan={planText}
@@ -807,7 +843,7 @@ export function ApprovalCard({ view }: { view: PendingView }) {
               }}
               aria-keyshortcuts="Control+Enter"
             >
-              {req.kind === "plan" ? "Approve plan" : severe ? "Allow once…" : "Allow once"}{" "}
+              {req.kind === "plan" ? (editedPlan !== undefined ? "Approve edited plan" : "Approve plan") : severe ? "Allow once…" : "Allow once"}{" "}
               <kbd aria-hidden="true">{keyLabel("Ctrl Enter")}</kbd>
             </button>
             {chord.armed ? (

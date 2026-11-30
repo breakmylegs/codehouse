@@ -132,6 +132,7 @@ Floor hook output (deny only, invariant 2):
 - `AskUserQuestion` arrives through `canUseTool` with input `{ questions: [{ question, header, options: [{ label, description, preview? }, 2 to 4], multiSelect? }, 1 to 4] }`.
 - Answer shape on allow: `updatedInput = { ...input, answers: { [questionText]: answerString } }`. Multi-select answers are comma-separated. `annotations` is optional, keyed by question text. (`answers` appears in the permission-component input type in `sdk-tools.d.ts`.) The spike confirms this at runtime.
 - `ExitPlanMode` arrives through `canUseTool`. Input shape UNVERIFIED, confirm in the spike.
+- 30 Nov: an edited plan is returned as `updatedInput = { ...input, plan: edited }` on allow. The bundled Claude Code runs the tool with the input canUseTool returns, so Claude is told the plan you approved. UNVERIFIED in a live session that Claude's tool result quotes the edited text; check with the next live run.
 
 ### Account and organisation
 
