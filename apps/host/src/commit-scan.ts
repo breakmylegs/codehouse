@@ -64,6 +64,13 @@ const KINDS: Array<{ kind: string; re: RegExp; test?: (line: string) => boolean 
 
 const matches = (k: (typeof KINDS)[number], line: string) => (k.test ? k.test(line) : k.re.test(line))
 
+/** E-009: the kinds of secret a text holds (a prompt or a paste), each once, by the same patterns as a commit. */
+export function secretKindsIn(text: string): string[] {
+  const out = new Set<string>()
+  for (const line of text.split(/\r?\n/)) for (const k of KINDS) if (matches(k, line)) out.add(k.kind)
+  return [...out]
+}
+
 export interface Found {
   file: string
   kind: string

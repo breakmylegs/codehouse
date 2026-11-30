@@ -9,6 +9,8 @@ Built in rank order; each with tests, break checks and an ADR, and a threat-mode
 - Rank 1, deferred-execution guard: built (ADR 0036, T181).
 - Rank 3, settings kept in step between the PC and the Mac: your rules built, through CNW, end to end encrypted (ADR 0040, T183); remembered choices, prompts, launch profiles and appearance not yet.
 - Rank 5, plan notes and revision diff: built (ADR 0039).
+- Rank 9, secret paste guard: built (ADR 0043, T184).
+- Rank 8, OS sandbox on the Mac and in WSL: not built on the PC; it needs the Mac (Seatbelt) or WSL (bubblewrap) to prove it.
 - Rank 7, usage-limit forecast: built in the plan meter (ADR 0042); a pause button not yet.
 - Rank 6, one triage list with Ready for review and peek: built on Approvals (ADR 0041); answering a question from peek not yet.
 - Rank 4, MCP tool-definition pinning: built for the servers you build in Codehouse (ADR 0038, T182). Scanning the first listing for poisoning is not built: owner decision O58 says a flag holds nothing unless asked, and these servers are the session's own work.

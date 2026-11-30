@@ -115,6 +115,8 @@ import { groupItems, summarise, failureItems, summaryItems } from "../lib/groups
 import { ProgressCard, StepList } from "../components/ProgressCard"
 import { carryOnFrom } from "../lib/redo"
 import { HeldList } from "../components/HeldList"
+import { SecretPasteGuard } from "../components/SecretPasteGuard"
+import { checkSecrets, type SecretHold } from "../lib/promptSecrets"
 import { linkSessions } from "../lib/linkSessions"
 import { prLinks } from "../lib/prLinks"
 import { PrLinksMenu } from "../components/PrLinksMenu"
@@ -2801,6 +2803,9 @@ function Composer({
   const [files, setFiles] = useState<AttachedFile[]>([])
   // A large paste: a card above the box, sent as a text file with the message (owner, 4 Nov).
   const [pasted, setPasted] = useState<Array<{ id: string; text: string }>>([])
+  // E-009: a secret found in what you were sending; nothing goes until you choose. "Send as it is" passes it once.
+  const [secretHold, setSecretHold] = useState<SecretHold>()
+  const sendAsIs = useRef(false)
   // T-048: the context each chip in the box stands for, by its number.
   const [chips, setChips] = useState<Record<number, Chip>>({})
   const chipSeq = useRef(0)
@@ -2928,6 +2933,17 @@ function Composer({
     // T-048: each chip's token becomes what it stands for.
     const t = expandChips(text.trim(), chips)
     if (!t && pictures.length === 0 && files.length === 0 && pasted.length === 0) return
+    // E-009: everything sent is checked for a secret first, your words (commands too) and each paste, before it is
+    // kept for recall or sent anywhere.
+    if (!sendAsIs.current) {
+      const found = await checkSecrets([t, ...pasted.map((p) => p.text)])
+      if (found) {
+        setSecretHold(found)
+        return
+      }
+    }
+    sendAsIs.current = false
+    setSecretHold(undefined)
     rememberSent(sessionId, t)
     setRecall(undefined)
     if (starting) {
@@ -3264,6 +3280,25 @@ function Composer({
             setSearching(undefined)
             requestAnimationFrame(() => area.current?.focus())
           }}
+        />
+      ) : null}
+      {secretHold ? (
+        <SecretPasteGuard
+          hold={secretHold}
+          onClean={() => {
+            const [words = "", ...rest] = secretHold.cleaned
+            setText(words)
+            setChips({})
+            setPasted((ps) => ps.map((p, i) => ({ ...p, text: rest[i] ?? p.text })))
+            setSecretHold(undefined)
+            toast("Taken out. Read it, then send.", { id: "secret" })
+          }}
+          onSendAnyway={() => {
+            sendAsIs.current = true
+            setSecretHold(undefined)
+            void submit()
+          }}
+          onEdit={() => setSecretHold(undefined)}
         />
       ) : null}
       {matches.length > 0 ? (

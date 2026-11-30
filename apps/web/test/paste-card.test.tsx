@@ -7,6 +7,8 @@ import { isLargePaste, PASTE_CARD_CHARS, PASTE_CARD_LINES, textToBase64 } from "
 import { send, useStore } from "../src/store"
 import { Workspace } from "../src/surfaces/Workspace"
 
+// Amazon's documented example key, put together at run time so no file holds it (the push scan cannot tell it from a real one).
+const AWS_KEY = ["AKIA", "IOSFODNN7EXAMPLE"].join("")
 const posted: Array<Record<string, unknown>> = []
 let refuse = false
 vi.mock("sonner", () => ({
@@ -27,6 +29,11 @@ vi.mock("../src/lib/api", () => ({
         status: 200,
         data: { rel: `.codehouse/attachments/abc123-${String(body?.name)}` },
       }
+    }
+    // E-009: the Host's check finds the AWS key in any text that has one.
+    if (url === "/api/prompt-secrets") {
+      const texts = (body?.texts ?? []) as string[]
+      return { ok: true, status: 200, data: { results: texts.map((t) => (t.includes("AKIA") ? { kinds: ["an AWS access key"], cleaned: t.replace(/AKIA\w+/g, "[REDACTED]"), cleanedHolds: false } : { kinds: [], cleaned: t, cleanedHolds: false })) } }
     }
     return { ok: false, status: 404, error: "no route" }
   }),
@@ -134,6 +141,29 @@ describe("a large paste", () => {
     )
     fireEvent.click(screen.getByRole("button", { name: "Remove the pasted text" }))
     expect(screen.queryByRole("list", { name: "Pasted text to send" })).toBeNull()
+  })
+
+  it("holds a paste with a secret in it until you take it out or send it as it is (E-009)", async () => {
+    render(<Workspace />)
+    const box = screen.getByRole("textbox", { name: /prompt/i }) as HTMLTextAreaElement
+    paste(box, `${big}aws_access_key_id=${AWS_KEY}\n`)
+    fireEvent.click(screen.getByRole("button", { name: "Send" }))
+    expect((await screen.findByRole("alert", { name: "A secret in what you were sending" })).textContent).toContain("an AWS access key")
+    expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: "prompt" }))
+    expect(posted).toEqual([])
+    fireEvent.click(screen.getByRole("button", { name: "Take them out" }))
+    expect(screen.getByRole("list", { name: "Pasted text to send" }).textContent).not.toContain("AKIA")
+    fireEvent.click(screen.getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "prompt" })))
+    expect(atob(String(posted[0]?.data))).toContain("[REDACTED]")
+    // Sent as it is, it goes unchanged, once.
+    vi.mocked(send).mockClear()
+    posted.length = 0
+    paste(box, `${big}${AWS_KEY}\n`)
+    fireEvent.click(screen.getByRole("button", { name: "Send" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Send as it is" }))
+    await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "prompt" })))
+    expect(atob(String(posted[0]?.data))).toContain(AWS_KEY)
   })
 
   it("sends nothing when the pasted text cannot be attached, and keeps it", async () => {

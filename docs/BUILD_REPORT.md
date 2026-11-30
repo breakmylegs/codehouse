@@ -2475,6 +2475,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - A new session starts with fast mode off, as Claude Code's does. A restart keeps it. A model on this computer has none.
 - What Claude Code says of fast mode on its init and result messages (`fast_mode_state`, `fast_mode_disabled_reason`) is shown on the button: "(cooling down)" after a rate limit, and the reason it cannot serve when you point at it. The folded settings line says Fast.
 - Tests: `apps/host/test/fast-mode.test.ts`, `apps/web/test/fast-mode.test.tsx`. Break: the switch applied when it could not be recorded, caught.
+### E-009 A secret in what you send is held first (feat/e9-paste-guard)
+
+- Enhancements rank 9. ADR 0043, threat model T184. (Rank 8, the OS sandbox, is the Mac's Seatbelt and WSL's bubblewrap: left for the Mac, where it can be proven.)
+- Before a prompt is kept for recall, attached or sent, your words (commands too) and each paste are checked by the commit scan's patterns (`POST /api/prompt-secrets`, `secretKindsIn`). A finding holds it: Take them out (the audit's redaction), Send as it is (once), Keep editing. The text is not kept, logged or cached; a Host that cannot check never blocks sending.
+- **For the owner to confirm**: no "make it a one-command secret" button yet.
+- Tests: `apps/host/test/prompt-secrets.test.ts`, `apps/web/test/secret-paste-guard.test.tsx`, a case in `apps/web/test/paste-card.test.tsx`. Nine breaks, all caught.
 
 ### E-007 When the 5-hour limit runs out, and who is spending it (feat/e7-forecast)
 
