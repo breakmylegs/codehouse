@@ -258,7 +258,9 @@ const url = (user: string, pw: string) => ["postgres://", user, ":", pw, "@db:54
 const REAL = url("peter", "Xk82jfL0q9")
 const HINT = (pw: string) => `echo "DATABASE_URL=${url("peter", pw)}"`
 
-describe("a push is judged on what it sends (24 Nov)", () => {
+// Each case runs dozens of git commands (and git ls-remote, bounded at 20 seconds); on a busy computer starting a
+// process alone takes seconds, so these get three minutes rather than the default one (30 Nov: one ran 76 seconds).
+describe("a push is judged on what it sends (24 Nov)", { timeout: 180_000 }, () => {
   let bare: string
   beforeEach(() => {
     bare = fs.mkdtempSync(path.join(os.tmpdir(), "gh-commit-bare-"))
@@ -361,7 +363,8 @@ describe("what a push sends (24 Nov)", () => {
 
 // O59 (owner, 27 Nov): the push refused from C:\dev\peter, made sure of in a throwaway repository: a push is judged on
 // what each branch sends, from what the remote has now; placeholders are not passwords; a real-looking one still is.
-describe("a push judged only on what it sends, from the remote as it is now (O59)", () => {
+// As above: many git commands each, three minutes rather than one.
+describe("a push judged only on what it sends, from the remote as it is now (O59)", { timeout: 180_000 }, () => {
   let bare: string
   const PH = HINT("<POSTGRES_PASSWORD>")
   beforeEach(() => {
