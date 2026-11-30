@@ -117,8 +117,8 @@ export class AccountReader {
 }
 
 /**
- * The SDK's session functions over the main account and every added one: a session's messages from whichever account
- * has it, and a rename where the session is. An added account that cannot be
+ * The SDK's session functions over the main account and every added one: one account's list, a session's messages
+ * from whichever account has it, and a rename where the session is. An added account that cannot be
  * read is left out with a line in the log; the main account's answer stands.
  */
 export function everyAccount(
@@ -143,9 +143,14 @@ export function everyAccount(
     }
   }
   return {
-    // The list stays the main account's: Resume from it starts on the main account, which could not open an added
-    // account's session. Each session on an added account knows its account, so a restart brings it back on it.
-    listSessions: (o) => main.listSessions(o),
+    // One account's list at a time, the main one's unless another is named: Earlier sessions shows the account you
+    // are looking at, and Resume starts the session on that account, the one whose folder has it.
+    listSessions: async (o) => {
+      const { account, ...rest } = o ?? {}
+      if (account === undefined || account === "main") return main.listSessions(o === undefined ? undefined : rest)
+      const a = safe().find((x) => x.id === account)
+      return a ? quietly(reader.call(a, "listSessions", [rest]), []) : []
+    },
     getSessionMessages: async (id, o) => {
       const mine = await main.getSessionMessages(id, o)
       if (mine.length) return mine

@@ -43,14 +43,17 @@ export function EarlierSessions() {
   const [starting, setStarting] = useState<number>()
   const [resuming, setResuming] = useState<string>()
 
+  // The account you are looking at: its own past sessions, resumed on it, since only its folder has them.
+  const onAccount = account !== MAIN_ACCOUNT ? { account } : {}
   const load = useCallback(async () => {
-    const r = await send({ type: "list_history" })
+    const r = await send({ type: "list_history", ...(account !== MAIN_ACCOUNT ? { account } : {}) })
     if (r.ok) {
       setList((r.data as PastSession[]) ?? [])
       setError(undefined)
     } else setError(r.error?.message ?? "Earlier sessions could not be read")
-  }, [])
+  }, [account])
   useEffect(() => {
+    setList(undefined)
     void load()
   }, [load])
 
@@ -87,7 +90,7 @@ export function EarlierSessions() {
     setStarting(Date.now())
     setResuming(p.sessionId)
     const r = await send(
-      { type: "create_session", cwd: p.cwd, resume: p.sessionId, ...(fork ? { fork: true } : {}) },
+      { type: "create_session", cwd: p.cwd, resume: p.sessionId, ...(fork ? { fork: true } : {}), ...onAccount },
       START_WAIT_MS,
     )
     setStarting(undefined)
@@ -105,7 +108,7 @@ export function EarlierSessions() {
     e.preventDefault()
     if (query.trim().length < 2) return
     setSearching(true)
-    const r = await send({ type: "search_history", query: query.trim() }, 60_000)
+    const r = await send({ type: "search_history", query: query.trim(), ...onAccount }, 60_000)
     setSearching(false)
     if (r.ok) setFound(r.data as Found)
     else toast.error(r.error?.message ?? "The search did not run", { id: "session" })
@@ -118,17 +121,6 @@ export function EarlierSessions() {
       await load()
   }
 
-  // Claude Code keeps each account's past sessions in that account's folder; Codehouse lists the main one's so far.
-  if (account !== MAIN_ACCOUNT)
-    return (
-      <section aria-label="Earlier sessions" className="grid gap-1">
-        <h2 className="m-0 text-[18px]">Earlier sessions</h2>
-        <p className="m-0 text-mut">
-          Earlier sessions are listed for the main account only, for now. Show the main account to
-          resume one.
-        </p>
-      </section>
-    )
   return (
     <section aria-labelledby="earlier-h" className="grid gap-3">
       <div>

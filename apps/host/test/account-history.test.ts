@@ -34,11 +34,14 @@ describe("past sessions of every account", () => {
     expect(call).not.toHaveBeenCalled()
   })
 
-  it("lists only the main account's sessions, since Resume from the list starts on the main account", async () => {
+  it("lists one account's sessions: the main one's, or the added one named, never another's", async () => {
     const call = vi.fn(async () => [listed("a1", 30)])
     const sdk = everyAccount(main(), () => [other], { call } as never)
-    expect((await sdk.listSessions()).map((s) => s.sessionId)).toEqual(["m1"])
+    expect((await sdk.listSessions({ limit: 5 })).map((s) => s.sessionId)).toEqual(["m1"])
     expect(call).not.toHaveBeenCalled()
+    expect((await sdk.listSessions({ limit: 5, account: "acct1" })).map((s) => s.sessionId)).toEqual(["a1"])
+    expect(call).toHaveBeenCalledWith(other, "listSessions", [{ limit: 5 }])
+    expect(await sdk.listSessions({ account: "gone" })).toEqual([])
   })
 
   it("keeps the main account's answer when an added one cannot be read, and says so in the log", async () => {

@@ -2307,7 +2307,7 @@ export function createHost(opts: HostOptions = {}): Host {
         : {}),
     },
     phone,
-    listHistory: (d) => history.list(d),
+    listHistory: (d, account) => history.list(d, account),
     history,
     log,
   }

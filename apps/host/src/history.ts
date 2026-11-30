@@ -2,7 +2,8 @@ import type { SessionMeta, SessionMetaStore } from "./session-meta.js"
 
 /** The SDK's session functions Codehouse uses (docs/sdk-notes.md, Sessions). Passed in, so tests can stand them in. */
 export interface SessionSdk {
-  listSessions: (o?: { dir?: string; limit?: number }) => Promise<
+  /** account: an added account's sessions rather than the main one's (account-history.ts); the SDK never sees it. */
+  listSessions: (o?: { dir?: string; limit?: number; account?: string }) => Promise<
     Array<{
       sessionId: string
       summary: string
@@ -82,8 +83,9 @@ export class SessionHistory {
     this.#now = now
   }
 
-  async list(dir?: string): Promise<PastSession[]> {
-    const all = await this.#sdk.listSessions({ ...(dir ? { dir } : {}), limit: SEARCH_SESSIONS })
+  /** The past sessions of one account: the main one when absent. */
+  async list(dir?: string, account?: string): Promise<PastSession[]> {
+    const all = await this.#sdk.listSessions({ ...(dir ? { dir } : {}), limit: SEARCH_SESSIONS, ...(account ? { account } : {}) })
     return all.map((s) => {
       const meta = this.#meta.get(s.sessionId)
       return {
@@ -125,12 +127,12 @@ export class SessionHistory {
    * Sessions whose words contain the query, newest first, with a few lines around each match. Titles count too.
    * It stops after SEARCH_HITS sessions or SEARCH_MS, and says so.
    */
-  async search(query: string): Promise<{ hits: SearchHit[]; complete: boolean }> {
+  async search(query: string, account?: string): Promise<{ hits: SearchHit[]; complete: boolean }> {
     const q = query.trim().toLowerCase()
     if (q.length < 2) return { hits: [], complete: true }
     const started = this.#now()
     const hits: SearchHit[] = []
-    const sessions = (await this.list()).filter((s) => !s.meta.archived)
+    const sessions = (await this.list(undefined, account)).filter((s) => !s.meta.archived)
     for (const s of sessions) {
       if (hits.length >= SEARCH_HITS || this.#now() - started > SEARCH_MS)
         return { hits, complete: false }

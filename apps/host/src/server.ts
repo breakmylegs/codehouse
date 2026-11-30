@@ -256,7 +256,7 @@ export interface HostApp {
   /** Past sessions, your titles, pins and archives, and search. Absent in tests that do not need them. */
   history?: SessionHistory
   /** Past sessions from the SDK. */
-  listHistory: (dir?: string) => Promise<unknown>
+  listHistory: (dir?: string, account?: string) => Promise<unknown>
   log: (line: string) => void
 }
 
@@ -3139,7 +3139,7 @@ export class HostServer {
         return await a.checkpoints.restore(s.cwd, cmd.ref, s.id, true)
       }
       case "list_history":
-        return await a.listHistory(cmd.dir)
+        return await a.listHistory(cmd.dir, cmd.account)
       case "session_meta": {
         const h = this.#history()
         const live = a.manager.list().find((s) => s.sdkSessionId === cmd.sdkSessionId)
@@ -3243,7 +3243,7 @@ export class HostServer {
           ? await this.#history().allMessages(cmd.sdkSessionId, cmd.cwd)
           : await this.#history().messages(cmd.sdkSessionId, cmd.cwd)
       case "search_history":
-        return await this.#history().search(cmd.query)
+        return await this.#history().search(cmd.query, cmd.account)
       case "stop_task": {
         // T-063: one background task of this session stopped from its details, recorded first.
         if (!(await this.#session(cmd.sessionId).stopBackgroundTask(cmd.taskId)))

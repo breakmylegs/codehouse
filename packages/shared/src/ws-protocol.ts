@@ -501,7 +501,8 @@ export const ClientCommand = z.discriminatedUnion("type", [
     afterHash: z.string().regex(/^[0-9a-f]{64}$/),
     confirm: z.boolean(),
   }),
-  z.object({ type: z.literal("list_history"), dir: z.string().min(1).max(4096).optional() }),
+  /** account: an added account's sessions, not the main one's. Older Hosts ignore it. */
+  z.object({ type: z.literal("list_history"), dir: z.string().min(1).max(4096).optional(), account: z.string().max(20).optional() }),
   /** Your title (null removes it), pin or archive for a session, by its Claude Code id. */
   z.object({
     type: z.literal("session_meta"),
@@ -548,7 +549,7 @@ export const ClientCommand = z.discriminatedUnion("type", [
     all: z.boolean().optional(),
   }),
   /** Past sessions whose words contain the query. */
-  z.object({ type: z.literal("search_history"), query: z.string().min(2).max(200) }),
+  z.object({ type: z.literal("search_history"), query: z.string().min(2).max(200), account: z.string().max(20).optional() }),
   /** How full a session's context is. */
   z.object({ type: z.literal("context_usage"), sessionId: Id }),
   z.object({ type: z.literal("stop_task"), sessionId: Id, taskId: z.string().min(1).max(200) }),

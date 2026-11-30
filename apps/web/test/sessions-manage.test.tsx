@@ -234,6 +234,28 @@ describe("earlier sessions", () => {
   })
 })
 
+describe("earlier sessions of an added account", () => {
+  beforeEach(() => {
+    history = [{ sessionId: "a1", title: "On the other account", cwd: "C:/dev/shop", lastModified: 4, meta: {} }]
+    useStore.setState({ activeAccount: "acct1" })
+  })
+  afterEach(() => useStore.setState({ activeAccount: "main" }))
+
+  it("are that account's own, resumed and searched on it", async () => {
+    render(<EarlierSessions />)
+    const list = await screen.findByRole("list", { name: "Earlier sessions" })
+    expect(sent).toContainEqual({ type: "list_history", account: "acct1" })
+    const row = within(list).getByText(/On the other account/).closest("li")!
+    fireEvent.click(within(row).getByRole("button", { name: "Resume" }))
+    await waitFor(() =>
+      expect(sent.find((c) => c.type === "create_session")).toEqual({ type: "create_session", cwd: "C:/dev/shop", resume: "a1", account: "acct1" }),
+    )
+    fireEvent.change(screen.getByRole("textbox", { name: "Search inside past conversations" }), { target: { value: "login" } })
+    fireEvent.click(screen.getByRole("button", { name: "Search what was said" }))
+    await waitFor(() => expect(sent).toContainEqual({ type: "search_history", query: "login", account: "acct1" }))
+  })
+})
+
 describe("an export", () => {
   it("holds what was said and the commands that ran, never their output", () => {
     const md = toMarkdown(

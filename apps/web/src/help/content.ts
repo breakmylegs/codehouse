@@ -625,7 +625,7 @@ If anything goes wrong while deciding, the request waits for you or is denied. I
 - **Confirm the organisation** the account says it belongs to. Its sessions start only once you have, and only while it still says so.
 - **Remove** takes an added account off the list; its sign-in stays in its own folder.
 
-Earlier sessions are listed for the main account only, for now. Your laptop's managed policy applies to every account and may refuse one outside your organisation; check your company's rules before you add a personal one.`,
+Earlier sessions lists the past sessions of the account you are looking at, and resumes one on that account. Your laptop's managed policy applies to every account and may refuse one outside your organisation; check your company's rules before you add a personal one.`,
   },
   ...Object.values(PAGE_HELP).filter(
     (a) => a.id !== "setup" && a.id !== "first-run" && a.id !== "guide",
