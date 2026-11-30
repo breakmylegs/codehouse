@@ -63,7 +63,8 @@ function candidateKeys(f: Features, ctx: EvalContext): string[] {
 }
 
 /** The file as it is, for a Write compared with it; nothing when it is not there. */
-const current = (file: string): string | undefined => {
+/** A file as it is now, for a check that compares a Write with it (D-060, E-001). */
+export const current = (file: string): string | undefined => {
   try {
     return fs.readFileSync(file, "utf8")
   } catch {

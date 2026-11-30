@@ -249,6 +249,7 @@ const MIN_PER_CATEGORY: Record<string, number> = {
   "29-migrations": 25,
   "30-wsl": 13,
   "31-iam": 13,
+  "32-deferred-exec": 16,
 }
 
 for (const { category, cases } of corpus) {

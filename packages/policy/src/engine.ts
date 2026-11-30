@@ -1,10 +1,11 @@
+import { deferredExecFile, deferredExecShell } from "./deferred-exec.js"
 import fs from "node:fs"
 import { nugetSignatureFindings } from "./nuget-signature.js"
 import path from "node:path"
 import type { Outcome, Verdict } from "@gatehouse/shared"
 import { counterfactual, type Explanation, type TraceStep } from "./explain.js"
 import { analyse, BUILTIN_KNOWN_TOOLS, type Features } from "./analyse.js"
-import { checkCallFloor } from "./floor.js"
+import { checkCallFloor, current } from "./floor.js"
 import { DEFAULT_LICENCES, licenceFindings } from "./licences.js"
 import { admit, dependencyKey, fromCommand, fromManifestEdit, knownDependencies, type AddedDependency, type DependencyFinding } from "./dependencies.js"
 import { expandEffects } from "./expand.js"
@@ -473,6 +474,12 @@ export class PolicyEngine {
     // D-064: an install that would run install scripts goes to a person, with each script's text.
     const scripts = f.isShell && typeof input.command === "string" ? installScriptsFinding(input.command, ctx.cwd) : undefined
     if (scripts) escalations.push(scripts)
+    // E-001: a change that makes code run later, outside the Approver (a Husky hook, .envrc, a VS Code task, a dev
+    // container's start-up, a package's install scripts), waits for a person.
+    const later = f.isShell
+      ? deferredExecShell(f.segments, ctx.cwd, typeof input.command === "string" ? input.command : "")
+      : deferredExecFile(call.toolName, input, ctx.cwd, current)
+    if (later) escalations.push(later)
     // D-001: a change that weakens the tests goes to a person, whatever rule would allow it, remembered or not.
     const integrity = f.isShell
       ? shellFindings(f.segments, f.targets, typeof input.command === "string" ? input.command : "")
