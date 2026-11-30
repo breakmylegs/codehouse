@@ -2367,6 +2367,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### E-007 When the 5-hour limit runs out, and who is spending it (feat/e7-forecast)
+
+- Enhancements rank 7. ADR 0042.
+- The plan meter's panel: "At this rate you reach the limit at 15:40, before it resets at 17:00" (or "it lasts until it resets"), from the window's own readings over ten minutes or more, with the three sessions spending most since the window began. The meter turns to its high colour from 50% when it would run out first. Advice only.
+- **For the owner to confirm**: no "Pause the lowest priority" button yet (sessions have no priority).
+- Tests: `apps/web/test/plan-forecast.test.tsx`; regression `apps/web/test/plan-meter.test.tsx`.
+
 ### E-006 One list of every session (feat/e6-triage)
 
 - Enhancements rank 6. ADR 0041.

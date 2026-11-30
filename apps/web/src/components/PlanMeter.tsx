@@ -1,6 +1,8 @@
 import clsx from "clsx"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { api } from "../lib/api"
+import { forecast, forecastText, recordReading, topShares } from "../lib/planForecast"
+import { useStore } from "../store"
 import { useDismiss } from "../lib/useDismiss"
 import { useNow } from "../lib/useNow"
 
@@ -116,11 +118,22 @@ export function PlanMeter({ account, idle }: { account: string; idle: boolean })
       clearTimeout(retry)
     }
   }, [account, idle])
+  // E-007: each reading of the 5-hour window is kept, for when it runs out at this rate and who is spending it.
+  const spend = useStore((s) => s.usage?.bySession)
+  const sessions = useStore((s) => s.sessions)
+  const ahead = useMemo(() => {
+    const l = u?.limits.find((x) => x.group === "session")
+    if (!u || !l) return undefined
+    const kept = recordReading(`${account}|${l.label}`, { at: Date.parse(u.at), percent: l.percent, ...(l.resetsAt ? { resetsAt: l.resetsAt } : {}) }, spend)
+    const f = forecast(kept.readings)
+    return f ? { label: l.label, f, shares: f.kind === "before" ? topShares(kept.start, spend) : [] } : undefined
+  }, [u, account, spend])
   // A plan with no limits to show has no meter; one not read yet shows it with a dash, so it is never missing.
   if (u && !u.limits.length && !u.extra) return null
   const main = u?.limits.find((l) => l.group === "session") ?? u?.limits[0]
   const pct = u ? Math.round(main?.percent ?? u.extra?.percent ?? 0) : undefined
-  const high = pct !== undefined && pct >= PLAN_HIGH
+  // Warned earlier when it will run out before it resets, not only at 80%.
+  const high = pct !== undefined && (pct >= PLAN_HIGH || (ahead?.f.kind === "before" && pct >= 50))
   const r = 6.5
   const around = 2 * Math.PI * r
   return (
@@ -182,6 +195,16 @@ export function PlanMeter({ account, idle }: { account: string; idle: boolean })
                     style={{ width: `${Math.min(100, l.percent)}%` }}
                   />
                 </span>
+                {ahead && ahead.label === l.label ? (
+                  <span className={clsx("text-[12.5px]", ahead.f.kind === "before" ? "text-sev" : "text-mut")} data-forecast={ahead.f.kind}>
+                    {forecastText(ahead.f)}
+                    {ahead.shares.length
+                      ? ` Most of it since this window began: ${ahead.shares
+                          .map((x) => `${sessions[x.id]?.title ?? sessions[x.id]?.project ?? "an ended session"} ${x.share}%`)
+                          .join(", ")}.`
+                      : ""}
+                  </span>
+                ) : null}
               </li>
             ))}
             {u?.extra ? (
