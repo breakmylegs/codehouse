@@ -129,7 +129,9 @@ describe("ntfy push", () => {
     expect(t.broker.list()).toHaveLength(1)
   })
 
-  it("never offers Approve above the risk limit, and never for Severe whatever the limit", async () => {
+  // Owner, 30 Nov (ADR 0047): the channel's own limit is the only ceiling. Set to any risk, Severe can be approved
+  // from a notification; under a lower limit the user chose, Approve is still not offered above it.
+  it("offers Approve up to the channel's limit only, Severe included when the limit is any risk", async () => {
     for (const [risk, maxRisk] of [
       [75, 69],
       [90, 84],
@@ -138,7 +140,22 @@ describe("ntfy push", () => {
       await t.channel.notify(t.view)
       expect(bodies(t.posts[0]!).map((a) => a[0])).toEqual(["Deny"])
       expect(String(t.posts[0]!.body.message)).toMatch(/decide in Codehouse/)
+      expect(t.channel.status().maxRisk).toBe(maxRisk)
     }
+    const t = setup({ risk: 95, maxRisk: 100 })
+    await t.channel.notify(t.view)
+    const offered = bodies(t.posts[0]!)
+    expect(offered.map((a) => a[0])).toEqual(["Approve", "Deny"])
+    expect(t.channel.status().maxRisk).toBe(100)
+    expect(t.channel.handleReply(offered[0]![1])).toBe("allowed")
+    expect((await t.decision).outcome).toBe("allow")
+    // Still single use.
+    expect(t.channel.handleReply(offered[0]![1])).toBe("refused")
+    // A question is never answered by a code, whatever the limit: it is answered in Codehouse.
+    const q = setup({ kind: "question", risk: 10, maxRisk: 100 })
+    await q.channel.notify(q.view)
+    expect(bodies(q.posts[0]!).map((a) => a[0])).not.toContain("Approve")
+    expect(String(q.posts[0]!.body.message)).toMatch(/Answer it in Codehouse/)
   })
 
   it("denies with the deny code, and that code also works only once", async () => {

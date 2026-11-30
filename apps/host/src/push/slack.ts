@@ -3,7 +3,7 @@ import path from "node:path"
 import type { PendingView } from "@gatehouse/shared"
 import type { Broker } from "../broker.js"
 import type { Protector } from "../relay/protector.js"
-import { PushCodes, riskBand, SEVERE, summarise } from "./codes.js"
+import { PushCodes, riskBand, summarise } from "./codes.js"
 
 /**
  * Push notifications through Slack, outbound only. Codehouse posts each request with Approve and Deny buttons, and hears
@@ -134,7 +134,7 @@ export class SlackChannel {
       enabled: s?.enabled === true,
       hasTokens: this.#hasTokens,
       ...(s
-        ? { channel: s.channel, userId: s.userId, maxRisk: Math.min(s.maxRisk, SEVERE - 1) }
+        ? { channel: s.channel, userId: s.userId, maxRisk: s.maxRisk }
         : {}),
     }
   }

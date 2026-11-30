@@ -31,8 +31,10 @@ const MANIFEST = JSON.stringify(
 
 const LIMITS = [
   { value: 39, label: "Low risk only" },
-  { value: 69, label: "Up to moderate risk (recommended)" },
+  { value: 69, label: "Up to moderate risk" },
   { value: 84, label: "Up to high risk" },
+  // Owner, 30 Nov (ADR 0047): the channel's own limit is the only ceiling, and this is the default for a new set-up.
+  { value: 100, label: "Any risk, including Severe" },
 ]
 
 /** Slack through Socket Mode: requests posted with buttons, your tap heard over a connection this computer opens. */
@@ -42,7 +44,7 @@ export function SlackPanel() {
   const [appToken, setAppToken] = useState("")
   const [userId, setUserId] = useState("")
   const [channel, setChannel] = useState("")
-  const [maxRisk, setMaxRisk] = useState(69)
+  const [maxRisk, setMaxRisk] = useState(100)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
 
@@ -236,8 +238,8 @@ export function SlackPanel() {
       <p className="m-0 text-xs text-mut">
         {onMac("The tokens are kept encrypted on this computer with Windows' own protection,", "The tokens are kept encrypted on this Mac with a key in your login Keychain,")} never in the
         settings file. Slack can read what it carries, so a message shows only the project, tool,
-        risk and a short redacted summary. Each button works once, and Severe requests always need
-        you at the desk.
+        risk and a short redacted summary. Each button works once; Approve is offered up to the limit
+        you choose, Severe included when it is Any risk, and Deny always.
       </p>
     </form>
   )

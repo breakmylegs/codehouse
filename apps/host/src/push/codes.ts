@@ -5,9 +5,14 @@ import type { Broker } from "../broker.js"
 /**
  * Single-use answer codes for outbound push channels (ntfy, Slack), which cannot carry a passkey. Each request gets
  * its own random allow and deny codes, kept only as hashes; a code works once, for that request only, and expires
- * with the phone window. Allow is never issued above the risk limit, and never for Severe.
+ * with the phone window. Allow is issued only at or under the channel's own limit ("Approve from a notification").
+ * Owner, 30 Nov (ADR 0047, amending invariant 8): that limit is the only ceiling, so a channel set to "Any risk,
+ * including Severe" can approve a Severe request; before, Allow was never issued for Severe. Deny is always issued, and
+ * a question is never answered by a code.
  */
 export const SEVERE = 85
+/** The top of the risk scale: a channel limit of this allows every risk, Severe included. */
+export const ANY_RISK = 100
 
 const sha = (s: string) => createHash("sha256").update(s).digest()
 const newCode = () => randomBytes(24).toString("base64url")
@@ -41,8 +46,7 @@ export class PushCodes {
   /** Codes for one request. Allow only when it is a permission or plan at or under the limit. */
   issue(view: PendingView, maxRisk: number): IssuedCodes {
     const r = view.request
-    const ceiling = Math.min(maxRisk, SEVERE - 1)
-    const allow = r.kind !== "question" && r.verdict.risk <= ceiling ? newCode() : undefined
+    const allow = r.kind !== "question" && r.verdict.risk <= maxRisk ? newCode() : undefined
     const deny = newCode()
     this.#codes.set(r.id, {
       ...(allow ? { allow: sha(allow) } : {}),

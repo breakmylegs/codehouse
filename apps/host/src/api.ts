@@ -29,6 +29,7 @@ import { createHash, randomBytes } from "node:crypto"
 import { registerAttachRoutes } from "./attach-api.js"
 import { registerFilesRoutes } from "./files-api.js"
 import type { SlackSecrets, SlackStatus } from "./push/slack.js"
+import { ANY_RISK } from "./push/codes.js"
 import type { Conflict } from "./conflict-check.js"
 import type { CanaryRun } from "./canaries.js"
 import { registerSafeModeRoutes, type SafeMode } from "./safe-mode.js"
@@ -1581,7 +1582,7 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
     if (!/^[UW][A-Z0-9]{6,20}$/.test(userId))
       return bad(reply, 400, "Give your Slack member id (it starts with U).")
     const maxRisk =
-      typeof b.maxRisk === "number" ? Math.max(0, Math.min(84, Math.round(b.maxRisk))) : 69
+      typeof b.maxRisk === "number" ? Math.max(0, Math.min(ANY_RISK, Math.round(b.maxRisk))) : ANY_RISK
     if (botToken) await ctx.slack.saveSecrets({ botToken, appToken })
     await savePushPart("slack", { enabled: true, channel, userId, maxRisk })
     ctx.slack.stop()
@@ -1643,7 +1644,7 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
     }
     if (u.protocol !== "https:") return bad(reply, 400, "The ntfy server must use https.")
     const maxRisk =
-      typeof b.maxRisk === "number" ? Math.max(0, Math.min(84, Math.round(b.maxRisk))) : 69
+      typeof b.maxRisk === "number" ? Math.max(0, Math.min(ANY_RISK, Math.round(b.maxRisk))) : ANY_RISK
     const old = ctx.config().push?.ntfy
     const fresh = !old || (b.newTopics === true && !typed)
     // A server that needs a sign-in (owner, 4 Nov): an access token, or a user name and password.

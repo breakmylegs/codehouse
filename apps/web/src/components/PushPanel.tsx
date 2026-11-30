@@ -25,8 +25,10 @@ interface NtfyStatus {
 
 const LIMITS = [
   { value: 39, label: "Low risk only" },
-  { value: 69, label: "Up to moderate risk (recommended)" },
+  { value: 69, label: "Up to moderate risk" },
   { value: 84, label: "Up to high risk" },
+  // Owner, 30 Nov (ADR 0047): the channel's own limit is the only ceiling, and this is the default for a new set-up.
+  { value: 100, label: "Any risk, including Severe" },
 ]
 
 /**
@@ -36,7 +38,7 @@ const LIMITS = [
 export function PushPanel() {
   const [st, setSt] = useState<NtfyStatus>()
   const [server, setServer] = useState("https://ntfy.sh")
-  const [maxRisk, setMaxRisk] = useState(69)
+  const [maxRisk, setMaxRisk] = useState(100)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [sent, setSent] = useState<string>()
@@ -413,8 +415,9 @@ export function PushPanel() {
       <p className="m-0 text-xs text-mut">
         ntfy can read what it carries, so a notification shows only the project, the tool, the risk
         and a short summary with secrets and your redaction list removed. Each button works once,
-        for that one request, until the phone window closes. Severe requests always need you at the
-        desk. Keep the topic name private, and choose Make new topics if it gets out.
+        for that one request, until the phone window closes. Approve is offered up to the limit you
+        choose above, Severe included when it is Any risk; Deny always, and a question is answered in
+        Codehouse. Keep the topic name private, and choose Make new topics if it gets out.
       </p>
     </section>
   )

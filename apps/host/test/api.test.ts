@@ -1322,11 +1322,12 @@ describe("insights endpoints", () => {
       const on = await app.inject({
         method: "POST",
         url: "/api/push/ntfy/enable",
-        payload: { maxRisk: 99 },
+        payload: { maxRisk: 140 },
       })
       expect(on.statusCode).toBe(200)
       const first = runningConfig.push?.ntfy
-      expect(first).toMatchObject({ enabled: true, server: "https://ntfy.sh", maxRisk: 84 })
+      // Owner, 30 Nov (ADR 0047): the limit may be any risk (100), no longer capped below Severe; above 100 is 100.
+      expect(first).toMatchObject({ enabled: true, server: "https://ntfy.sh", maxRisk: 100 })
       expect(first?.topic).toMatch(/^codeh-[a-z2-9]{4}(-[a-z2-9]{4}){4}$/)
       expect(first?.topic).not.toBe(first?.replyTopic)
       expect(started).toBe(1)
@@ -1515,7 +1516,8 @@ describe("insights endpoints", () => {
         enabled: true,
         channel: "U0OWNER1",
         userId: "U0OWNER1",
-        maxRisk: 69,
+        // Owner, 30 Nov (ADR 0047): a new set-up starts at any risk, Severe included.
+        maxRisk: 100,
       })
       const file = fs.readFileSync(path.join(root, "config.json"), "utf8")
       expect(file).not.toContain("xoxb-")

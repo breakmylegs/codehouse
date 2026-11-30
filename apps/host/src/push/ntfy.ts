@@ -4,7 +4,7 @@ import path from "node:path"
 import type { PendingView } from "@gatehouse/shared"
 import type { Broker } from "../broker.js"
 import type { Protector } from "../relay/protector.js"
-import { PushCodes, riskBand, SEVERE, summarise } from "./codes.js"
+import { PushCodes, riskBand, summarise } from "./codes.js"
 
 export { summarise } from "./codes.js"
 
@@ -16,7 +16,8 @@ export { summarise } from "./codes.js"
  * What protects an answer, since ntfy cannot sign one the way the phone app's passkey does:
  *  - each request gets its own random allow and deny codes, kept here only as hashes;
  *  - a code works once, for that request only, and expires with the phone window;
- *  - allow is refused above the risk limit you set, and never offered for Severe (85 and over);
+ *  - allow is refused above the risk limit you set (owner, 30 Nov, ADR 0047: that limit is the only ceiling, and
+ *    "Any risk, including Severe" allows a Severe request too);
  *  - the notification carries a short redacted summary, never secrets (the owner chose this on 28 Oct);
  *  - answers are recorded in the audit log with the channel "push".
  */
@@ -25,7 +26,7 @@ export interface NtfySettings {
   server: string
   topic: string
   replyTopic: string
-  /** Highest risk that can be approved from a notification. Capped at 84. */
+  /** Highest risk that can be approved from a notification; 100 for any risk, Severe included. */
   maxRisk: number
   /**
    * A server that needs a sign-in (owner, 4 Nov: a user's own ntfy server asks for one): an access token, or a user
@@ -242,7 +243,7 @@ export class NtfyChannel {
     return {
       ...this.#status,
       enabled: s?.enabled === true,
-      ...(s ? { server: s.server, topic: s.topic, maxRisk: Math.min(s.maxRisk, SEVERE - 1) } : {}),
+      ...(s ? { server: s.server, topic: s.topic, maxRisk: s.maxRisk } : {}),
       ...(s && !isOwnTopic(s.topic) ? { oldStyle: true } : {}),
       ...(s?.auth ? { auth: s.auth, ...(s.user ? { user: s.user } : {}) } : {}),
     }

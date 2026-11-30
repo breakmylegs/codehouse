@@ -125,6 +125,23 @@ describe("Slack push", () => {
     expect(buttons(post.body).map((b) => b.action_id)).toEqual(["codeh_deny"])
   })
 
+  // Owner, 30 Nov (ADR 0047): with the limit at any risk, a Severe request can be approved from Slack, once.
+  it("offers Approve for Severe when its limit is any risk, and the tap counts once", async () => {
+    const t = setup({ risk: 95 })
+    t.settings.maxRisk = 100
+    expect(t.channel.status().maxRisk).toBe(100)
+    await t.channel.start()
+    await new Promise((r) => setTimeout(r, 20))
+    await t.channel.notify(t.view)
+    const [allow] = buttons(t.calls.find((c) => c.method === "chat.postMessage")!.body)
+    expect(allow?.action_id).toBe("codeh_allow")
+    t.channel.handleEnvelope(tap("U0OWNER1", allow!, "env-s"))
+    expect((await t.decision).outcome).toBe("allow")
+    t.channel.handleEnvelope(tap("U0OWNER1", allow!, "env-t"))
+    expect(t.refused.at(-1)).toMatch(/used already/)
+    t.channel.stop()
+  })
+
   it("refuses a forged button value", async () => {
     const t = setup()
     await t.channel.notify(t.view)
