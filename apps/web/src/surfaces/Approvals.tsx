@@ -6,6 +6,7 @@ import { ReviewLoadMeter } from "../components/ReviewLoad"
 import { QuickDecision } from "../components/QuickDecision"
 import { RiskBadge } from "../components/RiskBadge"
 import { SessionCode } from "../components/SessionCode"
+import { SessionTriage } from "../components/SessionTriage"
 import { age } from "../lib/format"
 import { needsYou } from "../lib/needsYou"
 import { isMac, keyLabel } from "../lib/platform-mac" // Mac fork
@@ -245,6 +246,10 @@ export function Approvals() {
               When a session needs a decision it appears here, and your phone is told at the same
               time.
             </p>
+            {/* E-006: every session, grouped by what it needs from you. */}
+            <div className="w-full max-w-[640px] justify-self-stretch text-left">
+              <SessionTriage />
+            </div>
           </div>
         )}
       </section>

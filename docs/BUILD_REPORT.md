@@ -2367,6 +2367,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### E-006 One list of every session (feat/e6-triage)
+
+- Enhancements rank 6. ADR 0041.
+- On Approvals when nothing waits: every session grouped Needs you, Ready for review (finished work you have not opened since), Working, Completed (newest 20). Up, Down, J, K move; Space peeks (Claude's last words, pull requests); Enter opens (a request on its full card); V marks reviewed. Opening a session anywhere marks it reviewed.
+- **For the owner to confirm**: no answering questions from peek yet; "ready for review" is by time, not by file changes.
+- Tests: `apps/web/test/session-triage.test.tsx`. Eight breaks, all caught.
+
 ### E-003 Your rules kept in step between your computers (feat/e3-sync)
 
 - Enhancements rank 3. ADR 0040, threat model T183.
