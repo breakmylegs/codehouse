@@ -11,6 +11,8 @@ vi.mock("../src/lib/api", () => ({
   api: vi.fn(async (method: string, url: string, body?: unknown) => {
     if (url === "/api/cnw") return { ok: true, status: 200, data: { paired: true, on: true, url: "https://192.168.1.225", state: "refused", refusal: "certificate", trust: "leaf" } }
     if (method === "GET" && url === "/api/cnw/trust-again") return { ok: true, status: 200, data: { kind: "root", root: FP } }
+    // E-003: the panel also reads whether your rules are kept in step; reading is not a change.
+    if (method === "GET" && url === "/api/sync") return { ok: true, status: 200, data: { on: false, paired: true } }
     posted.push([url, body])
     return { ok: true, status: 200, data: { paired: true, on: true, url: "https://192.168.1.225", state: "connecting", trust: "root", root: FP } }
   }),

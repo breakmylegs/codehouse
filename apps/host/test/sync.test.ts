@@ -27,7 +27,7 @@ describe("the sealed blob and what only tightens (E-003)", () => {
     expect(openPayload(syncKey(PASS), "rules", blob)).toMatchObject({ from: "PC", content: "version: 1\n" })
     expect(openPayload(syncKey("another passphrase entirely"), "rules", blob)).toBeUndefined()
     const raw = Buffer.from(blob, "base64url")
-    raw[raw.length - 1] ^= 1
+    raw.writeUInt8(raw.readUInt8(raw.length - 1) ^ 1, raw.length - 1)
     expect(openPayload(key, "rules", raw.toString("base64url"))).toBeUndefined()
     expect(openPayload(key, "prompts" as never, blob)).toBeUndefined()
   })
