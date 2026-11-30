@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react"
+import { toast } from "sonner"
 import { api } from "../lib/api"
+import { send } from "../store"
 
 /**
  * T-113: above a local page, its tabs (pages on this computer you opened beside the session, kept while the panel is
@@ -19,10 +21,31 @@ export function withTab(tabs: string[], url: string): string[] {
 
 export const portUrl = (p: Pick<Port, "port">) => `http://localhost:${p.port}/`
 
+/** A dev server the project names in .claude/launch.json. */
+export interface LaunchConfig {
+  name: string
+  command: string
+  port?: number
+}
+
 export function BrowserBar({ sessionId, url, onOpen }: { sessionId: string; url: string; onOpen: (url: string) => void }) {
   const [tabs, setTabs] = useState<string[]>([url])
   const [ports, setPorts] = useState<Port[]>()
+  const [launch, setLaunch] = useState<LaunchConfig[]>([])
   useEffect(() => setTabs((t) => withTab(t, url)), [url])
+  useEffect(() => {
+    void api<{ configs: LaunchConfig[] }>("GET", `/api/session/launch?session=${encodeURIComponent(sessionId)}`).then((r) => setLaunch(r.ok && Array.isArray(r.data?.configs) ? r.data.configs : []))
+  }, [sessionId])
+  /** Its command in the session's terminal, as if you typed it there, then its page. */
+  const start = async (c: LaunchConfig) => {
+    const r = await send({ type: "term_run", sessionId, command: c.command })
+    if (!r.ok) {
+      toast.error(r.error?.message ?? "It could not be started", { id: "launch" })
+      return
+    }
+    toast(`Started ${c.name} in the terminal.${c.port ? " Reload the page once it is ready." : ""}`, { id: "launch" })
+    if (c.port) onOpen(portUrl({ port: c.port }))
+  }
   const look = () =>
     void api<{ ports: Port[] }>("GET", `/api/session/ports?session=${encodeURIComponent(sessionId)}`).then((r) => setPorts(r.ok && r.data ? r.data.ports : []))
   useEffect(look, [sessionId])
@@ -68,6 +91,17 @@ export function BrowserBar({ sessionId, url, onOpen }: { sessionId: string; url:
           Look again
         </button>
       </div>
+      {launch.length ? (
+        <div className="flex flex-wrap items-center gap-1 text-mut">
+          <span>Dev servers in .claude/launch.json:</span>
+          {launch.map((c) => (
+            <button key={c.name} type="button" className="btn !min-h-7" title={`Runs in the terminal: ${c.command}`} onClick={() => void start(c)}>
+              Start {c.name}
+              <span className="mono text-mut"> {c.command}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   )
 }

@@ -2367,6 +2367,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### B5 Dev servers from .claude/launch.json (feat/dev-servers)
+
+- Owner, 30 Nov, the first half of item 15 of the Claude Code comparison. The browser panel of a local page lists the dev servers the project names in `.claude/launch.json` (each configuration's name, `runtimeExecutable` and `runtimeArgs` or `command`, and `port`), each showing the command it runs. **Start** sends that command to the session's terminal as your own (`term_run`), where you see it run and Stop or the kill switch ends it, then opens its page when it names a port.
+- The file is read tolerantly (`apps/host/src/launch-config.ts`): comments and trailing commas are allowed; a configuration with no command, a command over several lines or longer than 1,000 characters, and a port out of range are left out. At most 20, from a file of at most 64 KB. Read through `/api/session/launch`, nothing runs until you press Start. The format is the one Claude Code's desktop uses as far as known; it was not checked against Anthropic's documentation here.
+- Tests: `apps/host/test/launch-config.test.ts`, `apps/web/test/dev-servers.test.tsx`. Break: a command over several lines let through, caught.
+
 ### B4 Code intelligence for Claude (feat/code-intel)
 
 - Owner, 30 Nov, item 12 of the Claude Code comparison. A coding session's Companion offers `code_intel`, read only: where the name at a line and column is defined, every place it is used, its type and documentation, or the errors and warnings in a file. TypeScript and JavaScript from TypeScript's own language service, always; other languages from a language server you named in Settings (G34). Claude Code's own LSP tool needs LSP plugins, which the marketplace refuses, so this is Codehouse's.

@@ -1,4 +1,5 @@
 import { changeSize, reviewMinutes } from "@gatehouse/shared/contracts"
+import { readLaunch } from "./launch-config.js"
 import { remoteOf } from "./remote-context.js"
 import { RememberFor } from "@gatehouse/shared/ws-protocol"
 import { listDevices, screenshot } from "./devices-panel.js"
@@ -980,6 +981,15 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
     const id = String((req.query as { session?: string }).session ?? "")
     if (!ctx.sessionCwd?.(id)) return reply.code(404).send({ error: "That session is not running." })
     return { ports: ctx.sessionPorts ? await ctx.sessionPorts(id) : [] }
+  })
+
+  // The dev servers the project names in .claude/launch.json, for its browser panel. Read only; Start runs one in the
+  // session's terminal as your own command.
+  app.get("/api/session/launch", async (req, reply) => {
+    const id = String((req.query as { session?: string }).session ?? "")
+    const cwd = ctx.sessionCwd?.(id)
+    if (!cwd) return reply.code(404).send({ error: "That session is not running." })
+    return { configs: readLaunch(cwd) }
   })
 
   // T-004: the coding agents on the PATH and the model runtimes answering on this computer, for the welcome.
