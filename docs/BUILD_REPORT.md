@@ -2367,6 +2367,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### E-004 Pinning the tools of a server you built (feat/e4-mcp-pin)
+
+- Enhancements rank 4 (the MCP "rug pull"). ADR 0038, threat model T182.
+- The first start records a SHA-256 fingerprint of the tools' names, titles, descriptions, input schemas and hints (`pinnedTools` in mcp-servers.json, added). A later start with different ones keeps running but shows sessions no tools and refuses every call, saying why; the MCP page lists the tools it now offers with **Trust these tools** (`POST /api/mcp-servers/:name/trust`, recorded first, refused through Neighbourhood Watch). A first pin that cannot be saved holds it too.
+- **For the owner to confirm**: a builder session's own edits hold the server too (trust once after changing its tools); only servers built in Codehouse are pinned, since other MCP servers reach a session through Claude Code itself.
+- Tests: `apps/host/test/mcp-builder.test.ts` (pin, hold and trust; the fingerprint). Eleven breaks, all caught.
+
 ### E-001 The deferred-execution guard (feat/e1-deferred-exec)
 
 - Owner, 29 Nov: research 50 enhancements and build them (`docs/plan/enhancements-50.md`, rank 1). ADR 0036, threat model T181.

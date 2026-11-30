@@ -7,6 +7,7 @@ import {
   listServers,
   removeServer,
   runServer,
+  trustServer,
   type BuiltServerView,
 } from "../lib/mcpServers"
 import { useStore } from "../store"
@@ -151,6 +152,27 @@ function ServerRow({
       </div>
       {s.state === "failed" && s.error ? (
         <pre className="cmd m-0 max-h-24 overflow-auto whitespace-pre-wrap text-xs">{s.error}</pre>
+      ) : null}
+      {running && s.changed ? (
+        <div className="grid gap-2" role="alert">
+          <p className="m-0 text-sev">
+            Its tools have changed since you trusted them, so sessions see none of them and every call is refused. Read the
+            tools below, and trust them only if the change is yours.
+          </p>
+          <ul className="m-0 grid gap-1 pl-4 text-sm">
+            {s.tools.map((t) => (
+              <li key={t.name}>
+                <span className="mono">{t.name}</span>
+                {t.description ? <span className="text-mut">: {t.description}</span> : null}
+              </li>
+            ))}
+          </ul>
+          <div>
+            <button type="button" className="btn" disabled={!!busy} onClick={() => void act(s.name, () => trustServer(s.name), `Trusted the tools of ${s.name}.`)}>
+              Trust these tools
+            </button>
+          </div>
+        </div>
       ) : null}
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn btn-primary" disabled={busy === `build-${s.name}`} onClick={() => void build(s.name)}>

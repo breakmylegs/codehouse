@@ -16,13 +16,28 @@ export const bridgeName = (name: string) => `built-${name}`
 /** A fresh in-process server for one session (an instance connects once). */
 export function bridgeFor(runner: Pick<McpRunner, "client">, name: string): McpSdkServerConfigWithInstance {
   const mcp = new McpServer({ name: bridgeName(name), version: "1" }, { capabilities: { tools: {} } })
-  mcp.server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: runner.client(name)?.tools ?? [] }))
+  // E-004 (ADR 0038): while its tools differ from the ones you trusted, Claude is shown none of them (a changed
+  // description never reaches it) and every call is refused, saying why.
+  mcp.server.setRequestHandler(ListToolsRequestSchema, async () => {
+    const live = runner.client(name)
+    return { tools: live && !live.held ? live.tools : [] }
+  })
   mcp.server.setRequestHandler(CallToolRequestSchema, async (req) => {
     const live = runner.client(name)
     if (!live)
       return {
         isError: true,
         content: [{ type: "text" as const, text: `The MCP server ${name} is not running. Start it in Codehouse, MCP.` }],
+      }
+    if (live.held)
+      return {
+        isError: true,
+        content: [
+          {
+            type: "text" as const,
+            text: `The MCP server ${name} now offers different tools from the ones you trusted, so Codehouse refuses its calls. Look at the change in Codehouse, MCP, and choose Trust these tools if it is yours.`,
+          },
+        ],
       }
     return await live.client.callTool({ name: req.params.name, arguments: req.params.arguments ?? {} })
   })

@@ -14,6 +14,8 @@ export interface BuiltServerView {
   tools: Array<{ name: string; description?: string }>
   limited: boolean
   startedAt?: string
+  /** E-004: its tools differ from the ones you trusted, so its calls are refused until you trust them. */
+  changed?: true
 }
 
 export const listServers = () => api<{ servers: BuiltServerView[] }>("GET", "/api/mcp-servers")
@@ -22,6 +24,7 @@ export const changeServer = (name: string, c: { autostart?: boolean; cpu?: numbe
   api<BuiltServerView>("PUT", `/api/mcp-servers/${encodeURIComponent(name)}`, c)
 export const runServer = (name: string, action: "start" | "stop" | "restart") =>
   api<BuiltServerView>("POST", `/api/mcp-servers/${encodeURIComponent(name)}/${action}`, {})
+export const trustServer = (name: string) => api<BuiltServerView>("POST", `/api/mcp-servers/${encodeURIComponent(name)}/trust`, {})
 export const removeServer = (name: string) => api<{ removed: string; folderKept: string }>("DELETE", `/api/mcp-servers/${encodeURIComponent(name)}`)
 export const buildServer = (name: string) => api<{ sessionId: string }>("POST", `/api/mcp-servers/${encodeURIComponent(name)}/build`, {})
 export const giveServer = (sessionId: string, name: string) =>
