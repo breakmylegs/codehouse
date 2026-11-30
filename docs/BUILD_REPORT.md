@@ -2367,6 +2367,15 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### O64 Dead and stale CNW pairings (feat/o64-pairings)
+
+- Owner, 30 Nov. ADR 0046, threat model T185. CNW 1.5.0 (protocol unchanged, 2).
+- Remove is on the Board too (owner and admin, signed in), its confirm naming the pairing by paired date and last seen. Removal (`removePairing`) takes the pairing out of the list every handshake, certificate refusal and sync request checks, closes its connection (4403) and its watchers (4404), drops only what its id owns (history, refusal, push codes, budgets for it, people's and invitations' lists), and is recorded (`computer-removed`: who, id, name, paired date, last seen). Before, removal recorded nothing and left watchers open.
+- Board and You show "Paired <date>", "Last seen <time>" or "Never connected" (kept with the pairing now, not only in memory), and "Newer pairing exists" on the older of two pairings of the same computer. Codehouse sends a machine identity at pairing (`machine-id` in its data folder); without one, pairings are matched by name.
+- Stale pairings (never connected while a newer pairing of the same computer has) are removed by themselves after 7 days, a Server setting (Old pairings) on by default, recorded as by Neighbourhood Watch.
+- **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
+- Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
+
 ### O63 Ten-minute summaries off unless switched on (feat/e11-profiles)
 
 - Owner, 30 Nov. ADR 0045.

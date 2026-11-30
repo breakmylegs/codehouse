@@ -21,6 +21,11 @@ export interface Computer {
   pairedAt: string
   /** Uplift phase 5: tags you give it, to group computers on the board. */
   tags?: string[]
+  /** O64: when this pairing first and last connected (absent: never). */
+  firstSeenAt?: string
+  lastSeenAt?: string
+  /** O64: the machine's own identity, from a Codehouse that sends one at pairing, to tell its pairings apart. */
+  machine?: string
 }
 
 const hashOf = (code: string) => crypto.createHash("sha256").update(code.replace(/[\s-]/g, "").toUpperCase()).digest("hex")

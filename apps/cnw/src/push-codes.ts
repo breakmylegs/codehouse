@@ -57,6 +57,11 @@ export class PushCodes {
     return this.#codes.size
   }
 
+  /** O64: a removed pairing's codes go with it; no other pairing's are touched. */
+  forgetComputer(computer: string): void {
+    for (const [h, c] of this.#codes) if (c.computer === computer) this.#codes.delete(h)
+  }
+
   #sweep(): void {
     const t = this.#now()
     for (const [h, c] of this.#codes) if (c.until <= t) this.#codes.delete(h)

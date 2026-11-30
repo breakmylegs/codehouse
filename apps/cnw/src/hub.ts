@@ -1,6 +1,7 @@
 import crypto from "node:crypto"
 import type { Computer } from "./pairing.js"
 import { verifyChallenge } from "./pairing.js"
+import { newerOf, staleSince } from "./pairings.js"
 
 /**
  * The hub (O41): each paired computer keeps one connection open to CNW, and each browser tab watching a computer has
@@ -88,13 +89,29 @@ export class Hub {
   /** caddy's root certificate (public), for a computer pinned on an old leaf to move to; undefined when there is none. */
   readonly #ca: () => string | undefined
 
+  /** O64: told when a pairing is seen (it connects, or speaks), at most every few minutes, so it can be kept. */
+  readonly #seen: (id: string, at: number) => void
+  readonly #lastKept = new Map<string, number>()
+
   constructor(
     readonly computers: () => Computer[],
     now: () => number = Date.now,
     ca: () => string | undefined = () => undefined,
+    seen: (id: string, at: number) => void = () => undefined,
   ) {
     this.#now = now
     this.#ca = ca
+    this.#seen = seen
+  }
+
+  /** How often a connected pairing's last-seen time is kept. */
+  static readonly KEEP_SEEN_MS = 5 * 60_000
+
+  #keepSeen(id: string, force = false): void {
+    const t = this.#now()
+    if (!force && t - (this.#lastKept.get(id) ?? 0) < Hub.KEEP_SEEN_MS) return
+    this.#lastKept.set(id, t)
+    this.#seen(id, t)
   }
 
   /** A computer has connected: it is sent a challenge to sign. */
@@ -137,6 +154,7 @@ export class Hub {
       this.#agents.set(computer.id, { socket, computer, ...(m.version ? { version: String(m.version).slice(0, 40) } : {}), ...(needsUpdate ? { needsUpdate } : {}), connectedAt: t, lastSeen: t })
       this.#note(computer.id, "connected")
       this.#refused.delete(computer.id)
+      this.#keepSeen(computer.id, true)
       // ADR 0020: the root, so a computer pinned on an old leaf certificate can move to it (it checks it first).
       const ca = this.#ca()
       socket.send(JSON.stringify({ type: "welcome", protocol: PROTOCOL, ...(ca ? { ca } : {}) }))
@@ -149,6 +167,7 @@ export class Hub {
     }
     const [id, agent] = known
     agent.lastSeen = this.#now()
+    this.#keepSeen(id)
     if (m.type === "part") {
       const whole = this.#assemble(socket, m as unknown as { id?: unknown; n?: unknown; of?: unknown; data?: unknown })
       if (whole === "refused") return void socket.close(1009, "message too large")
@@ -217,6 +236,7 @@ export class Hub {
       if (a.socket === socket) {
         this.#agents.delete(id)
         this.#note(id, "dropped")
+        this.#keepSeen(id, true)
         this.#broadcast(id, { type: "computer_online", online: false })
       }
   }
@@ -282,17 +302,57 @@ export class Hub {
   }
 
   /** Each paired computer, and whether it is connected now. */
-  status(): Array<{ id: string; label: string; tags?: string[]; online: boolean; version?: string; lastSeen?: number; needsUpdate?: "cnw" | "codehouse"; refused?: { at: number; reason: "certificate" } }> {
-    return this.computers().map((c) => {
+  status(): Array<{
+    id: string
+    label: string
+    tags?: string[]
+    online: boolean
+    version?: string
+    lastSeen?: number
+    needsUpdate?: "cnw" | "codehouse"
+    refused?: { at: number; reason: "certificate" }
+    /** O64: when it was paired, and whether another pairing of the same computer was made after it. */
+    pairedAt?: string
+    newer?: true
+    /** O64: it has never connected while a newer pairing of the same computer has: since then. */
+    staleSince?: number
+  }> {
+    const all = this.computers()
+    return all.map((c) => {
       const a = this.#agents.get(c.id)
-      return { id: c.id, label: c.label, ...(c.tags?.length ? { tags: c.tags } : {}), online: Boolean(a), ...(a?.version ? { version: a.version } : {}), ...(a ? { lastSeen: a.lastSeen } : {}), ...(a?.needsUpdate ? { needsUpdate: a.needsUpdate } : {}), ...(!a && this.#refused.has(c.id) ? { refused: this.#refused.get(c.id)! } : {}) }
+      // Last seen: now while connected, else as kept (O64), so a pairing that dropped still says when.
+      const kept = c.lastSeenAt ? Date.parse(c.lastSeenAt) : undefined
+      const lastSeen = a?.lastSeen ?? kept
+      const stale = staleSince(c, all, this.#now(), 1)
+      return {
+        id: c.id,
+        label: c.label,
+        ...(c.tags?.length ? { tags: c.tags } : {}),
+        online: Boolean(a),
+        ...(a?.version ? { version: a.version } : {}),
+        ...(lastSeen !== undefined && !Number.isNaN(lastSeen) ? { lastSeen } : {}),
+        ...(a?.needsUpdate ? { needsUpdate: a.needsUpdate } : {}),
+        ...(!a && this.#refused.has(c.id) ? { refused: this.#refused.get(c.id)! } : {}),
+        pairedAt: c.pairedAt,
+        ...(newerOf(c, all) ? { newer: true as const } : {}),
+        ...(stale ? { staleSince: stale.since } : {}),
+      }
     })
   }
 
-  /** A removed computer is disconnected at once. */
+  /**
+   * A removed pairing is disconnected at once, and so is every tab watching it (O64); what the hub held for it (its
+   * connection history, a certificate refusal, when it was last kept) goes with it. Nothing of another pairing is
+   * touched: everything here is keyed by the pairing's own id.
+   */
   forget(computerId: string): void {
     this.#agents.get(computerId)?.socket.close(4403, "removed")
     this.#agents.delete(computerId)
+    for (const w of this.#watchers.get(computerId) ?? []) w.socket.close(4404, "removed")
+    this.#watchers.delete(computerId)
+    this.#history.delete(computerId)
+    this.#refused.delete(computerId)
+    this.#lastKept.delete(computerId)
   }
 
   #broadcast(computerId: string, msg: unknown): void {

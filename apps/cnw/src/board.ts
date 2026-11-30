@@ -75,6 +75,10 @@ export interface BoardRow {
   safeMode?: boolean
   /** Why there is nothing more: offline, or it did not answer. */
   note?: string
+  /** O64: when this pairing was made; another pairing of the same computer was made after it; never connected while a newer one has, since. */
+  pairedAt?: string
+  newer?: true
+  staleSince?: number
 }
 
 /** O56: one session as the fleet view shows it, from the computer's own SessionInfo; anything unexpected left out. */

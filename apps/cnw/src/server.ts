@@ -13,6 +13,7 @@ import { parseRange, type Range } from "./allowlist.js"
 import { Hub, PROTOCOL } from "./hub.js"
 import { FRESH_MS, order, SEVERE_RISK, summarise, type BoardRow } from "./board.js"
 import { checkPublicKey, newCode, redeem, type Computer, type PendingCode } from "./pairing.js"
+import { duePairings, readStale } from "./pairings.js"
 import { hashPassword, verifyPassword } from "./passwords.js"
 import { JsonStore } from "./store.js"
 import { registerSyncRoutes } from "./sync.js"
@@ -151,7 +152,13 @@ export async function createCnw(o: CnwOptions) {
       return undefined
     }
   }
-  const hub = new Hub(() => paired.read().computers, o.now, caddyRoot)
+  // O64: when each pairing first and last connected is kept with it, by its own id.
+  const keepSeen = (id: string, at: number) =>
+    paired.update((p) => ({
+      ...p,
+      computers: p.computers.map((c) => (c.id === id ? { ...c, ...(c.firstSeenAt ? {} : { firstSeenAt: new Date(at).toISOString() }), lastSeenAt: new Date(at).toISOString() } : c)),
+    }))
+  const hub = new Hub(() => paired.read().computers, o.now, caddyRoot, keepSeen)
   const origin = new URL(o.publicUrl).origin
   const rpId = new URL(o.publicUrl).hostname
 
@@ -569,7 +576,21 @@ export async function createCnw(o: CnwOptions) {
   // most every few seconds; an offline one keeps only its last seen.
   const boardCache = new Map<string, { at: number; row: BoardRow }>()
   const rowOf = async (c: ReturnType<Hub["status"]>[number], user: string, signedIn: boolean): Promise<BoardRow> => {
-    const base: BoardRow = { id: c.id, label: c.label, ...(c.tags?.length ? { tags: c.tags } : {}), online: c.online, waiting: [], ...(c.lastSeen ? { lastSeen: c.lastSeen } : {}), ...(c.version ? { version: c.version } : {}), ...(c.needsUpdate ? { needsUpdate: c.needsUpdate } : {}), ...(c.refused ? { refused: c.refused } : {}) }
+    const base: BoardRow = {
+      id: c.id,
+      label: c.label,
+      ...(c.tags?.length ? { tags: c.tags } : {}),
+      online: c.online,
+      waiting: [],
+      ...(c.lastSeen ? { lastSeen: c.lastSeen } : {}),
+      ...(c.version ? { version: c.version } : {}),
+      ...(c.needsUpdate ? { needsUpdate: c.needsUpdate } : {}),
+      ...(c.refused ? { refused: c.refused } : {}),
+      // O64: to tell same-name pairings apart.
+      ...(c.pairedAt ? { pairedAt: c.pairedAt } : {}),
+      ...(c.newer ? { newer: true as const } : {}),
+      ...(c.staleSince ? { staleSince: c.staleSince } : {}),
+    }
     if (!c.online) return { ...base, note: "Not connected." }
     const t = (o.now ?? Date.now)()
     const hit = boardCache.get(c.id)
@@ -1567,13 +1588,56 @@ export async function createCnw(o: CnwOptions) {
     paired.update((p) => ({ ...p, pending: [...p.pending, pending].slice(-10) }))
     return { code, expiresInMinutes: 10 }
   })
-  app.delete("/api/computers/:id", async (req, reply) => {
-    if (!need(req, reply, "unpair")) return
-    const id = (req.params as { id: string }).id
-    paired.update((p) => ({ ...p, computers: p.computers.filter((c) => c.id !== id) }))
+  /**
+   * O64 (ADR 0046): removing a pairing revokes it everywhere at once, since every place a computer proves itself (its
+   * connection's handshake, a certificate refusal, the sync box) looks it up in the paired list: its connection and
+   * every tab watching it are closed. What that pairing alone owns goes, by its id: its board state, its push codes,
+   * budgets set for it, and its place in people's and invitations' lists. Another pairing of the same computer, and
+   * history kept by another pairing's id, are not touched. Recorded with who, the id, the name and the paired date.
+   */
+  const removePairing = (id: string, by: string, why: string): Computer | undefined => {
+    const c = paired.read().computers.find((x) => x.id === id)
+    if (!c) return undefined
+    paired.update((p) => ({ ...p, computers: p.computers.filter((x) => x.id !== id) }))
     hub.forget(id)
-    log(`Computer removed: ${id}`)
+    pushCodes.forgetComputer(id)
+    budgetStore.update((f) => ({ ...f, budgets: f.budgets.filter((b) => b.scope !== `computer:${id}`) }))
+    const without = (list: string[] | undefined) => (list ? list.filter((x) => x !== id) : list)
+    users.update((u) => ({ ...u, users: u.users.map((x) => (x.computers ? { ...x, computers: without(x.computers)! } : x)) }))
+    invites.update((v) => ({ ...v, invites: v.invites.map((i) => (i.computers ? { ...i, computers: without(i.computers)! } : i)) }))
+    record(by, "computer-removed", `${c.label} (pairing ${c.id}, paired ${c.pairedAt}${c.lastSeenAt ? `, last seen ${c.lastSeenAt}` : ", never connected"})${why ? `: ${why}` : ""}`)
+    log(`Computer removed by ${by}: ${c.label} (${c.id})`)
+    return c
+  }
+  app.delete("/api/computers/:id", async (req, reply) => {
+    const a = need(req, reply, "unpair")
+    if (!a) return
+    const id = (req.params as { id: string }).id
+    if (!removePairing(id, a.kind === "user" ? a.user : "allowed network", "")) return reply.code(404).send({ error: "There is no such pairing." })
     return { ok: true }
+  })
+
+  // O64: a pairing that never connected while a newer one of the same computer has is removed by itself after the
+  // days set here (on, 7 days, unless changed), recorded in the audit log.
+  const staleStore = new JsonStore<{ setting?: unknown }>(o.dataDir, "stale-pairings", () => ({}))
+  const staleLook = () => {
+    const s = readStale(staleStore.read().setting)
+    for (const c of duePairings(paired.read().computers, (o.now ?? Date.now)(), s))
+      removePairing(c.id, "Neighbourhood Watch", `never connected, and a newer pairing of the same computer has connected for ${s.days} days`)
+  }
+  const staleTimer = setInterval(() => staleLook(), 60 * 60_000)
+  staleTimer.unref()
+  app.addHook("onClose", async () => clearInterval(staleTimer))
+  app.get("/api/server/pairings", async (req, reply) => (need(req, reply, "server") ? readStale(staleStore.read().setting) : undefined))
+  app.put("/api/server/pairings", async (req, reply) => {
+    const a = need(req, reply, "server")
+    if (!a || a.kind !== "user") return a ? reply.code(401).send({ error: "Sign in first." }) : undefined
+    const b = z.object({ on: z.boolean(), days: z.number().int().min(1).max(365) }).safeParse(req.body)
+    if (!b.success) return reply.code(422).send({ error: "On or off, and 1 to 365 days." })
+    staleStore.write({ setting: b.data })
+    record(a.user, "stale-pairings-setting", b.data.on ? `on, after ${b.data.days} days` : "off")
+    staleLook()
+    return readStale(staleStore.read().setting)
   })
 
   // Update: the updater service (the only part that reaches Docker) fetches the signed release and rebuilds CNW.
@@ -1604,7 +1668,10 @@ export async function createCnw(o: CnwOptions) {
 
   // A computer pairs with a code and its public key; no session needed, the code is the proof.
   app.post("/agent/pair", async (req, reply) => {
-    const b = z.object({ code: z.string().max(20), publicKey: z.string().max(200), label: z.string().max(60).optional() }).safeParse(req.body)
+    // O64: a Codehouse that has one sends its machine's identity, to tell this pairing from its others.
+    const b = z
+      .object({ code: z.string().max(20), publicKey: z.string().max(200), label: z.string().max(60).optional(), machine: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).optional() })
+      .safeParse(req.body)
     if (!b.success) return reply.code(422).send({ error: "A code and a public key." })
     const key = checkPublicKey(b.data.publicKey)
     if (!key) return reply.code(422).send({ error: "That is not an Ed25519 public key." })
@@ -1616,7 +1683,13 @@ export async function createCnw(o: CnwOptions) {
       paired.update((p) => ({ ...p, pending: r.pending }))
       return reply.code(403).send({ error: "That code is not right, or it has expired." })
     }
-    const computer: Computer = { id: crypto.randomUUID(), label: b.data.label || r.match.label, publicKey: key, pairedAt: new Date().toISOString() }
+    const computer: Computer = {
+      id: crypto.randomUUID(),
+      label: b.data.label || r.match.label,
+      publicKey: key,
+      pairedAt: new Date((o.now ?? Date.now)()).toISOString(),
+      ...(b.data.machine ? { machine: b.data.machine } : {}),
+    }
     paired.update((p) => ({ computers: [...p.computers, computer], pending: r.pending }))
     log(`Computer paired: ${computer.label}`)
     return { computer: computer.id }
@@ -1742,5 +1815,5 @@ export async function createCnw(o: CnwOptions) {
   if (fs.existsSync(path.join(web, "index.html")))
     await app.register(fastifyStatic, { root: web, prefix: "/app/", decorateReply: false, index: ["index.html"] })
 
-  return { app, hub, pushLook, budgetLook, digestLook, offsiteRun }
+  return { app, hub, pushLook, budgetLook, digestLook, offsiteRun, staleLook }
 }
