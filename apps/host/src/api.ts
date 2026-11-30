@@ -29,7 +29,7 @@ import { createHash, randomBytes } from "node:crypto"
 import { registerAttachRoutes } from "./attach-api.js"
 import { registerFilesRoutes } from "./files-api.js"
 import type { SlackSecrets, SlackStatus } from "./push/slack.js"
-import { ANY_RISK } from "./push/codes.js"
+import { ANY_RISK, keptLimit } from "./push/codes.js"
 import type { Conflict } from "./conflict-check.js"
 import type { CanaryRun } from "./canaries.js"
 import { registerSafeModeRoutes, type SafeMode } from "./safe-mode.js"
@@ -1584,7 +1584,8 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
     const maxRisk =
       typeof b.maxRisk === "number" ? Math.max(0, Math.min(ANY_RISK, Math.round(b.maxRisk))) : ANY_RISK
     if (botToken) await ctx.slack.saveSecrets({ botToken, appToken })
-    await savePushPart("slack", { enabled: true, channel, userId, maxRisk })
+    // ADR 0047: any risk is kept as anyRisk beside a maxRisk an older copy can read (keptLimit).
+    await savePushPart("slack", { enabled: true, channel, userId, ...keptLimit(maxRisk) })
     ctx.slack.stop()
     await ctx.slack.start()
     await auditPush("push_slack_enabled", {
@@ -1676,7 +1677,8 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
       server: u.origin,
       topic: typed ?? (fresh ? randomTopic() : old.topic),
       replyTopic: fresh ? randomTopic() : old.replyTopic,
-      maxRisk,
+      // ADR 0047: any risk is kept as anyRisk beside a maxRisk an older copy can read (keptLimit).
+      ...keptLimit(maxRisk),
       ...(auth ? { auth } : {}),
       ...(auth === "basic" ? { user } : {}),
     }

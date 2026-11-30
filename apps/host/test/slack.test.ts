@@ -128,7 +128,9 @@ describe("Slack push", () => {
   // Owner, 30 Nov (ADR 0047): with the limit at any risk, a Severe request can be approved from Slack, once.
   it("offers Approve for Severe when its limit is any risk, and the tap counts once", async () => {
     const t = setup({ risk: 95 })
-    t.settings.maxRisk = 100
+    // As the settings file keeps it (ADR 0047): maxRisk at most 84, and anyRisk.
+    t.settings.maxRisk = 84
+    t.settings.anyRisk = true
     expect(t.channel.status().maxRisk).toBe(100)
     await t.channel.start()
     await new Promise((r) => setTimeout(r, 20))

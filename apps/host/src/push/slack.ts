@@ -3,7 +3,7 @@ import path from "node:path"
 import type { PendingView } from "@gatehouse/shared"
 import type { Broker } from "../broker.js"
 import type { Protector } from "../relay/protector.js"
-import { PushCodes, riskBand, summarise } from "./codes.js"
+import { limitOf, PushCodes, riskBand, summarise } from "./codes.js"
 
 /**
  * Push notifications through Slack, outbound only. Codehouse posts each request with Approve and Deny buttons, and hears
@@ -17,7 +17,9 @@ export interface SlackSettings {
   channel: string
   /** Your Slack member id. Taps by anyone else are refused. */
   userId: string
+  /** Highest risk that can be approved from Slack, at most 84 as kept; anyRisk for any risk, Severe included. */
   maxRisk: number
+  anyRisk?: boolean
 }
 
 export interface SlackSecrets {
@@ -134,7 +136,7 @@ export class SlackChannel {
       enabled: s?.enabled === true,
       hasTokens: this.#hasTokens,
       ...(s
-        ? { channel: s.channel, userId: s.userId, maxRisk: s.maxRisk }
+        ? { channel: s.channel, userId: s.userId, maxRisk: limitOf(s) }
         : {}),
     }
   }
@@ -198,7 +200,7 @@ export class SlackChannel {
     const secrets = await this.#d.secrets()
     if (!s?.enabled || !secrets) return
     const r = view.request
-    const { allow, deny } = this.#codes.issue(view, s.maxRisk)
+    const { allow, deny } = this.#codes.issue(view, limitOf(s))
     const text = this.#d.redact(
       `Codehouse: ${r.project} needs you. ${r.toolName}: ${summarise(view, this.#d.redact)} Risk ${r.verdict.risk} ${riskBand(r.verdict.risk)}, rule ${r.verdict.ruleId}.`,
     )

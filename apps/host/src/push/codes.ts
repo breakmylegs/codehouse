@@ -14,6 +14,14 @@ export const SEVERE = 85
 /** The top of the risk scale: a channel limit of this allows every risk, Severe included. */
 export const ANY_RISK = 100
 
+/**
+ * A channel's limit as kept: maxRisk stays at most 84 in the settings file, which an older copy reads too (an invalid
+ * file would stop it starting), and anyRisk, added, says any risk. An older copy keeps anyRisk and stops at High.
+ */
+export const limitOf = (s: { maxRisk: number; anyRisk?: boolean }): number => (s.anyRisk ? ANY_RISK : s.maxRisk)
+/** A limit chosen in Settings (0 to 100), as kept. */
+export const keptLimit = (risk: number): { maxRisk: number; anyRisk?: true } => (risk >= SEVERE ? { maxRisk: SEVERE - 1, anyRisk: true } : { maxRisk: risk })
+
 const sha = (s: string) => createHash("sha256").update(s).digest()
 const newCode = () => randomBytes(24).toString("base64url")
 

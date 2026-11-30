@@ -334,6 +334,8 @@ function build(loose: boolean) {
         topic: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
         replyTopic: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
         maxRisk: z.number().int().min(0).max(84),
+        /** ADR 0047: any risk, Severe included. Added, so an older copy keeps it and stops at maxRisk (at most High). */
+        anyRisk: z.boolean().optional(),
         /** A server that needs a sign-in: which kind, and the user name. The token or password is sealed apart. */
         auth: z.enum(["token", "basic"]).optional(),
         user: z.string().max(120).optional(),
@@ -344,6 +346,8 @@ function build(loose: boolean) {
         channel: z.string().regex(/^[A-Z0-9]{6,20}$/),
         userId: z.string().regex(/^[UW][A-Z0-9]{6,20}$/),
         maxRisk: z.number().int().min(0).max(84),
+        /** ADR 0047: any risk, Severe included. Added, so an older copy keeps it and stops at maxRisk (at most High). */
+        anyRisk: z.boolean().optional(),
       }).optional(),
     }).optional(),
     /** The phone Relay run inside Codehouse, started again each time Codehouse starts while enabled. */

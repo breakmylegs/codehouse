@@ -23,6 +23,7 @@ function setup(
   opts: {
     risk?: number
     maxRisk?: number
+    anyRisk?: boolean
     command?: string
     kind?: "permission" | "question"
   } = {},
@@ -35,6 +36,7 @@ function setup(
     topic: randomTopic(),
     replyTopic: randomTopic(),
     maxRisk: opts.maxRisk ?? 69,
+    ...(opts.anyRisk ? { anyRisk: true } : {}),
   }
   let now = 1_000_000
   const fetchImpl = (async (url: string, init?: RequestInit) => {
@@ -142,7 +144,8 @@ describe("ntfy push", () => {
       expect(String(t.posts[0]!.body.message)).toMatch(/decide in Codehouse/)
       expect(t.channel.status().maxRisk).toBe(maxRisk)
     }
-    const t = setup({ risk: 95, maxRisk: 100 })
+    // As the settings file keeps it (ADR 0047): maxRisk at most 84, and anyRisk.
+    const t = setup({ risk: 95, maxRisk: 84, anyRisk: true })
     await t.channel.notify(t.view)
     const offered = bodies(t.posts[0]!)
     expect(offered.map((a) => a[0])).toEqual(["Approve", "Deny"])
@@ -152,7 +155,7 @@ describe("ntfy push", () => {
     // Still single use.
     expect(t.channel.handleReply(offered[0]![1])).toBe("refused")
     // A question is never answered by a code, whatever the limit: it is answered in Codehouse.
-    const q = setup({ kind: "question", risk: 10, maxRisk: 100 })
+    const q = setup({ kind: "question", risk: 10, maxRisk: 84, anyRisk: true })
     await q.channel.notify(q.view)
     expect(bodies(q.posts[0]!).map((a) => a[0])).not.toContain("Approve")
     expect(String(q.posts[0]!.body.message)).toMatch(/Answer it in Codehouse/)

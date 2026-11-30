@@ -27,7 +27,7 @@ beforeAll(async () => {
       if (url === "/api/me") return json({ access: "user", user: "ana@example.com", email: "ana@example.com", role: "owner", csrf: "t", passkeys: true })
       if (url === "/api/board")
         return json({
-          board: [{ id: "c1", label: "Laptop", tags: ["work"], online: true, sessions: { total: 1, working: 0, waiting: 1 }, waiting: [{ computer: "c1", computerLabel: "Laptop", requestId: "r1", tool: "Bash", project: "billing", risk: 40, since: new Date().toISOString() }] }],
+          board: [{ id: "c1", label: "Laptop", tags: ["work"], online: true, pairedAt: "2026-11-01T10:00:00.000Z", sessions: { total: 1, working: 0, waiting: 1 }, waiting: [{ computer: "c1", computerLabel: "Laptop", requestId: "r1", tool: "Bash", project: "billing", risk: 40, since: new Date().toISOString() }] }],
           inbox: [{ computer: "c1", computerLabel: "Laptop", requestId: "r1", tool: "Bash", project: "billing", risk: 40, since: new Date().toISOString() }],
         })
       return json({})
@@ -56,11 +56,18 @@ describe("CNW's page", () => {
     expect(document.getElementById("needs")!.classList.contains("on")).toBe(true)
   })
 
+  // O64: Remove is on the Board too, and both name the pairing (its paired date), so two of one name are told apart.
+  it("offers Remove on the Board, naming the pairing", () => {
+    const b = document.querySelector<HTMLButtonElement>('main button[aria-label^="Remove the pairing Laptop"]')
+    expect(b).not.toBeNull()
+    expect(b!.getAttribute("aria-label")).toMatch(/Paired /)
+  })
+
   it("asks before removing a computer, Cancel first and focused, and sends nothing when cancelled", async () => {
     location.hash = "#you"
     await vi.waitFor(() => expect(document.querySelector("main h1")?.textContent).toBe("You"))
     const remove = await vi.waitFor(() => {
-      const b = document.querySelector<HTMLButtonElement>('button[aria-label="Remove Laptop"]')
+      const b = document.querySelector<HTMLButtonElement>('button[aria-label^="Remove the pairing Laptop"]')
       expect(b).not.toBeNull()
       return b!
     })
@@ -70,6 +77,8 @@ describe("CNW's page", () => {
       expect(d).not.toBeNull()
       return d!
     })
+    // The confirm says which pairing it is.
+    expect(dialog.textContent).toMatch(/This pairing: Paired /)
     const buttons = [...dialog.querySelectorAll("button")].map((b) => b.textContent)
     expect(buttons).toEqual(["Cancel", "Remove it"])
     expect(document.activeElement?.textContent).toBe("Cancel")

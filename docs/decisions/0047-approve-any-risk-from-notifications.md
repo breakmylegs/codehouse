@@ -16,6 +16,10 @@ settings route also clamped to. A Severe request therefore always said "Too risk
 - **The channel's own limit is the only ceiling.** The hard cap is gone (`codes.ts`, `ntfy.ts`, `slack.ts`, `api.ts`).
   Settings offers **Any risk, including Severe** (risk 100) for ntfy and Slack, and a new set-up starts there. A limit
   saved before stays as it was; the new choice is in the list.
+- **Kept so an older copy can still read it**: the settings check of every copy up to 2.0.689 stops `maxRisk` at 84,
+  and a settings file that fails the check stops Codehouse starting. So any risk is kept as an added `anyRisk: true`
+  beside `maxRisk: 84`. An older copy (after an update is undone) keeps the key it does not know and stops at High; this
+  one treats `anyRisk` as no ceiling (`limitOf`, `keptLimit` in `push/codes.ts`).
 - **Unchanged**: codes are single use, per request, hashed, and expire with the phone window; Deny is always offered;
   every answer is recorded in the audit log as `human-push` on the channel `push`; a push answer still cannot edit an
   input or make a rule (invariant 11); a question is never answered by a code ("Answer it in Codehouse").

@@ -4,7 +4,7 @@ import path from "node:path"
 import type { PendingView } from "@gatehouse/shared"
 import type { Broker } from "../broker.js"
 import type { Protector } from "../relay/protector.js"
-import { PushCodes, riskBand, summarise } from "./codes.js"
+import { limitOf, PushCodes, riskBand, summarise } from "./codes.js"
 
 export { summarise } from "./codes.js"
 
@@ -26,8 +26,9 @@ export interface NtfySettings {
   server: string
   topic: string
   replyTopic: string
-  /** Highest risk that can be approved from a notification; 100 for any risk, Severe included. */
+  /** Highest risk that can be approved from a notification, at most 84 as kept; anyRisk for any risk, Severe included. */
   maxRisk: number
+  anyRisk?: boolean
   /**
    * A server that needs a sign-in (owner, 4 Nov: a user's own ntfy server asks for one): an access token, or a user
    * name and password. Only which kind and the user name are kept here; the token or password is sealed apart.
@@ -243,7 +244,7 @@ export class NtfyChannel {
     return {
       ...this.#status,
       enabled: s?.enabled === true,
-      ...(s ? { server: s.server, topic: s.topic, maxRisk: s.maxRisk } : {}),
+      ...(s ? { server: s.server, topic: s.topic, maxRisk: limitOf(s) } : {}),
       ...(s && !isOwnTopic(s.topic) ? { oldStyle: true } : {}),
       ...(s?.auth ? { auth: s.auth, ...(s.user ? { user: s.user } : {}) } : {}),
     }
@@ -298,7 +299,7 @@ export class NtfyChannel {
       this.#d.log(`ntfy: ${this.#status.lastError}`)
       return
     }
-    const { allow, deny } = this.#codes.issue(view, s.maxRisk)
+    const { allow, deny } = this.#codes.issue(view, limitOf(s))
     const reply = `${s.server.replace(/\/$/, "")}/${s.replyTopic}`
     // The phone's ntfy app sends a button's answer itself, so on a server that needs a sign-in the button carries it.
     const buttonAuth = Object.keys(auth).length ? { headers: auth } : {}

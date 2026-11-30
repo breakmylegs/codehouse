@@ -1326,8 +1326,11 @@ describe("insights endpoints", () => {
       })
       expect(on.statusCode).toBe(200)
       const first = runningConfig.push?.ntfy
-      // Owner, 30 Nov (ADR 0047): the limit may be any risk (100), no longer capped below Severe; above 100 is 100.
-      expect(first).toMatchObject({ enabled: true, server: "https://ntfy.sh", maxRisk: 100 })
+      // Owner, 30 Nov (ADR 0047): the limit may be any risk, Severe included. It is kept as anyRisk beside a maxRisk of
+      // at most 84, so an older copy (whose settings check stops at 84) still reads the file, and stops at High.
+      expect(first).toMatchObject({ enabled: true, server: "https://ntfy.sh", maxRisk: 84, anyRisk: true })
+      const kept = JSON.parse(fs.readFileSync(path.join(root, "config.json"), "utf8")) as { push: { ntfy: { maxRisk: number } } }
+      expect(kept.push.ntfy.maxRisk).toBeLessThanOrEqual(84)
       expect(first?.topic).toMatch(/^codeh-[a-z2-9]{4}(-[a-z2-9]{4}){4}$/)
       expect(first?.topic).not.toBe(first?.replyTopic)
       expect(started).toBe(1)
@@ -1335,6 +1338,8 @@ describe("insights endpoints", () => {
       await app.inject({ method: "POST", url: "/api/push/ntfy/enable", payload: { maxRisk: 39 } })
       expect(runningConfig.push?.ntfy?.topic).toBe(first?.topic)
       expect(runningConfig.push?.ntfy?.maxRisk).toBe(39)
+      // A lower limit chosen again takes any risk away.
+      expect(runningConfig.push?.ntfy).not.toHaveProperty("anyRisk")
       // New topics on request.
       await app.inject({
         method: "POST",
@@ -1516,8 +1521,9 @@ describe("insights endpoints", () => {
         enabled: true,
         channel: "U0OWNER1",
         userId: "U0OWNER1",
-        // Owner, 30 Nov (ADR 0047): a new set-up starts at any risk, Severe included.
-        maxRisk: 100,
+        // Owner, 30 Nov (ADR 0047): a new set-up starts at any risk, Severe included (anyRisk, readable by older copies).
+        maxRisk: 84,
+        anyRisk: true,
       })
       const file = fs.readFileSync(path.join(root, "config.json"), "utf8")
       expect(file).not.toContain("xoxb-")
