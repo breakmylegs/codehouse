@@ -56,7 +56,7 @@ Status values: todo, in progress, built, built safe variant, listed for decision
 | O46 | Release nodes on a session's Timeline: a marked node for each release this install can update to on its track, in time order among the ten-minute summaries, its notes in a pop-up (never raw HTML), the installed one marked, Update now through the existing flow, offline, keyboard and screen reader; one implementation with O44 (owner, 20 Nov) | done | feat/e6a | BUILD_REPORT | Queue 2026-11-18, section 7 item 8 |
 | O62 | Home Assistant MCP servers `ha` and `ha-assist` over ssh to pve, stdio only, rules copied from home-services (owner, 29 and 30 Nov) | waits on the owner | | C:\dev\ha-codehouse-setup\README.md | The floor (agent-config-tamper) refuses a session writing a built server or the rules, rightly; the launchers, rules file and steps are ready for the owner. Host checks: 55 and 23 tools, denied tools offered: none. Tool names are mcp__built-ha__ and mcp__built-ha-assist__ in Codehouse |
 | O63 | Ten-minute summaries off unless switched on (owner, 30 Nov); the C-010 audit trail always on | built | feat/e11-profiles | BUILD_REPORT "O63", ADR 0045 | Installs that never touched the setting switch to off, as intended |
-| O64 | CNW: remove a dead paired computer from the Board, revoke it everywhere, tell same-name pairings apart, remove stale pairings after 7 days (owner, 30 Nov) | queued | | | After O63 |
+| O64 | CNW: remove a dead paired computer from the Board, revoke it everywhere, tell same-name pairings apart, remove stale pairings after 7 days (owner, 30 Nov) | built | feat/o64-pairings | BUILD_REPORT "O64", ADR 0046, T185 | CNW 1.5.0; the server must be rebuilt |
 
 ## Prerequisites (C-backlog)
 

@@ -179,9 +179,27 @@ export class CnwService {
     })
   }
 
+  /**
+   * O64: this machine's identity for CNW, a random id made once and kept in the data folder (not a secret, and nothing
+   * about the computer), so each new pairing of this computer carries the same one.
+   */
+  machineId(): string {
+    const file = path.join(this.#d.dataDir, "machine-id")
+    try {
+      const v = fs.readFileSync(file, "utf8").trim()
+      if (/^[A-Za-z0-9_-]{8,64}$/.test(v)) return v
+    } catch {
+      // none yet
+    }
+    const id = crypto.randomBytes(18).toString("base64url")
+    fs.mkdirSync(this.#d.dataDir, { recursive: true })
+    fs.writeFileSync(file, id)
+    return id
+  }
+
   async pair(url: string, code: string, label: string): Promise<void> {
     let sealedKey: Buffer | undefined
-    const p = await pair(url, code, label, { seal: async (k) => void (sealedKey = await this.#d.seal(k)) })
+    const p = await pair(url, code, label, { seal: async (k) => void (sealedKey = await this.#d.seal(k)), machine: this.machineId() })
     fs.mkdirSync(this.#d.dataDir, { recursive: true })
     fs.writeFileSync(this.#keyFile, sealedKey!, { mode: 0o600 })
     this.#save({ ...p, on: true })

@@ -372,6 +372,33 @@ const waited = (iso) => {
   return s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`
 }
 const ago = (ms) => (ms ? `last seen ${waited(new Date(ms).toISOString())} ago` : "never connected")
+// O64: which pairing an entry is, so two of the same name can be told apart: when it was paired, when it was last seen.
+const whenText = (ms) => new Date(ms).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
+const pairingText = (c) =>
+  [c.pairedAt ? `Paired ${whenText(Date.parse(c.pairedAt))}` : "", c.online ? "" : c.lastSeen ? `Last seen ${whenText(c.lastSeen)}` : "Never connected"].filter(Boolean).join(", ")
+const pairingBadges = (c) => [
+  c.newer ? el("span", { class: "warn", text: " Newer pairing exists" }) : null,
+  c.staleSince ? el("span", { class: "muted", text: " (never connected; a newer pairing has, so it is removed by itself unless that is switched off on Server)" }) : null,
+]
+/** O64: removing a pairing, for an owner or an admin, signed in; the confirm says which pairing it is. */
+const removeButton = (c) =>
+  me.role === "owner" || me.role === "admin"
+    ? el("button", {
+        class: "btn danger",
+        text: "Remove",
+        "aria-label": `Remove the pairing ${c.label}, ${pairingText(c)}`,
+        onclick: async (e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          const which = pairingText(c) || "this pairing"
+          if (!(await ask(`Remove ${c.label}?`, `This pairing: ${which}. It is disconnected at once and its old key stops working everywhere; it must be paired again to come back. Another pairing of the same computer is not touched.`, "Remove it"))) return
+          const d = await call("DELETE", `/api/computers/${encodeURIComponent(c.id)}`)
+          if (!d.ok) return toast(d.json.error ?? "Not removed.")
+          await refresh(false)
+          show()
+        },
+      })
+    : null
 // ADR 0020: a computer that refused CNW's certificate says so, signed, and the board says that rather than "never connected".
 const refusedText = (r) => `certificate refused by this computer ${waited(new Date(r.at).toISOString())} ago: trust it again in its Codehouse, or pair again`
 
@@ -418,11 +445,16 @@ function boardView() {
           el("span", { class: `state${c.online ? " on" : ""}`, text: c.online ? "Online" : "Offline" }),
           el("span", { class: "meta", text: parts.length ? `, ${parts.join(", ")}` : "" }),
           c.needsUpdate ? el("span", { class: "warn", text: ` ${c.needsUpdate === "cnw" ? "CNW needs updating" : "Codehouse needs updating"}` }) : null,
+          el("br"),
+          el("span", { class: "meta", text: pairingText(c) }),
+          ...pairingBadges(c),
         ),
         el("span", { class: "meta", text: lit ? `${c.waiting.length} waiting` : "Open" }),
         ),
         // O56, 3: an out-of-date computer can be told to update, by an owner or an admin, through its own updater.
         c.online && c.needsUpdate === "codehouse" && (me.role === "owner" || me.role === "admin") ? updateActions(c) : null,
+        // O64: a dead pairing can be removed from the board too.
+        removeButton(c),
       ),
     )
   }
@@ -843,7 +875,7 @@ async function serverView() {
   main.append(el("h1", { text: "Server" }))
   if (me.access !== "user") return main.append(el("p", { class: "panel muted", text: "Sign in to see and change the server's settings, even on an allowed network." }))
   if (me.role !== "owner" && me.role !== "admin") return main.append(el("p", { class: "panel muted", text: "Your role looks and answers; an owner or an admin runs the server." }))
-  main.append(await healthPanel(), await serverPanel(), await ssoPanel(), await peoplePanel(), await channelsPanel(), await mqttPanel(), await allowPanel(), await updatesPanel(), backupPanel(), await offsitePanel(), await auditPanel())
+  main.append(await healthPanel(), await serverPanel(), await ssoPanel(), await peoplePanel(), await channelsPanel(), await stalePanel(), await mqttPanel(), await allowPanel(), await updatesPanel(), backupPanel(), await offsitePanel(), await auditPanel())
 }
 
 /** O52: single sign-on, OpenID Connect and SAML, set here; the client secret is sealed and never shown again. */
@@ -1307,7 +1339,14 @@ function computersPanel() {
       el(
         "div",
         { class: "row-actions", style: "align-items:center" },
-        el("span", { style: "flex:1", text: `${c.label}${c.tags?.length ? ` (${c.tags.join(", ")})` : ""}` }),
+        el(
+          "span",
+          { style: "flex:1" },
+          el("span", { text: `${c.label}${c.tags?.length ? ` (${c.tags.join(", ")})` : ""}` }),
+          el("br"),
+          el("span", { class: "meta", text: pairingText(c) }),
+          ...pairingBadges(c),
+        ),
         me.role === "owner" || me.role === "admin"
           ? el("button", {
               class: "btn",
@@ -1326,18 +1365,7 @@ function computersPanel() {
               },
             })
           : null,
-        el("button", {
-          class: "btn danger",
-          text: "Remove",
-          "aria-label": `Remove ${c.label}`,
-          onclick: async () => {
-            if (!(await ask(`Remove ${c.label}?`, "It is disconnected at once, and must be paired again to come back.", "Remove it"))) return
-            const d = await call("DELETE", `/api/computers/${encodeURIComponent(c.id)}`)
-            if (!d.ok) return toast(d.json.error ?? "Not removed.")
-            await refresh(false)
-            show()
-          },
-        }),
+        removeButton(c),
       ),
     )
   if (!board.board.length) panel.append(el("p", { class: "muted", text: "None yet." }))
@@ -1510,6 +1538,38 @@ async function channelsPanel() {
 }
 
 /** O56, 7 (ADR 0033): Home Assistant over MQTT: counts and states only, published, never subscribed. */
+/** O64: a pairing that never connected while a newer one of the same computer has is removed after these days. */
+async function stalePanel() {
+  const panel = el("section", { class: "panel" }, el("h2", { text: "Old pairings" }))
+  const r = await call("GET", "/api/server/pairings")
+  if (!r.ok) return panel.append(el("p", { class: "muted", text: r.json.error ?? "Not available." })), panel
+  const on = el("input", { type: "checkbox", checked: r.json.on })
+  const days = el("input", { value: String(r.json.days), inputmode: "numeric", "aria-label": "Days" })
+  const say = el("p", { class: "muted", role: "status" })
+  panel.append(
+    el("p", {
+      class: "muted",
+      text: "A computer paired again leaves its old pairing behind. One that never connected, while a newer pairing of the same computer has, is removed by itself after the days here, and the removal is in the audit log.",
+    }),
+    el("label", { class: "kind" }, on, el("span", { text: "Remove old pairings by themselves" })),
+    el("label", {}, el("span", { text: "After this many days" }), days),
+    el(
+      "div",
+      { class: "row-actions" },
+      el("button", {
+        class: "btn primary",
+        text: "Save",
+        onclick: async () => {
+          const d = await call("PUT", "/api/server/pairings", { on: on.checked, days: Number(days.value) })
+          say.textContent = d.ok ? "Saved." : (d.json.error ?? "Not saved.")
+        },
+      }),
+    ),
+    say,
+  )
+  return panel
+}
+
 async function mqttPanel() {
   const panel = el("section", { class: "panel" }, el("h2", { text: "Home Assistant (MQTT)" }))
   const r = await call("GET", "/api/mqtt")

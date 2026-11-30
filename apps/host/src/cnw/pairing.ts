@@ -150,6 +150,8 @@ export async function pair(
     post?: typeof pinnedPost
     trust?: (u: URL) => Promise<Trust | undefined>
     verifiedPost?: typeof verifiedPost
+    /** O64: this machine's identity, the same for each pairing it makes, so CNW can tell its pairings apart. */
+    machine?: string
   },
 ): Promise<Pairing> {
   const url = checkUrl(rawUrl)
@@ -158,7 +160,8 @@ export async function pair(
   const key = newComputerKey()
   // With no label given, CNW lists the computer by its own name rather than as "A computer".
   const name = (label.trim() || os.hostname()).slice(0, 60)
-  const body = { code: code.trim(), publicKey: key.publicKey, label: name }
+  // An older CNW ignores the machine identity; a newer one keeps it with the pairing.
+  const body = { code: code.trim(), publicKey: key.publicKey, label: name, ...(d.machine ? { machine: d.machine } : {}) }
   const target = new URL("/agent/pair", url)
   const r = trust ? await (d.verifiedPost ?? verifiedPost)(target, body, trust) : await (d.post ?? pinnedPost)(target, body, certSha256)
   if (r.status !== 200 || typeof r.json.computer !== "string")
