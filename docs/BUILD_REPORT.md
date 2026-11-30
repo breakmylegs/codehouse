@@ -2374,6 +2374,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **For the owner to confirm**: a builder session's own edits hold the server too (trust once after changing its tools); only servers built in Codehouse are pinned, since other MCP servers reach a session through Claude Code itself.
 - Tests: `apps/host/test/mcp-builder.test.ts` (pin, hold and trust; the fingerprint). Eleven breaks, all caught.
 
+### E-002 Away detection on Windows (feat/e2-away-windows)
+
+- Enhancements rank 2, first part (`docs/plan/enhancements-50.md`). ADR 0037.
+- `away-windows.ts`: idle time (GetLastInputInfo) and the lock screen (LogonUI), through Windows PowerShell; away while locked or after 2 minutes, as on the Mac; unreadable counts as here. The escalation ladder's "only when here" now works on Windows.
+- Not yet: Deny and Open on a Windows toast (a WinRT helper in the window app, a packaging change).
+- Tests: `apps/host/test/away-windows.test.ts` (one asks Windows for real). Four breaks, all caught.
+
 ### E-001 The deferred-execution guard (feat/e1-deferred-exec)
 
 - Owner, 29 Nov: research 50 enhancements and build them (`docs/plan/enhancements-50.md`, rank 1). ADR 0036, threat model T181.

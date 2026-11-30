@@ -42,6 +42,7 @@ import { TimelineSigner } from "./timeline-export.js"
 import { helperReader, commitPercent, memoryPoint, MemoryGovernor } from "./memory-governor.js"
 import { macMemoryReader } from "./memory-governor-mac.js" // Mac fork
 import { macAway } from "./away-mac.js" // Mac fork
+import { windowsAway } from "./away-windows.js"
 import { MacPresence } from "./presence-mac.js" // Mac fork
 import fs from "node:fs"
 import { pickFilesWithWindows } from "./attach-api.js"
@@ -394,6 +395,8 @@ export function createHost(opts: HostOptions = {}): Host {
           }
         : undefined,
     ...(process.platform === "darwin" ? { away: macAway(undefined, presence) } : {}), // Mac fork
+    // E-002: and on Windows, idle time and the lock screen.
+    ...(process.platform === "win32" ? { away: windowsAway() } : {}),
     redact: (v) => redact(v, { terms: config.redactTerms }),
   })
   // 15 seconds, or 35 while the policy has the judge on (its own limit is 25). Still bounded, still fail-closed.
