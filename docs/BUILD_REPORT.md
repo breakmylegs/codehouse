@@ -2367,6 +2367,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### C3 # notes and /memory (feat/memory)
+
+- Owner, 30 Nov, item 4 of the Claude Code comparison. In a coding session's prompt box, one line starting with a single `#` and a space (`# always use pnpm`) is a note, not a message: it goes into the project's CLAUDE.md under "## Notes from you" (`apps/host/src/memory-notes.ts`), the way D-073 adds a lesson. It is refused while what the project tells Claude has a change from outside Codehouse you have not reviewed (adding would pin it unread), recorded before it is written (`instruction_noted`), and CLAUDE.md is pinned again as written (D-059). A note that looks like a secret or holds a term you redact is refused: every session reads CLAUDE.md and it is often committed. `## Heading`, `#word` and anything over more than one line are sent as messages, as before.
+- `/memory`, or **Memory and CLAUDE.md...** in the session menu, shows the project's CLAUDE.md and what Claude Code keeps in its own memory for this project and account (`<the account's Claude Code folder>/projects/<project>/memory/*.md`), read only and redacted, without following links. Chats keep their own memory under Memory, as before (ADR 0006).
+- Tests: `apps/host/test/memory-notes.test.ts`, `apps/web/test/memory-note.test.tsx`. Break: a note written over an unreviewed change, caught.
+
 ### C2 /loop, and a session never schedules itself (feat/loop)
 
 - Owner, 30 Nov, item 9 of the Claude Code comparison. **Claude Code's scheduling tools** (`CronCreate`, `CronDelete`, `CronList`, `ScheduleWakeup`, `RemoteTrigger`) used to fall through to `unknown-tool` and ask you. They are now denied by rule `schedule-is-yours`, with a message that sends Claude to the Companion's `draft_routine` (a draft you save under Settings, Routines) or to tell you about `/loop`. A deny stays a deny in Max approval. **For the owner to confirm:** this only makes Codehouse stricter.

@@ -87,6 +87,7 @@ import { checkRemember, compileGlobs, isLockfile, redactString, SEVERE_RISK, typ
 import { lockfileChanges, sbomDiff, type DependencyChange } from "./sbom.js"
 import { addedLines, scanSource, type SastFinding } from "./sast.js"
 import { listAgents, newAgentProblem, writeAgent } from "./agents.js"
+import { addNote, readMemory } from "./memory-notes.js"
 import {
   ClientMessage,
   WS_SUBPROTOCOL,
@@ -3260,6 +3261,19 @@ export class HostServer {
         if (!(await this.#session(cmd.sessionId).stopBackgroundTask(cmd.taskId)))
           throw new CommandError("not-found", "That task is not running in this session, or the stop could not be recorded.")
         return { stopped: true }
+      }
+      case "memory_note_add": {
+        const s = this.#session(cmd.sessionId)
+        if (s.info().kind === "chat") throw new CommandError("not-allowed", "A chat keeps its memory in Memory, not in CLAUDE.md.")
+        if (!a.instructions) throw new CommandError("unavailable", "Notes are not available here")
+        const added = await addNote({ pins: a.instructions, audit: a.audit, cwd: s.cwd, session: s.id, note: cmd.note, terms: a.admin?.config().redactTerms ?? [] })
+        if (typeof added === "string") throw new CommandError("not-allowed", added)
+        return added
+      }
+      case "memory_read": {
+        const s = this.#session(cmd.sessionId)
+        const terms = a.admin?.config().redactTerms ?? []
+        return readMemory(s.cwd, this.#configDir(s.account), (t) => redactString(t, { terms }))
       }
       case "agents_list": {
         const s = this.#session(cmd.sessionId)

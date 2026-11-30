@@ -561,6 +561,10 @@ export const ClientCommand = z.discriminatedUnion("type", [
   /** How full a session's context is. */
   z.object({ type: z.literal("context_usage"), sessionId: Id }),
   z.object({ type: z.literal("stop_task"), sessionId: Id, taskId: z.string().min(1).max(200) }),
+  /** #: a note into the project's CLAUDE.md, under Notes from you, through D-059. Recorded first. */
+  z.object({ type: z.literal("memory_note_add"), sessionId: Id, note: z.string().min(1).max(600) }),
+  /** /memory: the project's CLAUDE.md and Claude Code's own memory for it, redacted. Read only. */
+  z.object({ type: z.literal("memory_read"), sessionId: Id }),
   /** /agents: the subagents this session's project and account have, read from their files. Read only. */
   z.object({ type: z.literal("agents_list"), sessionId: Id }),
   /** /agents: a new subagent for the project, from the desktop; it never carries a permission mode. Recorded first. */

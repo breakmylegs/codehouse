@@ -10,6 +10,7 @@ import { everyWords, parseLoop } from "../lib/loop"
 import { StatusLine, StatusLinePanel } from "../components/StatusLine"
 import { TasksPanel } from "../components/TasksPanel"
 import { AgentsPanel } from "../components/AgentsPanel"
+import { MemoryPanel } from "../components/MemoryPanel"
 import { builtinPrompt, type BuiltinCommand, type LocalFinding } from "../lib/builtinCommands"
 import { isMac } from "../lib/platform-mac" // Mac fork: Command-R as well as Ctrl+R
 import { Decisions } from "../components/Decisions"
@@ -226,6 +227,7 @@ const SLASH: Array<{ cmd: string; help: string }> = [
   { cmd: "/btw", help: "Ask a side question about this session, without interrupting it" },
   { cmd: "/loop", help: "Repeat a prompt in this session: /loop 10m check the build (5x for at most 5 runs); /loop off stops it" },
   { cmd: "/vim", help: "Turn vim keys in the prompt box on or off: Esc for normal mode, i to type" },
+  { cmd: "/memory", help: "See this project's CLAUDE.md and what Claude remembers here; # and a note adds to CLAUDE.md" },
   { cmd: "/agents", help: "See this project's subagents and yours, and make a new one" },
   { cmd: "/tasks", help: "See what every session has working in the background, and what ended, with its output" },
   { cmd: "/statusline", help: "Choose what the line under the session bar shows: folder, branch, context, cost, turns, time" },
@@ -507,13 +509,15 @@ function SessionPane({
   const [tasksOpen, setTasksOpen] = useState(false)
   // /agents, or Agents... in the menu: the subagents of this project and yours, and a new one.
   const [agentsOpen, setAgentsOpen] = useState(false)
+  // /memory, or Memory... in the menu: CLAUDE.md and what Claude Code remembers for this project.
+  const [memoryOpen, setMemoryOpen] = useState(false)
   useEffect(() => {
     const on = (e: Event) => {
       if ((e as CustomEvent<string>).detail === session?.id) setStatusOpen(true)
     }
     const onTasks = (e: Event) => {
-      const d = (e as CustomEvent<string | { id: string; panel: "agents" }>).detail
-      if (typeof d === "object" && d?.id === session?.id) setAgentsOpen(true)
+      const d = (e as CustomEvent<string | { id: string; panel: "agents" | "memory" }>).detail
+      if (typeof d === "object" && d?.id === session?.id) (d.panel === "memory" ? setMemoryOpen : setAgentsOpen)(true)
       else if (d === session?.id) setTasksOpen(true)
     }
     window.addEventListener(STATUS_LINE_EVENT, on)
@@ -866,6 +870,7 @@ function SessionPane({
     { label: "Status line...", onSelect: () => setStatusOpen(true) },
     { label: "Background tasks...", onSelect: () => setTasksOpen(true) },
     ...(chat ? [] : [{ label: "Agents...", onSelect: () => setAgentsOpen(true) }]),
+    ...(chat ? [] : [{ label: "Memory and CLAUDE.md...", onSelect: () => setMemoryOpen(true) }]),
     { label: "AI system register...", onSelect: () => setRegisterOpen(true) },
     ...(chat ? [] : [{ label: "Third-party notices...", onSelect: () => setNoticesOpen(true) }]),
     { label: "Retention and legal hold...", onSelect: () => setRetentionOpen(true) },
@@ -1180,6 +1185,11 @@ function SessionPane({
       {readyOpen ? (
         <div className="max-h-[60vh] overflow-auto px-3 pt-2">
           <ReadinessPanel sessionId={session.id} onClose={() => setReadyOpen(false)} />
+        </div>
+      ) : null}
+      {memoryOpen ? (
+        <div className="max-h-[60vh] overflow-auto px-3 pt-2">
+          <MemoryPanel sessionId={session.id} onClose={() => setMemoryOpen(false)} />
         </div>
       ) : null}
       {agentsOpen ? (
@@ -1934,6 +1944,9 @@ export const LEVEL_NOTES: Record<Level, string> = {
   lowest:
     "A tenth of the processor and 1 GB, shared by everything it runs at once; gives way to you.",
 }
+
+/** "# always use pnpm": one line starting with a single # and a space is a note for CLAUDE.md. */
+export const isNote = (t: string): boolean => /^#(?!#)\s+\S/.test(t) && !/[\r\n]/.test(t)
 
 /** What the Fast button says when you point at it: what it does, and why it cannot serve now if Claude Code said. */
 export function fastTitle(s: SessionInfo): string {
@@ -2922,6 +2935,17 @@ function Composer({
       )
       return
     }
+    // # and a note: a line for the project's CLAUDE.md, not a message (as Claude Code's #). A chat keeps its own memory.
+    if (isNote(t) && !pictures.length && !files.length && !pasted.length && useStore.getState().sessions[sessionId]?.kind !== "chat") {
+      const r = await send({ type: "memory_note_add", sessionId, note: t })
+      if (!r.ok) {
+        toast.error(r.error?.message ?? "The note was not added", { id: "note" })
+        return
+      }
+      setText("")
+      toast("Added to CLAUDE.md under Notes from you. Sessions started from now on read it; /memory shows it.", { id: "note" })
+      return
+    }
     if (isCommand(t)) {
       const [cmd, ...rest] = t.split(/\s+/)
       const arg = rest.join(" ")
@@ -3084,6 +3108,14 @@ function Composer({
           toast(on ? "Vim keys are on in the prompt box. Esc for normal mode, i to type." : "Vim keys are off.", { id: "vim" })
           return
         }
+        case "/memory":
+          setText("")
+          if (useStore.getState().sessions[sessionId]?.kind === "chat") {
+            toast("A chat's memory is under Memory in the sidebar.", { id: "memory" })
+            return
+          }
+          window.dispatchEvent(new CustomEvent(TASKS_EVENT, { detail: { id: sessionId, panel: "memory" } }))
+          return
         case "/agents":
           setText("")
           if (useStore.getState().sessions[sessionId]?.kind === "chat") {
