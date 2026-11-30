@@ -35,16 +35,19 @@ describe("role definitions", () => {
   })
 })
 
+// A folder that is absolute on the system the test runs on (C:/p is not one on a Mac).
+const P = path.resolve("/p")
+
 const tester: Role = { name: "tester", paths: ["test/**", "**/*.test.ts"], denyTools: ["WebFetch"] }
 
 describe("the role overlay", () => {
   it("holds a tester's edit to source, leaves its tests alone, denies a tool it may not use and a reader's edits", () => {
-    expect(roleOverlay(tester, "Edit", { file_path: "src/cart.ts" }, "C:/p", "C:/p")).toMatchObject({ outcome: "escalate", ruleId: ROLE_SCOPE_RULE, reason: expect.stringMatching(/src\/cart\.ts is outside/) })
-    expect(roleOverlay(tester, "Edit", { file_path: "src/cart.test.ts" }, "C:/p", "C:/p")).toBeUndefined()
-    expect(roleOverlay(tester, "Write", { file_path: "C:/p/test/x.ts" }, "C:/p", "C:/p")).toBeUndefined()
-    expect(roleOverlay(tester, "WebFetch", { url: "https://x" }, "C:/p", "C:/p")).toMatchObject({ outcome: "deny", ruleId: ROLE_TOOL_RULE })
-    expect(roleOverlay({ name: "reviewer", readOnly: true }, "Write", { file_path: "test/a.ts" }, "C:/p", "C:/p")).toMatchObject({ outcome: "deny" })
-    expect(roleOverlay(tester, "Read", { file_path: "src/cart.ts" }, "C:/p", "C:/p")).toBeUndefined()
+    expect(roleOverlay(tester, "Edit", { file_path: "src/cart.ts" }, P, P)).toMatchObject({ outcome: "escalate", ruleId: ROLE_SCOPE_RULE, reason: expect.stringMatching(/src\/cart\.ts is outside/) })
+    expect(roleOverlay(tester, "Edit", { file_path: "src/cart.test.ts" }, P, P)).toBeUndefined()
+    expect(roleOverlay(tester, "Write", { file_path: path.join(P, "test", "x.ts") }, P, P)).toBeUndefined()
+    expect(roleOverlay(tester, "WebFetch", { url: "https://x" }, P, P)).toMatchObject({ outcome: "deny", ruleId: ROLE_TOOL_RULE })
+    expect(roleOverlay({ name: "reviewer", readOnly: true }, "Write", { file_path: "test/a.ts" }, P, P)).toMatchObject({ outcome: "deny" })
+    expect(roleOverlay(tester, "Read", { file_path: "src/cart.ts" }, P, P)).toBeUndefined()
     expect(rolePrompt(tester, "Add tests for totals")).toMatch(/^You are the tester on this team[\s\S]*You work only in: test\/\*\*, \*\*\/\*\.test\.ts[\s\S]*Your task: Add tests for totals/)
   })
 
