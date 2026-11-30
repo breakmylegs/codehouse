@@ -86,6 +86,7 @@ import type { WebSocket } from "ws"
 import { checkRemember, compileGlobs, isLockfile, redactString, SEVERE_RISK, type Policy, type PolicyEngine, type PwshWorker } from "@gatehouse/policy"
 import { lockfileChanges, sbomDiff, type DependencyChange } from "./sbom.js"
 import { addedLines, scanSource, type SastFinding } from "./sast.js"
+import { listAgents, newAgentProblem, writeAgent } from "./agents.js"
 import {
   ClientMessage,
   WS_SUBPROTOCOL,
@@ -939,6 +940,11 @@ export class HostServer {
     const s = this.#opts.app.manager.get(id)
     if (!s) throw new CommandError("unknown-session", "There is no such session")
     return s
+  }
+
+  /** The Claude Code folder of an account: its own for an added one, else the Host's. */
+  #configDir(account: string): string {
+    return this.#opts.app.accounts?.env(account).CLAUDE_CONFIG_DIR ?? process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude")
   }
 
   #history(): SessionHistory {
@@ -3249,6 +3255,38 @@ export class HostServer {
         if (!(await this.#session(cmd.sessionId).stopBackgroundTask(cmd.taskId)))
           throw new CommandError("not-found", "That task is not running in this session, or the stop could not be recorded.")
         return { stopped: true }
+      }
+      case "agents_list": {
+        const s = this.#session(cmd.sessionId)
+        return { agents: listAgents(findProjectRoot(s.cwd), this.#configDir(s.account)) }
+      }
+      case "agent_create": {
+        // /agents: a file in the project's .claude/agents, recorded before it is written, then pinned as yours (D-059).
+        const s = this.#session(cmd.sessionId)
+        const agent = { name: cmd.name, description: cmd.description, prompt: cmd.prompt, ...(cmd.tools ? { tools: cmd.tools } : {}), ...(cmd.model ? { model: cmd.model } : {}) }
+        const why = newAgentProblem(agent)
+        if (why) throw new CommandError("invalid", why)
+        const root = findProjectRoot(s.cwd)
+        const recorded = await a.audit.record({
+          session: s.id,
+          event: "agent_created",
+          channel: "desktop",
+          tool: "agents",
+          cwd: s.cwd,
+          project: s.project,
+          input: { name: cmd.name, description: cmd.description, ...(cmd.tools ? { tools: cmd.tools } : {}), ...(cmd.model ? { model: cmd.model } : {}) },
+          verdict: { outcome: "allow", ruleId: "agent-create", reason: `You made the subagent ${cmd.name} for this project from the desktop.`, risk: 0, decidedBy: "human-desktop", policyHash: a.policy()?.hash ?? "" },
+          latencyMs: 0,
+        })
+        if (!recorded) throw new CommandError("audit", "It could not be recorded, so the agent was not made.")
+        let file: string
+        try {
+          file = await writeAgent(root, agent)
+        } catch (e) {
+          throw new CommandError("invalid", (e as Error).message)
+        }
+        await a.instructions?.repin(root, [file])
+        return { file, agents: listAgents(root, this.#configDir(s.account)) }
       }
       case "task_output": {
         const out = this.#session(cmd.sessionId).taskOutput(cmd.taskId)

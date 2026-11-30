@@ -553,6 +553,18 @@ export const ClientCommand = z.discriminatedUnion("type", [
   /** How full a session's context is. */
   z.object({ type: z.literal("context_usage"), sessionId: Id }),
   z.object({ type: z.literal("stop_task"), sessionId: Id, taskId: z.string().min(1).max(200) }),
+  /** /agents: the subagents this session's project and account have, read from their files. Read only. */
+  z.object({ type: z.literal("agents_list"), sessionId: Id }),
+  /** /agents: a new subagent for the project, from the desktop; it never carries a permission mode. Recorded first. */
+  z.object({
+    type: z.literal("agent_create"),
+    sessionId: Id,
+    name: z.string().min(1).max(41),
+    description: z.string().min(1).max(500),
+    prompt: z.string().min(1).max(20_000),
+    tools: z.array(z.string().min(1).max(80)).max(50).optional(),
+    model: z.string().min(1).max(80).optional(),
+  }),
   /** /tasks: the end of a finished shell or Monitor task's output, redacted. Read only. */
   z.object({ type: z.literal("task_output"), sessionId: Id, taskId: z.string().min(1).max(200) }),
   /** O21: the computer, repository and branch, and the connectors of a session, for its details panel. */

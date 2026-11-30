@@ -826,6 +826,23 @@ describe("commands over the WebSocket", () => {
     await c.send({ type: "close_session", sessionId })
   })
 
+  it("makes a subagent for the project from the desktop, recorded first, and lists it (/agents)", async () => {
+    const created = await c.send({ type: "create_session", cwd: s.repo, mode: "default" })
+    const sessionId = (created.data as { sessionId: string }).sessionId
+    const file = path.join(s.repo, ".claude", "agents", "doc-writer.md")
+    try {
+      const r = await c.send({ type: "agent_create", sessionId, name: "doc-writer", description: "Writes docs", prompt: "Write the docs." })
+      expect(r).toMatchObject({ ok: true, data: { file: ".claude/agents/doc-writer.md", agents: expect.arrayContaining([expect.objectContaining({ name: "doc-writer", source: "project" })]) } })
+      expect(fs.readFileSync(file, "utf8")).not.toMatch(/permissionMode/)
+      expect(s.records().some((x) => x.event === "agent_created" && x.verdict.ruleId === "agent-create")).toBe(true)
+      expect(await c.send({ type: "agent_create", sessionId, name: "doc-writer", description: "again", prompt: "x" })).toMatchObject({ ok: false, error: { message: expect.stringMatching(/already an agent/) } })
+      expect(await c.send({ type: "agent_create", sessionId, name: "Bad", description: "x", prompt: "x" })).toMatchObject({ ok: false, error: { code: "invalid" } })
+    } finally {
+      fs.rmSync(file, { force: true })
+      await c.send({ type: "close_session", sessionId })
+    }
+  })
+
   it("gives the end of a finished task's output, redacted and without escape sequences (/tasks)", async () => {
     const created = await c.send({ type: "create_session", cwd: s.repo, mode: "default" })
     const sessionId = (created.data as { sessionId: string }).sessionId

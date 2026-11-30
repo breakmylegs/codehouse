@@ -67,6 +67,7 @@ import {
 import type { HostAudit } from "./hostaudit.js"
 import type { HostKillSwitch } from "./kill.js"
 import { pluginsWithMods } from "./marketplace.js"
+import { forbiddenAgents, listAgents } from "./agents.js"
 import { inClaudeRange, rangeText } from "./claude-range.js"
 import type { Worktrees } from "./worktrees.js"
 import type { SessionLink } from "./about-session.js"
@@ -1700,6 +1701,17 @@ export class Session extends EventEmitter<SessionEvents> {
         enabledPlugins: Object.fromEntries(off.map((p) => [p, false])),
       }
     assertSafeOptions(options)
+    // /agents: a subagent file asking for a permission mode Codehouse never allows stops the session before it starts
+    // (invariant 3). Only coding sessions load agents from files; a model on this computer runs no Claude Code.
+    if (this.#opts.kind !== "chat" && this.#opts.localModel === undefined) {
+      const configDir = (options.env as Record<string, string | undefined> | undefined)?.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude")
+      const bad = forbiddenAgents(listAgents(findProjectRoot(this.cwd), configDir))
+      if (bad.length)
+        throw new SafetyError(
+          3,
+          `${bad.map((a) => `${a.source === "project" ? a.file : `your agent ${a.file}`} asks for the permission mode "${a.permissionMode}"`).join("; ")}, which Codehouse never allows, so this session did not start. Remove that line from the agent (or the agent), then start the session again.`,
+        )
+    }
 
     // A chat on a model on this computer runs Codehouse's own loop with these same options: the floor hook, canUseTool and
     // the audit are the ones above.

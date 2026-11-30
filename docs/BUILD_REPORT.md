@@ -2367,6 +2367,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### C1 /agents, and agents that ask for a forbidden mode (feat/agents)
+
+- Owner, 30 Nov, item 8 of the Claude Code comparison. `/agents`, or **Agents...** in a coding session's menu, lists the subagents Claude can hand work to: the project's (`.claude/agents`) and yours (the account's Claude Code folder), each with where it is from, its description, model and tools. **New agent for this project...** writes `.claude/agents/<name>.md` from a short form (name, when to use it, instructions, tools, model): recorded first (`agent_created`, rule `agent-create`), never over an agent of that name, with a one-line description and tool names that cannot break out of the front matter, never with a permission mode, then pinned as yours (D-059) so it is not held as a change made outside Codehouse.
+- **Found, and closed:** a subagent file's own `permissionMode` was never checked; only agents passed in the options were (`safety.ts`). A project could ship an agent asking for `bypassPermissions` or `dontAsk`. A coding session now does not start while its project or your folder has such an agent (`SafetyError`, invariant 3), naming the file; the panel shows it as Not used. **For the owner to confirm:** this only makes Codehouse stricter.
+- Tests: `apps/host/test/agents.test.ts` (including a session refused with such an agent, before any Claude Code starts), `server.test.ts`, `apps/web/test/agents-panel.test.tsx`. Break: the start check taken out, caught.
+
 ### B6 Point at part of the page (feat/point-at-page)
 
 - Owner, 30 Nov, the second half of item 15 of the Claude Code comparison (element picking in the browser pane). The local page is in a cross-origin frame, so Codehouse cannot reach into it, and debugging protocols stay banned (F13, G39). So **Point at part of the page**, in the page's panel, takes a picture of it on this computer the way `look_at_page` does (headless Edge, 1280 by 800, pages on this computer only, nothing clicked or typed), and you drag a box over the part you mean. **Put it in the prompt** adds that part as a picture, with the page's address and where the part is, for you to write about and send.

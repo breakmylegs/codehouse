@@ -8,6 +8,7 @@ import { HistorySearch } from "../components/HistorySearch"
 import { vimKey, vimStart } from "../lib/vim"
 import { StatusLine, StatusLinePanel } from "../components/StatusLine"
 import { TasksPanel } from "../components/TasksPanel"
+import { AgentsPanel } from "../components/AgentsPanel"
 import { builtinPrompt, type BuiltinCommand, type LocalFinding } from "../lib/builtinCommands"
 import { isMac } from "../lib/platform-mac" // Mac fork: Command-R as well as Ctrl+R
 import { Decisions } from "../components/Decisions"
@@ -223,6 +224,7 @@ const SLASH: Array<{ cmd: string; help: string }> = [
   { cmd: "/model", help: "Change model, for example /model claude-sonnet-5-5" },
   { cmd: "/btw", help: "Ask a side question about this session, without interrupting it" },
   { cmd: "/vim", help: "Turn vim keys in the prompt box on or off: Esc for normal mode, i to type" },
+  { cmd: "/agents", help: "See this project's subagents and yours, and make a new one" },
   { cmd: "/tasks", help: "See what every session has working in the background, and what ended, with its output" },
   { cmd: "/statusline", help: "Choose what the line under the session bar shows: folder, branch, context, cost, turns, time" },
   { cmd: "/init", help: "Ask Claude to write the project's CLAUDE.md; you see the file before it is written" },
@@ -501,12 +503,16 @@ function SessionPane({
   const [statusOpen, setStatusOpen] = useState(false)
   // /tasks, or Background tasks... in the menu: what every session has working in the background, and what ended.
   const [tasksOpen, setTasksOpen] = useState(false)
+  // /agents, or Agents... in the menu: the subagents of this project and yours, and a new one.
+  const [agentsOpen, setAgentsOpen] = useState(false)
   useEffect(() => {
     const on = (e: Event) => {
       if ((e as CustomEvent<string>).detail === session?.id) setStatusOpen(true)
     }
     const onTasks = (e: Event) => {
-      if ((e as CustomEvent<string>).detail === session?.id) setTasksOpen(true)
+      const d = (e as CustomEvent<string | { id: string; panel: "agents" }>).detail
+      if (typeof d === "object" && d?.id === session?.id) setAgentsOpen(true)
+      else if (d === session?.id) setTasksOpen(true)
     }
     window.addEventListener(STATUS_LINE_EVENT, on)
     window.addEventListener(TASKS_EVENT, onTasks)
@@ -857,6 +863,7 @@ function SessionPane({
     { label: "Effort and billing...", onSelect: () => setEffortOpen(true) },
     { label: "Status line...", onSelect: () => setStatusOpen(true) },
     { label: "Background tasks...", onSelect: () => setTasksOpen(true) },
+    ...(chat ? [] : [{ label: "Agents...", onSelect: () => setAgentsOpen(true) }]),
     { label: "AI system register...", onSelect: () => setRegisterOpen(true) },
     ...(chat ? [] : [{ label: "Third-party notices...", onSelect: () => setNoticesOpen(true) }]),
     { label: "Retention and legal hold...", onSelect: () => setRetentionOpen(true) },
@@ -1171,6 +1178,11 @@ function SessionPane({
       {readyOpen ? (
         <div className="max-h-[60vh] overflow-auto px-3 pt-2">
           <ReadinessPanel sessionId={session.id} onClose={() => setReadyOpen(false)} />
+        </div>
+      ) : null}
+      {agentsOpen ? (
+        <div className="max-h-[60vh] overflow-auto px-3 pt-2">
+          <AgentsPanel sessionId={session.id} onClose={() => setAgentsOpen(false)} />
         </div>
       ) : null}
       {tasksOpen ? (
@@ -3042,6 +3054,14 @@ function Composer({
           toast(on ? "Vim keys are on in the prompt box. Esc for normal mode, i to type." : "Vim keys are off.", { id: "vim" })
           return
         }
+        case "/agents":
+          setText("")
+          if (useStore.getState().sessions[sessionId]?.kind === "chat") {
+            toast.error("/agents is for coding sessions, not chats.")
+            return
+          }
+          window.dispatchEvent(new CustomEvent(TASKS_EVENT, { detail: { id: sessionId, panel: "agents" } }))
+          return
         case "/tasks":
           setText("")
           window.dispatchEvent(new CustomEvent(TASKS_EVENT, { detail: sessionId }))
