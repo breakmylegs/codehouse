@@ -4,6 +4,7 @@
  * credentials, invariant 6). Codehouse talks to it as an MCP client over stdio; sessions reach it only through the
  * in-process bridge (bridge.ts), because this computer's policy loads no stdio server in a session (docs/sdk-notes.md).
  */
+import { createHash } from "node:crypto"
 import { createRequire } from "node:module"
 import path from "node:path"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
@@ -23,6 +24,30 @@ export interface RunStatus {
   /** Whether its caps are applied (false where no job object can be made). */
   limited: boolean
   startedAt?: string
+  /** E-004: its tool definitions differ from the ones you trusted, so every call is refused until you trust them. */
+  changed?: true
+}
+
+/** A value as JSON with its object keys sorted, so the same definitions always give the same text. */
+function canonical(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`
+  if (v && typeof v === "object")
+    return `{${Object.keys(v)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`)
+      .join(",")}}`
+  return JSON.stringify(v) ?? "null"
+}
+
+/**
+ * E-004 (ADR 0038): a fingerprint of what a server tells Claude about its tools: each one's name, title, description,
+ * input schema and hints, in name order. A changed description can steer Claude as surely as a changed tool.
+ */
+export function toolsFingerprint(tools: Tool[]): string {
+  const defs = tools
+    .map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations }))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+  return createHash("sha256").update(canonical(defs)).digest("hex")
 }
 
 /** Where Codehouse's own packages are, for NODE_PATH, so a server can require the MCP SDK and zod. */
@@ -51,6 +76,9 @@ interface Running {
   tools: Tool[]
   startedAt: string
   limited: boolean
+  /** The fingerprint of its tools now, and whether it differs from the one you trusted. */
+  fingerprint: string
+  held: boolean
 }
 
 export interface RunnerDeps {
@@ -83,6 +111,7 @@ export class McpRunner {
       tools: (r?.tools ?? []).map((t) => ({ name: t.name, ...(t.description ? { description: t.description } : {}) })),
       limited: r?.limited ?? false,
       ...(r ? { startedAt: r.startedAt } : {}),
+      ...(r?.held ? { changed: true as const } : {}),
     }
   }
 
@@ -90,10 +119,20 @@ export class McpRunner {
     return this.#d.store.list().map((s) => this.status(s.name))
   }
 
-  /** The client of a running server, for the bridge. */
-  client(name: string): { client: Client; tools: Tool[] } | undefined {
+  /** The client of a running server, for the bridge; `held` while its tools differ from the ones you trusted. */
+  client(name: string): { client: Client; tools: Tool[]; held: boolean } | undefined {
     const r = this.#running.get(name)
-    return r ? { client: r.client, tools: r.tools } : undefined
+    return r ? { client: r.client, tools: r.tools, held: r.held } : undefined
+  }
+
+  /** E-004: you trust the tools it has now, so its calls go through again. False when it is not running. */
+  async trust(name: string): Promise<boolean> {
+    const r = this.#running.get(name)
+    if (!r) return false
+    await this.#d.store.pin(name, r.fingerprint)
+    r.held = false
+    this.#d.onChange?.(this.status(name))
+    return true
   }
 
   #set(name: string, state: RunState, error?: string): void {
@@ -127,7 +166,13 @@ export class McpRunner {
     try {
       await withTimeout(client.connect(transport), timeout, "It did not answer as an MCP server in time.")
       const listed = await withTimeout(client.listTools(), timeout, "It did not list its tools in time.")
-      const r: Running = { client, transport, tools: listed.tools, startedAt: new Date().toISOString(), limited: cmd.limited }
+      const fingerprint = toolsFingerprint(listed.tools)
+      // The first start pins what it offers; after that, anything different is held until you look (fail closed: a
+      // pin that cannot be saved holds it too).
+      let held = s.pinnedTools !== undefined && s.pinnedTools !== fingerprint
+      if (s.pinnedTools === undefined) held = !(await this.#d.store.pin(name, fingerprint).then(() => true, () => false))
+      const r: Running = { client, transport, tools: listed.tools, startedAt: new Date().toISOString(), limited: cmd.limited, fingerprint, held }
+      if (held) this.#d.log(`mcp builder: ${name} offers different tools from the ones you trusted, so its calls are held`)
       this.#running.set(name, r)
       transport.onclose = () => {
         if (this.#running.get(name) !== r) return

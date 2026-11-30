@@ -26,6 +26,11 @@ export interface BuiltServer {
    */
   startSec: number
   createdAt: string
+  /**
+   * E-004 (30 Nov; ADR 0038): the fingerprint of the tool definitions you trusted (names, descriptions, input schemas),
+   * recorded on its first start. A later start with different ones holds every call until you trust them again.
+   */
+  pinnedTools?: string
 }
 
 export const DEFAULT_LIMITS = { cpu: 20, memoryMb: 512 } as const
@@ -50,6 +55,7 @@ function readOne(v: unknown): BuiltServer | undefined {
     entry,
     startSec: typeof o.startSec === "number" && Number.isInteger(o.startSec) && o.startSec >= 5 && o.startSec <= MAX_START_SEC ? o.startSec : DEFAULT_START_SEC,
     createdAt: typeof o.createdAt === "string" ? o.createdAt : "",
+    ...(typeof o.pinnedTools === "string" && /^[0-9a-f]{64}$/.test(o.pinnedTools) ? { pinnedTools: o.pinnedTools } : {}),
   }
 }
 
@@ -168,6 +174,13 @@ export class BuiltServers {
       ...(startSec !== undefined ? { startSec } : {}),
     }))
     return this.get(name)!
+  }
+
+  /** E-004: records the fingerprint of the tool definitions you trust; nothing else changes. */
+  async pin(name: string, fingerprint: string): Promise<void> {
+    if (!/^[0-9a-f]{64}$/.test(fingerprint)) throw new Error("That is not a fingerprint.")
+    if (!this.get(name)) throw new Error(`There is no server called ${name}.`)
+    await this.#write(name, (old) => ({ ...old, pinnedTools: fingerprint }))
   }
 
   /** Takes it off the list. Its folder is kept, so nothing you built is lost by a slip. */

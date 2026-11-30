@@ -5,6 +5,7 @@
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import type { HostAudit } from "../hostaudit.js"
+import { remoteOf } from "../remote-context.js"
 import type { McpRunner } from "./runner.js"
 import { SERVER_NAME, type BuiltServers } from "./store.js"
 
@@ -78,6 +79,20 @@ export function registerMcpBuilderRoutes(app: FastifyInstance, d: McpRouteDeps):
       await d.runner[action](n.data)
       return view(n.data)
     })
+
+  // E-004 (ADR 0038): you trust the tool definitions it offers now. At this computer only, like any change to what
+  // Codehouse lets through: never from Neighbourhood Watch.
+  app.post("/api/mcp-servers/:name/trust", async (req, reply) => {
+    const n = nameOf(req.params)
+    if (!n.success || !d.store.get(n.data)) return reply.code(404).send({ error: "There is no such server." })
+    if (remoteOf(req.headers as Record<string, unknown>)) return reply.code(403).send({ error: "Trust a server's tools at the computer itself." })
+    const live = d.runner.client(n.data)
+    if (!live) return reply.code(409).send({ error: "Start it first, so you can see the tools you are trusting." })
+    const tools = live.tools.map((t) => t.name)
+    if (!(await record("mcp_server_trusted", n.data, { tools }))) return reply.code(503).send({ error: "It could not be recorded, so nothing was trusted." })
+    if (!(await d.runner.trust(n.data))) return reply.code(409).send({ error: "It stopped, so nothing was trusted." })
+    return view(n.data)
+  })
 
   app.delete("/api/mcp-servers/:name", async (req, reply) => {
     const n = nameOf(req.params)
