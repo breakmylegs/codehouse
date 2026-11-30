@@ -2475,6 +2475,20 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - A new session starts with fast mode off, as Claude Code's does. A restart keeps it. A model on this computer has none.
 - What Claude Code says of fast mode on its init and result messages (`fast_mode_state`, `fast_mode_disabled_reason`) is shown on the button: "(cooling down)" after a rate limit, and the reason it cannot serve when you point at it. The folded settings line says Fast.
 - Tests: `apps/host/test/fast-mode.test.ts`, `apps/web/test/fast-mode.test.tsx`. Break: the switch applied when it could not be recorded, caught.
+### O67 A chat's linked code session's files are its own; Grep and Glob under the same rule (feat/o66-any-risk)
+
+- Owner, 30 Nov: an Ask about code chat (its folder under `%LOCALAPPDATA%\Gatehouse\chats\…`) read its code session's `apps/host/src/injection-scan.ts`, which holds the patterns themselves, and showed the prompt-injection banner. O58 exempted only the session's own folder, and only for Read.
+- The hook takes `ownFolders` (sessions.ts gives a chat its code session's folder), and `ownFile` counts any of them, dependency folders aside. Grep and Glob follow the same rule as Read: what they found in the session's own folders is never scanned; what they found anywhere else now is (before, they were not scanned at all).
+- Tests: `apps/host/test/injection-scan.test.ts` (a chat's Read, Grep and Glob of the linked session's injection-scan.ts: no banner, no taint; the same read with no link, a search elsewhere, a dependency folder and a fetched page with injection: flagged).
+
+### O66 Approve any risk from a notification channel when its limit says so (feat/o66-any-risk)
+
+- Owner, 30 Nov. ADR 0047, threat model T186; invariant 8's push rule amended in CLAUDE.md.
+- The hard cap that never issued Allow at Severe is gone (`push/codes.ts`; the clamps in `ntfy.ts`, `slack.ts` and the settings routes in `api.ts`). ntfy and Slack offer **Any risk, including Severe**, the default for a new set-up; saved limits stay as they were. Codes stay single use, hashed, per request and expiring; Deny always; a question never answered by a code; each answer audited.
+- Checked: Telegram, Discord, Teams and email only notify (no codes). The phone app already approves Severe (hold, then Face ID, passkey-signed) and neither the Relay nor the Host blocks it. Neighbourhood Watch's own browser notifications still offer Approve only under High: their code is the only credential and a Severe approval through CNW needs a sign-in; left as it is, **for the owner to say** whether to change that too.
+- Help and panel copy updated (no more "Severe requests always need you at the desk" for push).
+- Tests: `apps/host/test/ntfy.test.ts`, `apps/host/test/slack.test.ts`, `apps/host/test/api.test.ts` (limits up to 100, new set-ups at 100), `apps/web/test/push-limit.test.tsx`.
+
 ### O64 Dead and stale CNW pairings (feat/o64-pairings)
 
 - Owner, 30 Nov. ADR 0046, threat model T185. CNW 1.5.0 (protocol unchanged, 2).

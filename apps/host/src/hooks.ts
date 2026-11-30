@@ -106,6 +106,8 @@ function asRecord(v: unknown): Record<string, unknown> {
 export interface SessionHookDeps {
   sessionId: string
   cwd: string
+  /** O67: other folders whose files are the session's own (an Ask about code chat's code session), as its cwd is. */
+  ownFolders?: string[]
   policy: () => Policy | undefined
   pwsh: PwshWorker | undefined
   audit: HostAudit
@@ -468,10 +470,20 @@ const DEPENDENCY_DIR = /\/(node_modules|vendor|third_party)\//
  * O58: whether a file (forward slashes, lower case) is the session's own: inside its folder and not in a dependency's
  * folder there. Its own files are never scanned for prompt injection; anything else read is.
  */
-export function ownFile(where: string, cwd: string): boolean {
-  const root = cwd.replace(/\\/g, "/").toLowerCase().replace(/\/+$/, "")
-  if (!root || !where.startsWith(`${root}/`)) return false
-  return !DEPENDENCY_DIR.test(where.slice(root.length))
+export function ownFile(where: string, cwd: string, others: string[] = []): boolean {
+  return [cwd, ...others].some((folder) => {
+    const root = folder.replace(/\\/g, "/").toLowerCase().replace(/\/+$/, "")
+    // The folder itself (a search over all of it) counts, as does anything inside it.
+    if (!root || (where !== root && !where.startsWith(`${root}/`))) return false
+    return !DEPENDENCY_DIR.test(where.slice(root.length) + "/")
+  })
+}
+
+/** O67: where a Grep or Glob looked: its path, or the folder the call ran in. Forward slashes, lower case. */
+function searchedWhere(input: Record<string, unknown>, cwd: string): string {
+  const p = typeof input.path === "string" && input.path.trim() ? input.path : cwd
+  const abs = /^([a-z]:[\\/]|[\\/])/i.test(p) ? p : `${cwd.replace(/[\\/]+$/, "")}/${p}`
+  return abs.replace(/\\/g, "/").toLowerCase().replace(/\/+$/, "")
 }
 
 export function createPostToolHook(deps: SessionHookDeps): HookCallback {
@@ -562,9 +574,15 @@ export function createPostToolHook(deps: SessionHookDeps): HookCallback {
           // O58 (owner, 27 Nov): the session's own files are not outside content, so they are never scanned or changed
           // (this repository's prompt-injection fixtures had a session working on it flagged and reading its own files
           // cut). What comes from outside still is: a file outside its folder, whatever its name, and a dependency's.
-          if (!ownFile(where, deps.cwd))
+          if (!ownFile(where, deps.cwd, deps.ownFolders))
             scan(String(input.tool_use_id), input.tool_name, input.tool_response, `the file ${file}`)
         }
+      }
+      // O67 (owner, 30 Nov): a search reads files as surely as Read does, so the same rule: what it found in the
+      // session's own folders is never scanned, and what it found anywhere else is.
+      if (input.hook_event_name === "PostToolUse" && (input.tool_name === "Grep" || input.tool_name === "Glob") && deps.provenance) {
+        const where = searchedWhere(asRecord(input.tool_input), typeof input.cwd === "string" && input.cwd ? input.cwd : deps.cwd)
+        if (!ownFile(where, deps.cwd, deps.ownFolders)) scan(String(input.tool_use_id), input.tool_name, input.tool_response, `what ${input.tool_name} found in ${where}`)
       }
       // D-030: a commit the session made gets a note of its approvals' lineage.
       if (

@@ -1405,6 +1405,8 @@ export class Session extends EventEmitter<SessionEvents> {
       cwd: this.cwd,
       // /add-dir: the folders you added, inside for this session's calls.
       extraRoots: () => this.#extraDirs,
+      // O67: an Ask about code chat reads its code session's folder on purpose: those are its own files too.
+      ...(this.#opts.kind === "chat" && this.#opts.about?.cwd ? { ownFolders: [this.#opts.about.cwd] } : {}),
       sessionKind: this.#opts.kind === "chat" ? "chat" : "code",
       policy: d.policy,
       pwsh: d.pwsh,

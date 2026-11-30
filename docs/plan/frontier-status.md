@@ -57,8 +57,8 @@ Status values: todo, in progress, built, built safe variant, listed for decision
 | O62 | Home Assistant MCP servers `ha` and `ha-assist` over ssh to pve, stdio only, rules copied from home-services (owner, 29 and 30 Nov) | waits on the owner | | C:\dev\ha-codehouse-setup\README.md | The floor (agent-config-tamper) refuses a session writing a built server or the rules, rightly; the launchers, rules file and steps are ready for the owner. Host checks: 55 and 23 tools, denied tools offered: none. Tool names are mcp__built-ha__ and mcp__built-ha-assist__ in Codehouse |
 | O63 | Ten-minute summaries off unless switched on (owner, 30 Nov); the C-010 audit trail always on | built | feat/e11-profiles | BUILD_REPORT "O63", ADR 0045 | Installs that never touched the setting switch to off, as intended |
 | O65 | The injection scanner took hex (blockchain data, bytecode) for an encoded payload (owner, 30 Nov) | built | feat/o65-hex | BUILD_REPORT "O65" | Only plausible base64 counts; base64 of instructions always does |
-| O66 | Approve any risk, Severe included, from notification channels when the channel's limit says so (owner, 30 Nov) | queued | | | Amends invariant 8; ADR |
-| O67 | A companion chat's reads of its linked session's folder are its own files; the exemption for Grep and Glob too (owner, 30 Nov) | queued | | | |
+| O66 | Approve any risk, Severe included, from notification channels when the channel's limit says so (owner, 30 Nov) | built | feat/o66-any-risk | BUILD_REPORT "O66", ADR 0047, T186 | Amends invariant 8 (CLAUDE.md says so) |
+| O67 | A companion chat's reads of its linked session's folder are its own files; the exemption for Grep and Glob too (owner, 30 Nov) | built | feat/o66-any-risk | BUILD_REPORT "O67" | Grep and Glob outside own folders are now scanned, as Read is |
 | O64 | CNW: remove a dead paired computer from the Board, revoke it everywhere, tell same-name pairings apart, remove stale pairings after 7 days (owner, 30 Nov) | built | feat/o64-pairings | BUILD_REPORT "O64", ADR 0046, T185 | CNW 1.5.0; the server must be rebuilt |
 
 ## Prerequisites (C-backlog)

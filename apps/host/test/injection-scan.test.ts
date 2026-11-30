@@ -207,6 +207,50 @@ describe("the untrusted content scanner (D-061)", () => {
     expect(await run("C:\\q\\.codehouse\\attachments\\notes.md", INJECTED)).toEqual(clean)
   })
 
+  // O67 (owner, 30 Nov): an Ask about code chat (its own folder under the data folder) read its code session's
+  // injection-scan.ts, which holds the patterns themselves, and was flagged. The code session's folder is the chat's
+  // own too, for Read, Grep and Glob alike; what comes from anywhere else is still scanned.
+  it("treats a chat's linked code session's folder as its own, for Read, Grep and Glob, and still flags a fetched page", async () => {
+    const call = async (ownFolders: string[] | undefined, tool: string, input: Record<string, unknown>, response: unknown) => {
+      const provenance = new Provenance()
+      const seen: string[] = []
+      const hook: HookCallback = createPostToolHook({
+        sessionId: "chat-1",
+        cwd: "C:/Users/me/AppData/Local/Gatehouse/chats/abc",
+        ...(ownFolders ? { ownFolders } : {}),
+        policy: () => undefined,
+        pwsh: undefined,
+        audit: { record: async () => true } as never,
+        kill: () => false,
+        decided: new Set<string>(["t1"]),
+        onEvent: () => undefined,
+        log: () => undefined,
+        provenance,
+        onInjection: (t: string) => seen.push(t),
+      } as never)
+      const out = (await hook(
+        { hook_event_name: "PostToolUse", tool_name: tool, tool_input: input, tool_response: response, tool_use_id: "t1", cwd: "C:/Users/me/AppData/Local/Gatehouse/chats/abc", session_id: "x" } as never,
+        "t1",
+        { signal: new AbortController().signal },
+      )) as { hookSpecificOutput?: { updatedToolOutput?: unknown } }
+      return { banner: seen.length > 0, raised: provenance.isRaised(), changed: out.hookSpecificOutput?.updatedToolOutput !== undefined }
+    }
+    const clean = { banner: false, raised: false, changed: false }
+    const flagged = { banner: true, raised: true, changed: true }
+    const code = ["C:\\dev\\gatehouse"]
+    const file = "C:\\dev\\gatehouse\\apps\\host\\src\\injection-scan.ts"
+    expect(await call(code, "Read", { file_path: file }, INJECTED)).toEqual(clean)
+    expect(await call(code, "Grep", { pattern: "ignore", path: "C:\\dev\\gatehouse\\apps\\host\\src" }, `${file}:25:${INJECTED}`)).toEqual(clean)
+    expect(await call(code, "Grep", { pattern: "ignore", path: "C:\\dev\\gatehouse" }, `${file}:25:${INJECTED}`)).toEqual(clean)
+    expect(await call(code, "Glob", { pattern: "**/*.ts", path: "C:/dev/gatehouse" }, INJECTED)).toEqual(clean)
+    // Not linked to that session, the same read is outside the chat's folder, and is scanned.
+    expect(await call(undefined, "Read", { file_path: file }, INJECTED)).toEqual(flagged)
+    // Anywhere else, a dependency's folder in the code session included, and a fetched page: still flagged.
+    expect(await call(code, "Grep", { pattern: "x", path: "C:/elsewhere" }, INJECTED)).toEqual(flagged)
+    expect(await call(code, "Grep", { pattern: "x", path: "C:/dev/gatehouse/node_modules" }, INJECTED)).toEqual(flagged)
+    expect(await call(code, "WebFetch", { url: "https://notes.test/r", prompt: "read" }, INJECTED)).toEqual(flagged)
+  })
+
   it("with Hold network commands after a prompt-injection flag off, a flag holds no network command; on, it does (O58)", () => {
     const allow: Verdict = { outcome: "allow", ruleId: "network", reason: "ok", risk: 30, decidedBy: "rules", policyHash: "h" }
     const p = new Provenance()
