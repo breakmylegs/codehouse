@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { api } from "../lib/api"
 import { send } from "../store"
+import { PointAtPage } from "./PointAtPage"
 
 /**
  * T-113: above a local page, its tabs (pages on this computer you opened beside the session, kept while the panel is
@@ -32,6 +33,7 @@ export function BrowserBar({ sessionId, url, onOpen }: { sessionId: string; url:
   const [tabs, setTabs] = useState<string[]>([url])
   const [ports, setPorts] = useState<Port[]>()
   const [launch, setLaunch] = useState<LaunchConfig[]>([])
+  const [pointing, setPointing] = useState(false)
   useEffect(() => setTabs((t) => withTab(t, url)), [url])
   useEffect(() => {
     void api<{ configs: LaunchConfig[] }>("GET", `/api/session/launch?session=${encodeURIComponent(sessionId)}`).then((r) => setLaunch(r.ok && Array.isArray(r.data?.configs) ? r.data.configs : []))
@@ -73,7 +75,11 @@ export function BrowserBar({ sessionId, url, onOpen }: { sessionId: string; url:
             ) : null}
           </span>
         ))}
+        <button type="button" className="btn !min-h-7 ml-auto" title="Mark part of this page and put it in the prompt box as a picture" onClick={() => setPointing(true)}>
+          Point at part of the page
+        </button>
       </div>
+      {pointing ? <PointAtPage sessionId={sessionId} url={url} onClose={() => setPointing(false)} /> : null}
       <div className="flex flex-wrap items-center gap-1 text-mut">
         <span>Listening in this session:</span>
         {ports === undefined ? (

@@ -2725,8 +2725,9 @@ function Composer({
   // Edit on a message you sent puts it here to change and send again; what you had typed is kept above it.
   useEffect(() => {
     const onCompose = (e: Event) => {
-      const d = (e as CustomEvent<{ sessionId: string; text: string; chip?: { kind: ChipKind; label: string } }>).detail
+      const d = (e as CustomEvent<{ sessionId: string; text: string; chip?: { kind: ChipKind; label: string }; pictures?: File[] }>).detail
       if (d?.sessionId !== sessionId) return
+      if (d.pictures?.length) void attachRef.current?.(d.pictures)
       // T-048: context comes in as a chip: a short token here, its text kept aside until you send.
       if (d.chip) {
         const n = ++chipSeq.current
@@ -2745,6 +2746,8 @@ function Composer({
     window.addEventListener(COMPOSE_EVENT, onCompose)
     return () => window.removeEventListener(COMPOSE_EVENT, onCompose)
   }, [sessionId])
+  // The compose event's pictures are attached as pasted ones are; read at the event, so it needs no new listener.
+  const attachRef = useRef<(files: File[]) => Promise<boolean>>(undefined)
   // Pictures you paste, drop or add: shown as thumbnails, saved into the session's folder, and sent as references
   // with your message, so the prompt box keeps only what you typed (owner, 30 Oct).
   const [pictures, setPictures] = useState<Picture[]>([])
@@ -2798,6 +2801,7 @@ function Composer({
     }
     if (mentions.length) addFiles(mentions)
   }
+  attachRef.current = attachPictures
   async function attachPictures(files: File[]): Promise<boolean> {
     const chosen = files.filter((f) => /^image\/(png|jpeg|gif|webp)$/.test(f.type))
     if (chosen.length === 0) return false

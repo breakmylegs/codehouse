@@ -260,6 +260,8 @@ export interface AdminContext {
   languageServers?: import("./lsp-client.js").LanguageServers
   /** T-113: the ports a running session's processes listen on. */
   sessionPorts?: (sessionId: string) => Promise<Listening[]>
+  /** Point at the page: a picture of a page on this computer, taken by headless Edge as look_at_page takes one. */
+  pageShot?: (url: string) => Promise<{ text: string; image?: string; isError?: boolean }>
   /** T-080: pull requests watched for sessions. */
   prWatcher?: PrWatcher
   /** T-083: a fast-forward pull as a Codehouse action. */
@@ -981,6 +983,17 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
     const id = String((req.query as { session?: string }).session ?? "")
     if (!ctx.sessionCwd?.(id)) return reply.code(404).send({ error: "That session is not running." })
     return { ports: ctx.sessionPorts ? await ctx.sessionPorts(id) : [] }
+  })
+
+  // Point at the page: a picture of the session's local page for you to mark part of. Only pages on this computer
+  // (checkPageUrl); Edge looks and does nothing in the page; the picture stays on this computer.
+  app.get("/api/session/page-shot", async (req, reply) => {
+    const q = req.query as { session?: string; url?: string }
+    if (!ctx.sessionCwd?.(String(q.session ?? ""))) return reply.code(404).send({ error: "That session is not running." })
+    if (!ctx.pageShot) return reply.code(404).send({ error: "Pictures of pages are not available here." })
+    const r = await ctx.pageShot(String(q.url ?? ""))
+    if (r.isError || !r.image) return reply.code(422).send({ error: r.text })
+    return { image: r.image }
   })
 
   // The dev servers the project names in .claude/launch.json, for its browser panel. Read only; Start runs one in the

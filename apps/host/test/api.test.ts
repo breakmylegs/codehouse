@@ -521,6 +521,33 @@ describe("secrets a session asks for (T-135)", () => {
   })
 })
 
+describe("a running session's local page and dev servers", () => {
+  it("gives a picture of its page for you to point at, and the dev servers its launch.json names", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "codehouse-page-"))
+    fs.mkdirSync(path.join(dir, ".claude"))
+    fs.writeFileSync(path.join(dir, ".claude", "launch.json"), '{ "configurations": [{ "name": "web", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 5173 }] }')
+    const asked: string[] = []
+    const app2 = Fastify()
+    registerApi(app2, {
+      ...ctx,
+      sessionCwd: (id: string) => (id === "s1" ? dir : undefined),
+      pageShot: async (url: string) => (asked.push(url), url.startsWith("http://localhost") ? { text: "ok", image: "UE5H" } : { text: "Only pages on this computer.", isError: true }),
+    } as never)
+    try {
+      const shot = await app2.inject({ method: "GET", url: "/api/session/page-shot?session=s1&url=http%3A%2F%2Flocalhost%3A5173%2F" })
+      expect(shot.json()).toEqual({ image: "UE5H" })
+      const away = await app2.inject({ method: "GET", url: "/api/session/page-shot?session=s1&url=https%3A%2F%2Fexample.com%2F" })
+      expect(away.statusCode).toBe(422)
+      expect((await app2.inject({ method: "GET", url: "/api/session/page-shot?session=nope&url=x" })).statusCode).toBe(404)
+      expect(asked).toEqual(["http://localhost:5173/", "https://example.com/"])
+      expect((await app2.inject({ method: "GET", url: "/api/session/launch?session=s1" })).json()).toEqual({ configs: [{ name: "web", command: "npm run dev", port: 5173 }] })
+    } finally {
+      await app2.close()
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
 describe("autonomy caps (C-015)", () => {
   const looseningAt = async (name: string) => {
     const { LooseningStore } = await import("../src/loosening.js")

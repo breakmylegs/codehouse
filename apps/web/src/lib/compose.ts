@@ -7,9 +7,17 @@ export const COMPOSE_EVENT = "codeh:compose"
  * Puts text in a session's prompt box, below anything already typed there: Edit on a message you sent, and Ask about
  * this output in the terminal (backlog F22). You read it, add to it and send it yourself.
  */
-export function composeIn(sessionId: string, text: string, chip?: { kind: ChipKind; label: string }): void {
+export function composeIn(
+  sessionId: string,
+  text: string,
+  chip?: { kind: ChipKind; label: string },
+  /** Pictures to attach as if pasted: Point at the page's marked part. */
+  pictures?: File[],
+): void {
   // T-048: with a chip, the box shows a short token for it and puts the text in its place when you send.
-  window.dispatchEvent(new CustomEvent(COMPOSE_EVENT, { detail: { sessionId, text, ...(chip ? { chip } : {}) } }))
+  window.dispatchEvent(
+    new CustomEvent(COMPOSE_EVENT, { detail: { sessionId, text, ...(chip ? { chip } : {}), ...(pictures?.length ? { pictures } : {}) } }),
+  )
 }
 
 /** Terminal output quoted for a question: the selection, or the last command and what it printed. */

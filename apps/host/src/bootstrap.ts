@@ -2141,6 +2141,10 @@ export function createHost(opts: HostOptions = {}): Host {
       ntfySecrets,
       sessionCwd: (id) => manager.get(id)?.cwd,
       sessionPorts: (id) => sessionPorts(manager.get(id)?.rootPid),
+      pageShot: async (url) => {
+        await governor.admit("page look", {})
+        return await lookAtPage(url, { edge: () => findEdge(), redact: (t) => redactString(t, { terms: config.redactTerms }) })
+      },
       prWatcher,
       // T-075: a change to a pull request from its page, judged like the same gh command from the session.
       forgeAct: (id, cwd, command, why) =>

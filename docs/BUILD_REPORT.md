@@ -2367,6 +2367,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### B6 Point at part of the page (feat/point-at-page)
+
+- Owner, 30 Nov, the second half of item 15 of the Claude Code comparison (element picking in the browser pane). The local page is in a cross-origin frame, so Codehouse cannot reach into it, and debugging protocols stay banned (F13, G39). So **Point at part of the page**, in the page's panel, takes a picture of it on this computer the way `look_at_page` does (headless Edge, 1280 by 800, pages on this computer only, nothing clicked or typed), and you drag a box over the part you mean. **Put it in the prompt** adds that part as a picture, with the page's address and where the part is, for you to write about and send.
+- `/api/session/page-shot` for a running session (`lookAtPage`, admitted by the governor like a page look; the picture stays on this computer and is not saved). `composeIn` can now carry pictures, attached as a pasted one is. Checked on this Mac: Edge took a real picture of a page served on localhost.
+- Tests: `apps/web/test/point-at-page.test.tsx`, `apps/host/test/api.test.ts` (the picture route, and launch.json's route). Break: a picture given to the prompt box not attached, caught.
+
 ### B5 Dev servers from .claude/launch.json (feat/dev-servers)
 
 - Owner, 30 Nov, the first half of item 15 of the Claude Code comparison. The browser panel of a local page lists the dev servers the project names in `.claude/launch.json` (each configuration's name, `runtimeExecutable` and `runtimeArgs` or `command`, and `port`), each showing the command it runs. **Start** sends that command to the session's terminal as your own (`term_run`), where you see it run and Stop or the kill switch ends it, then opens its page when it names a port.
