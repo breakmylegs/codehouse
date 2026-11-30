@@ -2367,6 +2367,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### Q1 Fast mode (feat/fast-mode)
+
+- Owner, 30 Nov: the quick wins from a check of what Claude Code has that Codehouse lacks. Fast mode was listed in `docs/ROADMAP.md` but never built.
+- A **Fast** button beside the effort picker, and `/fast` (on, off, or nothing to switch). The Host sends `applyFlagSettings({ fastMode })`, a flag setting of that one key, like effort. Each switch is recorded first (`settings_changed`, rule `fast-on` or `fast-off`) because fast mode is billed as extra usage, and nothing changes if it cannot be recorded.
+- A new session starts with fast mode off, as Claude Code's does. A restart keeps it. A model on this computer has none.
+- What Claude Code says of fast mode on its init and result messages (`fast_mode_state`, `fast_mode_disabled_reason`) is shown on the button: "(cooling down)" after a rate limit, and the reason it cannot serve when you point at it. The folded settings line says Fast.
+- Tests: `apps/host/test/fast-mode.test.ts`, `apps/web/test/fast-mode.test.tsx`. Break: the switch applied when it could not be recorded, caught.
+
 ### E-007 When the 5-hour limit runs out, and who is spending it (feat/e7-forecast)
 
 - Enhancements rank 7. ADR 0042.

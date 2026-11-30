@@ -171,6 +171,8 @@ export const ClientCommand = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("set_mode"), sessionId: Id, mode: Mode }),
   z.object({ type: z.literal("set_effort"), sessionId: Id, effort: Effort }),
+  /** Fast mode for this session (/fast). Older Hosts refuse it as an unknown command. */
+  z.object({ type: z.literal("set_fast"), sessionId: Id, on: z.boolean() }),
   z.object({ type: z.literal("set_extreme"), sessionId: Id, on: z.boolean(), max: z.boolean().optional() }),
   z.object({
     type: z.literal("set_model"),
@@ -583,6 +585,12 @@ export const SessionInfo = z.object({
   model: z.string().optional(),
   mode: Mode,
   effort: Effort.optional(),
+  /** Fast mode is switched on for this session. Absent: off. */
+  fast: z.boolean().optional(),
+  /** What Claude Code last said of fast mode. */
+  fastState: z.enum(["off", "cooldown", "on"]).optional(),
+  /** Why fast mode cannot serve now, in Claude Code's words (such as extra_usage_disabled). */
+  fastUnavailable: z.string().max(40).optional(),
   extreme: z.boolean().optional(),
   /** O36: Extreme max approval: every request a rule makes is answered. Absent: Rules-based. */
   extremeMax: z.boolean().optional(),

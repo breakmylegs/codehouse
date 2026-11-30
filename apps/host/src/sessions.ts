@@ -311,6 +311,12 @@ export interface SessionInfo {
   model?: string
   mode: SessionMode
   effort?: Effort
+  /** Fast mode, switched on for this session (/fast). Absent: off. */
+  fast?: boolean
+  /** What Claude Code last said of fast mode: on, off or cooling down after a rate limit. */
+  fastState?: "off" | "cooldown" | "on"
+  /** Why fast mode cannot serve now, as Claude Code said it. */
+  fastUnavailable?: string
   extreme?: boolean
   extremeMax?: boolean
   state: SessionState
@@ -613,6 +619,8 @@ export interface StartSessionOptions {
   model?: string
   mode?: SessionMode
   effort?: Effort
+  /** Fast mode, kept when a session restarts. A new session starts with it off, as Claude Code's does. */
+  fast?: boolean
   extreme?: boolean
   /** O36: Extreme max approval rather than Rules-based. */
   extremeMax?: boolean
@@ -1001,6 +1009,9 @@ export class Session extends EventEmitter<SessionEvents> {
   #mode: SessionMode
   #model: string | undefined
   #effort: Effort | undefined
+  #fast = false
+  #fastState: "off" | "cooldown" | "on" | undefined
+  #fastUnavailable: string | undefined
   #extreme: boolean
   /** O36: Extreme max approval rather than Rules-based. */
   #extremeMax: boolean
@@ -1031,6 +1042,7 @@ export class Session extends EventEmitter<SessionEvents> {
     // No higher than the cap in Settings (B18); a model on this computer has no effort to set.
     this.#effort =
       opts.localModel !== undefined ? undefined : capEffort(opts.effort, deps.config().effortCap)
+    this.#fast = opts.localModel === undefined && opts.fast === true
     this.#extreme = opts.extreme === true
     // O45: Extreme approval is Max approval, whatever an older window or a saved session asked for.
     this.#extremeMax = opts.extreme === true
@@ -1076,6 +1088,9 @@ export class Session extends EventEmitter<SessionEvents> {
       ...(this.#model !== undefined ? { model: this.#model } : {}),
       mode: this.#mode,
       ...(this.#effort !== undefined ? { effort: this.#effort } : {}),
+      ...(this.#fast ? { fast: true } : {}),
+      ...(this.#fastState !== undefined ? { fastState: this.#fastState } : {}),
+      ...(this.#fastUnavailable !== undefined ? { fastUnavailable: this.#fastUnavailable } : {}),
       extreme: this.#extreme,
       ...(this.#extreme && this.#extremeMax ? { extremeMax: true } : {}),
       state: this.#state,
@@ -1651,6 +1666,8 @@ export class Session extends EventEmitter<SessionEvents> {
       setImmediate(unwatch)
     }
     this.#q = query
+    // Fast mode carried over a restart, as a flag setting that carries only this one key.
+    if (this.#fast) void query.applyFlagSettings({ fastMode: true }).catch(() => undefined)
     const checkStart = async (): Promise<void> => {
       const init = await query.initializationResult()
       const managed = await d.managedDetected().catch(() => undefined)
@@ -1770,6 +1787,7 @@ export class Session extends EventEmitter<SessionEvents> {
       if (isShadowSystemMessage(m))
         this.#fatal(new SafetyError(4, "the SDK reported that canUseTool is shadowed"))
       if ((m.subtype as string) === "init" && typeof m.model === "string") this.#model = m.model
+      if ((m.subtype as string) === "init") this.#noteFast(m)
       // B03: a plugin installed outside Codehouse can hold a mod, whose tool.check hook has the last word after the
       // floor hook and so could allow a call the Approver never saw. Such a session stops before any tool runs.
       // B04: Codehouse's checks were made against the Claude Code versions its release names. A session on another
@@ -1798,6 +1816,7 @@ export class Session extends EventEmitter<SessionEvents> {
       this.#noteBackground(m)
     }
     if (msg.type === "result") {
+      this.#noteFast(m)
       // O60: a level the session raised for a heavy run lasts for the turn at most; it is put back as the turn ends.
       if (this.#raisedFrom) void this.restoreResources("the turn ended").catch((e: Error) => this.#deps.log(`resource level not put back: ${e.message}`))
       // O56: how full its context is now, read once each turn ends, for the fleet view (never fatal).
@@ -2805,6 +2824,7 @@ export class Session extends EventEmitter<SessionEvents> {
       mode: this.#mode,
       ...(this.#model !== undefined ? { model: this.#model } : {}),
       ...(this.#effort !== undefined ? { effort: this.#effort } : {}),
+      ...(this.#fast ? { fast: true } : {}),
       extreme: this.#extreme,
       ...(this.#extremeMax ? { extremeMax: true } : {}),
       resources: this.#resources,
@@ -2909,6 +2929,48 @@ export class Session extends EventEmitter<SessionEvents> {
     await this.#q?.applyFlagSettings({ effortLevel: effort })
     this.#effort = effort
     this.emit("state", this.info())
+  }
+
+  /**
+   * Fast mode (/fast): faster output from the same model, billed as extra usage. Applied as a flag setting that
+   * carries only this one key, and recorded first, because it changes what the session costs.
+   */
+  async setFast(on: boolean): Promise<void> {
+    if (this.#opts.localModel !== undefined) throw new Error("A model on this computer has no fast mode.")
+    const recorded = await this.#deps.audit.record({
+      session: this.id,
+      event: "settings_changed",
+      channel: "desktop",
+      tool: "fast",
+      cwd: this.cwd,
+      project: this.project,
+      input: { fast: on },
+      verdict: {
+        outcome: "allow",
+        ruleId: on ? "fast-on" : "fast-off",
+        reason: on
+          ? "Fast mode was switched on for this session from the desktop. It is billed as extra usage."
+          : "Fast mode was switched off for this session from the desktop.",
+        risk: 0,
+        decidedBy: "human-desktop",
+        policyHash: this.#deps.policy()?.hash ?? "",
+      },
+      latencyMs: 0,
+    })
+    if (!recorded) throw new Error("It could not be recorded, so fast mode was not changed.")
+    await this.#q?.applyFlagSettings({ fastMode: on })
+    this.#fast = on
+    this.emit("state", this.info())
+  }
+
+  /** What Claude Code says of fast mode, from its init and result messages. */
+  #noteFast(m: Record<string, unknown>): void {
+    const state = m.fast_mode_state
+    const reason = m.fast_mode_disabled_reason
+    const before = `${this.#fastState}|${this.#fastUnavailable}`
+    if (state === "off" || state === "cooldown" || state === "on") this.#fastState = state
+    this.#fastUnavailable = typeof reason === "string" ? reason.slice(0, 40) : undefined
+    if (`${this.#fastState}|${this.#fastUnavailable}` !== before) this.emit("state", this.info())
   }
 
   /**

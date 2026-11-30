@@ -1305,6 +1305,9 @@ export class HostServer {
       case "set_effort":
         await this.#session(cmd.sessionId).setEffort(cmd.effort)
         return undefined
+      case "set_fast":
+        await this.#session(cmd.sessionId).setFast(cmd.on)
+        return undefined
       case "set_goal":
         await this.#session(cmd.sessionId).setGoal(cmd.check ?? undefined)
         return undefined

@@ -1677,6 +1677,10 @@ mark.hidden-char {
 .composer-select:hover {
   border-color: var(--c-line);
 }
+.composer-select[aria-pressed="true"] {
+  border-color: var(--c-line);
+  color: var(--c-tx);
+}
 /* What the session uses now: two short bars, processor over memory (owner, 1 Nov). */
 .load-bars {
   display: inline-grid;

@@ -212,6 +212,7 @@ const SLASH: Array<{ cmd: string; help: string }> = [
   { cmd: "/auto", help: "Switch this session to Auto" },
   { cmd: "/extreme", help: "Turn Max approval on or off for this session" },
   { cmd: "/effort", help: "Set effort: low, medium, high, xhigh or max" },
+  { cmd: "/fast", help: "Turn fast mode on or off: faster replies, billed as extra usage" },
   { cmd: "/model", help: "Change model, for example /model claude-sonnet-5-5" },
   { cmd: "/btw", help: "Ask a side question about this session, without interrupting it" },
   { cmd: "/clear", help: "Start afresh in this pane, set up as now; the earlier session stays in the sidebar" },
@@ -1724,6 +1725,19 @@ function SessionPane({
                 </select>
               </label>
             )}
+            {session.local ? null : (
+              <button
+                type="button"
+                className="composer-select"
+                data-picker="fast"
+                aria-pressed={session.fast === true}
+                disabled={ended}
+                title={fastTitle(session)}
+                onClick={() => void send({ type: "set_fast", sessionId: session.id, on: session.fast !== true })}
+              >
+                Fast{session.fast && session.fastState === "cooldown" ? " (cooling down)" : ""}
+              </button>
+            )}
             {chat ? (
               <span className="composer-pick">Plan mode, always, in a chat</span>
             ) : (
@@ -1863,6 +1877,15 @@ export const LEVEL_NOTES: Record<Level, string> = {
     "A tenth of the processor and 1 GB, shared by everything it runs at once; gives way to you.",
 }
 
+/** What the Fast button says when you point at it: what it does, and why it cannot serve now if Claude Code said. */
+export function fastTitle(s: SessionInfo): string {
+  if (s.fast && s.fastUnavailable) return `Fast mode is on but cannot serve now (${s.fastUnavailable.replace(/_/g, " ")}), so replies come at standard speed`
+  if (s.fast && s.fastState === "cooldown") return "Fast mode is cooling down after a rate limit; replies come at standard speed for now"
+  return s.fast
+    ? "Fast mode is on: faster replies from the same model, billed as extra usage. Click to turn it off"
+    : "Fast mode: faster replies from the same model, billed as extra usage"
+}
+
 /** What a session is set to, in a few words, for the folded line: "Opus 5.5, High effort, Auto, Medium". */
 export function settingsSummary(s: SessionInfo, chat: boolean): string {
   const model = modelLabel(s.model)
@@ -1874,6 +1897,7 @@ export function settingsSummary(s: SessionInfo, chat: boolean): string {
   return [
     model,
     effort ? `${effort} effort` : undefined,
+    s.fast ? "Fast" : undefined,
     mode,
     level,
     s.goal ? `goal: ${s.goal}` : undefined,
@@ -2834,6 +2858,11 @@ function Composer({
                 error: { code: "bad-effort", message: "Use low, medium, high, xhigh or max" },
               }
           break
+        case "/fast": {
+          const cur = useStore.getState().sessions[sessionId]?.fast === true
+          r = await send({ type: "set_fast", sessionId, on: arg === "on" ? true : arg === "off" ? false : !cur })
+          break
+        }
         case "/model":
           r = await send({ type: "set_model", sessionId, ...(arg ? { model: arg } : {}) })
           break
