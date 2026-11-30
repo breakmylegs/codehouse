@@ -10,6 +10,7 @@ import { LINK_PARTS } from "../lib/links"
 import remarkGfm from "remark-gfm"
 import { toast } from "sonner"
 import { api } from "../lib/api"
+import { composeIn } from "../lib/compose"
 import type { Item } from "../lib/transcript"
 import { MAX_ROWS, parseDelimited, separatorOf, TABLE } from "../lib/delimited"
 
@@ -53,6 +54,13 @@ export function changedFiles(items: Item[], cwd: string): Array<{ rel: string; t
     seen.set(rel, it.name)
   }
   return [...seen].map(([rel, tool]) => ({ rel, tool }))
+}
+
+/** The @ mention for a file or some of its lines: "@src/a.ts:10-20", which the prompt box writes out when you send. */
+export function askAbout(rel: string, lines?: { from: number; to: number }): string {
+  const path = `@${rel.replace(/\\/g, "/")}`
+  if (!lines) return path
+  return lines.from === lines.to ? `${path}:${lines.from}` : `${path}:${lines.from}-${lines.to}`
 }
 
 function size(n: number): string {
@@ -235,11 +243,14 @@ export function Viewer({
   const [goTo, setGoTo] = useState<{ line: number; n: number } | undefined>(opened.kind === "file" && opened.line ? { line: opened.line, n: 1 } : undefined)
   // C-032: the cursor, for the TypeScript language service, and F12 asking for a definition.
   const [cursorAt, setCursorAt] = useState(0)
+  // The lines selected in the file, for Ask about these lines.
+  const [selected, setSelected] = useState<{ from: number; to: number }>()
   const [askDefinition, setAskDefinition] = useState(0)
   const [draft, setDraft] = useState("")
   const [saving, setSaving] = useState(false)
 
   const rel = opened.kind === "file" ? opened.rel : ""
+  useEffect(() => setSelected(undefined), [rel])
   const editable =
     read?.kind === "text" &&
     !read.truncated &&
@@ -373,6 +384,16 @@ export function Viewer({
             >
               Show in Explorer
             </button>
+            {/* The selected lines, or the file, as an @ mention in the prompt box for you to ask about and send. */}
+            {read?.kind === "text" && !editing ? (
+              <button
+                type="button"
+                className="btn !min-h-7 !px-2 text-[13px]"
+                onClick={() => composeIn(sessionId, `${askAbout(rel, selected)} `)}
+              >
+                {selected ? (selected.from === selected.to ? `Ask about line ${selected.from}` : `Ask about lines ${selected.from} to ${selected.to}`) : "Ask about this file"}
+              </button>
+            ) : null}
             {/* T-116: in your own editor; refused for a file the policy blocks. */}
             <button type="button" className="btn !min-h-7 !px-2 text-[13px]" onClick={() => void openInEditor()}>
               Open in VS Code
@@ -487,6 +508,7 @@ export function Viewer({
                 label={`${rel}, read only`}
                 {...(goTo ? { goTo } : {})}
                 onCursor={setCursorAt}
+                onSelect={setSelected}
                 {...(TS_FILE.test(rel) ? { onDefinition: () => setAskDefinition((n) => n + 1) } : {})}
               />
               {/* D-081: why the line at the cursor is like this. */}

@@ -2367,6 +2367,11 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### B1 Ask about the lines you selected (feat/ask-about-lines)
+
+- Owner, 30 Nov, the first of the bigger pieces from the Claude Code comparison (item 14, an IDE's selection as context). In the file view, **Ask about this file** puts `@path` in the session's prompt box; with lines selected it reads **Ask about lines 10 to 20** and puts `@path:10-20`, which the prompt box writes out as "(lines 10 to 20)" when you send (F15). It goes through `composeIn`, so nothing is sent by itself. A selection that ends at the start of a line does not take that line. A VS Code or JetBrains extension is out of scope.
+- Tests: `apps/web/test/ask-about-lines.test.tsx`. Break: the line a selection ends at the start of counted, caught.
+
 ### Q6 An added account's session shows its conversation after a restart (fix/account-history)
 
 - Owner, 30 Nov: "When restarting now, I can't see the history of the conversation." The session ran on an added account. Each added account keeps its sessions in its own Claude Code folder (`accounts/<id>/claude`, CLAUDE_CONFIG_DIR), but the Host read past messages with the SDK's `getSessionMessages`, which reads the folder of the process calling it: the main account's. So a session on an added account came back after a restart (and in Resume, Fork, export and Ask about code) with none of its conversation. Sessions on the main account were not affected.

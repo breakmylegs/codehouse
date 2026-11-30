@@ -101,9 +101,12 @@ export function CodeView({
   goTo,
   onCursor,
   onDefinition,
+  onSelect,
 }: {
   text: string
   label: string
+  /** The lines selected, first and last, or nothing when the selection is empty: for Ask about these lines. */
+  onSelect?: (lines: { from: number; to: number } | undefined) => void
   /** C-031: a line to show and put the cursor on; `n` changes each time, so the same line can be gone to again. */
   goTo?: { line: number; n: number }
   /** C-032: where the cursor is, as an offset in the text, each time it moves. */
@@ -116,8 +119,10 @@ export function CodeView({
   // Read at each event, so a new callback needs no new editor.
   const cursor = useRef(onCursor)
   const definition = useRef(onDefinition)
+  const select = useRef(onSelect)
   cursor.current = onCursor
   definition.current = onDefinition
+  select.current = onSelect
   useEffect(() => {
     if (!host.current) return
     const view = new EditorView({
@@ -125,7 +130,12 @@ export function CodeView({
       extensions: [
         base(label),
         EditorView.updateListener.of((u) => {
-          if (u.selectionSet) cursor.current?.(u.state.selection.main.head)
+          if (!u.selectionSet) return
+          const m = u.state.selection.main
+          cursor.current?.(m.head)
+          // A selection that ends at the start of a line does not take that line.
+          const last = m.to > m.from && u.state.doc.lineAt(m.to).from === m.to ? m.to - 1 : m.to
+          select.current?.(m.empty ? undefined : { from: u.state.doc.lineAt(m.from).number, to: u.state.doc.lineAt(last).number })
         }),
         EditorView.domEventHandlers({
           keydown: (e) => {
