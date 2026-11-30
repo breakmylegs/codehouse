@@ -2475,6 +2475,26 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - A new session starts with fast mode off, as Claude Code's does. A restart keeps it. A model on this computer has none.
 - What Claude Code says of fast mode on its init and result messages (`fast_mode_state`, `fast_mode_disabled_reason`) is shown on the button: "(cooling down)" after a rate limit, and the reason it cannot serve when you point at it. The folded settings line says Fast.
 - Tests: `apps/host/test/fast-mode.test.ts`, `apps/web/test/fast-mode.test.tsx`. Break: the switch applied when it could not be recorded, caught.
+### O63 Ten-minute summaries off unless switched on (feat/e11-profiles)
+
+- Owner, 30 Nov. ADR 0045.
+- `timelineSummaries` is now off unless true (`summariesOn`, used for both the writer and the route); Settings saves `true` when switched on and takes the key out when off. Settings and the Timeline pane say the session's Audit trail (C-010) is always there; the pane offers Open the Audit trail.
+- **Installs that never touched the setting switch to off**, as intended; said in the release notes.
+- Tests: `apps/web/test/settings-ladder.test.ts`, `apps/web/test/summary-timeline.test.tsx`, `apps/host/test/session-timeline.test.ts`.
+
+### Fix, a git command that never answers (feat/e11-profiles)
+
+- Found 30 Nov: `git ls-remote` to a local remote on Windows left sh and git-upload-pack holding the output open, so execFile's own timeout (which stops only git) never answered: a push decision waited 42 seconds once and for good another time, and the invariants and commit-scan tests hung. `runBounded` (commit-scan.ts) closes git's input and fails at 20 seconds whatever happens, which callers already take as "could not ask" (more read, never less); what it started is stopped as well as can be (taskkill /T).
+- Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
+- Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
+
+### E-011 Launch profiles (feat/e11-profiles)
+
+- Enhancements rank 11. ADR 0044. (Rank 10, moving a session between the PC and the Mac, needs both computers to prove it: left for a session with the Mac to hand.)
+- Sessions, Launch profiles: a name, folder, model, effort, mode (Manual, Plan, Accept edits, Auto; never Extreme), a new worktree, and a first prompt with {blanks} asked for at start. Kept in launch-profiles.json (tolerant, add-only); changed at the computer only, recorded first. Started through create_session, so every start check applies; a first prompt with a secret waits in the box (E-009).
+- **For the owner to confirm**: Sessions only for now (not the palette, routines, phone or command line); no resource level, limits or goal in a profile yet.
+- Tests: `apps/host/test/launch-profiles.test.ts`, `apps/web/test/launch-profiles.test.tsx`.
+
 ### E-009 A secret in what you send is held first (feat/e9-paste-guard)
 
 - Enhancements rank 9. ADR 0043, threat model T184. (Rank 8, the OS sandbox, is the Mac's Seatbelt and WSL's bubblewrap: left for the Mac, where it can be proven.)

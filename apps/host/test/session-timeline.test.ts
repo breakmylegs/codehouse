@@ -6,7 +6,7 @@ import os from "node:os"
 import path from "node:path"
 import Fastify from "fastify"
 import { afterAll, describe, expect, it } from "vitest"
-import { linesOf, registerTimelineRoutes, SessionTimeline, type TimelineLine } from "../src/session-timeline.js"
+import { linesOf, registerTimelineRoutes, SessionTimeline, summariesOn, type TimelineLine } from "../src/session-timeline.js"
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "gh-timeline-"))
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }))
@@ -105,6 +105,21 @@ describe("a session's timeline (O42)", () => {
     expect(r.json()).toMatchObject({ everyMinutes: 10, enabled: true, nodes: [{ summary: "Worked on billing." }] })
     expect((await app.inject({ method: "GET", url: "/api/sessions/open/timeline" })).json()).toMatchObject({ nodes: [] })
     expect((await app.inject({ method: "GET", url: "/api/sessions/nope/timeline" })).statusCode).toBe(404)
+    await app.close()
+  })
+
+  // Owner, 30 Nov: off unless switched on. A copy that never touched the setting has none, so it is off now.
+  it("is off unless switched on, and says so to the window", async () => {
+    expect(summariesOn({})).toBe(false)
+    expect(summariesOn({ timelineSummaries: false })).toBe(false)
+    expect(summariesOn({ timelineSummaries: true })).toBe(true)
+    const config: { timelineSummaries?: boolean } = {}
+    const { t } = make()
+    const app = Fastify()
+    registerTimelineRoutes(app, { timeline: t, enabled: () => summariesOn(config), exists: () => true })
+    expect((await app.inject({ method: "GET", url: "/api/sessions/s9/timeline" })).json()).toMatchObject({ enabled: false })
+    config.timelineSummaries = true
+    expect((await app.inject({ method: "GET", url: "/api/sessions/s9/timeline" })).json()).toMatchObject({ enabled: true })
     await app.close()
   })
 })

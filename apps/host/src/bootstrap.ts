@@ -91,7 +91,7 @@ import { createSummariser } from "./chat/summarise.js"
 import { createRecapWriter } from "./recap-writer.js"
 import { createBtwWriter } from "./btw.js"
 import { createTitleWriter } from "./title-writer.js"
-import { SessionTimeline } from "./session-timeline.js"
+import { SessionTimeline, summariesOn } from "./session-timeline.js"
 import { Power } from "./power.js"
 import { SessionSettler } from "./session-settle.js"
 import { createTimelineWriter } from "./timeline-writer.js"
@@ -1230,11 +1230,12 @@ export function createHost(opts: HostOptions = {}): Host {
   manager.on("session", (info) => {
     if (info.state === "ended") chatRecorder.closed(info.id)
   })
-  // O42: what each session did, summed up by Claude every ten minutes for its timeline (on unless turned off).
+  // O42: what each session did, summed up by Claude every ten minutes for its timeline (off unless switched on, owner
+  // 30 Nov; the C-010 Timeline from the audit log is always there).
   const timeline = new SessionTimeline({
     dir: path.join(gatehouseDataDir(env), "timelines"),
     writer: createTimelineWriter(),
-    enabled: () => config.timelineSummaries !== false,
+    enabled: () => summariesOn(config),
     wait: () => power.onBattery,
     session: (id) => {
       const i = manager.get(id)?.info()
@@ -2077,7 +2078,7 @@ export function createHost(opts: HostOptions = {}): Host {
       // O42: a session's timeline of ten-minute summaries.
       timeline: {
         timeline,
-        enabled: () => config.timelineSummaries !== false,
+        enabled: () => summariesOn(config),
         exists: (id) => manager.get(id) !== undefined,
       },
       // O39: the MCP page. The builder session works in the server's folder, with the other running servers given to it.

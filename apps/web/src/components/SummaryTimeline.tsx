@@ -19,9 +19,9 @@ const day = (iso: string) => new Date(iso).toLocaleDateString([], { day: "numeri
  * Owner, 25 Nov: "The timeline should be for each code session. Not combined." Only this session's summaries are on
  * it; Codehouse's own releases (O46 put them here) are on the changelog's timeline in Settings, not on a session's.
  */
-export function SummaryTimeline({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
+export function SummaryTimeline({ sessionId, onClose, onAuditTrail }: { sessionId: string; onClose: () => void; onAuditTrail?: () => void }) {
   const [nodes, setNodes] = useState<SummaryNode[]>()
-  const [enabled, setEnabled] = useState(true)
+  const [enabled, setEnabled] = useState(false)
   const [error, setError] = useState<string>()
   const [chosen, setChosen] = useState<number>()
   const strip = useRef<HTMLOListElement>(null)
@@ -79,11 +79,21 @@ export function SummaryTimeline({ sessionId, onClose }: { sessionId: string; onC
       ) : !nodes ? (
         <p className="m-0 text-mut">Loading.</p>
       ) : nodes.length === 0 ? (
-        <p className="m-0 text-mut">
-          {enabled
-            ? "Nothing yet. The first summary comes ten minutes after this session starts doing something."
-            : "Summaries are off. Turn them on in Settings, Sessions, Timeline."}
-        </p>
+        <div className="grid gap-2">
+          <p className="m-0 text-mut">
+            {enabled
+              ? "Nothing yet. The first summary comes ten minutes after this session starts doing something."
+              : "Summaries are off. Turn them on in Settings, Sessions, Timeline. What this session did, call by call, is always in its Audit trail."}
+          </p>
+          {/* Owner, 30 Nov: summaries are off unless switched on; the audit trail (C-010) is always there. */}
+          {!enabled && onAuditTrail ? (
+            <div>
+              <button type="button" className="btn !min-h-7 !px-2.5 !text-[13px]" onClick={onAuditTrail}>
+                Open the Audit trail
+              </button>
+            </div>
+          ) : null}
+        </div>
       ) : (
         <>
           <ol

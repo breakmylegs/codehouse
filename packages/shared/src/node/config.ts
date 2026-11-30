@@ -138,7 +138,10 @@ function build(loose: boolean) {
     settleAfterDays: z.number().int().min(0).max(365).optional(),
     /** T-020: a suggested next prompt after each turn, filled in with Tab. On unless false. */
     promptSuggestions: z.boolean().optional(),
-    /** O42: Claude sums up each session every ten minutes for its timeline. On unless false. */
+    /**
+     * O42: Claude sums up each session every ten minutes for its timeline. Off unless true (owner, 30 Nov: people choose
+     * to switch them on; the C-010 Timeline of calls and decisions, from the audit log, is always there).
+     */
     timelineSummaries: z.boolean().optional(),
     /** E-089: on battery, Extreme sessions pause until mains power is back. Off unless true. */
     pauseExtremeOnBattery: z.boolean().optional(),

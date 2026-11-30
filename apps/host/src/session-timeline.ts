@@ -5,7 +5,9 @@
  * session that did something since its last summary: one short paragraph, kept with when it was written and the time
  * it covers. Like the recap: redacted before it is sent (invariant 12), never for a session on a model on this computer
  * (its words stay here), only for an account that passed the organisation check (invariant 14), recorded by size,
- * never by its words (invariant 13). Off in Settings, Sessions, Timeline, when you would rather it spent nothing.
+ * never by its words (invariant 13). Off unless you switch it on in Settings, Sessions, Timeline (owner, 30 Nov: it
+ * was on unless turned off; people choose it now). A session's C-010 Timeline of calls and decisions, from the audit
+ * log, is always there either way.
  *
  * Kept in timelines/<session>.json in the data folder, read tolerantly, the last 500 summaries of each session.
  */
@@ -16,6 +18,9 @@ import { writeFileAtomic } from "@gatehouse/shared/node"
 import type { HostAudit } from "./hostaudit.js"
 
 export const TIMELINE_EVERY_MS = 10 * 60_000
+
+/** Owner, 30 Nov: summaries are written only when switched on (timelineSummaries: true); absent or false is off. */
+export const summariesOn = (c: { timelineSummaries?: boolean }): boolean => c.timelineSummaries === true
 const KEEP = 500
 /** The most of one period's activity that is read, its latest part. */
 const MAX_CHARS = 30_000
