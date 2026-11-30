@@ -2367,6 +2367,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### E-009 A secret in what you send is held first (feat/e9-paste-guard)
+
+- Enhancements rank 9. ADR 0043, threat model T184. (Rank 8, the OS sandbox, is the Mac's Seatbelt and WSL's bubblewrap: left for the Mac, where it can be proven.)
+- Before a prompt is kept for recall, attached or sent, your words (commands too) and each paste are checked by the commit scan's patterns (`POST /api/prompt-secrets`, `secretKindsIn`). A finding holds it: Take them out (the audit's redaction), Send as it is (once), Keep editing. The text is not kept, logged or cached; a Host that cannot check never blocks sending.
+- **For the owner to confirm**: no "make it a one-command secret" button yet.
+- Tests: `apps/host/test/prompt-secrets.test.ts`, `apps/web/test/secret-paste-guard.test.tsx`, a case in `apps/web/test/paste-card.test.tsx`. Nine breaks, all caught.
+
 ### E-007 When the 5-hour limit runs out, and who is spending it (feat/e7-forecast)
 
 - Enhancements rank 7. ADR 0042.
