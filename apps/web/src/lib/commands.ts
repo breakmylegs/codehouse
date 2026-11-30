@@ -76,6 +76,7 @@ export const BINDINGS: Array<{ keys: string; label: string }> = [
   { keys: "Ctrl Shift A", label: "Approvals: move to the request card" },
   { keys: "Alt Up, Alt Down", label: "Approvals: the previous or next request" },
   { keys: "Ctrl Enter", label: "Allow once on a request, or send a chat or prompt" },
+  { keys: "Ctrl R", label: "The prompt box: search the prompts you sent" },
   {
     keys: "D, M, E, R, Shift S",
     label: "A request card: deny, deny with message, edit, remember, stop session",

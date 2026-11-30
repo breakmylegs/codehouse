@@ -2367,6 +2367,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### Q2 Ctrl+R searches your prompts (feat/history-search)
+
+- Owner, 30 Nov, a quick win from the Claude Code comparison. Ctrl+R in the prompt box (and Command-R on a Mac, like every Ctrl shortcut here) opens **Search your prompts**: every word you type must match, newest first, each prompt once, no /commands. Enter puts the one chosen in the box for you to send or change; Ctrl+R or Up for an older match, Down for a newer one; Esc leaves the box as it was.
+- It searches what you sent in any session since Codehouse opened (the newest 200), then what you said in the conversations loaded now. T-041 keeps prompts out of storage on purpose ("a prompt can hold anything"), so nothing new is written to disk; history from before Codehouse opened comes from the conversations you have open.
+- On the shortcut sheet as Ctrl R. Tests: `apps/web/test/prompt-recall.test.ts`, `history-search.test.tsx`. Break: the open conversations left out of the search, caught.
+
 ### Q1 Fast mode (feat/fast-mode)
 
 - Owner, 30 Nov: the quick wins from a check of what Claude Code has that Codehouse lacks. Fast mode was listed in `docs/ROADMAP.md` but never built.

@@ -1,7 +1,7 @@
 // T-041 (t3code review): Up in an empty prompt box brings back earlier prompts, Down goes forward and back to what you
 // were writing; only from an empty box or a prompt brought back; kept per session, never /commands.
 import { afterEach, describe, expect, it } from "vitest"
-import { forgetSent, recallStep, rememberSent, sentPrompts } from "../src/lib/promptRecall"
+import { forgetSent, recallStep, rememberSent, searchPrompts, sentPrompts } from "../src/lib/promptRecall"
 
 afterEach(forgetSent)
 
@@ -39,5 +39,23 @@ describe("recalling sent prompts (T-041)", () => {
     for (let i = 0; i < 60; i++) rememberSent("s4", `p${i}`)
     expect(sentPrompts("s4")).toHaveLength(50)
     expect(sentPrompts("s4")[0]).toBe("p10")
+  })
+})
+
+describe("searching your prompts (Ctrl+R)", () => {
+  it("finds every word, newest first across sessions, then the open conversations, each once and no /commands", () => {
+    rememberSent("s1", "Fix the login test")
+    rememberSent("s2", "Run the login tests again")
+    rememberSent("s1", "/fast")
+    const older = ["fix the LOGIN page first", "Fix the login test", "write the docs"]
+    expect(searchPrompts("login fix", older)).toEqual(["Fix the login test", "fix the LOGIN page first"])
+    expect(searchPrompts("", older)).toEqual([
+      "Run the login tests again",
+      "Fix the login test",
+      "write the docs",
+      "fix the LOGIN page first",
+    ])
+    expect(searchPrompts("nothing like it", older)).toEqual([])
+    expect(searchPrompts("", [], 1)).toEqual(["Run the login tests again"])
   })
 })

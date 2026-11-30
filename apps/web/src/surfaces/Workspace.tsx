@@ -4,6 +4,8 @@ import { stashDraft } from "../lib/stash"
 import { QuoteSelection } from "../components/QuoteSelection"
 import { withQuote } from "../lib/quote"
 import { recallStep, rememberSent, type Recall } from "../lib/promptRecall"
+import { HistorySearch } from "../components/HistorySearch"
+import { isMac } from "../lib/platform-mac" // Mac fork: Command-R as well as Ctrl+R
 import { Decisions } from "../components/Decisions"
 import { Architecture } from "../components/Architecture"
 import { TestsFirstBanner, TestsFirstStart } from "../components/TestsFirst"
@@ -2607,6 +2609,8 @@ function Composer({
   const [active, setActive] = useState(0)
   // T-041: Up in an empty box brings back what you sent before; typing ends it.
   const [recall, setRecall] = useState<Recall>()
+  // Ctrl+R: search what you sent and said; what was open stays in the box until you pick one.
+  const [searching, setSearching] = useState<readonly string[]>()
   // T-040: part of Claude's reply in this pane, quoted in for you to comment on.
   const quotePane = useCallback(() => area.current?.closest(".pane") ?? null, [])
   const quoteIn = useCallback((selected: string) => {
@@ -3052,6 +3056,21 @@ function Composer({
     <div className="relative grid gap-1">
       <QuoteSelection pane={quotePane} onQuote={quoteIn} disabled={disabled} />
       <HeldList sessionId={sessionId} onEdit={(held) => setText((cur) => (cur.trim() ? `${cur}\n\n${held}` : held))} />
+      {searching ? (
+        <HistorySearch
+          older={searching}
+          onPick={(picked) => {
+            setSearching(undefined)
+            setText(picked)
+            setRecall(undefined)
+            requestAnimationFrame(() => area.current?.focus())
+          }}
+          onClose={() => {
+            setSearching(undefined)
+            requestAnimationFrame(() => area.current?.focus())
+          }}
+        />
+      ) : null}
       {matches.length > 0 ? (
         <ul
           role="listbox"
@@ -3271,6 +3290,16 @@ function Composer({
             setMention(mentionAt(e.target.value, e.target.selectionStart ?? e.target.value.length))
           }}
           onKeyDown={(e) => {
+            // Ctrl+R, as in a terminal, and Command-R on a Mac as well: search your prompts.
+            if (e.key === "r" && (e.ctrlKey || (isMac() && e.metaKey)) && !e.altKey && !e.shiftKey) {
+              e.preventDefault()
+              setSearching(
+                Object.values(useStore.getState().transcripts).flatMap((t) =>
+                  t.items.flatMap((i) => (i.kind === "user" ? [i.text] : [])),
+                ),
+              )
+              return
+            }
             // T-020: Tab in an empty box fills in the suggested next prompt; you still send it yourself.
             if (e.key === "Tab" && !e.shiftKey && !text && suggestion && matches.length === 0 && !(mention && found.length > 0)) {
               e.preventDefault()

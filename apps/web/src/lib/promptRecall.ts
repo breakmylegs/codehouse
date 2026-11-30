@@ -1,10 +1,12 @@
 /**
  * T-041 (t3code review, O31): Up in an empty prompt box brings back the prompt you sent before, and Up again the one
  * before that; Down goes forward again, and past the newest gives back what you were writing. Kept in memory for each
- * session only, the newest 50, and never written to disk: a prompt can hold anything.
+ * session only, the newest 50, and never written to disk: a prompt can hold anything. Ctrl+R searches them all.
  */
 const MAX = 50
 const sent = new Map<string, string[]>()
+/** Every session's, in the order sent, for Ctrl+R; the newest 200. */
+const everywhere: string[] = []
 
 /** Remembers a prompt you sent in a session (not a /command), newest last; the same prompt twice in a row once. */
 export function rememberSent(sessionId: string, text: string): void {
@@ -14,6 +16,8 @@ export function rememberSent(sessionId: string, text: string): void {
   if (list.at(-1) !== t) list.push(t)
   if (list.length > MAX) list.splice(0, list.length - MAX)
   sent.set(sessionId, list)
+  everywhere.push(t)
+  if (everywhere.length > 4 * MAX) everywhere.splice(0, everywhere.length - 4 * MAX)
 }
 
 export function sentPrompts(sessionId: string): readonly string[] {
@@ -54,7 +58,28 @@ export function recallStep(
   return { text: list[index]!, recall: { ...recall, index } }
 }
 
+/**
+ * Ctrl+R: your prompts that contain every word of the query, newest first and each once. From what you sent in any
+ * session since Codehouse opened, then what you said in the conversations open now (`older`, oldest first). Still
+ * nothing is written to disk.
+ */
+export function searchPrompts(query: string, older: readonly string[] = [], limit = 8): string[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const t of [...[...everywhere].reverse(), ...[...older].reverse()]) {
+    const p = t.trim()
+    if (!p || p.startsWith("/") || seen.has(p)) continue
+    seen.add(p)
+    const lower = p.toLowerCase()
+    if (words.every((w) => lower.includes(w))) out.push(p)
+    if (out.length >= limit) break
+  }
+  return out
+}
+
 /** Tests only. */
 export function forgetSent(): void {
   sent.clear()
+  everywhere.length = 0
 }
