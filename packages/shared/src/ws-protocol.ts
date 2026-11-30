@@ -171,6 +171,14 @@ export const ClientCommand = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("set_mode"), sessionId: Id, mode: Mode }),
   z.object({ type: z.literal("set_effort"), sessionId: Id, effort: Effort }),
+  /** /loop: repeat a prompt in this session every so often, up to max times; without a prompt, stop repeating. */
+  z.object({
+    type: z.literal("set_repeat"),
+    sessionId: Id,
+    prompt: z.string().min(1).max(8000).optional(),
+    everySeconds: z.number().int().min(60).max(86_400).optional(),
+    max: z.number().int().min(1).max(100).optional(),
+  }),
   /** Fast mode for this session (/fast). Older Hosts refuse it as an unknown command. */
   z.object({ type: z.literal("set_fast"), sessionId: Id, on: z.boolean() }),
   z.object({ type: z.literal("set_extreme"), sessionId: Id, on: z.boolean(), max: z.boolean().optional() }),
@@ -602,6 +610,8 @@ export const SessionInfo = z.object({
   effort: Effort.optional(),
   /** Fast mode is switched on for this session. Absent: off. */
   fast: z.boolean().optional(),
+  /** /loop: the prompt you set to repeat in this session. Absent: none. */
+  repeat: z.object({ prompt: z.string(), everySeconds: z.number().int(), done: z.number().int(), max: z.number().int(), nextAt: z.string() }).optional(),
   /** What Claude Code last said of fast mode. */
   fastState: z.enum(["off", "cooldown", "on"]).optional(),
   /** Why fast mode cannot serve now, in Claude Code's words (such as extra_usage_disabled). */

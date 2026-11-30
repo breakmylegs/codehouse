@@ -6,6 +6,7 @@ import { withQuote } from "../lib/quote"
 import { recallStep, rememberSent, type Recall } from "../lib/promptRecall"
 import { HistorySearch } from "../components/HistorySearch"
 import { vimKey, vimStart } from "../lib/vim"
+import { everyWords, parseLoop } from "../lib/loop"
 import { StatusLine, StatusLinePanel } from "../components/StatusLine"
 import { TasksPanel } from "../components/TasksPanel"
 import { AgentsPanel } from "../components/AgentsPanel"
@@ -223,6 +224,7 @@ const SLASH: Array<{ cmd: string; help: string }> = [
   { cmd: "/fast", help: "Turn fast mode on or off: faster replies, billed as extra usage" },
   { cmd: "/model", help: "Change model, for example /model claude-sonnet-5-5" },
   { cmd: "/btw", help: "Ask a side question about this session, without interrupting it" },
+  { cmd: "/loop", help: "Repeat a prompt in this session: /loop 10m check the build (5x for at most 5 runs); /loop off stops it" },
   { cmd: "/vim", help: "Turn vim keys in the prompt box on or off: Esc for normal mode, i to type" },
   { cmd: "/agents", help: "See this project's subagents and yours, and make a new one" },
   { cmd: "/tasks", help: "See what every session has working in the background, and what ended, with its output" },
@@ -1677,6 +1679,7 @@ function SessionPane({
         ) : background.length ? (
           <BackgroundLine tasks={background} />
         ) : null}
+        {session.repeat ? <RepeatLine sessionId={session.id} repeat={session.repeat} /> : null}
         {/* The plan while there is one to follow: steps done, in progress and not started (owner, 2 Nov). */}
         {session.testsFirst ? <TestsFirstBanner sessionId={session.id} /> : null}
         {session.intentDrift ? (
@@ -2513,6 +2516,22 @@ function ComingBack({ session }: { session: SessionInfo }) {
 }
 
 /** What is still working after the turn ended: subagents and commands Claude left running. */
+/** /loop: what repeats in this session, how far it has gone, when the next run is due, and a way to stop it. */
+function RepeatLine({ sessionId, repeat }: { sessionId: string; repeat: NonNullable<SessionInfo["repeat"]> }) {
+  return (
+    <div className="activity" role="status">
+      <span className="font-semibold">Repeating {everyWords(repeat.everySeconds)}:</span>
+      <span className="min-w-0 truncate">{repeat.prompt}</span>
+      <span className="text-mut tabular-nums">
+        {repeat.done} of {repeat.max}, next at {clock(repeat.nextAt)}
+      </span>
+      <button type="button" className="btn !min-h-6 !px-2 !text-[12.5px]" onClick={() => void send({ type: "set_repeat", sessionId })}>
+        Stop repeating
+      </button>
+    </div>
+  )
+}
+
 function BackgroundLine({ tasks }: { tasks: string[] }) {
   const named = tasks.filter(Boolean)
   return (
@@ -3046,6 +3065,17 @@ function Composer({
           setText("")
           window.dispatchEvent(new CustomEvent(STATUS_LINE_EVENT, { detail: sessionId }))
           return
+        case "/loop": {
+          // Your own prompt, repeated by Codehouse while the session is idle; Claude Code's own scheduling is denied.
+          const ask = parseLoop(arg)
+          if ("error" in ask) {
+            toast.error(ask.error, { id: "loop" })
+            return
+          }
+          r = await send("off" in ask ? { type: "set_repeat", sessionId } : { type: "set_repeat", sessionId, ...ask })
+          if (r.ok && !("off" in ask)) toast(`Repeating ${everyWords(ask.everySeconds)}, up to ${ask.max ?? 20} times. Stop repeating ends it.`, { id: "loop" })
+          break
+        }
         case "/vim": {
           const on = !useStore.getState().vimOn
           useStore.getState().setVimOn(on)

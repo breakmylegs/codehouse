@@ -301,6 +301,19 @@ export class LimitPausedError extends Error {
   }
 }
 
+/** /loop: the most runs of a repeating prompt unless you say, the most you may set, and the wait when it is busy. */
+export const REPEAT_MAX = 20
+const REPEAT_LIMIT = 100
+const REPEAT_RETRY_MS = 30_000
+
+/** Why a repeating prompt cannot be set as asked, or nothing. */
+export function repeatProblem(spec: { prompt: string; everySeconds: number; max?: number }): string | undefined {
+  if (!spec.prompt.trim() || spec.prompt.length > 8000) return "Give the prompt to repeat, up to 8,000 characters."
+  if (!Number.isInteger(spec.everySeconds) || spec.everySeconds < 60 || spec.everySeconds > 86_400) return "Repeat it every 1 minute to 24 hours."
+  if (spec.max !== undefined && (!Number.isInteger(spec.max) || spec.max < 1 || spec.max > REPEAT_LIMIT)) return `It can run 1 to ${REPEAT_LIMIT} times.`
+  return undefined
+}
+
 /** /tasks: a background task that ended. */
 export interface FinishedTask {
   id: string
@@ -359,6 +372,8 @@ export interface SessionInfo {
   effort?: Effort
   /** Fast mode, switched on for this session (/fast). Absent: off. */
   fast?: boolean
+  /** /loop: the prompt you set to repeat, how often, how many runs so far and at most, and when the next is due. */
+  repeat?: { prompt: string; everySeconds: number; done: number; max: number; nextAt: string }
   /** What Claude Code last said of fast mode: on, off or cooling down after a rate limit. */
   fastState?: "off" | "cooldown" | "on"
   /** Why fast mode cannot serve now, as Claude Code said it. */
@@ -470,6 +485,8 @@ export interface SessionEvents {
         | "resumed"
         | "carry_on"
         | "carry_on_end"
+        | "repeat_run"
+        | "repeat_end"
         | "load"
         | "queue_empty"
         | "stuck"
@@ -1060,6 +1077,8 @@ export class Session extends EventEmitter<SessionEvents> {
   #model: string | undefined
   #effort: Effort | undefined
   #fast = false
+  /** /loop: a prompt you set to repeat in this session, how often and how many times. */
+  #repeat: { prompt: string; everyMs: number; max: number; done: number; nextAt: number; timer?: NodeJS.Timeout } | undefined
   #fastState: "off" | "cooldown" | "on" | undefined
   #fastUnavailable: string | undefined
   #extreme: boolean
@@ -1139,6 +1158,9 @@ export class Session extends EventEmitter<SessionEvents> {
       mode: this.#mode,
       ...(this.#effort !== undefined ? { effort: this.#effort } : {}),
       ...(this.#fast ? { fast: true } : {}),
+      ...(this.#repeat
+        ? { repeat: { prompt: this.#repeat.prompt.slice(0, 200), everySeconds: Math.round(this.#repeat.everyMs / 1000), done: this.#repeat.done, max: this.#repeat.max, nextAt: new Date(this.#repeat.nextAt).toISOString() } }
+        : {}),
       ...(this.#fastState !== undefined ? { fastState: this.#fastState } : {}),
       ...(this.#fastUnavailable !== undefined ? { fastUnavailable: this.#fastUnavailable } : {}),
       extreme: this.#extreme,
@@ -1242,6 +1264,8 @@ export class Session extends EventEmitter<SessionEvents> {
     // An error is final. A result or an end-of-stream that arrives afterwards must not hide it.
     if (this.#state === "error") return
     this.#state = state
+    // /loop: nothing repeats in a session that has ended.
+    if (state === "ended" || state === "error") this.#endRepeat("the session ended", false)
     this.#activeAt = new Date().toISOString()
     // E-050: a session that has ended (or failed for good) holds nothing.
     if (state === "ended" || state === "error") this.#deps.sessionLocks?.releaseSession(this.id)
@@ -2708,6 +2732,8 @@ export class Session extends EventEmitter<SessionEvents> {
 
   /** Stops everything now: the running turn and every background task. */
   async stop(by: "you" | "kill-switch" | "plan-limit" | "loop" = "you"): Promise<void> {
+    // /loop: Stop, the kill switch or a limit ends a repeating prompt too.
+    this.#endRepeat(by === "you" ? "you stopped the session" : by === "kill-switch" ? "the kill switch" : "a limit", true)
     await this.interrupt(by)
     const q = this.#q as unknown as { stopTask?: (id: string) => Promise<void> } | undefined
     await Promise.allSettled([...this.#background.keys()].map((id) => q?.stopTask?.(id)))
@@ -3072,6 +3098,100 @@ export class Session extends EventEmitter<SessionEvents> {
     if (!recorded) throw new Error("It could not be recorded, so fast mode was not changed.")
     await this.#q?.applyFlagSettings({ fastMode: on })
     this.#fast = on
+    this.emit("state", this.info())
+  }
+
+  /**
+   * /loop (owner, 30 Nov): your prompt sent to this session now and then every interval, while it is idle, up to `max`
+   * times. Set and cleared from the desktop and recorded first; each run is recorded before it is sent, and nothing runs
+   * past the kill switch, a pause, Stop, instructions changed outside Codehouse, or the session's end. Claude Code's own
+   * scheduling tools are denied (rule schedule-is-yours), so the person decides what repeats.
+   */
+  async setRepeat(spec: { prompt: string; everySeconds: number; max?: number } | undefined): Promise<void> {
+    if (spec) {
+      const why = repeatProblem(spec)
+      if (why) throw new Error(why)
+    }
+    const on = spec !== undefined
+    const recorded = await this.#deps.audit.record({
+      session: this.id,
+      event: "settings_changed",
+      channel: "desktop",
+      tool: "repeat",
+      cwd: this.cwd,
+      project: this.project,
+      input: spec ? { prompt: spec.prompt, everySeconds: spec.everySeconds, max: spec.max ?? REPEAT_MAX } : { repeat: null },
+      verdict: {
+        outcome: "allow",
+        ruleId: on ? "repeat-set" : "repeat-off",
+        reason: on
+          ? `You set a prompt to repeat every ${Math.round(spec.everySeconds / 60)} min in this session, up to ${spec.max ?? REPEAT_MAX} times.`
+          : "You stopped the repeating prompt in this session.",
+        risk: 0,
+        decidedBy: "human-desktop",
+        policyHash: this.#deps.policy()?.hash ?? "",
+      },
+      latencyMs: 0,
+    })
+    if (!recorded) throw new Error("It could not be recorded, so nothing was changed.")
+    this.#endRepeat(undefined, false)
+    if (spec) {
+      this.#repeat = { prompt: spec.prompt.trim(), everyMs: spec.everySeconds * 1000, max: spec.max ?? REPEAT_MAX, done: 0, nextAt: Date.now() }
+      void this.#repeatTick()
+    }
+    this.emit("state", this.info())
+  }
+
+  #endRepeat(why: string | undefined, say: boolean): void {
+    const r = this.#repeat
+    if (!r) return
+    if (r.timer) clearTimeout(r.timer)
+    this.#repeat = undefined
+    if (say && why) this.emit("event", { type: "repeat_end", data: { why, done: r.done, max: r.max } })
+    this.emit("state", this.info())
+  }
+
+  #repeatLater(ms: number): void {
+    const r = this.#repeat
+    if (!r) return
+    if (r.timer) clearTimeout(r.timer)
+    r.nextAt = Date.now() + ms
+    r.timer = setTimeout(() => void this.#repeatTick(), ms)
+    r.timer.unref?.()
+  }
+
+  /** One due run: sent when the session is idle, otherwise tried again shortly; recorded before it is sent. */
+  async #repeatTick(): Promise<void> {
+    const r = this.#repeat
+    if (!r) return
+    if (this.#deps.kill.isEngaged()) return this.#endRepeat("the kill switch", true)
+    if (this.#state === "ended" || this.#state === "error") return this.#endRepeat("the session ended", false)
+    if (this.#running || this.#paused || this.#state !== "idle") return this.#repeatLater(REPEAT_RETRY_MS)
+    try {
+      await this.checkInstructions()
+    } catch {
+      return this.#endRepeat("what the project tells Claude changed outside Codehouse; read it and approve it first", true)
+    }
+    const n = r.done + 1
+    const written = await this.#deps.audit.record({
+      session: this.id,
+      event: "repeat_run",
+      channel: "host",
+      tool: "session",
+      cwd: this.cwd,
+      project: this.project,
+      input: { prompt: r.prompt, run: n, of: r.max },
+      verdict: { outcome: "allow", ruleId: "repeat-run", reason: `The prompt you set to repeat was sent (run ${n} of ${r.max}).`, risk: 0, decidedBy: "human-desktop", policyHash: this.#deps.policy()?.hash ?? "" },
+      latencyMs: 0,
+    })
+    if (!written) return this.#endRepeat("a run could not be recorded", true)
+    // It may have been stopped, paused or closed while the record was written.
+    if (this.#repeat !== r || this.#running || this.#paused || this.#deps.kill.isEngaged() || (this.#state as SessionState) !== "idle") return
+    r.done = n
+    this.emit("event", { type: "repeat_run", data: { run: n, of: r.max, prompt: r.prompt.slice(0, 200) } })
+    this.#send(r.prompt)
+    if (r.done >= r.max) return this.#endRepeat(`it ran ${r.max} times, as set`, true)
+    this.#repeatLater(r.everyMs)
     this.emit("state", this.info())
   }
 

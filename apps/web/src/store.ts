@@ -902,6 +902,10 @@ export function describeEvent(event: string, data: Record<string, unknown>): str
       return `Subagent started${str(data.agent_type) ? `: ${str(data.agent_type)}` : ""}`
     case "subagent_stop":
       return "Subagent finished"
+    case "repeat_run":
+      return `Repeating your prompt, run ${String(data.run)} of ${String(data.of)}: ${str(data.prompt) ?? ""}`
+    case "repeat_end":
+      return `Stopped repeating your prompt after ${String(data.done)} of ${String(data.max)} runs: ${str(data.why) ?? "it ended"}.`
     case "carry_on":
       if (data.crashed === true) return "It carries on where it was."
       return data.restart === true

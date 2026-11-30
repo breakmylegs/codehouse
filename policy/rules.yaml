@@ -27,6 +27,11 @@ floor:
     message: "Windows and program folders are never changed. Instead, work inside the project folder, and ask the person if something there needs changing."
 
 deny:
+  # Owner, 30 Nov: a session does not schedule itself. Claude Code's own scheduling would start turns nobody asked for,
+  # outside Routines (saved by you) and /loop (typed by you, with a limit).
+  - id: schedule-is-yours
+    tools: [CronCreate, CronDelete, CronList, ScheduleWakeup, RemoteTrigger]
+    message: "In Codehouse a session does not schedule itself. Instead, for recurring work call the Companion's draft_routine: the person reads the draft under Settings, Routines and saves it. To repeat a prompt in this session, tell the person they can type /loop and an interval, such as /loop 10m check the build."
   - id: outside-workspace-write
     tools: [Edit, Write, MultiEdit, NotebookEdit]
     pathOutside: workspaceRoots

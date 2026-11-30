@@ -1311,6 +1311,11 @@ export class HostServer {
       case "set_effort":
         await this.#session(cmd.sessionId).setEffort(cmd.effort)
         return undefined
+      case "set_repeat":
+        await this.#session(cmd.sessionId).setRepeat(
+          cmd.prompt ? { prompt: cmd.prompt, everySeconds: cmd.everySeconds ?? 600, ...(cmd.max ? { max: cmd.max } : {}) } : undefined,
+        )
+        return undefined
       case "set_fast":
         await this.#session(cmd.sessionId).setFast(cmd.on)
         return undefined
