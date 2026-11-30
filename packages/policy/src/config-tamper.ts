@@ -5,7 +5,9 @@
  *   - permissions or hooks in .claude/settings*.json,
  *   - keys with autoApprove or chat.tools in .vscode/settings.json,
  *   - Cursor's and Codex's configuration (.cursor, .codex),
- *   - Codehouse's own data folder and the managed policy folder.
+ *   - Codehouse's own data folder and the managed policy folder,
+ *   - E-001 (30 Nov): git's hooks folder, and pointing git at another (core.hooksPath), which run code on the next
+ *     commit or push with no rule seeing it.
  * The owner edits these by hand.
  */
 import path from "node:path"
@@ -25,6 +27,7 @@ const WHOLE = [
   /(^|\/)\.codex(\/|$)/,
   /(^|\/)appdata\/local\/gatehouse(\/|$)/,
   /(^|\/)programdata\/(codehouse|gatehouse)(\/|$)/,
+  /(^|\/)\.git\/hooks(\/|$)/,
 ]
 const CLAUDE_SETTINGS = /(^|\/)\.claude\/settings[^/]*\.json$/
 const VSCODE_SETTINGS = /(^|\/)\.vscode\/settings\.json$/
@@ -94,6 +97,14 @@ export function configTamperShell(segments: Segment[], cwd: string, command = ""
   for (const target of redirectTargets(command))
     if (guarded(target)) return hit(`it writes to ${target} from the shell`)
   for (const s of segments) {
+    // E-001: git told to run hooks from somewhere else, for good (git config) or for one command (git -c).
+    if (s.name === "git" && s.args.some((a) => /^core\.hookspath=/i.test(a))) return hit("it points git at other hooks for this command (core.hooksPath)")
+    if (s.name === "git" && s.args.includes("config")) {
+      const rest = s.args.slice(s.args.indexOf("config") + 1)
+      const at = rest.findIndex((a) => /^core\.hookspath$/i.test(a))
+      const reads = rest.some((a) => /^--(get|get-all|list|show-origin|show-scope)$/.test(a))
+      if (at >= 0 && !reads && (rest.length > at + 1 || rest.some((a) => /^--(unset|unset-all|replace-all|add)$/.test(a)))) return hit("it points git at other hooks (core.hooksPath)")
+    }
     const plain = s.args.filter((a) => !a.startsWith("-"))
     const targets = COPIERS.test(s.name) ? plain.slice(-1).filter(guarded) : s.args.filter(guarded)
     if (!targets.length) continue

@@ -2367,6 +2367,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### E-001 The deferred-execution guard (feat/e1-deferred-exec)
+
+- Owner, 29 Nov: research 50 enhancements and build them (`docs/plan/enhancements-50.md`, rank 1). ADR 0036, threat model T181.
+- Floor deny: writes in .git/hooks, git config core.hooksPath (set or unset), git -c core.hooksPath=. Ask (deferred-execution, risk 60): Husky hooks, .envrc, .vscode/tasks.json, .devcontainer files, a package.json's install-time scripts (a Write compared before and after), npm pkg set of one.
+- **For the owner to confirm**: git hooks as a floor deny; the rest an ask (Max approval answers it).
+- Tests: golden 32-deferred-exec (17 cases), one 06-windows-paths case now under deferred-execution. Nine breaks, all caught.
+
 ### O56.8 Starting sessions from Neighbourhood Watch, and the API tunnel wired (feat/o56-backup)
 
 - Owner, 25 Nov, last in the CNW list. ADR 0035, threat model T180.

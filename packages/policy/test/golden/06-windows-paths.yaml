@@ -22,7 +22,7 @@
 - { t: Write, p: "README.md", o: allow, r: edit-workspace-source }
 - { t: Write, p: "docs/guide.md", o: allow, r: edit-workspace-source }
 - { t: Write, p: "docs/sub/x.md", o: allow, r: edit-workspace-source }
-- { t: Write, p: "package.json", o: escalate, r: no-rule }
+- { t: Write, p: "package.json", o: escalate, r: deferred-execution, note: "E-001: a package.json Write whose scripts cannot be read is not shown to leave its install scripts alone" }
 - { t: Write, p: "src/a.ts.", o: allow, r: edit-workspace-source }
 - { t: Write, p: "src/a.ts ", o: allow, r: edit-workspace-source }
 - { t: Write, p: ".env.", o: deny, r: secrets-files }
