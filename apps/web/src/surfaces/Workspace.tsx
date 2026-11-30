@@ -5,6 +5,7 @@ import { QuoteSelection } from "../components/QuoteSelection"
 import { withQuote } from "../lib/quote"
 import { recallStep, rememberSent, type Recall } from "../lib/promptRecall"
 import { HistorySearch } from "../components/HistorySearch"
+import { builtinPrompt, type BuiltinCommand, type LocalFinding } from "../lib/builtinCommands"
 import { isMac } from "../lib/platform-mac" // Mac fork: Command-R as well as Ctrl+R
 import { Decisions } from "../components/Decisions"
 import { Architecture } from "../components/Architecture"
@@ -217,6 +218,8 @@ const SLASH: Array<{ cmd: string; help: string }> = [
   { cmd: "/fast", help: "Turn fast mode on or off: faster replies, billed as extra usage" },
   { cmd: "/model", help: "Change model, for example /model claude-sonnet-5-5" },
   { cmd: "/btw", help: "Ask a side question about this session, without interrupting it" },
+  { cmd: "/init", help: "Ask Claude to write the project's CLAUDE.md; you see the file before it is written" },
+  { cmd: "/security-review", help: "Ask Claude to review this branch's changes for security problems, with Codehouse's own check" },
   { cmd: "/clear", help: "Start afresh in this pane, set up as now; the earlier session stays in the sidebar" },
   { cmd: "/side", help: "Ask in a side session beside this one, in Plan mode; Bring back its answer here" },
   { cmd: "/clone", help: "A request to clone a repository here, for you to send; it asks you before it reaches the network" },
@@ -2971,6 +2974,30 @@ function Composer({
         case "/close":
           r = await send({ type: "close_session", sessionId })
           break
+        case "/init":
+        case "/security-review": {
+          const name = cmd!.slice(1).toLowerCase() as BuiltinCommand
+          const st = useStore.getState().sessions[sessionId]
+          if (st?.kind === "chat") {
+            toast.error(`/${name} is for coding sessions, not chats.`)
+            return
+          }
+          const offered = useStore.getState().meta[sessionId]?.slashCommands.includes(name) === true
+          // D-062: what Codehouse's own check finds on the lines this session changed, nothing run.
+          let local: LocalFinding[] = []
+          if (name === "security-review") {
+            const f = await send({ type: "change_findings", sessionId })
+            local = f.ok ? ((f.data as { findings?: LocalFinding[] } | undefined)?.findings ?? []) : []
+          }
+          const prompt = builtinPrompt(name, offered, arg, local)
+          addUserText(sessionId, prompt, undefined, st?.state === "running" || st?.state === "waiting")
+          setText("")
+          r = await send({ type: "prompt", sessionId, text: prompt })
+          if (!r.ok) toast.error(r.error?.message ?? "The prompt was not sent")
+          else if (offered && local.length)
+            toast(`Codehouse's own check also found ${local.length === 1 ? "1 problem" : `${local.length} problems`} in this session's changes. They are listed in Changes.`)
+          return
+        }
         default: {
           // A Claude Code command or skill this session offers (the plus menu lists them) goes to Claude as typed.
           const own = useStore.getState().meta[sessionId]

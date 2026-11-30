@@ -2367,6 +2367,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### Q4 /init and /security-review (feat/init-security-review)
+
+- Owner, 30 Nov, quick wins from the Claude Code comparison. Both are built into the bundled Claude Code (0.3.329), and a session that offers them already got them through the composer's pass-through; neither was in Codehouse's own list, so they did not show when you typed /, and a session that did not offer them answered "Unknown command".
+- Now both are always listed. A session that offers the command gets it as typed, with what you wrote after it; otherwise Claude is asked in words to do the same (`apps/web/src/lib/builtinCommands.ts`). Refused in a chat.
+- `/init`: whatever Claude writes to CLAUDE.md is shown to you first, as every change to what a project tells Claude is (D-059).
+- `/security-review` first runs D-062's local analysis of the lines the session changed (`change_findings`, read only). When Claude is asked in words, those findings go with the prompt for it to confirm or rule out; when Claude Code's own command runs, a notice says how many Codehouse found and that they are in Changes.
+- Tests: `apps/web/test/builtin-commands.test.tsx`. Break: the session's own command ignored, caught.
+
 ### Q3 Edit a plan before approving it (feat/plan-edit)
 
 - Owner, 30 Nov, a quick win from the Claude Code comparison. **Edit plan** on a plan's card opens the plan in a box; **Approve edited plan** sends your version as an edited input (`updatedInput.plan`), and **Undo my edits** goes back to Claude's.
