@@ -155,6 +155,9 @@ export interface State {
   /** What the status line under the session bar shows, in every pane (/statusline). None: no line. */
   statusFields: StatusField[]
   setStatusFields: (fields: StatusField[]) => void
+  /** /vim: vim keys in every prompt box. */
+  vimOn: boolean
+  setVimOn: (on: boolean) => void
   notify: boolean
   /** Requests you have looked at. A new one stays lit on the board until it is in here. */
   seen: Record<string, true>
@@ -390,6 +393,11 @@ export const useStore = create<State>((set, get) => ({
   setBarFolded: (folded) => {
     saveFlag("gatehouse.sessionbar.folded", folded)
     set({ barFolded: folded })
+  },
+  vimOn: readFlag("gatehouse.vim"),
+  setVimOn: (on) => {
+    saveFlag("gatehouse.vim", on)
+    set({ vimOn: on })
   },
   statusFields: readStatusFields(),
   setStatusFields: (fields) => {

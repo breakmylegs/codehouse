@@ -2367,6 +2367,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### B3 Vim keys in the prompt box (feat/vim)
+
+- Owner, 30 Nov, item 7 of the Claude Code comparison. `/vim` turns vim keys on or off in every prompt box (kept in the window's storage, off by default). Insert mode types as usual; Esc goes to normal mode, shown as NORMAL beside Send. Normal mode has h j k l, w b e, 0 ^ $, gg G, x X, d c y with a motion or doubled (dd, cw, yy), D C, p P, u, i a I A o O, counts (3w, 2dd), and Enter sends as in insert mode. Ctrl, Command and Option shortcuts stay the box's own, and an open list of commands or files keeps Esc.
+- `apps/web/src/lib/vim.ts` is a small layer of pure functions over the box's text, with no new dependency: the box is a textarea with its own mentions, chips and recall, so CodeMirror's vim (which needs a CodeMirror editor) would have meant rebuilding it. Undo covers changes made in normal mode and each stretch of typing.
+- Found while testing: setting the cursor in an animation frame let a quick next key (the w of dw) act from the old place. A move now sets it at once, and an edit as soon as the box has the new text.
+- Tests: `apps/web/test/vim.test.ts`, `vim-box.test.tsx`. Break: the cursor set a frame late, caught.
+
 ### B2 /tasks: background work across sessions (feat/tasks-view)
 
 - Owner, 30 Nov, item 10 of the Claude Code comparison. `/tasks`, or **Background tasks...** in the session menu, lists what every session has working in the background, by kind (shell, monitor, subagent, workflow, MCP task, from `task_type`), with how long it has run, what it did last (`task_progress`: its summary or the tool it used) and Stop (the existing `stop_task`, recorded). Below them, the last ten that ended in each session, Finished, Failed or Stopped, with Claude Code's summary.

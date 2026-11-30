@@ -5,6 +5,7 @@ import { QuoteSelection } from "../components/QuoteSelection"
 import { withQuote } from "../lib/quote"
 import { recallStep, rememberSent, type Recall } from "../lib/promptRecall"
 import { HistorySearch } from "../components/HistorySearch"
+import { vimKey, vimStart } from "../lib/vim"
 import { StatusLine, StatusLinePanel } from "../components/StatusLine"
 import { TasksPanel } from "../components/TasksPanel"
 import { builtinPrompt, type BuiltinCommand, type LocalFinding } from "../lib/builtinCommands"
@@ -82,6 +83,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -220,6 +222,7 @@ const SLASH: Array<{ cmd: string; help: string }> = [
   { cmd: "/fast", help: "Turn fast mode on or off: faster replies, billed as extra usage" },
   { cmd: "/model", help: "Change model, for example /model claude-sonnet-5-5" },
   { cmd: "/btw", help: "Ask a side question about this session, without interrupting it" },
+  { cmd: "/vim", help: "Turn vim keys in the prompt box on or off: Esc for normal mode, i to type" },
   { cmd: "/tasks", help: "See what every session has working in the background, and what ended, with its output" },
   { cmd: "/statusline", help: "Choose what the line under the session bar shows: folder, branch, context, cost, turns, time" },
   { cmd: "/init", help: "Ask Claude to write the project's CLAUDE.md; you see the file before it is written" },
@@ -2651,6 +2654,16 @@ function Composer({
   const [active, setActive] = useState(0)
   // T-041: Up in an empty box brings back what you sent before; typing ends it.
   const [recall, setRecall] = useState<Recall>()
+  // /vim: vim keys in the box, insert mode first.
+  const vimOn = useStore((s) => s.vimOn)
+  const [vim, setVim] = useState(vimStart)
+  // Where a vim edit leaves the cursor, put there as soon as the box has the new text, before the next key.
+  const vimCaret = useRef<number>(undefined)
+  useLayoutEffect(() => {
+    if (vimCaret.current === undefined) return
+    area.current?.setSelectionRange(vimCaret.current, vimCaret.current)
+    vimCaret.current = undefined
+  }, [text])
   // Ctrl+R: search what you sent and said; what was open stays in the box until you pick one.
   const [searching, setSearching] = useState<readonly string[]>()
   // T-040: part of Claude's reply in this pane, quoted in for you to comment on.
@@ -3017,6 +3030,14 @@ function Composer({
           setText("")
           window.dispatchEvent(new CustomEvent(STATUS_LINE_EVENT, { detail: sessionId }))
           return
+        case "/vim": {
+          const on = !useStore.getState().vimOn
+          useStore.getState().setVimOn(on)
+          setVim(vimStart())
+          setText("")
+          toast(on ? "Vim keys are on in the prompt box. Esc for normal mode, i to type." : "Vim keys are off.", { id: "vim" })
+          return
+        }
         case "/tasks":
           setText("")
           window.dispatchEvent(new CustomEvent(TASKS_EVENT, { detail: sessionId }))
@@ -3364,6 +3385,26 @@ function Composer({
             setMention(mentionAt(e.target.value, e.target.selectionStart ?? e.target.value.length))
           }}
           onKeyDown={(e) => {
+            // /vim: in normal mode the keys move and edit; in insert mode only Esc is vim's.
+            // An open list of commands or files keeps its own keys (Esc closes it).
+            if (vimOn && !e.nativeEvent.isComposing && matches.length === 0 && !(mention && found.length > 0)) {
+              const el = e.currentTarget
+              const r = vimKey(vim, e.key, text, el.selectionStart, { ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey })
+              if (r.state !== vim) setVim(r.state)
+              if (r.handled) {
+                e.preventDefault()
+                if (r.send) {
+                  setVim(vimStart())
+                  void submit()
+                  return
+                }
+                if (r.text !== text) {
+                  vimCaret.current = r.caret
+                  setText(r.text)
+                } else el.setSelectionRange(r.caret, r.caret)
+                return
+              }
+            }
             // Ctrl+R, as in a terminal, and Command-R on a Mac as well: search your prompts.
             if (e.key === "r" && (e.ctrlKey || (isMac() && e.metaKey)) && !e.altKey && !e.shiftKey) {
               e.preventDefault()
@@ -3448,6 +3489,11 @@ function Composer({
         />
         </div>
         <span className="composer-tools">
+          {vimOn ? (
+            <span className="composer-vim" aria-live="polite" title="Vim keys are on (/vim to turn them off)">
+              {vim.mode === "normal" ? "NORMAL" : "INSERT"}
+            </span>
+          ) : null}
           <VoiceButton target={area} disabled={disabled} />
           <button
             type="button"

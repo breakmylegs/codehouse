@@ -1677,6 +1677,13 @@ mark.hidden-char {
 .composer-select:hover {
   border-color: var(--c-line);
 }
+.composer-vim {
+  align-self: center;
+  padding: 0 4px;
+  font: 600 10.5px var(--font-sign);
+  letter-spacing: 0.04em;
+  color: var(--c-mut);
+}
 .composer-select[aria-pressed="true"] {
   border-color: var(--c-line);
   color: var(--c-tx);
