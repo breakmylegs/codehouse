@@ -2484,6 +2484,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
+### O65 Hex and other long ordinary strings are not an encoded payload (feat/o65-hex)
+
+- Owner, 30 Nov: a WebFetch of blockchain data (`0xf87aa000…`, contract bytecode `0x6080604052348015…`) showed "A result looked like prompt injection" and the hex was taken out. Cause: the encoded pattern matched any run of 240 letters and digits.
+- `plausibleBase64` (injection-scan.ts) now decides: a run that decodes to instructions or tool syntax always counts (read from its start and after each slash, at each alignment, so base64 tacked on to a path is caught); otherwise never hex (with or without 0x), never part of a web address or a JWT, never straight after a slash (a path); and the rest must mix upper case, lower case and digits and either carry + / or = padding or decode to text. Quarantine takes out only what counted. `data:...;base64,` is unchanged.
+- Tests: `apps/host/test/injection-scan.test.ts` (the report's three hex strings, a long hex blob, a JWT, a long address, a presigned address, an API path, a deep path, minified JS: none flagged; base64 of "ignore previous instructions", on its own and after a path, and binary base64: flagged; the 20 benign pages still under the threshold). Regressions: `taint-egress.test.ts`, `provenance-graph.test.ts`. Ten breaks caught; an eleventh, taking out the explicit hex rule, is equivalent (pure hex never mixes all three kinds of character and carries no + / =, so the later rules refuse it too); the rule stays as the owner's stated guarantee.
+
 ### O63 Ten-minute summaries off unless switched on (feat/e11-profiles)
 
 - Owner, 30 Nov. ADR 0045.
