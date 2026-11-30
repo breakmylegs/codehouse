@@ -14,6 +14,7 @@ import { ExplainDecision } from "./ExplainDecision"
 import { useAllowChord } from "../lib/allow-chord"
 import { useLoadPreset } from "../lib/appearance"
 import { ChunkedPlan } from "./ChunkedPlan"
+import { PlanReview } from "./PlanReview"
 import { minutesWords, reviewEstimate } from "./ReviewLoad"
 import { FileChip } from "./FileChip"
 import { api } from "../lib/api"
@@ -86,6 +87,7 @@ export function ApprovalCard({ view }: { view: PendingView }) {
   const session = useStore((s) => s.sessions[req.sessionId])
   const now = useNow()
   const root = useRef<HTMLElement>(null)
+  const planBox = useRef<HTMLDivElement>(null)
   const [panel, setPanel] = useState<Panel>("none")
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
@@ -357,17 +359,32 @@ export function ApprovalCard({ view }: { view: PendingView }) {
           ) : null}
 
           {planText ? (
-            <div className="copyable">
-              {/* D-093: with Chunked plans on, a step at a time. */}
-              {chunked ? (
-                <ChunkedPlan plan={planText} />
-              ) : (
-                <pre className="cmd" tabIndex={0} aria-label="The plan">
-                  {planText}
-                </pre>
-              )}
-              <CopyButton text={planText} what="the plan" />
-            </div>
+            <>
+              <div className="copyable" ref={planBox}>
+                {/* D-093: with Chunked plans on, a step at a time. */}
+                {chunked ? (
+                  <ChunkedPlan plan={planText} />
+                ) : (
+                  <pre className="cmd" tabIndex={0} aria-label="The plan">
+                    {planText}
+                  </pre>
+                )}
+                <CopyButton text={planText} what="the plan" />
+              </div>
+              {/* E-005: what changed since the last plan, and notes sent back with Keep planning. */}
+              <PlanReview
+                plan={planText}
+                sessionId={req.sessionId}
+                requestId={req.id}
+                planRef={planBox}
+                disabled={busy || !!resolved || !connected}
+                onKeepPlanning={async (msg) => {
+                  const ok = await deny(msg)
+                  if (ok) toast("Sent your notes. Claude keeps planning.")
+                  return ok
+                }}
+              />
+            </>
           ) : (
             <div className="pass-cmd">
               <div className="pass-cmd-head">
