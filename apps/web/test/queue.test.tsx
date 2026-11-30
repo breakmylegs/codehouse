@@ -86,7 +86,7 @@ describe("a message sent while Claude works", () => {
     expect(queued(t)).toBe(0)
   })
 
-  it("shows as queued in the pane, with Interrupt now", () => {
+  it("shows as queued in the pane, with Interrupt now", async () => {
     useStore.setState({
       conn: "open",
       sessions: {
@@ -109,7 +109,8 @@ describe("a message sent while Claude works", () => {
     const box = screen.getByRole("textbox", { name: "Prompt" })
     fireEvent.change(box, { target: { value: "also count the words" } })
     fireEvent.keyDown(box, { key: "Enter" })
-    expect(screen.getByText("Queued: Claude reads it at its next step.")).toBeTruthy()
+    // E-009: what you send is checked for a secret first, so it goes a moment later.
+    expect(await screen.findByText("Queued: Claude reads it at its next step.")).toBeTruthy()
     expect(sent.find((c) => c.type === "prompt")).toEqual({
       type: "prompt",
       sessionId: ID,
