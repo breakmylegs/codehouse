@@ -192,6 +192,11 @@ export interface EvalContext {
   sessionKind?: SessionKind
   /** Defaults to the git root of cwd. */
   projectRoot?: string
+  /**
+   * /add-dir: folders you added to this session on the desktop. Inside, like the workspace folders, for this call only;
+   * the floor is the same in them.
+   */
+  extraRoots?: string[]
   /** The moment the call is decided at, for grant expiry (C-013). Absent: now. */
   now?: number
 }

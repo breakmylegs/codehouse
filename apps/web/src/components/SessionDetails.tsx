@@ -215,6 +215,18 @@ export function SessionDetails({
               <dd className="m-0">its own branch, {session.worktree.branch}</dd>
             </>
           ) : null}
+          {session.extraDirs?.length ? (
+            <>
+              <dt className="text-mut">Added folders</dt>
+              <dd className="m-0 grid">
+                {session.extraDirs.map((d) => (
+                  <span key={d} className="mono break-all text-[12.5px]">
+                    {d}
+                  </span>
+                ))}
+              </dd>
+            </>
+          ) : null}
           {session.model ? (
             <>
               <dt className="text-mut">Model</dt>

@@ -26,6 +26,8 @@ export interface EvaluateCtx {
   cwd: string
   sessionId: string
   projectRoot?: string
+  /** /add-dir: the folders you added to this session, inside for its calls. */
+  extraRoots?: string[]
   toolUseId?: string
   /** `options.mcpServer.source` from the SDK for mcp__ tools. */
   mcpSource?: string

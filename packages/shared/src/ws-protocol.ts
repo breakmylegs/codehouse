@@ -171,6 +171,8 @@ export const ClientCommand = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("set_mode"), sessionId: Id, mode: Mode }),
   z.object({ type: z.literal("set_effort"), sessionId: Id, effort: Effort }),
+  /** /add-dir: a folder for this coding session, from the desktop; it starts again on the same conversation with it. */
+  z.object({ type: z.literal("add_dir"), sessionId: Id, dir: z.string().min(1).max(4096) }),
   /** /loop: repeat a prompt in this session every so often, up to max times; without a prompt, stop repeating. */
   z.object({
     type: z.literal("set_repeat"),
@@ -647,8 +649,12 @@ export const SessionInfo = z.object({
       wasRunning: z.boolean(),
       forced: z.boolean().optional(),
       crashed: z.boolean().optional(),
+      /** /add-dir: started again to add this folder. */
+      addedDir: z.string().optional(),
     })
     .optional(),
+  /** /add-dir: the folders you added to this session. Absent from older Hosts. */
+  extraDirs: z.array(z.string()).max(5).optional(),
   /** What is still working in the background after the turn ended (subagents, shell commands), by description. */
   background: z.array(z.string()).optional(),
   /** O21: the same work with when each began, for how long it has run. Absent from older Hosts. */

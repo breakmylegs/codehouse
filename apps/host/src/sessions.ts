@@ -68,6 +68,7 @@ import type { HostAudit } from "./hostaudit.js"
 import type { HostKillSwitch } from "./kill.js"
 import { pluginsWithMods } from "./marketplace.js"
 import { forbiddenAgents, listAgents } from "./agents.js"
+import { checkExtraDir } from "./extra-dirs.js"
 import { inClaudeRange, rangeText } from "./claude-range.js"
 import type { Worktrees } from "./worktrees.js"
 import type { SessionLink } from "./about-session.js"
@@ -372,6 +373,8 @@ export interface SessionInfo {
   effort?: Effort
   /** Fast mode, switched on for this session (/fast). Absent: off. */
   fast?: boolean
+  /** /add-dir: the folders you added to this session. */
+  extraDirs?: string[]
   /** /loop: the prompt you set to repeat, how often, how many runs so far and at most, and when the next is due. */
   repeat?: { prompt: string; everySeconds: number; done: number; max: number; nextAt: string }
   /** What Claude Code last said of fast mode: on, off or cooling down after a rate limit. */
@@ -412,7 +415,7 @@ export interface SessionInfo {
    * Brought back after Codehouse restarted or updated, after you force-stopped it, or after its Claude Code crashed, and
    * whether a turn was cut off.
    */
-  restarted?: { wasRunning: boolean; forced?: boolean; crashed?: boolean }
+  restarted?: { wasRunning: boolean; forced?: boolean; crashed?: boolean; addedDir?: string }
   /** What is still working in the background after the turn ended, by description. */
   background?: string[]
   /** O21: the same work with when each began. */
@@ -686,6 +689,8 @@ export interface StartSessionOptions {
   effort?: Effort
   /** Fast mode, kept when a session restarts. A new session starts with it off, as Claude Code's does. */
   fast?: boolean
+  /** /add-dir: folders you added to this session, checked when added (extra-dirs.ts), kept when it restarts. */
+  extraDirs?: string[]
   extreme?: boolean
   /** O36: Extreme max approval rather than Rules-based. */
   extremeMax?: boolean
@@ -718,6 +723,8 @@ export interface StartSessionOptions {
     forced?: boolean
     /** Started again because its Claude Code crashed while it was working. */
     crashed?: boolean
+    /** /add-dir: started again on the same conversation to add this folder. */
+    addedDir?: string
     /** It was paused at the plan limit when Codehouse closed: it comes back still paused, until the limit resets. */
     paused?: NonNullable<SessionInfo["paused"]>
     /** C-004: you started again a session suspended to free memory, so the memory governor is asked first. */
@@ -1077,6 +1084,7 @@ export class Session extends EventEmitter<SessionEvents> {
   #model: string | undefined
   #effort: Effort | undefined
   #fast = false
+  readonly #extraDirs: string[]
   /** /loop: a prompt you set to repeat in this session, how often and how many times. */
   #repeat: { prompt: string; everyMs: number; max: number; done: number; nextAt: number; timer?: NodeJS.Timeout } | undefined
   #fastState: "off" | "cooldown" | "on" | undefined
@@ -1112,6 +1120,7 @@ export class Session extends EventEmitter<SessionEvents> {
     this.#effort =
       opts.localModel !== undefined ? undefined : capEffort(opts.effort, deps.config().effortCap)
     this.#fast = opts.localModel === undefined && opts.fast === true
+    this.#extraDirs = opts.kind === "chat" ? [] : [...(opts.extraDirs ?? [])]
     this.#extreme = opts.extreme === true
     // O45: Extreme approval is Max approval, whatever an older window or a saved session asked for.
     this.#extremeMax = opts.extreme === true
@@ -1158,6 +1167,7 @@ export class Session extends EventEmitter<SessionEvents> {
       mode: this.#mode,
       ...(this.#effort !== undefined ? { effort: this.#effort } : {}),
       ...(this.#fast ? { fast: true } : {}),
+      ...(this.#extraDirs.length ? { extraDirs: [...this.#extraDirs] } : {}),
       ...(this.#repeat
         ? { repeat: { prompt: this.#repeat.prompt.slice(0, 200), everySeconds: Math.round(this.#repeat.everyMs / 1000), done: this.#repeat.done, max: this.#repeat.max, nextAt: new Date(this.#repeat.nextAt).toISOString() } }
         : {}),
@@ -1182,6 +1192,7 @@ export class Session extends EventEmitter<SessionEvents> {
               wasRunning: this.#opts.restore.wasRunning,
               ...(this.#opts.restore.forced ? { forced: true } : {}),
               ...(this.#opts.restore.crashed ? { crashed: true } : {}),
+              ...(this.#opts.restore.addedDir ? { addedDir: this.#opts.restore.addedDir } : {}),
             },
           }
         : {}),
@@ -1392,6 +1403,8 @@ export class Session extends EventEmitter<SessionEvents> {
     const hookDeps: SessionHookDeps = {
       sessionId: this.id,
       cwd: this.cwd,
+      // /add-dir: the folders you added, inside for this session's calls.
+      extraRoots: () => this.#extraDirs,
       sessionKind: this.#opts.kind === "chat" ? "chat" : "code",
       policy: d.policy,
       pwsh: d.pwsh,
@@ -1524,6 +1537,7 @@ export class Session extends EventEmitter<SessionEvents> {
     const instructions = await this.#instructionsText()
     // One permission path for tool calls and for a server's request to open a page (B06).
     const canUseDeps: CanUseDeps = {
+      extraRoots: () => this.#extraDirs,
       // D-005: while a task writes a test for a surviving mutant, edits outside test files ask.
       mutantTask: () => this.#mutantTask,
       // D-036: and while it writes its tests first.
@@ -1615,6 +1629,8 @@ export class Session extends EventEmitter<SessionEvents> {
     const options: Options = {
       cwd: this.cwd,
       ...(this.#model !== undefined ? { model: this.#model } : {}),
+      // /add-dir: Claude Code may work in these too; your rules decide each call there as in the project.
+      ...(this.#extraDirs.length ? { additionalDirectories: [...this.#extraDirs] } : {}),
       permissionMode: this.#mode,
       ...(this.#effort !== undefined ? { effort: this.#effort } : {}),
       // A chat is a plain conversation: its own instructions, no CLAUDE.md or project settings, and only the web.
@@ -2963,6 +2979,7 @@ export class Session extends EventEmitter<SessionEvents> {
       ...(this.#model !== undefined ? { model: this.#model } : {}),
       ...(this.#effort !== undefined ? { effort: this.#effort } : {}),
       ...(this.#fast ? { fast: true } : {}),
+      ...(this.#extraDirs.length ? { extraDirs: [...this.#extraDirs] } : {}),
       extreme: this.#extreme,
       ...(this.#extremeMax ? { extremeMax: true } : {}),
       resources: this.#resources,
@@ -3975,6 +3992,45 @@ export class SessionManager extends EventEmitter<ManagerEvents> {
    * Ends a session's Claude Code process at once, for a session that does not stop when asked, and starts it again
    * on the same conversation under the same id, so its pane and transcript stay.
    */
+  /**
+   * /add-dir: a folder you added to a coding session from the desktop. Checked (extra-dirs.ts), recorded first, then
+   * the session starts again on the same conversation with it, since Claude Code takes its folders when it starts. Not
+   * while Claude is working, so no turn is cut off.
+   */
+  async addDir(id: string, dir: string, dataDir?: string): Promise<Session> {
+    const s = this.#sessions.get(id)
+    if (!s) throw new Error("That session is not open")
+    const info = s.info()
+    if (info.kind === "chat") throw new Error("A chat has no folders to add.")
+    if (s.running || info.state !== "idle") throw new Error("Wait until Claude has finished, then add the folder.")
+    const checked = checkExtraDir({ dir, cwd: s.cwd, have: info.extraDirs ?? [], ...(dataDir ? { dataDir } : {}) })
+    if ("error" in checked) throw new Error(checked.error)
+    const recorded = await this.#deps.audit.record({
+      session: id,
+      event: "settings_changed",
+      channel: "desktop",
+      tool: "add-dir",
+      cwd: s.cwd,
+      project: s.project,
+      input: { dir: checked.dir },
+      verdict: {
+        outcome: "allow",
+        ruleId: "add-dir",
+        reason: `You added the folder ${checked.dir} to this session: your rules treat it as inside, as they do your workspace folders.`,
+        risk: 0,
+        decidedBy: "human-desktop",
+        policyHash: this.#deps.policy?.()?.hash ?? "",
+      },
+      latencyMs: 0,
+    })
+    if (!recorded) throw new Error("It could not be recorded, so the folder was not added.")
+    const again = s.restartOptions()
+    const createdAt = s.createdAt
+    await s.close()
+    this.#sessions.delete(id)
+    return await this.start({ ...again, extraDirs: [...(again.extraDirs ?? []), checked.dir], restore: { id, createdAt, wasRunning: false, addedDir: checked.dir } })
+  }
+
   async forceStop(id: string): Promise<Session> {
     const s = this.#sessions.get(id)
     const c = this.#coming.get(id)

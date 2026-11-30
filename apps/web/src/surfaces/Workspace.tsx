@@ -7,6 +7,7 @@ import { recallStep, rememberSent, type Recall } from "../lib/promptRecall"
 import { HistorySearch } from "../components/HistorySearch"
 import { vimKey, vimStart } from "../lib/vim"
 import { everyWords, parseLoop } from "../lib/loop"
+import { addDir } from "../lib/addDir"
 import { StatusLine, StatusLinePanel } from "../components/StatusLine"
 import { TasksPanel } from "../components/TasksPanel"
 import { AgentsPanel } from "../components/AgentsPanel"
@@ -225,6 +226,7 @@ const SLASH: Array<{ cmd: string; help: string }> = [
   { cmd: "/fast", help: "Turn fast mode on or off: faster replies, billed as extra usage" },
   { cmd: "/model", help: "Change model, for example /model claude-sonnet-5-5" },
   { cmd: "/btw", help: "Ask a side question about this session, without interrupting it" },
+  { cmd: "/add-dir", help: "Let this session work in another folder too: /add-dir and its full path; your rules treat it as part of the project" },
   { cmd: "/loop", help: "Repeat a prompt in this session: /loop 10m check the build (5x for at most 5 runs); /loop off stops it" },
   { cmd: "/vim", help: "Turn vim keys in the prompt box on or off: Esc for normal mode, i to type" },
   { cmd: "/memory", help: "See this project's CLAUDE.md and what Claude remembers here; # and a note adds to CLAUDE.md" },
@@ -3089,6 +3091,18 @@ function Composer({
           setText("")
           window.dispatchEvent(new CustomEvent(STATUS_LINE_EVENT, { detail: sessionId }))
           return
+        case "/add-dir": {
+          if (useStore.getState().sessions[sessionId]?.kind === "chat") {
+            toast.error("/add-dir is for coding sessions, not chats.")
+            return
+          }
+          if (!arg.trim()) {
+            toast.error("Write /add-dir and the folder's full path, or choose Work in another folder too in the + menu.", { id: "add-dir" })
+            return
+          }
+          if (await addDir(sessionId, arg)) setText("")
+          return
+        }
         case "/loop": {
           // Your own prompt, repeated by Codehouse while the session is idle; Claude Code's own scheduling is denied.
           const ask = parseLoop(arg)

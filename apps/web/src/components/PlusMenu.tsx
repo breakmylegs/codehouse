@@ -7,6 +7,7 @@ import { dropStashed, stashed, stashLabel, takeStashed, type StashedDraft } from
 import { Icon } from "./Icon"
 import { mentionOf } from "../lib/linkSessions"
 import { useStore } from "../store"
+import { addDir } from "../lib/addDir"
 
 type Panel = "none" | "prompts" | "stash" | "commands" | "connectors" | "plugins" | "sessions"
 
@@ -100,6 +101,14 @@ export function PlusMenu({
       toast.error(`${f.path.split(/[\\/]/).pop()}: ${f.error}`)
   }
 
+  /** /add-dir: the session works in that folder too; it starts again on the same conversation with it. */
+  async function workInFolder() {
+    close()
+    const r = await api<{ path: string | null }>("POST", "/api/pick-folder", {})
+    if (!r.ok) return void toast.error(r.error ?? "The folder window could not open")
+    if (r.data?.path) await addDir(sessionId, r.data.path)
+  }
+
   async function addFolder() {
     close()
     const r = await api<{ path: string | null }>("POST", "/api/pick-folder", {})
@@ -141,6 +150,13 @@ export function PlusMenu({
                 hint="Mention a folder by its path"
                 onClick={() => void addFolder()}
               />
+              {useStore.getState().sessions[sessionId]?.kind !== "chat" ? (
+                <MenuItem
+                  label="Work in another folder too"
+                  hint="Your rules treat it as part of the project"
+                  onClick={() => void workInFolder()}
+                />
+              ) : null}
               <MenuItem
                 label="Saved prompts"
                 hint="Yours, with any blanks filled in"

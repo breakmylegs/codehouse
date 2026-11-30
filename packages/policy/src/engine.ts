@@ -30,7 +30,7 @@ import {
   shellFindings,
 } from "./test-integrity.js"
 import { compileGlobs, matchAnyWildcard } from "./match.js"
-import { findProjectRoot, isInside, realKey, relativeTo, type ResolvedPath } from "./paths.js"
+import { findProjectRoot, isInside, realKey, relativeTo, resolvePath, toKey, type ResolvedPath } from "./paths.js"
 import type { PwshWorker } from "./pwsh.js"
 import { unwrapVariants, type Segment } from "./segments.js"
 import type { EvalContext, Policy, Rule, ToolCall } from "./types.js"
@@ -355,6 +355,9 @@ export class PolicyEngine {
       sessionKind: ctx.sessionKind ?? "code",
       projectName,
       ...(call.toolName === "WebFetch" && typeof input.url === "string" ? { url: input.url } : {}),
+      rootKeys: ctx.extraRoots?.length
+        ? [...policy.workspaceRootKeys, ...ctx.extraRoots.filter((r) => typeof r === "string" && r.trim()).map((r) => toKey(resolvePath(r, ctx.cwd).key))]
+        : policy.workspaceRootKeys,
       cwdKey: realKey(ctx.cwd),
       now: ctx.now ?? Date.now(),
     }
@@ -653,6 +656,8 @@ interface MatchEnv {
   projectName?: string
   /** The address a WebFetch reads (B31). */
   url?: string
+  /** The workspace folders, and the session's added folders (/add-dir), as keys. */
+  rootKeys: string[]
   /** C-013: the folder the call is made in (a real-path key), and the moment it is decided. */
   cwdKey: string
   now: number
@@ -682,7 +687,7 @@ function segmentMatches(rule: Rule, seg: Segment, withWrappers: boolean): boolea
 }
 
 function targetOk(rule: Rule, t: ResolvedPath, env: MatchEnv, mode: Mode): boolean {
-  const roots = env.policy.workspaceRootKeys
+  const roots = env.rootKeys
   const inside = !t.unc && !t.device && roots.some((r) => isInside(t.key, r))
   if (rule.pathInside && !inside) return false
   if (rule.pathOutside && inside) return false

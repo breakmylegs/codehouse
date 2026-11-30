@@ -66,6 +66,7 @@ import { createHash } from "node:crypto"
 import { runMutation } from "./mutation.js"
 import { projectCommand } from "./claims.js"
 import os from "node:os"
+import { gatehouseDataDir } from "@gatehouse/shared/node"
 import { TestLockError, TestLocks } from "./test-locks.js"
 import { approveInstructions, InstructionsChangedError, type InstructionPins } from "./instruction-pins.js"
 import { BoundaryStaleError, classificationOf, refuseHandoff, refuseStaleSend, type Boundaries } from "./boundary.js"
@@ -1312,6 +1313,8 @@ export class HostServer {
       case "set_effort":
         await this.#session(cmd.sessionId).setEffort(cmd.effort)
         return undefined
+      case "add_dir":
+        return { info: (await a.manager.addDir(cmd.sessionId, cmd.dir, gatehouseDataDir(process.env))).info() }
       case "set_repeat":
         await this.#session(cmd.sessionId).setRepeat(
           cmd.prompt ? { prompt: cmd.prompt, everySeconds: cmd.everySeconds ?? 600, ...(cmd.max ? { max: cmd.max } : {}) } : undefined,

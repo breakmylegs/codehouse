@@ -44,6 +44,8 @@ const APPROVER_RULES = [
 export const EvaluateContext = z.object({
   cwd: z.string().min(1).max(4096),
   projectRoot: z.string().min(1).max(4096).optional(),
+  /** /add-dir: the folders you added to this session on the desktop. */
+  extraRoots: z.array(z.string().min(1).max(4096)).max(5).optional(),
   sessionId: z.string().min(1).max(200),
   toolUseId: z.string().max(200).optional(),
   /** `options.mcpServer.source` from the SDK, for mcp__ tools. */
@@ -85,6 +87,7 @@ export async function evaluateAndAudit(
     : await deps.engine.evaluate(call, {
         cwd: ctx.cwd,
         ...(ctx.projectRoot !== undefined ? { projectRoot: ctx.projectRoot } : {}),
+        ...(ctx.extraRoots?.length ? { extraRoots: ctx.extraRoots } : {}),
         ...(ctx.mcpSource !== undefined ? { mcpSource: ctx.mcpSource } : {}),
         ...(ctx.sessionKind !== undefined ? { sessionKind: ctx.sessionKind } : {}),
       })

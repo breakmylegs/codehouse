@@ -867,6 +867,8 @@ function restartLine(info: SessionInfo): string {
     return "You force-stopped this session. It started again on the same conversation: send a message to carry on."
   if (info.restarted?.crashed)
     return "Claude Code stopped suddenly while working, so Codehouse started it again on the same conversation."
+  if (info.restarted?.addedDir)
+    return `You added the folder ${info.restarted.addedDir}, so the session started again on the same conversation. It can work there too, under your rules.`
   return info.restarted?.wasRunning
     ? "Codehouse restarted while Claude was working, so that turn stopped. Send a message to carry on."
     : "Codehouse restarted. This session carries on from here."
