@@ -2367,6 +2367,26 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### D3 Soft lays the window out as Chunk does (feat/soft-layout)
+
+- Owner, 1 Dec: "It still looks the same but colours have changed, why hasn't the side bar, top bar, navigation all changed to be like Chunk?" D1 and D2 changed the colours and shapes, not the layout. Now, in Soft only (Apple style keeps its layout, a phone its own): the sidebar runs the window's full height, its top row the name (Codehouse, Powered by Claude, going Home), the Code or Ask switch as two symbols and Hide, then Search, then Needs you as a list row with an amber count (it was a large amber block). The top bar (`CommandDeck soft`) sits over the work only: the section's pages as a segmented switch on its left (moved from the page), what is live now in one flat pill in the middle (the session that needs you first, else one working: its colour, title, state, time in that state and plan progress; "and N more"), then the phone, Stop everything (still red and in words) and the profile. Apple style's strip of every live session stays Apple style's. `lib/look.ts` `useLook` follows a new choice at once.
+- Codehouse.app's `--check` passed: clicks under the title bar reach the page, Stop everything answers, the empty toolbar drags the window.
+- Tests: `apps/web/test/app.test.tsx` (the Soft layout), and the strip tests in `app.test.tsx` and `rail.test.tsx` now run under Apple style.
+- Found afterwards: this entry, D1's and D2's, and DESIGN.md's Soft section were first written by scripts that failed on a match and wrote nothing; they were written again the same day.
+
+### D2 Soft in the app's own window, and a periwinkle accent (fix/soft-in-window)
+
+- Owner, 1 Dec: "the app looks the same ... has the update went in?" It had, but Codehouse.app's window marks the page `data-mac-vibrancy` and puts the Mac's glass behind it, and the Apple layer's rules for that mark, more specific than Soft's, cleared the page and kept the glass sidebar. The demo pictures had no such mark, so they showed Soft while the app did not. Soft now paints its own colours over the glass; the window's `--check` (MainWindow.swift) expects the page painted under Soft and clear under Apple style, and passed.
+- The owner then chose a periwinkle accent for Soft: `#5856d6` light (5.6:1 on white, and white on it) and `#a5a8ff` dark (8:1, deep ink on it).
+- Tests: `apps/web/test/soft-look.test.ts` (Soft paints over the window's glass; the accent and every text pair).
+
+### D1 The Soft look, after Chunk (feat/soft-look)
+
+- Owner, 1 Dec: "I love the look and feel of [chunkapp.net] ... incorporate a lot of its design features into our UI, particularly the side bar, the top bar, how navigation works, and the softer colour palette." Studied from the site's pages; its CSS gave only a component library's tokens, so the app's look was read from screenshots taken with headless Edge (light and dark, at 2x). What was taken is Chunk's shell, not its content or artwork.
+- Owner's choices (asked, 1 Dec): Soft becomes the usual look on both platforms, Apple style a choice (Settings, Appearance, Look); of Chunk's signature touches, coloured left bars only (and, in D2, its periwinkle accent); no glass or gradients, coloured icons.
+- `apps/web/src/soft.css` (new, after `mac-standard.css`, under `[data-look="soft"]`); `lib/look.ts` (`Look` is `soft | apple`, Soft by default, marked on the Mac and Windows alike, removed under high contrast; a kept `codehouse` reads as Soft); `mac-standard.css` also applies under `[data-look="soft"]`; the Appearance Look choice; sidebar counts on Work, Ask about code and Safety (seen only); each session row carries its colour; each top bar chip its session's state; the screens demo marked as a Mac, as the app is.
+- Tests: `apps/web/test/soft-look.test.ts` (14 text pairs at 4.5:1 or better in light and dark; no glass, gradient or blur; the session bar and its fading), `look.test.ts`, `appearance.test.tsx`, `rail.test.tsx`. `npx impeccable detect` was not run: it is not installed here.
+
 ### C4 /add-dir: more folders for one session (feat/add-dir)
 
 - Owner, 30 Nov, item 2 of the Claude Code comparison. `/add-dir <full path>`, or **Work in another folder too** in the + menu (the system's folder picker), lets a coding session work in another folder as well. Only from the desktop (the phone and push channels have no such command, invariant 11), and Claude still cannot add one itself (config-tamper denies `additionalDirectories` in its settings).

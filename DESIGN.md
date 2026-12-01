@@ -233,6 +233,16 @@ Two letters from the project and three digits from the session id ("AT 830"), wi
 
 - **Don't** imitate Claude Code or claude.ai, or use Anthropic logos.
 - **Don't** add drop shadows, glass, gradients or glow.
-- **Don't** use uppercase tracked labels, kickers above headings, or coloured side stripes.
+- **Don't** use uppercase tracked labels, kickers above headings, or coloured side stripes. One exception, the owner's (1 Dec): in the Soft look, each session's own colour runs as a 3px bar down the left of its sidebar row, fading once it has ended.
 - **Don't** add hover tooltips; explanations sit in visible text.
 - **Don't** make Deny red; red means risk or error.
+
+## The Soft look (owner, 1 Dec)
+
+"I love the look and feel of this app [Chunk] ... particularly the side bar, the top bar, how navigation works, and the softer colour palette." Soft (`apps/web/src/soft.css`) is the usual look on the Mac and Windows alike; Apple style stays a choice in Settings, Appearance, with its own layout. Soft builds on the Apple layer and keeps every meaning above: amber only for what needs you, red for risk, green for healthy, one accent for what you can act on, which in Soft is periwinkle (`#5856d6` light, `#a5a8ff` dark).
+
+- **Layout**: the sidebar runs the window's full height (its top row: the name, the Code or Ask switch as two symbols, Hide). The top bar is the content's own: the section's pages as a segmented switch on its left, what is live now as one flat pill in the middle (needs you first, its time in that state and its plan's progress), and the phone, Stop everything and the profile on its right.
+- **Sidebar**: flat and pale, joined to the window by one hairline, painting over Codehouse.app's glass; Search first; Needs you as a row with an amber count; rows 30px with soft rounded selection; quiet counts on Work, Ask about code and Safety; small grey section names; each session's colour as a bar down its row; finished sessions fade to grey, so colour marks only what is live.
+- **Navigation**: a section's pages as one segmented switch; a pane's tools quiet until used, the open one lifted.
+- **Palette**: near-white surfaces, light hairlines, rounder corners (8 to 12px); every text pair at 4.5:1 or better in light and dark (`apps/web/test/soft-look.test.ts`).
+- **Not taken, by the owner's choice**: glass, gradients and glow, and coloured sidebar icons.
