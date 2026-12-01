@@ -127,6 +127,15 @@ describe("the sidebar", () => {
     ])
   })
 
+  it("counts what each section holds, and gives each session row its own colour for the Soft look's bar (owner, 1 Dec)", () => {
+    render(<App />)
+    const sections = within(screen.getByRole("navigation", { name: "Sidebar" })).getByRole("list", { name: "Sections" })
+    expect(within(sections).getByRole("button", { name: "Work" }).querySelector(".rail-count")?.textContent).toBe("3")
+    expect(within(sections).getByRole("button", { name: "Safety" }).querySelector(".rail-count")).toBeNull()
+    const row = document.querySelector<HTMLElement>(".rail-session")!
+    expect(row.style.getPropertyValue("--ribbon")).toMatch(/\S/)
+  })
+
   it("opens a session in the workspace from its row", async () => {
     render(<App />)
     const rail = screen.getByRole("navigation", { name: "Sidebar" })

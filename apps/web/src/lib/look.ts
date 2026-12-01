@@ -1,5 +1,3 @@
-import { isMac } from "./platform-mac"
-
 /**
  * The owner, 25 Nov: "I like the apple style interface that David's commits have done. I want the apple style
  * interface on the windows version." The Mac's look (mac-standard.css: the palette, type, controls, the glass sidebar,
@@ -8,14 +6,22 @@ import { isMac } from "./platform-mac"
  * style." So Windows always has it, and the Codehouse look is no longer offered (a kept "codehouse" is read and set
  * aside). Windows high contrast still takes over: while it is on, the page shows the colours you set in Windows.
  */
-export type Look = "apple" | "codehouse"
-export const DEFAULT_LOOK: Look = "apple"
+export type Look = "soft" | "apple"
+/**
+ * Owner, 1 Dec: "I love the look and feel of this app [Chunk] ... the softer colour palette." Soft is the new usual look
+ * on the Mac and Windows alike (soft.css, over the Apple layer it builds on); Apple style stays in Settings, Appearance.
+ */
+export const DEFAULT_LOOK: Look = "soft"
 const KEY = "codeh:look"
 export const LOOK_EVENT = "codeh-look"
 
-/** The look: always Apple style now. What an earlier version kept is read tolerantly and set aside. */
+/** The look you chose: Apple style if you chose it, otherwise Soft. A "codehouse" an earlier version kept is Soft now. */
 export function readLook(): Look {
-  return DEFAULT_LOOK
+  try {
+    return localStorage.getItem(KEY) === "apple" ? "apple" : DEFAULT_LOOK
+  } catch {
+    return DEFAULT_LOOK
+  }
 }
 
 export function saveLook(look: Look): void {
@@ -29,15 +35,17 @@ export function saveLook(look: Look): void {
 
 const forcedColours = (): boolean => globalThis.matchMedia?.("(forced-colors: active)").matches === true
 
-/** Marks the page for the look: Apple style on Windows, unless high contrast is on. A Mac is marked by its platform. */
+/**
+ * Marks the page for the look, on the Mac and Windows alike (owner, 25 Nov: as little drift as possible). High contrast
+ * takes over from either: while it is on, the page shows the colours you set in the system.
+ */
 export function applyLook(
   root: HTMLElement = document.documentElement,
   look: Look = readLook(),
   forced: boolean = forcedColours(),
-  mac: boolean = isMac(),
 ): void {
-  if (!mac && look === "apple" && !forced) root.dataset.look = "apple"
-  else delete root.dataset.look
+  if (forced) delete root.dataset.look
+  else root.dataset.look = look
 }
 
 /** Applies the look now, and again when you choose another or turn high contrast on or off. */

@@ -6,6 +6,7 @@ import "../styles.css"
 import "../polish.css"
 import "../mac.css"
 import "../mac-standard.css"
+import "../soft.css" // Owner, 1 Dec: the Soft look, over the Apple layer it builds on
 import { markPlatform } from "../lib/platform-mac"
 import { watchLook } from "../lib/look"
 import { useStore } from "../store"

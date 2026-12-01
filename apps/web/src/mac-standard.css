@@ -12,7 +12,7 @@
  */
 
 /* ---------------------------------------------------------------- the palette */
-:root:is([data-platform="mac"], [data-look="apple"]) {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) {
   --c-bg: #ffffff;
   --c-s1: #ffffff;
   --c-s2: #f5f5f7;
@@ -44,7 +44,7 @@
   --mac-shadow: 0 10px 36px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.08);
   --mac-ease: cubic-bezier(0.23, 1, 0.32, 1);
 }
-:root:is([data-platform="mac"], [data-look="apple"])[data-theme="dark"] {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"])[data-theme="dark"] {
   --c-bg: #1e1e20;
   --c-s1: #252528;
   --c-s2: #2c2c30;
@@ -73,17 +73,17 @@
 }
 
 /* --------------------------------------------------------------------- type */
-:root:is([data-platform="mac"], [data-look="apple"]) body {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) body {
   font-size: 13px;
 }
-:root:is([data-platform="mac"], [data-look="apple"]) ::selection {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) ::selection {
   background: color-mix(in srgb, var(--c-acc) 28%, transparent);
   color: inherit;
 }
-:root:is([data-platform="mac"], [data-look="apple"]) :is(h1, h2, h3, legend, .sign) {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) :is(h1, h2, h3, legend, .sign) {
   font-weight: 700;
 }
-:root:is([data-platform="mac"], [data-look="apple"]) kbd {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) kbd {
   border: 0;
   border-radius: 5px;
   padding: 0 5px;
@@ -92,13 +92,13 @@
   font: 500 11px/1.5 var(--font-ui);
   letter-spacing: 0;
 }
-:root:is([data-platform="mac"], [data-look="apple"]) :focus-visible {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) :focus-visible {
   outline: 3px solid color-mix(in srgb, var(--c-acc) 55%, transparent);
   outline-offset: 1px;
 }
 
 /* ----------------------------------------------------------- buttons, fields */
-:root:is([data-platform="mac"], [data-look="apple"]) .btn {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .btn {
   min-height: 28px;
   padding: 3px 12px;
   border: 0;
@@ -110,39 +110,39 @@
     background-color 160ms var(--mac-ease),
     transform 160ms var(--mac-ease);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .btn:hover {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .btn:hover {
   background: var(--mac-fill-2);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .btn-primary {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .btn-primary {
   background: var(--c-acc);
   color: var(--c-acc-tx);
   box-shadow: none;
   font-weight: 600;
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .btn-primary:hover {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .btn-primary:hover {
   background: var(--c-acc);
   filter: brightness(1.08);
 }
 /* The deliberate choice (Allow once at high risk): outlined in the accent, never filled. */
-:root:is([data-platform="mac"], [data-look="apple"]) .btn-strong {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .btn-strong {
   background: transparent;
   color: var(--c-acc);
   box-shadow: inset 0 0 0 1px var(--c-acc);
   font-weight: 600;
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .btn-strong:hover {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .btn-strong:hover {
   background: color-mix(in srgb, var(--c-acc) 9%, transparent);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .btn-deny {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .btn-deny {
   background: color-mix(in srgb, var(--c-sev) 10%, transparent);
   color: var(--c-sev);
   box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--c-sev) 45%, transparent);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .btn kbd {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .btn kbd {
   background: color-mix(in srgb, currentColor 14%, transparent);
   color: inherit;
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .field {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .field {
   min-height: 28px;
   padding: 3px 8px;
   border: 1px solid var(--c-line);
@@ -150,24 +150,24 @@
   background: var(--c-s1);
   font: 13px var(--font-ui);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .field:focus-visible {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .field:focus-visible {
   outline: 0;
   border-color: var(--c-acc);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-acc) 35%, transparent);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .panel {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .panel {
   border: 0;
   border-radius: 12px;
   box-shadow: inset 0 0 0 1px var(--c-line);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .cmd {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .cmd {
   border: 0;
   border-radius: 10px;
   box-shadow: none;
   font-weight: 500;
   font-size: 13px;
 }
-:root:is([data-platform="mac"], [data-look="apple"]) mark.seg {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) mark.seg {
   border-bottom: 0;
   border-radius: 4px;
   padding: 0 3px;
@@ -175,7 +175,7 @@
 }
 
 /* Risk: the same word, number and shape, in a capsule and the system's type. */
-:root:is([data-platform="mac"], [data-look="apple"]) .risk-badge {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .risk-badge {
   border-radius: 999px;
   padding: 1px 8px 1px 7px;
   font: 600 12px/1.5 var(--font-ui);
@@ -183,23 +183,23 @@
 }
 
 /* --------------------------------------------------------- tabs and menus */
-:root:is([data-platform="mac"], [data-look="apple"]) .tab {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .tab {
   margin: 0 2px 6px 0;
   padding: 4px 12px;
   border-bottom: 0;
   border-radius: 8px;
   font: 500 13px var(--font-ui);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .tab:hover {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .tab:hover {
   background: var(--mac-fill);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .tab[aria-selected="true"] {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .tab[aria-selected="true"] {
   background: var(--mac-fill-2);
   color: var(--c-tx);
   font-weight: 600;
 }
 /* Menus and popovers are glass, as on macOS 26: the page shows, blurred, through them. */
-:root:is([data-platform="mac"], [data-look="apple"]) :is(.menu, .menu-shell) {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) :is(.menu, .menu-shell) {
   padding: 5px;
   border: 0;
   border-radius: 12px;
@@ -212,32 +212,32 @@
     0 0 0 0.5px var(--mac-hair),
     var(--mac-shadow);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .menu-item {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .menu-item {
   min-height: 24px;
   padding: 3px 9px;
   border-radius: 6px;
   font: 13px var(--font-ui);
 }
 /* The Mac's menu highlight: the accent, with the label inverted. */
-:root:is([data-platform="mac"], [data-look="apple"]) :is(.menu, .menu-shell) .menu-item:is(:hover, :focus-visible) {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) :is(.menu, .menu-shell) .menu-item:is(:hover, :focus-visible) {
   background: var(--c-acc);
   color: var(--c-acc-tx);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) :is(.menu, .menu-shell) .menu-item:is(:hover, :focus-visible) * {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) :is(.menu, .menu-shell) .menu-item:is(:hover, :focus-visible) * {
   color: inherit;
 }
 /* Dialogs and the palette: a sheet with rounded corners over a lighter dim. */
-:root:is([data-platform="mac"], [data-look="apple"]) .bg-black\/30 {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .bg-black\/30 {
   background: rgb(0 0 0 / 0.18);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .bg-black\/30 > * {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .bg-black\/30 > * {
   border-radius: 14px;
   box-shadow:
     0 0 0 0.5px var(--mac-hair),
     var(--mac-shadow);
 }
 /* Passing notices (Sonner): small glass panes. */
-:root:is([data-platform="mac"], [data-look="apple"]) [data-sonner-toast] {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) [data-sonner-toast] {
   border: 0 !important;
   border-radius: 14px !important;
   background: color-mix(in srgb, var(--c-s1) 80%, transparent) !important;
@@ -252,7 +252,7 @@
 }
 
 /* ----------------------------------------------------------------- the toolbar */
-:root:is([data-platform="mac"], [data-look="apple"]) .deck {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .deck {
   min-height: 44px;
   gap: 10px;
   padding: 4px 10px 4px 16px;
@@ -260,16 +260,16 @@
   background: var(--c-bg);
   color: var(--c-tx);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .deck-brand strong {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .deck-brand strong {
   font-size: 15px;
   font-weight: 700;
   letter-spacing: 0;
   font-stretch: normal;
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .deck-sub {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .deck-sub {
   color: var(--c-mut);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .deck-claude {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .deck-claude {
   border: 0;
   border-radius: 999px;
   padding: 0 7px;
@@ -278,7 +278,7 @@
   letter-spacing: 0;
 }
 /* Each live session and each control is a glass capsule, as in a macOS 26 toolbar. */
-:root:is([data-platform="mac"], [data-look="apple"]) .deck-chip {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .deck-chip {
   min-height: 28px;
   padding: 2px 10px;
   border: 0;
@@ -290,17 +290,17 @@
   color: var(--c-tx);
   font: 500 12.5px var(--font-ui);
 }
-:root:is([data-platform="mac"], [data-look="apple"])[data-theme="dark"] .deck-chip {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"])[data-theme="dark"] .deck-chip {
   background: var(--c-s2);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .deck-chip:hover {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .deck-chip:hover {
   background: color-mix(in srgb, var(--c-tx) 4%, var(--c-s1));
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .deck .btn {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .deck .btn {
   border-radius: 999px;
 }
 /* Stop everything stays unmistakable: red, with its power mark and key, without the warning stripes. */
-:root:is([data-platform="mac"], [data-look="apple"]) .kill-switch {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .kill-switch {
   min-height: 28px;
   padding: 2px 12px;
   border: 0;
@@ -310,27 +310,27 @@
   color: var(--c-sev);
   font: 600 13px var(--font-ui);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .kill-switch:hover {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .kill-switch:hover {
   background: color-mix(in srgb, var(--c-sev) 20%, var(--c-bg));
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .kill-switch kbd {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .kill-switch kbd {
   background: color-mix(in srgb, var(--c-sev) 16%, transparent);
   color: inherit;
 }
-:root:is([data-platform="mac"], [data-look="apple"]) :is(.deck-profile, .rail-profile) {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) :is(.deck-profile, .rail-profile) {
   border-radius: 8px;
 }
 
 /* ----------------------------------------------------------------- the sidebar */
 /* It floats inside the window with rounded corners, as in macOS 26; behind it, the desktop (or, in a browser, a
    stand-in for it), so the glass has something to be glass over. */
-:root:is([data-platform="mac"], [data-look="apple"]) .app-shell {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .app-shell {
   background: var(--mac-desk);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .app-shell > div:last-child {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .app-shell > div:last-child {
   background: var(--c-bg);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .rail.shell {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .rail.shell {
   height: auto;
   margin: 8px 0 8px 8px;
   border: 0;
@@ -344,10 +344,10 @@
     0 4px 18px rgb(0 0 0 / 0.08);
   color: var(--c-shell-tx);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .rail-resizer {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .rail-resizer {
   left: calc(var(--rail-w, 272px) - 1px);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .rail-item {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .rail-item {
   min-height: 28px;
   padding: 4px 8px;
   border-radius: 7px;
@@ -355,79 +355,79 @@
   font: 13px var(--font-ui);
 }
 /* Sidebar symbols take the accent, as the Mac's own sidebars do. */
-:root:is([data-platform="mac"], [data-look="apple"]) .rail-item > :is(svg, span > svg):first-child,
-:root:is([data-platform="mac"], [data-look="apple"]) .rail-item-label > svg {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .rail-item > :is(svg, span > svg):first-child,
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .rail-item-label > svg {
   color: var(--c-acc);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .rail-item:hover {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .rail-item:hover {
   background: var(--mac-fill);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .rail-item[aria-current="page"] {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .rail-item[aria-current="page"] {
   background: var(--mac-fill-2);
   box-shadow: none;
   font-weight: 600;
 }
 /* Section names in the sidebar: small and bold, in sentence case, as macOS sets them. */
-:root:is([data-platform="mac"], [data-look="apple"]) .rail .uppercase {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .rail .uppercase {
   text-transform: none;
   letter-spacing: 0;
   font-size: 11px;
   font-weight: 700;
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .rail-icon {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .rail-icon {
   border-radius: 7px;
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .rail-icon:hover {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .rail-icon:hover {
   background: var(--mac-fill);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .sign-pill {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .sign-pill {
   min-height: 30px;
   border-radius: 8px;
   background: var(--mac-fill);
   font: 600 13px var(--font-ui);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .sign-pill .n {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .sign-pill .n {
   border-radius: 999px;
   background: var(--mac-fill-2);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .sign-pill[data-on] {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .sign-pill[data-on] {
   background: var(--c-sign);
   color: var(--c-sign-tx);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .sign-pill[data-on] .n {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .sign-pill[data-on] .n {
   background: color-mix(in srgb, var(--c-sign-tx) 85%, transparent);
   color: var(--c-sign);
 }
 /* Ask about code or Code: the Mac's segmented control. */
-:root:is([data-platform="mac"], [data-look="apple"]) .rail-switch {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .rail-switch {
   padding: 2px;
   border: 0;
   border-radius: 9px;
   background: var(--mac-fill);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .rail-switch-option {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .rail-switch-option {
   min-height: 26px;
   border-radius: 7px;
   color: var(--c-shell-tx);
   font: 500 12.5px var(--font-ui);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .rail-switch-option[aria-checked="true"] {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .rail-switch-option[aria-checked="true"] {
   background: var(--c-s1);
   box-shadow:
     0 0.5px 0 rgb(255 255 255 / 0.4) inset,
     0 1px 3px rgb(0 0 0 / 0.14);
   font-weight: 600;
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .show-rail {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .show-rail {
   margin: 8px;
 }
 
 /* ------------------------------------------------------- the list of requests */
-:root:is([data-platform="mac"], [data-look="apple"]) .board-head {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .board-head {
   border-bottom: 0;
   font: 500 11.5px var(--font-ui);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .board-row {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .board-row {
   width: calc(100% - 12px);
   margin: 0 6px 2px;
   border-bottom: 0;
@@ -435,25 +435,25 @@
   font-family: var(--font-ui);
   transition: background-color 160ms var(--mac-ease);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .board-row + .board-row,
-:root:is([data-platform="mac"], [data-look="apple"]) * + .board-row {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .board-row + .board-row,
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) * + .board-row {
   box-shadow: 0 -1px 0 var(--mac-hair);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .board-row[data-lit] {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .board-row[data-lit] {
   background: transparent;
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .board-row:hover {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .board-row:hover {
   background: var(--mac-fill);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .board-row[aria-current="true"] {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .board-row[aria-current="true"] {
   background: color-mix(in srgb, var(--c-acc) 14%, var(--c-s1));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-acc) 40%, transparent);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .board-row[data-lit][aria-current="true"] {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .board-row[data-lit][aria-current="true"] {
   background: color-mix(in srgb, var(--c-acc) 14%, var(--c-s1));
 }
 /* A new request's time fades in amber; the departures-board flip is upstream's world, not the Mac's. */
-:root:is([data-platform="mac"], [data-look="apple"]) .board-row[data-lit] .board-time {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .board-row[data-lit] .board-time {
   animation: mac-lit 160ms var(--mac-ease) both;
 }
 @keyframes mac-lit {
@@ -461,50 +461,50 @@
     opacity: 0;
   }
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .board-time {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .board-time {
   min-width: 48px;
   height: 28px;
   border-radius: 7px;
   background: var(--mac-fill);
   font: 600 13px var(--font-ui);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .board-row[data-lit] .board-time {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .board-row[data-lit] .board-time {
   background: var(--c-sign);
   color: var(--c-sign-tx);
 }
 
 /* ------------------------------------------------- the request, read as a pane */
-:root:is([data-platform="mac"], [data-look="apple"]) .pass {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .pass {
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
 }
 /* Only Severe keeps a frame, so a frame means Severe. */
-:root:is([data-platform="mac"], [data-look="apple"]) .pass[data-risk="severe"] {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .pass[data-risk="severe"] {
   border-radius: 14px;
   outline: 2px solid var(--c-sev);
   outline-offset: 2px;
   box-shadow: 0 0 0 1px var(--c-sev);
 }
 /* Where, Why and Status as System Settings' grouped rows. */
-:root:is([data-platform="mac"], [data-look="apple"]) .pass dl {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .pass dl {
   column-gap: 0;
   row-gap: 0;
   padding: 0 14px;
   border-radius: 12px;
   background: var(--c-s2);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .pass dl > :is(dt, dd) {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .pass dl > :is(dt, dd) {
   padding: 9px 0;
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .pass dl > dd {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .pass dl > dd {
   padding-left: 12px;
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .pass dl > :is(dt, dd):nth-of-type(n + 2) {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .pass dl > :is(dt, dd):nth-of-type(n + 2) {
   box-shadow: 0 -1px 0 var(--mac-hair);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .pass-head {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .pass-head {
   margin: 0 20px;
   padding: 14px 0 12px;
   border-bottom: 1px solid var(--c-line);
@@ -523,14 +523,14 @@
 :root .pass-alert-icon {
   display: none;
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .pass-state {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .pass-state {
   border-radius: 999px;
   padding: 1px 8px;
   font: 600 11.5px/1.5 var(--font-ui);
   letter-spacing: 0;
 }
 /* High risk's note: a rounded callout inside the pane, not a band across it. */
-:root:is([data-platform="mac"], [data-look="apple"]) .pass-alert {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .pass-alert {
   margin: 14px 20px 0;
   padding: 9px 12px;
   border: 0;
@@ -538,24 +538,24 @@
   background: color-mix(in srgb, var(--c-sev) 10%, var(--c-s1));
   font-weight: 600;
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .pass-cmd {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .pass-cmd {
   border: 0;
   border-radius: 12px;
   background: var(--c-s2);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .pass-cmd-head {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .pass-cmd-head {
   border-bottom: 0;
   background: transparent;
   font: 600 11px var(--font-ui);
   letter-spacing: 0;
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .pass-cmd .cmd {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .pass-cmd .cmd {
   background: transparent;
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .pass-cmd > div:last-child {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .pass-cmd > div:last-child {
   border-top: 1px solid var(--mac-hair);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .pass-bar {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .pass-bar {
   container-type: inline-size;
   margin: 0 20px 20px;
   padding: 12px 14px;
@@ -567,27 +567,27 @@
    and the shortcut sheet lists them). Deny and Allow once keep theirs. */
 /* The decisions on one row, Allow once at its end; Remember and Stop session on a second row of their own, so the
    bar never pushes Allow once under the others. The line break is an empty flex line between the two groups. */
-:root:is([data-platform="mac"], [data-look="apple"]) .pass-actions::after {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .pass-actions::after {
   content: "";
   order: 1;
   flex-basis: 100%;
   height: 0;
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .pass-actions > [aria-keyshortcuts="r"],
-:root:is([data-platform="mac"], [data-look="apple"]) .pass-actions > [aria-keyshortcuts="Shift+S"] {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .pass-actions > [aria-keyshortcuts="r"],
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .pass-actions > [aria-keyshortcuts="Shift+S"] {
   order: 2;
 }
 @container (max-width: 980px) {
-  :root:is([data-platform="mac"], [data-look="apple"]) .pass-actions .btn:not(.pass-allow, :first-child) kbd {
+  :root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .pass-actions .btn:not(.pass-allow, :first-child) kbd {
     display: none;
   }
 }
 
 /* ------------------------------------------------ Settings as grouped sections */
-:root:is([data-platform="mac"], [data-look="apple"]) .sheet fieldset {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .sheet fieldset {
   border-top: 1px solid var(--c-line);
 }
-:root:is([data-platform="mac"], [data-look="apple"]) .sheet fieldset > legend {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .sheet fieldset > legend {
   font-size: 15px;
 }
 
@@ -625,33 +625,33 @@
 
 /* ----------------------------------------- the Mac's own accessibility settings */
 @media (prefers-reduced-transparency: reduce) {
-  :root:is([data-platform="mac"], [data-look="apple"]) .rail.shell,
+  :root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .rail.shell,
   :root[data-platform="mac"][data-mac-vibrancy] .rail.shell {
     background: var(--c-shell);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  :root:is([data-platform="mac"], [data-look="apple"]) :is(.menu, .menu-shell),
-  :root:is([data-platform="mac"], [data-look="apple"]) [data-sonner-toast] {
+  :root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) :is(.menu, .menu-shell),
+  :root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) [data-sonner-toast] {
     background: var(--c-s1) !important;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  :root:is([data-platform="mac"], [data-look="apple"]) .app-shell {
+  :root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .app-shell {
     background: var(--c-shell);
   }
 }
 @media (prefers-contrast: more) {
-  :root:is([data-platform="mac"], [data-look="apple"]) {
+  :root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) {
     --c-line: #8e8e93;
     --mac-hair: color-mix(in srgb, var(--c-tx) 45%, transparent);
     --c-mut: #48484d;
   }
-  :root:is([data-platform="mac"], [data-look="apple"])[data-theme="dark"] {
+  :root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"])[data-theme="dark"] {
     --c-line: #8e8e93;
     --c-mut: #d1d1d6;
   }
-  :root:is([data-platform="mac"], [data-look="apple"]) .rail.shell {
+  :root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .rail.shell {
     background: var(--c-shell);
     box-shadow: inset 0 0 0 1px var(--c-line);
   }

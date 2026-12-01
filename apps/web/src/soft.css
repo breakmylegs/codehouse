@@ -1,0 +1,264 @@
+/*
+ * Soft (owner, 1 Dec: "I love the look and feel of this app [Chunk] ... particularly the side bar, the top bar, how
+ * navigation works, and the softer colour palette"). The usual look on the Mac and Windows alike, set by lib/look.ts as
+ * [data-look="soft"]; Apple style stays a choice in Settings, Appearance. It builds on the Apple layer
+ * (mac-standard.css applies under it too) and is loaded after it, so these rules win.
+ *
+ * What it takes from Chunk: a pale, flat sidebar joined to the window, its list rows with soft rounded selection and
+ * quiet counts, small grey section names, search first; a thin white top bar; the section's pages as one segmented
+ * switch; near-white surfaces, light hairlines and generous rounding; each session's own colour as a bar down the left
+ * of its row (the one exception to DESIGN.md's "no coloured side stripes", agreed by the owner on 1 Dec); and finished
+ * work fading to grey, so colour marks only what is live.
+ *
+ * What it does not take, by the owner's choice: glass, gradients and glow, coloured icons, and a new accent. The
+ * meanings stay: amber only for what needs you, red for risk and errors, green for healthy, one accent (teal ink) for
+ * what you can act on. High contrast takes over as before: lib/look.ts removes the mark while it is on.
+ */
+
+/* ---------------------------------------------------------------- the palette */
+:root[data-look="soft"] {
+  --c-bg: #ffffff;
+  --c-s1: #ffffff;
+  --c-s2: #f6f6f7;
+  --c-line: #ebebee;
+  --c-tx: #1b1b1f;
+  --c-mut: #62626b;
+  --c-shell: #f7f7f8;
+  --c-shell-2: #ececef;
+  --c-shell-line: #ebebee;
+  --c-shell-tx: #26262b;
+  --c-shell-mut: #64646d;
+  --c-lit: #fffaf0;
+  /* Flat, not glass: the sidebar is its own pale colour, and nothing shows through it. */
+  --mac-desk: var(--c-shell);
+  --mac-glass: var(--c-shell);
+  --mac-rim: transparent;
+  --mac-fill: color-mix(in srgb, var(--c-tx) 4.5%, transparent);
+  --mac-fill-2: color-mix(in srgb, var(--c-tx) 7.5%, transparent);
+  --mac-hair: color-mix(in srgb, var(--c-tx) 9%, transparent);
+  --mac-shadow: 0 8px 28px rgb(20 20 30 / 0.08), 0 1px 2px rgb(20 20 30 / 0.05);
+  --soft-radius: 10px;
+}
+:root[data-look="soft"][data-theme="dark"] {
+  --c-bg: #18181b;
+  --c-s1: #1d1d21;
+  --c-s2: #242428;
+  --c-line: #2e2e33;
+  --c-tx: #ededf0;
+  --c-mut: #a3a3ad;
+  --c-shell: #1b1b1e;
+  --c-shell-2: #2b2b30;
+  --c-shell-line: #2a2a2f;
+  --c-shell-tx: #e9e9ee;
+  --c-shell-mut: #a0a0aa;
+  --c-lit: #26231c;
+  --mac-fill: color-mix(in srgb, var(--c-tx) 6%, transparent);
+  --mac-fill-2: color-mix(in srgb, var(--c-tx) 10%, transparent);
+  --mac-hair: color-mix(in srgb, var(--c-tx) 11%, transparent);
+  --mac-shadow: 0 8px 28px rgb(0 0 0 / 0.4), 0 1px 2px rgb(0 0 0 / 0.3);
+}
+
+/* ------------------------------------------------------------------ the sidebar */
+/* Joined to the window, full height, flat, with one hairline between it and the work. */
+:root[data-look="soft"] .app-shell {
+  background: var(--c-bg);
+}
+:root[data-look="soft"] .rail.shell {
+  height: 100%;
+  margin: 0;
+  border: 0;
+  border-right: 1px solid var(--c-shell-line);
+  border-radius: 0;
+  background: var(--c-shell);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+:root[data-look="soft"] .rail-item {
+  min-height: 30px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+/* One ink for the symbols, a step quieter than the words. */
+:root[data-look="soft"] .rail-item > :is(svg, span > svg):first-child,
+:root[data-look="soft"] .rail-item-label > svg {
+  color: var(--c-shell-mut);
+}
+:root[data-look="soft"] .rail-item[aria-current="page"] {
+  background: var(--c-shell-2);
+  color: var(--c-shell-tx);
+  font-weight: 600;
+}
+:root[data-look="soft"] .rail-item[aria-current="page"] .rail-item-label > svg {
+  color: var(--c-shell-tx);
+}
+/* A list's count: quiet, at the end of its row. */
+:root[data-look="soft"] .rail-count {
+  margin-left: auto;
+  color: var(--c-shell-mut);
+  font: 500 12px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+/* Search first, drawn as the field it opens, with a hairline under it (as Chunk's sidebar starts). */
+:root[data-look="soft"] .rail-search {
+  order: -1;
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--c-shell-line);
+}
+:root[data-look="soft"] .rail-search .rail-item {
+  color: var(--c-shell-mut);
+}
+:root[data-look="soft"] .rail-search kbd {
+  background: transparent !important;
+  border: 0 !important;
+}
+/* Section names: small, grey and in sentence case. */
+:root[data-look="soft"] .rail .uppercase {
+  color: var(--c-shell-mut);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+/* Each session's own colour as a bar down the left of its row; its little square is not needed beside it. */
+:root[data-look="soft"] .rail-session > .rail-item {
+  box-shadow: inset 3px 0 0 var(--ribbon, transparent);
+  border-radius: 3px 8px 8px 3px;
+}
+:root[data-look="soft"] .rail-session > .rail-item .code {
+  display: none;
+}
+/* Finished work fades to grey, so colour marks only what is live. */
+:root[data-look="soft"] .rail-session[data-state="ended"] > .rail-item {
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--ribbon, var(--c-shell-mut)) 30%, var(--c-shell-line));
+  color: var(--c-shell-mut);
+}
+/* Ask about code or Code: a segmented switch, the chosen side lifted on a white face with a hairline round it. */
+:root[data-look="soft"] .rail-switch {
+  border-radius: 9px;
+  background: var(--mac-fill-2);
+}
+:root[data-look="soft"] .rail-switch-option[aria-checked="true"] {
+  background: var(--c-bg);
+  box-shadow: 0 0 0 0.5px var(--mac-hair);
+}
+:root[data-look="soft"] .sign-pill {
+  border-radius: 9px;
+}
+
+/* ------------------------------------------------------------------ the top bar */
+/* Thin and white, part of the window: the brand quiet, the live sessions as soft chips. */
+:root[data-look="soft"] .deck {
+  min-height: 44px;
+  border-bottom: 1px solid var(--c-line);
+  background: var(--c-bg);
+}
+:root[data-look="soft"] .deck-brand strong {
+  font-size: 14px;
+  font-weight: 650;
+}
+:root[data-look="soft"] .deck-chip {
+  min-height: 28px;
+  border-radius: 8px;
+  background: var(--c-s2);
+  box-shadow: none;
+}
+:root[data-look="soft"] .deck-chip:hover {
+  background: color-mix(in srgb, var(--c-tx) 7%, var(--c-bg));
+}
+/* What is working now stands out a little, in the accent's palest tint; what has ended fades. */
+:root[data-look="soft"] .deck-chip[data-state="running"] {
+  background: color-mix(in srgb, var(--c-acc) 10%, var(--c-bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-acc) 22%, transparent);
+}
+:root[data-look="soft"] .deck-chip[data-state="ended"] {
+  color: var(--c-mut);
+}
+:root[data-look="soft"] .deck .btn {
+  border-radius: 8px;
+}
+/* Stop everything stays unmistakable, red with its mark and key, only softer at rest. */
+:root[data-look="soft"] .kill-switch {
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--c-sev) 8%, var(--c-bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-sev) 40%, transparent);
+}
+
+/* ------------------------------------------------------------------- navigation */
+/* A section's pages as one segmented switch, as Chunk's Tasks, Plan and Calendar. */
+:root[data-look="soft"] .section-pills > [role="toolbar"] {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--mac-fill-2);
+}
+:root[data-look="soft"] .section-pill {
+  min-height: 28px;
+  padding: 3px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--c-tx);
+  font: 500 13px var(--font-ui);
+}
+:root[data-look="soft"] .section-pill:hover {
+  background: var(--mac-fill);
+}
+:root[data-look="soft"] .section-pill:is([aria-current="page"], [aria-pressed="true"], [aria-selected="true"]) {
+  background: var(--c-bg);
+  color: var(--c-tx);
+  box-shadow: 0 0 0 0.5px var(--mac-hair);
+  font-weight: 600;
+}
+
+/* A pane's tools (Plan, Files, Search...): quiet until used, the open one lifted, as the segmented switch. */
+:root[data-look="soft"] .pane-tool {
+  border-color: transparent;
+  border-radius: 7px;
+  background: transparent;
+}
+:root[data-look="soft"] .pane-tool:hover {
+  background: var(--mac-fill);
+}
+:root[data-look="soft"] .pane-tool[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--mac-fill-2);
+  color: var(--c-tx);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------ surfaces, controls */
+/* Near-white cards with a light hairline and more rounding; nothing heavy. */
+:root[data-look="soft"] .panel {
+  border-color: var(--c-line);
+  border-radius: var(--soft-radius);
+}
+:root[data-look="soft"] .pass {
+  /* The top edge keeps the colour its risk gives it; only the other three take the hairline. */
+  border-left-color: var(--c-line);
+  border-right-color: var(--c-line);
+  border-bottom-color: var(--c-line);
+  border-radius: 12px;
+}
+:root[data-look="soft"] :is(.btn, .field) {
+  border-radius: 8px;
+}
+:root[data-look="soft"] .btn:not(.btn-primary, .btn-strong, .kill-switch, .composer-icon) {
+  border-color: var(--c-line);
+  background: var(--c-bg);
+}
+:root[data-look="soft"] .btn:not(.btn-primary, .btn-strong, .kill-switch, .composer-icon):hover {
+  background: var(--c-s2);
+}
+:root[data-look="soft"] .cmd {
+  border-radius: 8px;
+}
+:root[data-look="soft"] .composer-box {
+  border-color: var(--c-line);
+  border-radius: 14px;
+}
+:root[data-look="soft"] .composer-box:focus-within {
+  border-color: color-mix(in srgb, var(--c-acc) 45%, var(--c-line));
+}

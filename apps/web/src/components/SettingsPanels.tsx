@@ -1,4 +1,5 @@
 import clsx from "clsx"
+import { readLook, saveLook, type Look } from "../lib/look"
 import { useEffect, useId, useState } from "react"
 import {
   applyAppearance,
@@ -48,6 +49,7 @@ export function AppearancePanel() {
   const follows = useStore((s) => s.themeFollows)
   const [a, setA] = useState<Appearance>(readAppearance)
   const [font, setFont] = useState(a.codeFont)
+  const [look, setLookState] = useState<Look>(readLook)
   const set = (patch: Partial<Appearance>) => {
     const next = { ...a, ...patch }
     setA(next)
@@ -73,7 +75,24 @@ export function AppearancePanel() {
           </select>
         )}
       </Row>
-      {/* Owner, 25 Nov: the Mac's look on every platform, so there is no choice of look to offer. */}
+      {/* Owner, 1 Dec: Soft is the usual look, the same on the Mac and Windows; Apple style stays a choice. */}
+      <Row label="Look" help="Soft is lighter and quieter; Apple style is the look Codehouse had before.">
+        {(id) => (
+          <select
+            id={id}
+            className="field w-auto"
+            value={look}
+            onChange={(e) => {
+              const v = e.target.value === "apple" ? "apple" : "soft"
+              setLookState(v)
+              saveLook(v)
+            }}
+          >
+            <option value="soft">Soft</option>
+            <option value="apple">Apple style</option>
+          </select>
+        )}
+      </Row>
       <Row
         label="Transcript text size"
         help="How a conversation opens; each pane's own menu still changes it."

@@ -14,6 +14,7 @@ import {
 } from "../lib/rail"
 import { setRailMode, useRailMode, type RailMode } from "../lib/railMode"
 import { type Route, send, usePendingCount, useSessionList, useStore } from "../store"
+import { sessionRibbon } from "../lib/codes"
 import { askAbout } from "../lib/askAbout"
 import { switchSide } from "../lib/switchSide"
 import { dropToShell } from "../lib/shell"
@@ -94,6 +95,12 @@ export function Rail({ onHide }: { onHide: () => void }) {
   const selectSession = useStore((s) => s.selectSession)
   const openBeside = useStore((s) => s.openBeside)
   const pendingCount = usePendingCount()
+  const allSessions = useStore((s) => s.sessions)
+  const sectionCounts: Partial<Record<string, number>> = {
+    work: Object.values(allSessions).filter((x) => x.kind !== "chat" && x.state !== "ended" && !x.archived).length,
+    ask: Object.values(allSessions).filter((x) => x.kind === "chat" && x.state !== "ended" && !x.archived).length,
+    safety: pendingCount,
+  }
   const sessions = useSessionList()
   const [hideEnded, setHideEnded] = useState(readHideEnded)
   // The palette's "Hide ended sessions" reaches the list through an event, as Search reaches the palette.
@@ -263,7 +270,7 @@ export function Rail({ onHide }: { onHide: () => void }) {
             </span>
           </button>
         </li>
-        <li>
+        <li className="rail-search">
           <button className="rail-item" onClick={openPalette}>
             <span className="rail-item-label">
               <Icon name="search" />
@@ -285,6 +292,13 @@ export function Rail({ onHide }: { onHide: () => void }) {
                 <Icon name={sec.icon} />
                 {sec.label}
               </span>
+              {/* How many there are, as a list's count (owner, 1 Dec): open sessions, open questions, requests. Seen only:
+                  Needs you and the session list say the same in words. */}
+              {sectionCounts[sec.id] ? (
+                <span className="rail-count" aria-hidden="true">
+                  {sectionCounts[sec.id]}
+                </span>
+              ) : null}
             </button>
           </li>
         ))}
@@ -402,6 +416,7 @@ export function Rail({ onHide }: { onHide: () => void }) {
                       key={s.id}
                       className="rail-session"
                       data-state={s.state}
+                      style={{ ["--ribbon" as string]: sessionRibbon(s) }}
                       data-dragging={dragging === s.id ? "" : undefined}
                       draggable
                       onDragStart={(e) => {

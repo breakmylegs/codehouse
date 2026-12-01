@@ -82,14 +82,20 @@ describe("the appearance", () => {
   })
 })
 
-describe("the look in Appearance (owner, 25 Nov)", () => {
-  it("offers no choice of look: Windows has the Mac's, as a Mac does", () => {
-    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" })
+describe("the look in Appearance (owner, 1 Dec)", () => {
+  it("offers Soft, the usual look, and Apple style, and applies the one you choose at once", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }))
+    localStorage.removeItem("codeh:look")
     const stop = watchLook(root())
     render(<AppearancePanel />)
-    expect(screen.queryByLabelText("Look")).toBeNull()
+    const look = screen.getByLabelText("Look") as HTMLSelectElement
+    expect(look.value).toBe("soft")
+    expect(root().dataset.look).toBe("soft")
+    fireEvent.change(look, { target: { value: "apple" } })
     expect(root().dataset.look).toBe("apple")
+    expect(localStorage.getItem("codeh:look")).toBe("apple")
+    fireEvent.change(look, { target: { value: "soft" } })
+    expect(root().dataset.look).toBe("soft")
     stop()
     vi.unstubAllGlobals()
   })

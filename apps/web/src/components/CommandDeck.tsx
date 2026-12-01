@@ -92,6 +92,7 @@ export function CommandDeck() {
               key={s.id}
               type="button"
               className="deck-chip"
+              data-state={s.state}
               aria-label={`Open ${titleOf(s)}${w ? `, ${w.text}` : ""}`}
               onClick={() => {
                 selectSession(s.id)

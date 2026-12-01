@@ -11,12 +11,16 @@ import "../styles.css"
 import "../polish.css"
 import "../mac.css"
 import "../mac-standard.css"
+import "../soft.css" // Owner, 1 Dec: the Soft look, over the Apple layer it builds on
 import "../phone.css"
 import { watchLook } from "../lib/look"
+import { markPlatform } from "../lib/platform-mac"
 import type { UpdateStatus } from "../lib/update"
 import { startConnection, useStore } from "../store"
 
-// The look the app has (O51), so the demo screens are what the app shows, the phone check included (O55).
+// The look the app has (O51), so the demo screens are what the app shows, the phone check included (O55). On a Mac it
+// is marked as one, as main.tsx marks it, so a picture taken there shows what the app shows there.
+markPlatform()
 watchLook()
 const params = new URLSearchParams(location.search)
 const view = params.get("view") ?? "approvals"
