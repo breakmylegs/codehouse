@@ -48,8 +48,16 @@ describe("the background tasks of a session", () => {
       fs.writeFileSync(outside, "secret")
       expect(isTaskOutputFile(outside, "abc")).toBe(false)
       const link = path.join(dir, "lnk.output")
-      fs.symlinkSync(outside, link)
-      expect(isTaskOutputFile(link, "lnk")).toBe(false)
+      // Windows lets only an administrator or Developer Mode make a file link (EPERM otherwise): checked where it can
+      // be made, which is every Mac and a Windows set up for it.
+      let linked = true
+      try {
+        fs.symlinkSync(outside, link)
+      } catch (e) {
+        if (process.platform !== "win32" || (e as NodeJS.ErrnoException).code !== "EPERM") throw e
+        linked = false
+      }
+      if (linked) expect(isTaskOutputFile(link, "lnk")).toBe(false)
     } finally {
       fs.rmSync(top, { recursive: true, force: true })
     }
