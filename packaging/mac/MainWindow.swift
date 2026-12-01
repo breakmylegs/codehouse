@@ -273,11 +273,12 @@ final class MainWindow: PageWindow {
   private func checkPage() {
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [self] in
       web.evaluateJavaScript(
-        "JSON.stringify({title: document.title, children: (document.getElementById('root')||{children:[]}).children.length, text: document.body.innerText.slice(0,80), shell: !!(window.chrome && window.chrome.webview), glass: document.documentElement.dataset.platform === 'mac' && document.documentElement.hasAttribute('data-mac-vibrancy') && getComputedStyle(document.body).backgroundColor === 'rgba(0, 0, 0, 0)' && !!document.querySelector('.rail') && getComputedStyle(document.querySelector('.rail')).backgroundColor !== 'rgba(0, 0, 0, 0)'})"
+        "JSON.stringify({title: document.title, children: (document.getElementById('root')||{children:[]}).children.length, text: document.body.innerText.slice(0,80), shell: !!(window.chrome && window.chrome.webview), glass: document.documentElement.dataset.platform === 'mac' && document.documentElement.hasAttribute('data-mac-vibrancy') && (document.documentElement.dataset.look === 'soft') === (getComputedStyle(document.body).backgroundColor !== 'rgba(0, 0, 0, 0)') && !!document.querySelector('.rail') && getComputedStyle(document.querySelector('.rail')).backgroundColor !== 'rgba(0, 0, 0, 0)'})"
       ) { [self] result, error in
         let text = (result as? String) ?? "error: \(error?.localizedDescription ?? "no result")"
-        // glass: the page is marked for the Mac's material, its ground is clear so the material shows, and the
-        // sidebar still paints its tint over it (mac-standard.css).
+        // glass: the page is marked for the Mac's material; in Apple style its ground is clear so the material shows,
+        // in Soft (soft.css, the usual look since 1 Dec) it paints its own flat colour over it; and the sidebar paints
+        // its colour either way.
         let ok =
           text.contains("Codehouse") && !text.contains("\"children\":0") && text.contains("\"shell\":true")
           && text.contains("\"glass\":true")

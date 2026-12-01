@@ -65,4 +65,17 @@ describe("the Soft look", () => {
     expect(soft).toContain(`:root[data-look="soft"] .rail-session > .rail-item {\n  box-shadow: inset 3px 0 0 var(--ribbon, transparent);`)
     expect(soft).toContain(`:root[data-look="soft"] .rail-session[data-state="ended"] > .rail-item {`)
   })
+
+  it("paints over Codehouse.app's glass, which the Apple layer leaves the page clear for (found 1 Dec)", () => {
+    const rule = (sel: string) => {
+      const at = soft.indexOf(`${sel} {`)
+      return at < 0 ? "" : soft.slice(at, soft.indexOf("}", at))
+    }
+    const win = ':root[data-look="soft"][data-platform="mac"][data-mac-vibrancy]'
+    expect(soft).toContain(`${win} body,`)
+    expect(rule(`${win} .app-shell`)).toContain("background: var(--c-bg)")
+    expect(rule(`${win} .rail.shell`)).toContain("background: var(--c-shell)")
+    // The Apple layer's own rules for the window are less specific than these, so Soft's win.
+    expect(apple).toContain(':root[data-platform="mac"][data-mac-vibrancy] .rail.shell {')
+  })
 })

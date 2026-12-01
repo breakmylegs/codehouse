@@ -146,6 +146,21 @@
   border-radius: 9px;
 }
 
+/* In Codehouse.app the window puts the Mac's glass behind the page (data-mac-vibrancy, MainWindow.swift), and the
+   Apple layer makes the page clear for it. Soft is flat: the sidebar and the page paint their own colours over it,
+   so the app shows what the browser shows. Found 1 Dec: without these, the app kept the glass sidebar. */
+:root[data-look="soft"][data-platform="mac"][data-mac-vibrancy],
+:root[data-look="soft"][data-platform="mac"][data-mac-vibrancy] body,
+:root[data-look="soft"][data-platform="mac"][data-mac-vibrancy] #root {
+  background: var(--c-bg);
+}
+:root[data-look="soft"][data-platform="mac"][data-mac-vibrancy] .app-shell {
+  background: var(--c-bg);
+}
+:root[data-look="soft"][data-platform="mac"][data-mac-vibrancy] .rail.shell {
+  background: var(--c-shell);
+}
+
 /* ------------------------------------------------------------------ the top bar */
 /* Thin and white, part of the window: the brand quiet, the live sessions as soft chips. */
 :root[data-look="soft"] .deck {
