@@ -10,9 +10,9 @@
  * of its row (the one exception to DESIGN.md's "no coloured side stripes", agreed by the owner on 1 Dec); and finished
  * work fading to grey, so colour marks only what is live.
  *
- * What it does not take, by the owner's choice: glass, gradients and glow, coloured icons, and a new accent. The
- * meanings stay: amber only for what needs you, red for risk and errors, green for healthy, one accent (teal ink) for
- * what you can act on. High contrast takes over as before: lib/look.ts removes the mark while it is on.
+ * Its accent is Chunk's soft periwinkle (owner, 1 Dec, after seeing it too close to Apple style): still the one colour
+ * for what you can act on. What it does not take, by the owner's choice: glass, gradients and glow, and coloured icons.
+ * The meanings stay: amber only for what needs you, red for risk and errors, green for healthy. High contrast takes over as before: lib/look.ts removes the mark while it is on.
  */
 
 /* ---------------------------------------------------------------- the palette */
@@ -29,6 +29,9 @@
   --c-shell-tx: #26262b;
   --c-shell-mut: #64646d;
   --c-lit: #fffaf0;
+  /* Periwinkle: 5.6:1 on white, and white on it. */
+  --c-acc: #5856d6;
+  --c-acc-tx: #ffffff;
   /* Flat, not glass: the sidebar is its own pale colour, and nothing shows through it. */
   --mac-desk: var(--c-shell);
   --mac-glass: var(--c-shell);
@@ -52,6 +55,9 @@
   --c-shell-tx: #e9e9ee;
   --c-shell-mut: #a0a0aa;
   --c-lit: #26231c;
+  /* Periwinkle, lighter on the dark ground: 8:1, with deep ink on it. */
+  --c-acc: #a5a8ff;
+  --c-acc-tx: #14143a;
   --mac-fill: color-mix(in srgb, var(--c-tx) 6%, transparent);
   --mac-fill-2: color-mix(in srgb, var(--c-tx) 10%, transparent);
   --mac-hair: color-mix(in srgb, var(--c-tx) 11%, transparent);

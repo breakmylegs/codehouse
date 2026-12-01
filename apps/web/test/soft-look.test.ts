@@ -1,6 +1,6 @@
 // Owner, 1 Dec: the Soft look (soft.css), after Chunk's sidebar, top bar, navigation and softer palette. Its text stays
-// readable (4.5:1) in light and dark over the Apple layer it builds on; it takes no glass, gradient or new accent (the
-// owner's choice); and each session's own colour is a bar down the left of its row, fading once the session has ended.
+// readable (4.5:1) in light and dark over the Apple layer it builds on; it takes no glass or gradient, and its accent is periwinkle (the
+// owner's choices); and each session's own colour is a bar down the left of its row, fading once the session has ended.
 import fs from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
@@ -54,10 +54,10 @@ describe("the Soft look", () => {
       expect(low).toEqual([])
     })
 
-  it("takes no glass, gradient or glow, and no accent of its own", () => {
+  it("takes no glass, gradient or glow; its accent is periwinkle, and amber stays only for what needs you", () => {
     expect(soft).not.toMatch(/linear-gradient|radial-gradient|blur\(/)
     expect([...soft.matchAll(/backdrop-filter:\s*([^;]+);/g)].map((m) => m[1])).toEqual(["none", "none"])
-    expect(soft).not.toMatch(/--c-acc:/)
+    expect([light["--c-acc"], dark["--c-acc"]]).toEqual(["#5856d6", "#a5a8ff"])
     expect(soft).not.toMatch(/--c-sign:/)
   })
 
