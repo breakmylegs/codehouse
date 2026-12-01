@@ -49,39 +49,56 @@ export function elapsed(ms: number): string {
 }
 
 /**
- * Soft's centre of the top bar (after Chunk's live block): what is happening now, in one flat pill. Its colour, its
- * title, its state, how long it has been so, and its plan's progress as a thin line; it opens the session. Flat, not
- * glass, by the owner's choice; "and N more" when others are live too.
+ * Soft's centre of the top bar (owner, 1 Dec: "make them all visible as tabs to click on"): every live session as a
+ * tab, most recently active first. The one open in front is lifted and says how long it has been in its state, with
+ * its plan's progress as a thin line; one that needs you is amber. Flat, not glass, by the owner's choice.
  */
-function NowPill({ sessions, onOpen }: { sessions: Array<SessionInfo>; onOpen: (id: string) => void }) {
+function SessionTabs({ sessions, current, onOpen }: { sessions: Array<SessionInfo>; current: string | undefined; onOpen: (id: string) => void }) {
   const now = useNow(1000)
-  const s = nowSession(sessions)
-  const todos = useStore((st) => (s ? st.transcripts[s.id]?.todos : undefined))
-  if (!s) return <span className="deck-now deck-now-empty">Nothing running</span>
-  const w = stateWord(s)
-  const done = todos?.filter((t) => t.status === "completed").length ?? 0
-  const total = todos?.length ?? 0
-  const others = sessions.length - 1
+  const todos = useStore((st) => (current ? st.transcripts[current]?.todos : undefined))
+  if (!sessions.length) return <span className="deck-now-empty">Nothing running</span>
   return (
-    <span className="deck-now-wrap">
-      <button
-        type="button"
-        className="deck-now"
-        data-state={s.state}
-        style={{ ["--ribbon" as string]: sessionRibbon(s) }}
-        aria-label={`Open ${titleOf(s)}${w ? `, ${w.text}` : ""}`}
-        onClick={() => onOpen(s.id)}
-      >
-        <i aria-hidden="true" />
-        <span className="deck-now-title truncate">{titleOf(s)}</span>
-        {w ? <span className={clsx("deck-now-state", w.tone)}>{w.text}</span> : null}
-        <span className="deck-now-time tabular-nums" aria-hidden="true">
-          {elapsed(now - Date.parse(s.activeAt ?? s.createdAt))}
-        </span>
-        {total ? <span className="deck-now-bar" aria-hidden="true" style={{ ["--done" as string]: `${Math.round((done / total) * 100)}%` }} /> : null}
-      </button>
-      {others > 0 ? <span className="deck-now-more">and {others} more</span> : null}
-    </span>
+    <div
+      className="deck-tabs"
+      role="group"
+      aria-label="Live sessions"
+      onWheel={(e) => {
+        if (e.deltaY && !e.deltaX) e.currentTarget.scrollLeft += e.deltaY
+      }}
+    >
+      {sessions.map((s) => {
+        const w = stateWord(s)
+        const front = s.id === current
+        const done = front ? (todos?.filter((t) => t.status === "completed").length ?? 0) : 0
+        const total = front ? (todos?.length ?? 0) : 0
+        return (
+          <button
+            key={s.id}
+            type="button"
+            className="deck-now"
+            data-state={s.state}
+            aria-current={front ? "page" : undefined}
+            style={{ ["--ribbon" as string]: sessionRibbon(s) }}
+            aria-label={`Open ${titleOf(s)}${w ? `, ${w.text}` : ""}`}
+            onClick={() => onOpen(s.id)}
+          >
+            <i aria-hidden="true" />
+            <span className="deck-now-title truncate">{titleOf(s)}</span>
+            {w ? (
+              <span className={clsx("deck-state", w.tone)} aria-hidden="true">
+                <Icon name={w.icon} size={13} className={w.icon === "working" ? "state-spin" : undefined} />
+              </span>
+            ) : null}
+            {front ? (
+              <span className="deck-now-time tabular-nums" aria-hidden="true">
+                {elapsed(now - Date.parse(s.activeAt ?? s.createdAt))}
+              </span>
+            ) : null}
+            {total ? <span className="deck-now-bar" aria-hidden="true" style={{ ["--done" as string]: `${Math.round((done / total) * 100)}%` }} /> : null}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 
@@ -102,6 +119,7 @@ export function CommandDeck({ soft = false }: { soft?: boolean } = {}) {
   useNavHistory()
   const setRoute = useStore((s) => s.setRoute)
   const route = useStore((s) => s.route)
+  const selected = useStore((s) => s.selectedSession)
   const selectSession = useStore((s) => s.selectSession)
   const health = useStore((s) => s.health)
   const live = byActivity(useSessionList().filter((s) => s.state !== "ended"))
@@ -122,10 +140,14 @@ export function CommandDeck({ soft = false }: { soft?: boolean } = {}) {
       {soft ? (
         <>
           <SectionPills route={route} />
-          <NowPill sessions={live} onOpen={(id) => {
-            selectSession(id)
-            setRoute("workspace")
-          }} />
+          <SessionTabs
+            sessions={live}
+            current={route === "workspace" ? selected : undefined}
+            onOpen={(id) => {
+              selectSession(id)
+              setRoute("workspace")
+            }}
+          />
         </>
       ) : null}
       {/* The name goes Home, the start screen, as a name at the top left does in most apps. */}

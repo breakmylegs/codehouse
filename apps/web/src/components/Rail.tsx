@@ -216,37 +216,41 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
       {/* Soft (owner, 1 Dec, after Chunk): the sidebar runs the window's full height, so its top row carries the name,
           the Code or Ask switch as two small symbols, and Hide; Needs you is a row of the list below, its count amber. */}
       {soft ? (
-        <div className="rail-top">
+        <>
+          {/* Every section as a symbol beside the window's buttons, as Chunk's view buttons: Work and Ask about code
+              also switch which sessions the list shows (the Code or Ask switch they replace). */}
+          <div className="rail-top">
+            <ul className="rail-switch rail-switch-icons m-0 list-none" aria-label="Sections">
+              {NAV_SECTIONS.map((sec) => {
+                const here =
+                  route === "workspace" || route === "chat" ? (sec.id === "ask" ? mode === "chat" : sec.id === "work" && mode === "code") : sectionOf(route)?.id === sec.id
+                return (
+                  <li key={sec.id}>
+                    <button
+                      type="button"
+                      className="rail-switch-option"
+                      aria-current={here ? "page" : undefined}
+                      aria-label={sec.label}
+                      onClick={() =>
+                        sec.id === "ask" ? switchSide("chat", openingPage(sec)) : sec.id === "work" ? switchSide("code", openingPage(sec)) : go(openingPage(sec))
+                      }
+                    >
+                      <Icon name={sec.icon} size={15} />
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+            <button type="button" className="rail-icon" aria-label="Hide the sidebar (Ctrl+B)" onClick={onHide}>
+              <Icon name="sidebar-hide" />
+            </button>
+          </div>
+          {/* The name, small, on one line under the buttons (owner, 1 Dec: it took too much room beside them). */}
           <button type="button" className="rail-brand" aria-label="Codehouse, Powered by Claude: go to Home" onClick={() => go("home")}>
             <strong>Codehouse</strong>
             <span className="rail-brand-sub">Powered by Claude</span>
           </button>
-          <div role="radiogroup" aria-label="Chats or coding" className="rail-switch rail-switch-icons">
-            {(["code", "chat"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                role="radio"
-                aria-checked={mode === m}
-                className="rail-switch-option"
-                title={m === "chat" ? "Ask about code" : "Code"}
-                onClick={() => choose(m)}
-                onKeyDown={(e) => {
-                  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-                    e.preventDefault()
-                    choose(m === "chat" ? "code" : "chat")
-                  }
-                }}
-              >
-                <Icon name={m} size={15} />
-                <span className="sr-only">{m === "chat" ? "Ask about code" : "Code"}</span>
-              </button>
-            ))}
-          </div>
-          <button type="button" className="rail-icon" aria-label="Hide the sidebar (Ctrl+B)" onClick={onHide}>
-            <Icon name="sidebar-hide" />
-          </button>
-        </div>
+        </>
       ) : null}
       {/* The wordmark is in the command deck above (Stitch, R2). */}
       {soft ? null : <div className="flex items-center gap-2 px-3 pt-3">
@@ -293,7 +297,7 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
       </div>}
 
       {/* O48: the sections, the same whichever sessions the switch lists; each opens on the page last used in it. */}
-      <ul className="m-0 grid list-none gap-0.5 px-2 pt-3" aria-label="Sections">
+      <ul className="m-0 grid list-none gap-0.5 px-2 pt-3" aria-label={soft ? "Quick actions" : "Sections"}>
         {soft ? (
           <li>
             <button
@@ -334,7 +338,7 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
             </kbd>
           </button>
         </li>
-        {NAV_SECTIONS.map((sec) => (
+        {(soft ? [] : NAV_SECTIONS).map((sec) => (
           <li key={sec.id}>
             <button
               className="rail-item"

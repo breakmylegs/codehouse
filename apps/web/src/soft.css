@@ -298,8 +298,11 @@
   padding: 6px 8px 2px 14px;
 }
 :root[data-look="soft"] .rail-brand {
-  display: grid;
-  margin-right: auto;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0 0 4px;
+  padding: 0 16px;
   border: 0;
   background: transparent;
   color: var(--c-shell-tx);
@@ -308,7 +311,7 @@
   cursor: pointer;
 }
 :root[data-look="soft"] .rail-brand strong {
-  font: 650 14px var(--font-ui);
+  font: 650 12.5px var(--font-ui);
 }
 :root[data-look="soft"] .rail-brand-sub {
   color: var(--c-shell-mut);
@@ -316,13 +319,18 @@
 }
 :root[data-look="soft"] .rail-switch-icons {
   display: inline-flex;
+  margin-right: auto !important;
   gap: 2px;
   margin: 0;
   padding: 2px;
 }
 :root[data-look="soft"] .rail-switch-icons .rail-switch-option {
   min-height: 24px;
-  padding: 0 8px;
+  padding: 0 7px;
+}
+:root[data-look="soft"] .rail-switch-icons .rail-switch-option[aria-current="page"] {
+  background: var(--c-bg);
+  box-shadow: 0 0 0 0.5px var(--mac-hair);
 }
 /* Needs you as a row of the list: its count amber while something waits (the one yellow rule), quiet when not. */
 :root[data-look="soft"] .rail-needs .rail-count[data-on] {
@@ -354,12 +362,26 @@
   flex-shrink: 0;
   padding: 0;
 }
-:root[data-look="soft"] .deck-now-wrap {
-  display: inline-flex;
+:root[data-look="soft"] .deck-tabs {
+  display: flex;
+  flex: 1 1 auto;
   min-width: 0;
   align-items: center;
-  gap: 8px;
-  margin: 0 auto;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+/* Tabs are quiet until in front: the one open is lifted, in the accent's palest tint. */
+:root[data-look="soft"] .deck-tabs .deck-now {
+  flex-shrink: 0;
+  max-width: 240px;
+  background: var(--c-s2);
+  box-shadow: none;
+}
+:root[data-look="soft"] .deck-tabs .deck-now[aria-current="page"] {
+  max-width: 360px;
+  background: color-mix(in srgb, var(--c-acc) 10%, var(--c-bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-acc) 24%, transparent);
 }
 :root[data-look="soft"] .deck-now {
   position: relative;
@@ -395,7 +417,7 @@
   background: var(--ribbon, var(--c-mut));
 }
 :root[data-look="soft"] .deck-now-title {
-  min-width: 6em;
+  min-width: 3em;
   font-weight: 650;
 }
 :root[data-look="soft"] .deck-soft .deck-phone {

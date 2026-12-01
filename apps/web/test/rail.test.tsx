@@ -127,7 +127,8 @@ describe("the sidebar", () => {
     ])
   })
 
-  it("counts what each section holds, and gives each session row its own colour for the Soft look's bar (owner, 1 Dec)", () => {
+  it("counts what each section holds (Apple style's list), and gives each session row its own colour for the Soft look's bar (owner, 1 Dec)", () => {
+    localStorage.setItem("codeh:look", "apple")
     render(<App />)
     const sections = within(screen.getByRole("navigation", { name: "Sidebar" })).getByRole("list", { name: "Sections" })
     expect(within(sections).getByRole("button", { name: "Work" }).querySelector(".rail-count")?.textContent).toBe("3")
@@ -251,7 +252,8 @@ describe("the folders you fold in the sidebar", () => {
 })
 
 describe("the sections in the sidebar (O48, owner 25 Nov)", () => {
-  it("lists the five sections whichever sessions the switch shows, each opening its section, the current one marked", async () => {
+  it("lists the five sections whichever sessions the switch shows, each opening its section, the current one marked (Apple style)", async () => {
+    localStorage.setItem("codeh:look", "apple")
     render(<App />)
     const sections = () => within(screen.getByRole("list", { name: "Sections" }))
     const names = ["Work", "Ask about code", "Build", "Safety", "Settings"]
@@ -263,6 +265,22 @@ describe("the sections in the sidebar (O48, owner 25 Nov)", () => {
     expect(useStore.getState().route).toBe("mcp")
     expect(sections().getByRole("button", { name: "Build" }).getAttribute("aria-current")).toBe("page")
     expect(screen.queryByRole("button", { name: "More pages" })).toBeNull()
+  })
+
+  it("in the Soft look, shows the five sections as symbols beside the window's buttons, Work and Ask also switching the list (owner, 1 Dec)", async () => {
+    render(<App />)
+    const sections = () => within(screen.getByRole("list", { name: "Sections" }))
+    for (const n of ["Work", "Ask about code", "Build", "Safety", "Settings"]) expect(sections().getByRole("button", { name: n })).toBeTruthy()
+    expect(screen.queryByRole("radio", { name: /Ask about code/ })).toBeNull()
+    // The name sits under the buttons, small.
+    expect(screen.getByRole("button", { name: /^Codehouse, Powered by Claude/ })).toBeTruthy()
+    await userEvent.click(sections().getByRole("button", { name: "Ask about code" }))
+    // The list now shows questions, as the Code or Ask switch did.
+    expect(within(screen.getByRole("navigation", { name: "Sidebar" })).getByText("Questions")).toBeTruthy()
+    expect(sections().getByRole("button", { name: "Ask about code" }).getAttribute("aria-current")).toBe("page")
+    await userEvent.click(sections().getByRole("button", { name: "Build" }))
+    expect(useStore.getState().route).toBe("mcp")
+    expect(sections().getByRole("button", { name: "Build" }).getAttribute("aria-current")).toBe("page")
   })
 
   it("reads a sidebar choice an older version saved without error, and ignores it", async () => {
