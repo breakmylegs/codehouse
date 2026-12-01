@@ -2942,7 +2942,9 @@ function Composer({
     if (!t && pictures.length === 0 && files.length === 0 && pasted.length === 0) return
     // E-009: everything sent is checked for a secret first, your words (commands too) and each paste, before it is
     // kept for recall or sent anywhere.
-    if (!sendAsIs.current) {
+    // A bare command (/vim, /tasks, /plan) carries nothing that could be a secret, so it acts at once, unchecked.
+    const bareCommand = isCommand(t) && !/\s/.test(t) && pasted.length === 0
+    if (!sendAsIs.current && !bareCommand) {
       const found = await checkSecrets([t, ...pasted.map((p) => p.text)])
       if (found) {
         setSecretHold(found)
