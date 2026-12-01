@@ -33,9 +33,10 @@ export function devDriveQuery(drives: string[]): string {
   ].join("; ")
 }
 
-/** The drive letters of project folders, each once. */
+/** The drive letters of project folders, each once: read from the folder as given, so it is the same on any system. */
 export function drivesOf(folders: string[]): string[] {
-  return [...new Set(folders.map((f) => /^([A-Za-z]:)/.exec(path.resolve(f))?.[1]?.toUpperCase()).filter((d): d is string => Boolean(d)))]
+  const drive = (f: string) => (/^([A-Za-z]:)/.exec(f) ?? /^([A-Za-z]:)/.exec(path.resolve(f)))?.[1]?.toUpperCase()
+  return [...new Set(folders.map(drive).filter((d): d is string => Boolean(d)))]
 }
 
 export function readDevDrive(folders: string[], platform: NodeJS.Platform = process.platform): Promise<DevDriveFacts | undefined> {

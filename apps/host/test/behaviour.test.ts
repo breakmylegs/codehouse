@@ -59,7 +59,7 @@ describe("behaviour regression for Claude Code upgrades", () => {
       expect(readReport(path.join(dir, "bad.json"))).toBeUndefined()
       fs.writeFileSync(
         path.join(dir, "t.json"),
-        JSON.stringify({ tasks: [{ id: "ok", prompt: "Fix it", files: { "src/a.js": "x" } }, { id: "out", prompt: "p", files: { "../evil": "x" } }, { id: "abs", prompt: "p", files: { "C:\\x": "" } }, { prompt: "no id" }] }),
+        JSON.stringify({ tasks: [{ id: "ok", prompt: "Fix it", files: { "src/a.js": "x" } }, { id: "out", prompt: "p", files: { "../evil": "x" } }, { id: "abs", prompt: "p", files: { [path.resolve(path.sep, "x")]: "" } }, { prompt: "no id" }] }),
       )
       expect(readTasks(path.join(dir, "t.json")).map((t) => t.id)).toEqual(["ok"])
     } finally {

@@ -1,8 +1,10 @@
 // T-119: a routine can run once at a date and time, and its runs can carry on the last conversation; each is checked.
+import path from "node:path"
 import { describe, expect, it } from "vitest"
 import { checkRoutine, isDue, RoutineError, type Routine } from "../src/routines.js"
 
-const base = { name: "Tidy", folder: "C:\\dev\\shop", prompt: "Tidy the docs" }
+// A folder that is a full path on the system the test runs on (C:\dev\shop on Windows, /dev/shop elsewhere).
+const base = { name: "Tidy", folder: path.resolve(path.sep, "dev", "shop"), prompt: "Tidy the docs" }
 
 describe("one-off routines and where runs go (T-119)", () => {
   it("takes a date and time instead of days, and refuses one that is not a date", () => {

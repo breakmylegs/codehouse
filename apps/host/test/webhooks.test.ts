@@ -9,6 +9,8 @@ import { checkHostRequest } from "../src/server-guard.js"
 import { RoutineStore } from "../src/routines.js"
 import { TRIGGER_DAY_CAP, TRIGGER_GAP_MS, TriggerWatcher, type Triggered } from "../src/routine-triggers.js"
 import { checkFilters, deliveryKey, fillPrompt, hashHookToken, HookDeliveries, passes } from "../src/webhooks.js"
+// A folder that is a full path on the system the test runs on (C:\\dev\\shop on Windows, /dev/shop elsewhere).
+const SHOP = path.resolve(path.sep, "dev", "shop")
 
 describe("the prompt a request fills (T-120)", () => {
   it("puts only the named values below the prompt, marked as untrusted, never in its place", () => {
@@ -64,7 +66,7 @@ describe("bursts are held to the trigger caps (T-120)", () => {
   it("starts once, holds the newest request until the gap is over, and refuses past the day's number", async () => {
     let now = new Date("2026-11-19T09:00:00")
     const started: unknown[] = []
-    const r: Triggered = { id: "w1", name: "Triage", folder: "C:\\dev\\shop", enabled: true, trigger: { kind: "webhook" } }
+    const r: Triggered = { id: "w1", name: "Triage", folder: SHOP, enabled: true, trigger: { kind: "webhook" } }
     const w = new TriggerWatcher({ list: () => [r], start: async (_r, payload) => void started.push(payload), working: () => false, log: () => undefined, now: () => now })
     expect(w.fire("w1", { n: 1 })).toBe("starting")
     await w.check()
@@ -91,7 +93,7 @@ describe("a routine's token (T-120)", () => {
     try {
       const store = new RoutineStore(file)
       const given = hashHookToken("chosen-by-someone-else")
-      const r = await store.put({ name: "Triage", folder: "C:\\dev\\shop", prompt: "Triage {{title}}", trigger: { kind: "webhook", tokenHash: given } })
+      const r = await store.put({ name: "Triage", folder: SHOP, prompt: "Triage {{title}}", trigger: { kind: "webhook", tokenHash: given } })
       expect(r.trigger).toEqual({ kind: "webhook" })
       const token = await store.newHookToken(r.id)
       expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/)

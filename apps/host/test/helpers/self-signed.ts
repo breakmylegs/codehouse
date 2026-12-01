@@ -6,12 +6,16 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
-const candidates = process.platform === "win32" ? ["C:\\Program Files\\Git\\usr\\bin\\openssl.exe", "openssl"] : ["openssl", "/usr/bin/openssl"]
+// OpenSSL itself, not LibreSSL: the Mac's own /usr/bin/openssl is LibreSSL, whose certificates made with x509 -req do
+// not check against their root, so a Mac uses Homebrew's OpenSSL when it has one, and the tests needing it skip if not.
+const candidates =
+  process.platform === "win32"
+    ? ["C:\\Program Files\\Git\\usr\\bin\\openssl.exe", "openssl"]
+    : ["/opt/homebrew/bin/openssl", "/usr/local/bin/openssl", "openssl", "/usr/bin/openssl"]
 
 export const opensslPath: string | undefined = candidates.find((c) => {
   try {
-    execFileSync(c, ["version"], { stdio: "ignore", windowsHide: true })
-    return true
+    return /^OpenSSL\b/.test(execFileSync(c, ["version"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true }))
   } catch {
     return false
   }

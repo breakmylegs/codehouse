@@ -13,11 +13,13 @@ describe("Settings, Neighbourhood Watch", () => {
   it("says which side needs updating when the protocols differ, and nothing when they match", async () => {
     status = { paired: true, on: true, url: "https://192.168.1.225:8443", state: "connected", needsUpdate: "cnw" }
     render(<NeighbourhoodWatchPanel />)
-    expect((await screen.findByRole("status")).textContent).toBe(UPDATE_TEXT.cnw)
+    // The update notice, not the rules sync's own status line beside it (E-003).
+    const notices = () => screen.queryAllByRole("status").filter((e) => Object.values(UPDATE_TEXT).includes(e.textContent ?? ""))
+    await vi.waitFor(() => expect(notices().map((e) => e.textContent)).toEqual([UPDATE_TEXT.cnw]))
     cleanup()
     status = { paired: true, on: true, url: "https://192.168.1.225:8443", state: "connected" }
     render(<NeighbourhoodWatchPanel />)
     await screen.findByText("Connected")
-    expect(screen.queryByRole("status")).toBeNull()
+    expect(notices()).toEqual([])
   })
 })
