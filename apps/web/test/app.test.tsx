@@ -44,7 +44,8 @@ describe("App shell", () => {
 })
 
 describe("the command deck", () => {
-  it("lists each live session with its state, opens one, and leaves ended ones out", async () => {
+  it("lists each live session with its state, opens one, and leaves ended ones out (Apple style's strip)", async () => {
+    localStorage.setItem("codeh:look", "apple")
     const base = {
       cwd: "C:/dev/shop",
       mode: "default" as const,
@@ -72,6 +73,38 @@ describe("the command deck", () => {
     await userEvent.click(screen.getByRole("button", { name: "Open shop, Working" }))
     expect(useStore.getState().route).toBe("workspace")
     expect(useStore.getState().selectedSession).toBe("s1")
+    localStorage.removeItem("codeh:look")
+  })
+
+  it("in the Soft look, sits over the work only, the sidebar running the full height, with what is live now in a pill (owner, 1 Dec)", async () => {
+    localStorage.removeItem("codeh:look")
+    const base = { cwd: "C:/dev/shop", mode: "default" as const, pendingApprovals: 0, createdAt: "2026-11-01T09:00:00Z" }
+    useStore.setState({ route: "approvals" })
+    useStore.getState().handleEvent({
+      type: "hello",
+      sessions: [
+        { ...base, id: "s1", project: "shop", state: "running" },
+        { ...base, id: "s2", project: "docs", state: "waiting" },
+      ],
+      pending: [],
+      health,
+      usage: {},
+    })
+    render(<App />)
+    const deck = screen.getByRole("banner", { name: "Command deck" })
+    // Above the work, not across the window: the sidebar is beside it, not under it.
+    expect(deck.closest(".app-shell")).not.toBeNull()
+    expect(screen.queryByRole("group", { name: "Live sessions" })).toBeNull()
+    // The one that needs you comes first, and the others are counted.
+    expect(within(deck).getByRole("button", { name: "Open docs, Needs you" })).toBeInTheDocument()
+    expect(within(deck).getByText("and 1 more")).toBeInTheDocument()
+    // The name, the switch and Needs you are in the sidebar.
+    const rail = screen.getByRole("navigation", { name: "Sidebar" })
+    expect(within(rail).getByRole("button", { name: /^Codehouse, Powered by Claude/ })).toBeInTheDocument()
+    expect(within(rail).getByRole("radio", { name: "Ask about code" })).toBeInTheDocument()
+    expect(within(rail).getByRole("button", { name: /^Needs you, 0 waiting/ })).toBeInTheDocument()
+    await userEvent.click(within(deck).getByRole("button", { name: "Open docs, Needs you" }))
+    expect(useStore.getState().selectedSession).toBe("s2")
   })
 })
 

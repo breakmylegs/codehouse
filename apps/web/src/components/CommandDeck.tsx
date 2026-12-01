@@ -10,6 +10,9 @@ import { MAIN_ACCOUNT, send, useSessionList, useStore } from "../store"
 import { AccountsDialog } from "./AccountsDialog"
 import { Menu } from "./Menu"
 import { openPalette } from "./Rail"
+import { SectionPills } from "./SectionPills"
+import { useNow } from "../lib/useNow"
+import type { SessionInfo } from "@gatehouse/shared/ws-protocol"
 import { SessionCode } from "./SessionCode"
 import { Icon, type IconName } from "./Icon"
 import { keyLabel, systemName } from "../lib/platform-mac" // Mac fork
@@ -31,6 +34,57 @@ function stateWord(s: {
   return undefined
 }
 
+/** The session the "now" pill shows: the one that needs you first, else one working, else the last active. */
+export function nowSession<T extends { state: string; paused?: unknown; background?: string[]; activeAt?: string; createdAt: string }>(live: T[]): T | undefined {
+  return live.find((s) => s.state === "waiting") ?? live.find((s) => s.state === "running" || (s.state === "idle" && s.background?.length)) ?? live[0]
+}
+
+/** "4:05" under an hour, "1:02:05" over: how long the session has been in its state. */
+export function elapsed(ms: number): string {
+  const t = Math.max(0, Math.floor(ms / 1000))
+  const h = Math.floor(t / 3600)
+  const m = Math.floor((t % 3600) / 60)
+  const sec = String(t % 60).padStart(2, "0")
+  return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`
+}
+
+/**
+ * Soft's centre of the top bar (after Chunk's live block): what is happening now, in one flat pill. Its colour, its
+ * title, its state, how long it has been so, and its plan's progress as a thin line; it opens the session. Flat, not
+ * glass, by the owner's choice; "and N more" when others are live too.
+ */
+function NowPill({ sessions, onOpen }: { sessions: Array<SessionInfo>; onOpen: (id: string) => void }) {
+  const now = useNow(1000)
+  const s = nowSession(sessions)
+  const todos = useStore((st) => (s ? st.transcripts[s.id]?.todos : undefined))
+  if (!s) return <span className="deck-now deck-now-empty">Nothing running</span>
+  const w = stateWord(s)
+  const done = todos?.filter((t) => t.status === "completed").length ?? 0
+  const total = todos?.length ?? 0
+  const others = sessions.length - 1
+  return (
+    <span className="deck-now-wrap">
+      <button
+        type="button"
+        className="deck-now"
+        data-state={s.state}
+        style={{ ["--ribbon" as string]: sessionRibbon(s) }}
+        aria-label={`Open ${titleOf(s)}${w ? `, ${w.text}` : ""}`}
+        onClick={() => onOpen(s.id)}
+      >
+        <i aria-hidden="true" />
+        <span className="deck-now-title truncate">{titleOf(s)}</span>
+        {w ? <span className={clsx("deck-now-state", w.tone)}>{w.text}</span> : null}
+        <span className="deck-now-time tabular-nums" aria-hidden="true">
+          {elapsed(now - Date.parse(s.activeAt ?? s.createdAt))}
+        </span>
+        {total ? <span className="deck-now-bar" aria-hidden="true" style={{ ["--done" as string]: `${Math.round((done / total) * 100)}%` }} /> : null}
+      </button>
+      {others > 0 ? <span className="deck-now-more">and {others} more</span> : null}
+    </span>
+  )
+}
+
 /** O35 (owner, 14 Nov): the strip runs most recently active first. An older Host sends no activeAt: its start time. */
 export const byActivity = <T extends { activeAt?: string; createdAt: string }>(sessions: T[]): T[] =>
   [...sessions].sort((a, b) => (b.activeAt ?? b.createdAt).localeCompare(a.activeAt ?? a.createdAt))
@@ -39,7 +93,7 @@ export const byActivity = <T extends { activeAt?: string; createdAt: string }>(s
  * The command deck across the top (Stitch, owner 1 Nov): the wordmark, every live session with its state, the phone,
  * the kill switch and your profile menu. The kill switch asks once before it acts; Ctrl+Shift+K opens that question.
  */
-export function CommandDeck() {
+export function CommandDeck({ soft = false }: { soft?: boolean } = {}) {
   // T-018: the deck is always there, so it names sessions once their first turn ends.
   useAutoTitles()
   // T-108: F6 and Shift+F6 move between the areas of the window.
@@ -47,6 +101,7 @@ export function CommandDeck() {
   // T-109: Alt+Left and Alt+Right go back and forward through the pages you visited.
   useNavHistory()
   const setRoute = useStore((s) => s.setRoute)
+  const route = useStore((s) => s.route)
   const selectSession = useStore((s) => s.selectSession)
   const health = useStore((s) => s.health)
   const live = byActivity(useSessionList().filter((s) => s.state !== "ended"))
@@ -61,9 +116,20 @@ export function CommandDeck() {
   const phone = health ? notifyLine(health) : undefined
 
   return (
-    <header className="deck shell" aria-label="Command deck">
+    <header className={clsx("deck shell", soft && "deck-soft")} aria-label="Command deck">
+      {/* Soft (owner, 1 Dec, after Chunk): the bar is the content's own, above it only. On its left the section's pages
+          as one switch; in the middle what is live now; the name sits at the top of the sidebar instead. */}
+      {soft ? (
+        <>
+          <SectionPills route={route} />
+          <NowPill sessions={live} onOpen={(id) => {
+            selectSession(id)
+            setRoute("workspace")
+          }} />
+        </>
+      ) : null}
       {/* The name goes Home, the start screen, as a name at the top left does in most apps. */}
-      <button
+      {soft ? null : <button
         type="button"
         className="deck-brand"
         title="Home"
@@ -74,9 +140,9 @@ export function CommandDeck() {
         <span className="deck-sub">
           Codehouse <span className="deck-claude">Powered by Claude</span>
         </span>
-      </button>
+      </button>}
 
-      <div
+      {soft ? null : <div
         className="deck-sessions"
         role="group"
         aria-label="Live sessions"
@@ -117,7 +183,7 @@ export function CommandDeck() {
           )
         })}
         {live.length === 0 ? <span className="deck-none">No sessions running</span> : null}
-      </div>
+      </div>}
 
       <div className="deck-end">
         {phone ? (

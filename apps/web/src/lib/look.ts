@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react"
 /**
  * The owner, 25 Nov: "I like the apple style interface that David's commits have done. I want the apple style
  * interface on the windows version." The Mac's look (mac-standard.css: the palette, type, controls, the glass sidebar,
@@ -59,4 +60,15 @@ export function watchLook(root: HTMLElement = document.documentElement): () => v
     q?.removeEventListener?.("change", again)
     window.removeEventListener(LOOK_EVENT, again)
   }
+}
+
+/** The look as React state, following a new choice at once: the Soft look also lays the window out as Chunk does. */
+export function useLook(): Look {
+  const [look, setLook] = useState<Look>(readLook)
+  useEffect(() => {
+    const again = () => setLook(readLook())
+    window.addEventListener(LOOK_EVENT, again)
+    return () => window.removeEventListener(LOOK_EVENT, again)
+  }, [])
+  return look
 }

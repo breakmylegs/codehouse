@@ -6,6 +6,7 @@ import { Toaster } from "sonner"
 import { ScreenShareControl } from "./components/ScreenShare"
 import { Announcer } from "./components/Announcer"
 import { CommandDeck } from "./components/CommandDeck"
+import { useLook } from "./lib/look"
 import { ExportDialog } from "./components/ExportDialog"
 import { CommandPalette } from "./components/CommandPalette"
 import { Approvals } from "./surfaces/Approvals"
@@ -187,15 +188,19 @@ export function App() {
   const phone = usePhone()
   usePhoneMark(phone)
   const elsewhere = phone && !PHONE_PAGES.has(route)
+  // Owner, 1 Dec (after Chunk): in the Soft look the sidebar runs the window's full height and the top bar is the
+  // content's own; Apple style keeps the bar across the top. A phone has its own layout either way.
+  const soft = useLook() === "soft" && !phone
 
   return (
     <>
       {/* A newer version: one thin bar across the top, above the sidebar and the page. */}
       <div className="flex h-full flex-col">
         <UpdateNotice />
-        <CommandDeck />
+        {soft ? null : <CommandDeck />}
         <div
           className="app-shell min-h-0 flex-1"
+          data-shell={soft ? "soft" : undefined}
           data-rail={railHidden ? "hidden" : undefined}
           style={{ "--rail-w": `${railWidth}px` } as React.CSSProperties}
         >
@@ -225,11 +230,12 @@ export function App() {
             </button>
           ) : (
             <>
-              <Rail onHide={() => hideRail(true)} />
+              <Rail onHide={() => hideRail(true)} soft={soft} />
               <RailResizer width={railWidth} onChange={setRailWidth} />
             </>
           )}
-          <div className="grid min-h-0 min-w-0 grid-rows-[auto_1fr]">
+          <div className={soft ? "grid min-h-0 min-w-0 grid-rows-[auto_auto_1fr]" : "grid min-h-0 min-w-0 grid-rows-[auto_1fr]"}>
+            {soft ? <CommandDeck soft /> : null}
             {conn !== "open" ? (
               <div
                 role="alert"
@@ -266,7 +272,7 @@ export function App() {
               >
                 <UpdateResult />
                 {/* O48: the pages of the section this one is in, as pills along the top. */}
-                {phone ? null : <SectionPills route={route} />}
+                {phone || soft ? null : <SectionPills route={route} />}
                 <Suspense fallback={<p className="p-6 text-mut">Loading…</p>}>
                   {elsewhere ? (
                     <PhoneElsewhere route={route} />

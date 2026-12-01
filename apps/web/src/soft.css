@@ -283,3 +283,145 @@
 :root[data-look="soft"] .composer-box:focus-within {
   border-color: color-mix(in srgb, var(--c-acc) 45%, var(--c-line));
 }
+
+/* -------------------------------------------------- the layout, after Chunk (1 Dec) */
+/* The sidebar runs the window's full height; the top bar is the content's own (App.tsx, data-shell="soft"). */
+:root[data-look="soft"] .app-shell[data-shell="soft"] {
+  background: var(--c-bg);
+}
+/* The sidebar's top row: the name, the Code or Ask switch as two symbols, and Hide. */
+:root[data-look="soft"] .rail-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 6px 8px 2px 14px;
+}
+:root[data-look="soft"] .rail-brand {
+  display: grid;
+  margin-right: auto;
+  border: 0;
+  background: transparent;
+  color: var(--c-shell-tx);
+  text-align: left;
+  line-height: 1.15;
+  cursor: pointer;
+}
+:root[data-look="soft"] .rail-brand strong {
+  font: 650 14px var(--font-ui);
+}
+:root[data-look="soft"] .rail-brand-sub {
+  color: var(--c-shell-mut);
+  font: 500 10.5px var(--font-ui);
+}
+:root[data-look="soft"] .rail-switch-icons {
+  display: inline-flex;
+  gap: 2px;
+  margin: 0;
+  padding: 2px;
+}
+:root[data-look="soft"] .rail-switch-icons .rail-switch-option {
+  min-height: 24px;
+  padding: 0 8px;
+}
+/* Needs you as a row of the list: its count amber while something waits (the one yellow rule), quiet when not. */
+:root[data-look="soft"] .rail-needs .rail-count[data-on] {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--c-sign);
+  color: var(--c-sign-tx);
+  font-weight: 700;
+}
+/* In Codehouse.app the window's buttons sit at the top of the sidebar now, and the top bar starts at the work. */
+:root[data-look="soft"][data-platform="mac"][data-mac-titlebar] .rail-top {
+  min-height: var(--mac-titlebar, 40px);
+  padding-left: var(--mac-lights, 84px);
+  padding-top: 0;
+}
+:root[data-look="soft"][data-platform="mac"][data-mac-titlebar] .deck.deck-soft {
+  padding-left: 16px;
+}
+
+/* The top bar: the section's pages on the left, what is live now in the middle, the controls on the right. */
+:root[data-look="soft"] .deck.deck-soft {
+  gap: 12px;
+  min-height: 46px;
+  padding: 6px 12px 6px 16px;
+  border-bottom: 1px solid var(--c-line);
+  background: var(--c-bg);
+}
+:root[data-look="soft"] .deck-soft .section-pills {
+  flex-shrink: 0;
+  padding: 0;
+}
+:root[data-look="soft"] .deck-now-wrap {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  margin: 0 auto;
+}
+:root[data-look="soft"] .deck-now {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 460px;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 14px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--c-acc) 9%, var(--c-bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-acc) 18%, transparent);
+  color: var(--c-tx);
+  font: 500 13px var(--font-ui);
+  cursor: pointer;
+}
+:root[data-look="soft"] .deck-now:hover {
+  background: color-mix(in srgb, var(--c-acc) 14%, var(--c-bg));
+}
+/* What needs you is amber here too, as everywhere. */
+:root[data-look="soft"] .deck-now[data-state="waiting"] {
+  background: color-mix(in srgb, var(--c-sign) 16%, var(--c-bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-sign) 45%, transparent);
+}
+:root[data-look="soft"] .deck-now > i {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--ribbon, var(--c-mut));
+}
+:root[data-look="soft"] .deck-now-title {
+  min-width: 6em;
+  font-weight: 650;
+}
+:root[data-look="soft"] .deck-soft .deck-phone {
+  color: var(--c-mut);
+  font-size: 12px;
+}
+:root[data-look="soft"] .deck-now-state,
+:root[data-look="soft"] .deck-now-more,
+:root[data-look="soft"] .deck-now-empty {
+  color: var(--c-mut);
+  font: 500 12.5px var(--font-ui);
+  white-space: nowrap;
+}
+:root[data-look="soft"] .deck-now-time {
+  color: var(--c-tx);
+  font: 600 13px var(--font-ui);
+}
+/* The plan's progress, a thin line along the foot of the pill. */
+:root[data-look="soft"] .deck-now-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: var(--done, 0%);
+  height: 2px;
+  background: var(--c-acc);
+}
+:root[data-look="soft"] .deck-soft .deck-end {
+  gap: 8px;
+}

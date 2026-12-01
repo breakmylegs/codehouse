@@ -87,7 +87,7 @@ function snoozeWithUndo(s: SessionInfo, until: Date): void {
   })
 }
 
-export function Rail({ onHide }: { onHide: () => void }) {
+export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: boolean }) {
   const route = useStore((s) => s.route)
   const setRoute = useStore((s) => s.setRoute)
   const selected = useStore((s) => s.selectedSession)
@@ -213,8 +213,43 @@ export function Rail({ onHide }: { onHide: () => void }) {
           toast("Dropping a folder works in the Codehouse window on Windows. Here, start a session and choose its folder.", { id: "drop" })
       }}
     >
+      {/* Soft (owner, 1 Dec, after Chunk): the sidebar runs the window's full height, so its top row carries the name,
+          the Code or Ask switch as two small symbols, and Hide; Needs you is a row of the list below, its count amber. */}
+      {soft ? (
+        <div className="rail-top">
+          <button type="button" className="rail-brand" aria-label="Codehouse, Powered by Claude: go to Home" onClick={() => go("home")}>
+            <strong>Codehouse</strong>
+            <span className="rail-brand-sub">Powered by Claude</span>
+          </button>
+          <div role="radiogroup" aria-label="Chats or coding" className="rail-switch rail-switch-icons">
+            {(["code", "chat"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="radio"
+                aria-checked={mode === m}
+                className="rail-switch-option"
+                title={m === "chat" ? "Ask about code" : "Code"}
+                onClick={() => choose(m)}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                    e.preventDefault()
+                    choose(m === "chat" ? "code" : "chat")
+                  }
+                }}
+              >
+                <Icon name={m} size={15} />
+                <span className="sr-only">{m === "chat" ? "Ask about code" : "Code"}</span>
+              </button>
+            ))}
+          </div>
+          <button type="button" className="rail-icon" aria-label="Hide the sidebar (Ctrl+B)" onClick={onHide}>
+            <Icon name="sidebar-hide" />
+          </button>
+        </div>
+      ) : null}
       {/* The wordmark is in the command deck above (Stitch, R2). */}
-      <div className="flex items-center gap-2 px-3 pt-3">
+      {soft ? null : <div className="flex items-center gap-2 px-3 pt-3">
         <button
           className="sign-pill min-w-0 flex-1 justify-between"
           data-on={pendingCount > 0 ? "" : undefined}
@@ -232,9 +267,9 @@ export function Rail({ onHide }: { onHide: () => void }) {
         >
           <Icon name="sidebar-hide" />
         </button>
-      </div>
+      </div>}
 
-      <div role="radiogroup" aria-label="Chats or coding" className="rail-switch mx-3 mt-3">
+      {soft ? null : <div role="radiogroup" aria-label="Chats or coding" className="rail-switch mx-3 mt-3">
         {(["chat", "code"] as const).map((m) => (
           <button
             key={m}
@@ -255,10 +290,28 @@ export function Rail({ onHide }: { onHide: () => void }) {
             {m === "chat" ? "Ask about code" : "Code"}
           </button>
         ))}
-      </div>
+      </div>}
 
       {/* O48: the sections, the same whichever sessions the switch lists; each opens on the page last used in it. */}
       <ul className="m-0 grid list-none gap-0.5 px-2 pt-3" aria-label="Sections">
+        {soft ? (
+          <li>
+            <button
+              className="rail-item rail-needs"
+              aria-current={route === "approvals" ? "page" : undefined}
+              aria-label={`Needs you, ${pendingCount} waiting`}
+              onClick={() => go("approvals")}
+            >
+              <span className="rail-item-label">
+                <Icon name="needs-you" />
+                Needs you
+              </span>
+              <span className="rail-count" data-on={pendingCount > 0 ? "" : undefined} aria-hidden="true">
+                {pendingCount}
+              </span>
+            </button>
+          </li>
+        ) : null}
         <li>
           <button
             className="rail-item"

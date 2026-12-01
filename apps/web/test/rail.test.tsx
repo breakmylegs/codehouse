@@ -146,6 +146,8 @@ describe("the sidebar", () => {
   })
 
   it("shows each session's state as a small icon, the working one turning, its word said only to a screen reader", () => {
+    // In the sidebar and in Apple style's strip across the top (Soft shows what is live in one pill instead).
+    localStorage.setItem("codeh:look", "apple")
     render(<App />)
     for (const area of [
       screen.getByRole("navigation", { name: "Sidebar" }),
