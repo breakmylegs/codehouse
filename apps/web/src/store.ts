@@ -935,6 +935,9 @@ export function describeEvent(event: string, data: Record<string, unknown>): str
       const lines = Array.isArray(data.lines) ? data.lines.filter((l): l is string => typeof l === "string") : []
       return `Worktree set up: ${lines.slice(0, 8).join(" ")}`
     }
+    case "branch_behind":
+      // E-024: a clean worktree branch whose base moved on; nothing was rebased.
+      return str(data.line) ?? "This worktree's branch is behind the branch it came from."
     case "merge_conflict_ahead":
       // E-051: found by trying the merge in git's object store; nothing was merged.
       return `Merge conflict ahead: ${str(data.line) ?? ""} Nothing has been merged; sort it out before merging back.`

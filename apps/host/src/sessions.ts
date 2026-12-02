@@ -516,6 +516,7 @@ export interface SessionEvents {
         | "instructions_changed"
         | "heartbeat_missed"
         | "merge_conflict_ahead"
+        | "branch_behind"
         | "writing_flagged"
         | "commit_noted"
         | "mutant_task_started"
@@ -1031,6 +1032,11 @@ export class Session extends EventEmitter<SessionEvents> {
     )
     this.emit("event", { type: "storm_paused", data: { words: s.words, count: s.count, minutes: s.minutes, kinds: s.kinds.slice(0, 10) } })
     await this.pause(0, undefined, "storm").catch((e: Error) => this.#deps.log(`storm pause: ${e.message}`))
+  }
+
+  /** E-024: this session's clean worktree branch is behind its base. */
+  branchBehind(line: string): void {
+    this.emit("event", { type: "branch_behind", data: { line } })
   }
 
   /** E-051: this session's branch would conflict with another's, or with its base, in these files. */

@@ -23,6 +23,9 @@ import { checkActions, repoActions } from "./project-actions.js"
 import { checkWorktreeSetup } from "./worktree-setup.js"
 import { statusChecker } from "./service-status.js"
 import { resolvePrompt, threeWay } from "./conflict-views.js"
+import { branchState, refreshBranch } from "./branch-current.js"
+import { runGit as gitRun } from "./conflict-check.js"
+import { projectCommand } from "./claims.js"
 import { contextReport, projectBlocks } from "./context-efficiency.js"
 import { staleInstructions } from "./stale-instructions.js"
 import { glossary } from "./glossary.js"
@@ -229,6 +232,8 @@ export interface AdminContext {
   cnw?: CnwService
   /** E-012: a worktree's teardown from its project's setting, run first when it is removed; what happened, or none. */
   worktreeTeardown?: (rec: import("./worktrees.js").WorktreeRecord) => Promise<string | undefined>
+  /** E-024: how a worktree's branch is brought up to date: each command a Codehouse action. */
+  branchAction?: (r: import("./codehouse-action.js").ActionRequest) => Promise<import("./codehouse-action.js").ActionResult>
   /** E-020: the merge conflicts predicted for a running session's worktree (E-051); undefined when it is not running. */
   sessionConflicts?: (id: string) => import("./conflict-check.js").Conflict[] | undefined
   /** E-019: a running session's prompt cache report, priced from the price sheet. */
@@ -1045,6 +1050,39 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
   })
 
   // T-113: the ports a session's processes listen on, for its browser panel.
+  // E-024: how the session's worktree branch stands against its base, and bringing it up to date when you ask.
+  const worktreeOf = async (id: string) => {
+    const cwd = ctx.sessionCwd?.(id)
+    if (!cwd) return undefined
+    const rec = ctx.worktrees?.records().find((w) => path.resolve(w.path).toLowerCase() === path.resolve(cwd).toLowerCase())
+    if (!rec) return { cwd }
+    const base = rec.baseName === "HEAD" ? (await gitRun(rec.repo, ["rev-parse", "--abbrev-ref", "HEAD"])).stdout.trim() : rec.baseName
+    return { cwd, rec, base }
+  }
+  app.get("/api/session/branch", async (req, reply) => {
+    const w = await worktreeOf(String((req.query as { session?: string }).session ?? ""))
+    if (!w) return reply.code(404).send({ error: "That session is not running." })
+    if (!w.rec || !w.base || w.base === "HEAD") return { worktree: false }
+    const state = await branchState(w.rec.path, w.base)
+    return state ? { worktree: true, ...state } : { worktree: true, unknown: true }
+  })
+  app.post("/api/session/branch/refresh", async (req, reply) => {
+    if (remoteOf(req.headers as Record<string, unknown>)) return bad(reply, 403, "A branch is brought up to date at the computer itself.")
+    const id = String((req.body as { session?: unknown } | undefined)?.session ?? "")
+    const w = await worktreeOf(id)
+    if (!w) return reply.code(404).send({ error: "That session is not running." })
+    if (!w.rec || !w.base || w.base === "HEAD") return bad(reply, 409, "This session is not working in a worktree made from a branch.")
+    if (!ctx.branchAction) return bad(reply, 503, "Codehouse cannot run actions here.")
+    return refreshBranch({
+      worktree: w.rec.path,
+      base: w.base,
+      sessionId: id,
+      project: path.basename(w.rec.repo),
+      level: "medium",
+      ...(projectCommand(w.rec.path, "tests") ? { tests: projectCommand(w.rec.path, "tests") } : {}),
+      act: ctx.branchAction,
+    })
+  })
   // E-020: the conflicts predicted for the session's worktree, and each file's three versions, read from git's objects.
   app.get("/api/session/conflicts", async (req, reply) => {
     const id = String((req.query as { session?: string }).session ?? "")

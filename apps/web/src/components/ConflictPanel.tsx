@@ -21,6 +21,67 @@ interface ThreeWay {
 
 const q = (o: Record<string, string>) => new URLSearchParams(o).toString()
 
+/** E-024: how the worktree's branch stands against its base (apps/host/src/branch-current.ts). */
+interface Branch {
+  worktree: boolean
+  unknown?: boolean
+  branch?: string
+  base?: string
+  behind?: number
+  ahead?: number
+  clean?: boolean
+}
+
+/** E-024: the branch's distance from its base, and Bring it up to date: rebase, the tests, put back if they fail. */
+function BranchLine({ sessionId }: { sessionId: string }) {
+  const [b, setB] = useState<Branch>()
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<string>()
+  const load = () =>
+    void api<Branch>("GET", `/api/session/branch?${q({ session: sessionId })}`).then((r) => r.ok && r.data && setB(r.data))
+  useEffect(load, [sessionId])
+  if (!b?.worktree || b.unknown || b.behind === undefined) return null
+  if (!b.behind) return <p className="m-0 text-mut">{b.branch} has everything on {b.base}.</p>
+  return (
+    <div className="grid gap-1">
+      <p className="m-0">
+        <span className="mono">{b.branch}</span> is {b.behind} {b.behind === 1 ? "commit" : "commits"} behind{" "}
+        <span className="mono">{b.base}</span>.
+      </p>
+      {b.clean ? (
+        <span>
+          <button
+            type="button"
+            className="btn !min-h-7"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true)
+              void api<{ outcome: string; detail: string }>("POST", "/api/session/branch/refresh", { session: sessionId }).then((r) => {
+                setBusy(false)
+                setResult(r.ok && r.data ? r.data.detail : (r.error ?? "It could not be brought up to date."))
+                load()
+              })
+            }}
+          >
+            {busy ? "Bringing it up to date..." : "Bring it up to date"}
+          </button>
+        </span>
+      ) : (
+        <p className="m-0 text-mut">It has work that is not committed, so it is left as it is until that is committed.</p>
+      )}
+      <p className="m-0 text-xs text-mut">
+        Rebases it onto {b.base}, runs the project's tests, and puts it back where it was if they fail. Each command is
+        judged by your rules first.
+      </p>
+      {result ? (
+        <p className="m-0" role="status">
+          {result}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
 /**
  * E-020: the merge conflicts predicted for this session's worktree (E-051), file by file: what this branch and the
  * other each changed since they last agreed. Ask this session to resolve puts a request in its prompt box for you to
@@ -54,6 +115,7 @@ export function ConflictPanel({ sessionId, onClose }: { sessionId: string; onClo
           Close
         </button>
       </div>
+      <BranchLine sessionId={sessionId} />
       {error ? <p className="m-0 text-sev">{error}</p> : null}
       {list && !list.length ? (
         <p className="m-0 text-mut">
