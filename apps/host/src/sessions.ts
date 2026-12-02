@@ -20,6 +20,7 @@ import { GRANTABLE_TOOLS, UNTRUSTED_FILES, type RuleTerms } from "./provenance.j
 import type { ActionRequest, ActionResult } from "./codehouse-action.js"
 import { checkActions } from "./project-actions.js"
 import { checkWorktreeSetup, setUpWorktree } from "./worktree-setup.js"
+import { StormBrake, stormLimit, type StormSetting } from "./storm-brake.js"
 import { CLAIM_WORDS, commandFor, findClaims, projectCommand, type ClaimKind, type ClaimOutcome } from "./claims.js"
 import { freshSeed, seedEnv, seededCommand } from "./seeds.js"
 import { CounterexamplePins } from "./counterexample-pins.js"
@@ -287,10 +288,12 @@ async function recordInstructionsChanged(
 }
 
 export class LimitPausedError extends Error {
-  constructor(reason?: "spend" | "risk" | "heartbeat" | "phone" | "battery") {
+  constructor(reason?: "spend" | "risk" | "heartbeat" | "phone" | "battery" | "storm") {
     super(
       reason === "risk"
         ? "This session is paused: its risk budget is spent. Start it again from its pane when you have looked at what it did."
+        : reason === "storm"
+        ? "This session is paused: it sent you many requests in a short time. Start it again from its pane when you have looked at what it asked."
         : reason === "heartbeat"
           ? "This session is paused: nothing was heard from you within its dead-man time. Start it again from its pane when you have looked at what it did."
           : reason === "battery"
@@ -471,7 +474,7 @@ export interface SessionInfo {
   /** Owner, 9 Nov: your bypass of the limits for this session, while it lasts. */
   bypass?: { since: string; until?: string; maxUsd?: number; spentUsd: number }
   /** Paused at the plan's 5-hour limit: starts again when it resets, or when you start it. */
-  paused?: { until?: string; percent: number; wasRunning: boolean; reason?: "spend" | "risk" | "heartbeat" | "phone" | "battery" }
+  paused?: { until?: string; percent: number; wasRunning: boolean; reason?: "spend" | "risk" | "heartbeat" | "phone" | "battery" | "storm" }
 }
 
 export interface SessionEvents {
@@ -502,6 +505,7 @@ export interface SessionEvents {
         | "claim_checked"
         | "remember_refused"
         | "risk_budget_exhausted"
+        | "storm_paused"
         | "thrash_warned"
         | "injection_flagged"
         | "thrash_paused"
@@ -861,6 +865,8 @@ export class Session extends EventEmitter<SessionEvents> {
   #compactAfterTurn = false
   /** Paused at the plan limit: nothing carries on by itself until it starts again. */
   #paused: SessionInfo["paused"]
+  /** E-017: requests to you counted, to pause a session that sends a storm of them. */
+  #storm = new StormBrake({ limit: () => stormLimit((this.#deps.config() as { stormBrake?: StormSetting }).stormBrake) })
   /**
    * Owner, 9 Nov: your bypass of the limits for this session, with a time, a spending limit or both. Kept only while
    * the Host runs: after a restart the limits in Settings apply again.
@@ -968,6 +974,17 @@ export class Session extends EventEmitter<SessionEvents> {
     )
     this.emit("event", { type: "heartbeat_missed", data: { minutes: d.minutes } })
     await this.pause(0, undefined, "heartbeat")
+  }
+
+  /** E-017: the storm brake tripped this turn: recorded with what was asked, then the session waits for you. */
+  async #stormPause(): Promise<void> {
+    const s = this.#storm.take()
+    if (!s) return
+    await this.#auditLimit("storm_brake", "storm-brake", { count: s.count, minutes: s.minutes, kinds: s.kinds.slice(0, 10) }, s.words, "rules").catch(
+      (e: Error) => this.#deps.log(`storm brake not recorded: ${e.message}`),
+    )
+    this.emit("event", { type: "storm_paused", data: { words: s.words, count: s.count, minutes: s.minutes, kinds: s.kinds.slice(0, 10) } })
+    await this.pause(0, undefined, "storm").catch((e: Error) => this.#deps.log(`storm pause: ${e.message}`))
   }
 
   /** E-051: this session's branch would conflict with another's, or with its base, in these files. */
@@ -1606,6 +1623,8 @@ export class Session extends EventEmitter<SessionEvents> {
         this.emit("event", { type: "tests_weakened", data: { pattern, reason } })
         this.emit("state", this.info())
       },
+      // E-017: counted for the storm brake, which pauses the session at the end of its turn.
+      onEscalation: (tool, verdict) => void this.#storm.note(tool, verdict.ruleId),
       ...(d.notifyAutoApproved ? { notifyAutoApproved: d.notifyAutoApproved } : {}),
       onDecision: this.#tellDecision,
       provenance: this.#provenance,
@@ -1980,6 +1999,11 @@ export class Session extends EventEmitter<SessionEvents> {
       // In any mode, a reply that ends the queue is worth telling you about, wherever you are (owner, 3 Nov).
       if (typeof m.result === "string" && m.is_error !== true && saysQueueEmpty(m.result))
         this.emit("event", { type: "queue_empty", data: {} })
+      // E-017: a storm of requests to you this turn pauses the session here, at the turn's end, with one summary.
+      if (this.#storm.tripped) {
+        void this.#stormPause()
+        return
+      }
       if (this.#compactAfterTurn) {
         // Asked for while the turn ran: it compacts now, and Extreme approval carries on after that.
         this.#compactAfterTurn = false
@@ -2766,7 +2790,7 @@ export class Session extends EventEmitter<SessionEvents> {
    * background work stop, nothing carries on by itself, and it is recorded. It starts again when the limit resets, or
    * when you start it.
    */
-  async pause(percent: number, until?: string, reason?: "spend" | "risk" | "heartbeat" | "phone" | "battery"): Promise<void> {
+  async pause(percent: number, until?: string, reason?: "spend" | "risk" | "heartbeat" | "phone" | "battery" | "storm"): Promise<void> {
     if (!this.live || this.#paused) return
     const wasRunning = this.#running || this.#background.size > 0
     this.#paused = {
@@ -2789,6 +2813,8 @@ export class Session extends EventEmitter<SessionEvents> {
         ? "Nothing was heard from you in time, so Codehouse paused this Extreme session until you start it again."
         : reason === "risk"
         ? "The session's risk budget is spent, so Codehouse paused this Extreme session until you start it again."
+        : reason === "storm"
+        ? "The session sent you many requests in a short time, so Codehouse paused it at the end of its turn until you start it again."
         : reason === "spend"
           ? "Today's extra spending beyond the plan reached the most Settings allows a day, so Codehouse paused this session until tomorrow."
           : `The plan's 5-hour limit reached ${Math.round(percent)}%, so Codehouse paused this session until it resets.`,
@@ -2813,6 +2839,8 @@ export class Session extends EventEmitter<SessionEvents> {
     // the dead-man timer paused, only when you start it, and that is hearing from you.
     // E-089: a pause for the battery ends on mains power or when you start it, never at a limit reset.
     if (p.reason === "battery" && by === "limit-reset") return false
+    // E-017: one the storm brake paused, only when you start it.
+    if (p.reason === "storm" && by !== "you") return false
     if (p.reason === "risk" || p.reason === "heartbeat") {
       if (by !== "you") return false
       if (p.reason === "risk") this.#fillBudget()

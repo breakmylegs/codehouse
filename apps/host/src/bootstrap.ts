@@ -1674,6 +1674,11 @@ export function createHost(opts: HostOptions = {}): Host {
       const body = "It kept repeating the same thing after it was told, so Codehouse stopped the turn. Look at it on the desktop."
       void phone.notify("notify", { title: "Stopped: going round in circles", body, project }).catch(() => undefined)
       void ntfy.note("stopped, repeating itself", body, project)
+    } else if (type === "storm_paused") {
+      // E-017: the storm brake paused a session: the phone and push channels are told, a count only.
+      const body = `It sent you ${typeof data.count === "number" ? data.count : "many"} requests in a short time, so Codehouse paused it at the end of its turn. Look at them on the desktop, then start it again.`
+      void phone.notify("notify", { title: "Paused: many requests at once", body, project }).catch(() => undefined)
+      void ntfy.note("paused, many requests at once", body, project)
     } else if (type === "risk_budget_exhausted") {
       // D-018: the risk budget is spent: the phone and push channels are told.
       const body = data.extreme

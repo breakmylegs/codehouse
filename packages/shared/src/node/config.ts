@@ -263,6 +263,8 @@ function build(loose: boolean) {
      * retried, at most every two minutes. Off until switched on and named (owner, 9 Nov); it can only inform.
      */
     serviceStatus: z.object({ enabled: z.boolean().optional(), url: z.string().max(300).optional() }).passthrough().optional(),
+    /** E-017: the escalation storm brake, on unless switched off; how many requests to you in five minutes trip it. */
+    stormBrake: z.object({ off: z.boolean().optional(), limit: z.number().int().min(3).max(50).optional() }).passthrough().optional(),
     /** O36: the risk at or above which Rules-based Extreme approval waits for you, 1 to 101 (101: never). Absent: 80. */
     extremeRiskLimit: z.number().int().min(1).max(101).optional(),
     /** T-061: read-only forge connections through each forge's own command line. Off unless switched on. */

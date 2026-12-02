@@ -924,6 +924,9 @@ export function describeEvent(event: string, data: Record<string, unknown>): str
       const problems = Array.isArray(data.problems) ? data.problems.filter((p): p is string => typeof p === "string") : []
       return `Writing rules: the ${str(data.where) ?? "text"} ${problems.slice(0, 5).join("; ")}.`
     }
+    case "storm_paused":
+      // E-017: the storm brake: one summary of what was asked, in place of a stream of cards.
+      return str(data.words) ?? "This session sent you many requests in a short time, so Codehouse paused it."
     case "worktree_setup": {
       // E-012: what setting up the new worktree did, a line each (files copied, your Setup actions run).
       const lines = Array.isArray(data.lines) ? data.lines.filter((l): l is string => typeof l === "string") : []

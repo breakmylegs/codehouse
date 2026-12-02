@@ -113,6 +113,8 @@ export interface CanUseDeps {
   instructionCalls?: Map<string, string[]>
   /** D-001: Extreme approval approved a weakening of the tests, which the session then says (pattern, reason). */
   onTestsWeakened?: (pattern: string, reason: string) => void
+  /** E-017: a request is going to a person, for the storm brake (it only pauses, never answers). */
+  onEscalation?: (tool: string, verdict: Verdict) => void
   /** The session's permission mode now: in Plan mode no file is changed until the plan is approved. */
   mode?: () => string
   /** Tells the phone that a request was approved by Extreme approval mode. Never given the input. */
@@ -797,6 +799,12 @@ async function escalate(
 ): Promise<PermissionResult> {
   const toolUseID = options.toolUseID
   await deps.checkpoints?.beforeEscalation(deps.sessionId, deps.cwd, label(toolName, input))
+  // E-017: counted for the storm brake; a fault there never changes the answer.
+  try {
+    deps.onEscalation?.(toolName, verdict)
+  } catch {
+    /* the brake is a courtesy; the request still goes to you */
+  }
   const resolution = await deps.broker.request({
     kind: "permission",
     sessionId: deps.sessionId,

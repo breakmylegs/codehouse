@@ -2545,6 +2545,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-017 The escalation storm brake (feat/e12-worktree-setup)
+
+- Enhancements rank 17. ADR 0053, threat model T189. No dependency added.
+- `apps/host/src/storm-brake.ts`, counted from canUseTool's escalation (`onEscalation`): 8 requests to you in five minutes (Settings, Sessions, Storm brake; `stormBrake`, added) pause the session at the end of its turn, reason "storm", recorded as `storm_brake` with what was asked; a notice says what, the phone and push channels get a count. Only you start it again. Max approval's own answers are not counted.
+- **For the owner to confirm**: on by default at 8; no separate trigger for near-identical requests after a denial yet.
+- Tests: `apps/host/test/storm-brake.test.ts`; regressions `extreme`, `limit-pause`, `limit-pause-session`.
+
 ### E-016 A request being retried, and the service status page (feat/e12-worktree-setup)
 
 - Enhancements rank 16. ADR 0052, threat model T188. No dependency added. The SDK message is recorded in sdk-notes ("Retries").
