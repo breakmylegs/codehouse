@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import { openJson } from "@gatehouse/shared/e2e"
 import { GENERIC_PUSH } from "@gatehouse/shared/relay-protocol"
+import { countRequests, REQUEST_KIND, showBadge, type Badging } from "./badge"
 import { storage } from "./storage"
 
 declare const self: ServiceWorkerGlobalScope
@@ -45,9 +46,19 @@ async function show(event: PushEvent): Promise<void> {
     body,
     tag: msg.id ?? kind,
     icon: "/icon-192.png",
-    data: { id: msg.id },
+    data: { id: msg.id, kind },
   })
+  // E-014: a request adds to the number on the icon; an open app sets the exact number from its list.
+  if (kind === REQUEST_KIND) await badgeFromShown()
   new BroadcastChannel("gatehouse").postMessage({ t: "refresh" })
+}
+
+async function badgeFromShown(): Promise<void> {
+  try {
+    await showBadge(countRequests(await self.registration.getNotifications()), self.navigator as Badging)
+  } catch {
+    /* the notifications could not be read: the icon stays as it was */
+  }
 }
 
 self.addEventListener("install", () => void self.skipWaiting())
@@ -59,6 +70,7 @@ self.addEventListener("notificationclick", (e) => {
   const url = id ? `/#/r/${encodeURIComponent(id)}` : "/"
   e.waitUntil(
     (async () => {
+      await badgeFromShown()
       const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true })
       const open = all[0]
       if (open) {

@@ -9,6 +9,9 @@ Built in rank order; each with tests, break checks and an ADR, and a threat-mode
 - Rank 1, deferred-execution guard: built (ADR 0036, T181).
 - Rank 3, settings kept in step between the PC and the Mac: your rules built, through CNW, end to end encrypted (ADR 0040, T183); remembered choices, prompts, launch profiles and appearance not yet.
 - Rank 5, plan notes and revision diff: built (ADR 0039).
+- Rank 15, a readable diff on the phone for edit requests: built (ADR 0051), E-013's drawing shared with the phone.
+- Rank 14, badge count on the phone app's icon: built (ADR 0050), a number only, set on the phone.
+- Rank 13, word-level diffs and moves: built (ADR 0049) in the session's edits, the Changes pane's patches and the approval card; the side-by-side view already marked changed characters (CodeMirror's merge view), moves there not yet.
 - Rank 12, worktree setup scripts: built (ADR 0048): your Setup actions, files copied in, a teardown.
 - Rank 11, launch profiles: built on Sessions (ADR 0044); the palette, routines, phone and command line not yet.
 - Rank 10, move a session between the PC and the Mac: needs both computers to prove; not built yet.

@@ -2517,6 +2517,27 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-015 An edit request drawn as the change it makes on the phone (feat/e12-worktree-setup)
+
+- Enhancements rank 15. ADR 0051. No dependency added: E-013's code moved to `packages/shared/src/word-diff.ts` (shared already depended on `diff`), exported through `@gatehouse/shared/highlight`, which the window and the phone already import, so no package or tsconfig entry changed.
+- `apps/phone/src/Change.tsx`: Edit, MultiEdit and Write requests show the file and the change (lines out and in, changed words marked, moves labelled, the first 300 lines of each), with the input as sent under "The input as sent". From the encrypted detail only (invariant 9); read only (invariant 11).
+- **For the owner to confirm**: the escalated part is marked in the input as sent, not in the drawn change; no side-by-side layout on the phone.
+- Tests: `apps/phone/test/change.test.ts`, a case in `apps/phone/test/app.test.tsx`.
+
+### E-014 The number of decisions waiting on the phone app's icon (feat/e12-worktree-setup)
+
+- Enhancements rank 14. ADR 0050. No dependency added; nothing new crosses the Relay (a number only, set on the phone, invariant 9).
+- `apps/phone/src/badge.ts`: the app sets the number from the list it has just read and clears it at none (at most 99); the service worker, on a request's push or a tap, sets the number of request notifications still showing. Nothing happens where a badge cannot be shown.
+- **For the owner to confirm**: no extra push to lower the number when a request is answered elsewhere (iOS shows every push); no setting of its own (iOS's own settings switch badges off).
+- Tests: `apps/phone/test/badge.test.ts`, a case in `apps/phone/test/app.test.tsx`.
+
+### E-013 The words that changed, and lines that moved (feat/e12-worktree-setup)
+
+- Enhancements rank 13. ADR 0049. No dependency added (the `diff` package already there gives word diffs).
+- `apps/web/src/lib/wordDiff.ts`: in each stretch of changes, a removed and an added line that share at least half their words are paired and the words that differ marked; a removed line left unpaired that arrives elsewhere, the same but for its indent, is marked moved on both sides (lines under 8 characters never count). Used by the session's edit diff (now `EditDiff`), the Changes pane's patch text, and a new "The change" block on the approval card for Edit and MultiEdit (the input it already showed, drawn as a diff). Marks carry a border as well as a colour, and a screen reader hears "Moved here" or "Moved from here".
+- The side-by-side file view (CodeMirror's merge view) already marked the characters that changed; moves are not shown there yet.
+- Tests: `apps/web/test/word-diff.test.tsx`, a case in `apps/web/test/approval-card.test.tsx`; regression `apps/web/test/diff-find.test.tsx`.
+
 ### E-012 A new worktree set up the way you set it up by hand (feat/e12-worktree-setup)
 
 - Enhancements rank 12. ADR 0048.
