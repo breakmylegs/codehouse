@@ -179,6 +179,28 @@ describe("getting started", () => {
     expect(await screen.findByText("atlas")).toBeInTheDocument()
   })
 
+  it("puts the number waiting on the Home Screen icon once unlocked, and clears it when none waits (E-014)", async () => {
+    const nav = navigator as unknown as Record<string, unknown>
+    const setAppBadge = vi.fn(async () => undefined)
+    const clearAppBadge = vi.fn(async () => undefined)
+    Object.assign(nav, { setAppBadge, clearAppBadge })
+    try {
+      state.items = [opened(), opened({}, { id: "r2" })]
+      render(<App />)
+      await screen.findByText(/Locked/)
+      expect(setAppBadge).not.toHaveBeenCalled()
+      await userEvent.click(screen.getByRole("button", { name: "Unlock with Face ID" }))
+      await waitFor(() => expect(setAppBadge).toHaveBeenCalledWith(2))
+      cleanup()
+      state.items = []
+      await unlocked()
+      await waitFor(() => expect(clearAppBadge).toHaveBeenCalled())
+    } finally {
+      delete nav.setAppBadge
+      delete nav.clearAppBadge
+    }
+  })
+
   it("sends its notification registration again on each unlock, so one iOS replaced still hears (16 Nov)", async () => {
     const { renewNotifications } = await import("../src/core")
     vi.mocked(renewNotifications).mockClear()
@@ -320,6 +342,18 @@ describe("the list and a request", () => {
     expect(effects.textContent).toContain("Deletes 1 file")
     expect(effects.textContent).toContain("notes.txt")
     expect(effects.textContent).toContain("Cannot be undone")
+  })
+
+  it("shows an edit as the change it makes, the changed word marked, with the input as sent a tap away (E-015)", async () => {
+    const input = { file_path: "C:\\proj\\src\\server.ts", old_string: "const port = 8080", new_string: "const port = 9090" }
+    state.items = [opened({}, { toolName: "Edit", input, verdict: { outcome: "escalate", ruleId: "x", reason: "r", risk: 60, segments: [] } })]
+    await unlocked()
+    await userEvent.click(await screen.findByRole("button", { name: /Edit/ }))
+    const change = screen.getByRole("group", { name: "The change" })
+    expect([...change.querySelectorAll("mark.diff-word")].map((m) => m.textContent)).toEqual(["8080", "9090"])
+    expect(change.textContent).toContain("Removed: ")
+    expect(screen.getByText("C:\\proj\\src\\server.ts")).toBeInTheDocument()
+    expect(screen.getByLabelText("What will run").closest("details")).not.toBeNull()
   })
 
   it("allows a Severe request only by holding, then Face ID; a tap does nothing (U4)", async () => {

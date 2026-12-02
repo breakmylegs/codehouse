@@ -1,4 +1,6 @@
 import clsx from "clsx"
+import { showBadge } from "./badge"
+import { Change, changesOf } from "./Change"
 import { readDraft, saveDraft, useOnline } from "./drafts"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { splitByHighlights } from "@gatehouse/shared/highlight"
@@ -93,7 +95,10 @@ export function App() {
   const refresh = useCallback(async () => {
     if (!session || !keys) return
     try {
-      setItems(await loadPending(session, keys))
+      const list = await loadPending(session, keys)
+      setItems(list)
+      // E-014: the number waiting on the Home Screen icon, a number only.
+      void showBadge(list.length)
       setError(undefined)
     } catch (e) {
       const status = (e as { status?: number }).status
@@ -520,6 +525,10 @@ function Detail({
     [o],
   )
   const parts = useMemo(() => splitByHighlights(command, segs), [command, segs])
+  const changes = useMemo(
+    () => (o && o.payload.kind !== "question" && !o.oversize ? changesOf(o.payload.toolName, (o.payload.input ?? {}) as Record<string, unknown>) : undefined),
+    [o],
+  )
 
   async function send(what: Parameters<typeof answer>[3]) {
     setBusy(true)
@@ -591,6 +600,25 @@ function Detail({
               it here, or decide on your computer.
             </p>
           </div>
+        ) : changes ? (
+          <>
+            {/* E-015: an edit drawn as the change it makes; the input as sent stays a tap away. */}
+            <Change path={typeof input.file_path === "string" ? input.file_path : undefined} pairs={changes} />
+            <details>
+              <summary className="text-[15px] text-mut">The input as sent</summary>
+              <pre className="cmd mt-2" aria-label="What will run">
+                {parts.map((p, i) =>
+                  p.hit ? (
+                    <mark key={i} className="seg">
+                      {p.text}
+                    </mark>
+                  ) : (
+                    <span key={i}>{p.text}</span>
+                  ),
+                )}
+              </pre>
+            </details>
+          </>
         ) : (
           <pre className="cmd" aria-label="What will run">
             {parts.map((p, i) =>
@@ -604,7 +632,7 @@ function Detail({
             )}
           </pre>
         )}
-        {segs.length > 0 && !o.oversize && o.payload.kind !== "question" ? (
+        {segs.length > 0 && !o.oversize && !changes && o.payload.kind !== "question" ? (
           <p className="m-0 text-[15px] text-mut">
             Underlined: the part that caused the escalation.
           </p>
