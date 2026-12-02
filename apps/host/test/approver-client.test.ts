@@ -91,6 +91,11 @@ describe("ApproverClient fails closed (invariant 1)", () => {
     expect(await c.evaluate(call, ctx)).toEqual(good)
     expect(n).toBe(2)
     expect(retried).toEqual(["Bash"])
+    // E-026: the computer's health counts one rule check that timed out, and how long it took.
+    const t = c.timings()
+    expect(t.timeouts).toBe(1)
+    expect(t.p90Ms).toBeGreaterThanOrEqual(300)
+    expect(c.timings(Date.now() + 3_600_001).timeouts).toBe(0)
   })
 
   it("still escalates when the second try times out too, and retries nothing but a timeout", async () => {

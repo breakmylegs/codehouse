@@ -1788,6 +1788,37 @@ export function createHost(opts: HostOptions = {}): Host {
   })
   phoneSessions.start()
 
+  // E-026: how this computer is doing, numbers only, read every 30 seconds for the CNW board (and Doctor).
+  let machine: Health["machine"]
+  const readMachine = async () => {
+    try {
+      const g = await governor.status()
+      const MB = 1024 * 1024
+      let diskFreeMb: number | undefined
+      try {
+        const st = fs.statfsSync(gatehouseDataDir(env))
+        diskFreeMb = Math.round((st.bavail * st.bsize) / MB)
+      } catch {
+        // no reading: left out
+      }
+      const t = approverClient?.timings()
+      machine = {
+        at: new Date().toISOString(),
+        ...(g.percent !== undefined ? { commitPercent: g.percent } : {}),
+        ...(g.point !== undefined ? { memoryPoint: g.point } : {}),
+        ...(g.reading ? { physAvailMb: Math.round(g.reading.physAvail / MB), physTotalMb: Math.round(g.reading.physTotal / MB) } : {}),
+        power: power.source,
+        ...(diskFreeMb !== undefined ? { diskFreeMb } : {}),
+        ...(t?.p90Ms !== undefined ? { approverP90Ms: t.p90Ms } : {}),
+        ...(t ? { approverTimeouts: t.timeouts } : {}),
+        suspended: manager.list().filter((i) => i.suspended === true).length,
+      }
+    } catch {
+      // the last reading stands
+    }
+  }
+  void readMachine()
+  setInterval(() => void readMachine(), 30_000).unref()
   const health = (): Health => {
     const acct = account.last()
     const ks = kill.status()
@@ -1844,6 +1875,7 @@ export function createHost(opts: HostOptions = {}): Host {
       ...(config.slowFastApprovals === true ? { slowFastApprovals: true } : {}),
       // O58: whether a prompt-injection flag holds network commands, for its banner.
       ...(config.holdNetworkAfterInjection === true ? { holdNetworkAfterInjection: true } : {}),
+      ...(machine ? { machine } : {}),
     }
   }
 

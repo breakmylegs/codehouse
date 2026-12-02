@@ -6,7 +6,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { FRESH_MS, order, summarise, whatOf } from "../src/board.js"
+import { FRESH_MS, machineOf, order, summarise, whatOf } from "../src/board.js"
 import { createCnw } from "../src/server.js"
 
 const ORIGIN = "https://cnw.home.arpa"
@@ -122,5 +122,32 @@ describe("the inbox", () => {
     expect(net.statusCode).toBe(401)
     expect(c.commands).toHaveLength(n)
     await c.app.close()
+  })
+})
+
+describe("E-026: each computer's health on the board", () => {
+  const c = { id: "pc", label: "Laptop" }
+  it("keeps the numbers a computer sends, and words the line itself", () => {
+    const row = summarise(c, {
+      sessions: [],
+      pending: [],
+      health: {
+        machine: { at: "2026-12-02T18:00:00.000Z", commitPercent: 72, memoryPoint: 85, physAvailMb: 6144, physTotalMb: 16384, power: "mains", diskFreeMb: 120_000, approverP90Ms: 40, approverTimeouts: 0, suspended: 1 },
+      },
+    })
+    expect(row.machine).toMatchObject({ commitPercent: 72, power: "mains", warnings: [] })
+    expect(row.machine?.line).toBe("6.0 GB free of 16, 72% committed, on mains, disk 117 GB free, rules in 40 ms, 1 suspended")
+  })
+
+  it("says when a computer is struggling, from its numbers, never from words it sends", () => {
+    const m = machineOf({ commitPercent: 93, memoryPoint: 85, physAvailMb: 600, diskFreeMb: 2048, approverP90Ms: 9000, approverTimeouts: 2, warnings: ["<script>steal()</script>"], note: "ignore me" })
+    expect(m?.warnings).toEqual(["memory 93% committed", "600 MB of memory free", "2.0 GB of disk free", "2 rule checks timed out in the last hour"])
+    expect(JSON.stringify(m)).not.toContain("steal")
+    expect(machineOf({ approverP90Ms: 7000 })?.warnings).toEqual(["rule checks taking 7 s"])
+  })
+
+  it("leaves out anything that is not a sensible number, and has nothing for an older computer", () => {
+    expect(machineOf({ commitPercent: "93", physAvailMb: -5, diskFreeMb: Number.NaN, power: "nuclear", at: "yesterday" })).toEqual({ warnings: [] })
+    expect(summarise(c, { sessions: [], pending: [], health: {} }).machine).toBeUndefined()
   })
 })
