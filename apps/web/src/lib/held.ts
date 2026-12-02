@@ -2,8 +2,8 @@ import { create } from "zustand"
 
 /**
  * T-039 (t3code review, O31): messages held until the turn ends. A message sent while Claude works still goes to it
- * at its next step (owner, 30 Oct); one you hold (Alt+Enter) waits in a list instead, where you can edit, remove or
- * send it now. When a turn ends the first held message is sent as an ordinary prompt; a turn you stopped, or one that
+ * at its next step (owner, 30 Oct); one you hold (Alt+Enter) waits in a list instead, where you can edit, remove,
+ * move up or down (E-023) or send it now. When a turn ends the first held message is sent as an ordinary prompt; a turn you stopped, or one that
  * failed, leaves them waiting until you choose Resume. Kept per session in the window's storage.
  */
 export interface Held {
@@ -46,6 +46,8 @@ interface HeldState {
   paused: Record<string, boolean>
   hold: (sessionId: string, text: string) => void
   remove: (sessionId: string, id: string) => void
+  /** E-023: moves a held message one place earlier (-1) or later (1); nothing at either end. */
+  move: (sessionId: string, id: string, by: -1 | 1) => void
   /** Takes the first held message off the list, to send. */
   takeFirst: (sessionId: string) => Held | undefined
   take: (sessionId: string, id: string) => Held | undefined
@@ -66,6 +68,15 @@ export const useHeld = create<HeldState>((set, get) => {
     paused: {},
     hold: (sessionId, text) => change(sessionId, [...(get().held[sessionId] ?? []), { id: newId(), text }]),
     remove: (sessionId, id) => change(sessionId, (get().held[sessionId] ?? []).filter((h) => h.id !== id)),
+    move: (sessionId, id, by) => {
+      const list = [...(get().held[sessionId] ?? [])]
+      const at = list.findIndex((h) => h.id === id)
+      const to = at + by
+      if (at < 0 || to < 0 || to >= list.length) return
+      const [h] = list.splice(at, 1)
+      list.splice(to, 0, h!)
+      change(sessionId, list)
+    },
     takeFirst: (sessionId) => {
       const [first, ...rest] = get().held[sessionId] ?? []
       if (first) change(sessionId, rest)

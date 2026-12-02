@@ -66,4 +66,20 @@ describe("held until the turn ends (T-039)", () => {
     await vi.waitFor(() => expect(sent).toEqual([{ type: "prompt", sessionId: "s1", text: "c" }]))
     expect(useHeld.getState().held.s1).toEqual([])
   })
+
+  it("moves one up or down, so they go in the order you choose, and kept that way (E-023)", async () => {
+    for (const t of ["a", "b", "c"]) useHeld.getState().hold("s1", t)
+    render(<HeldList sessionId="s1" onEdit={() => undefined} />)
+    expect((screen.getByRole("button", { name: "Move up: a" }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole("button", { name: "Move down: c" }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByRole("button", { name: "Move up: c" }))
+    fireEvent.click(screen.getByRole("button", { name: "Move down: a" }))
+    expect(useHeld.getState().held.s1?.map((h) => h.text)).toEqual(["c", "a", "b"])
+    expect((JSON.parse(localStorage.getItem("gatehouse.held") ?? "{}") as Record<string, Array<{ text: string }>>).s1?.map((h) => h.text)).toEqual(["c", "a", "b"])
+    // Nothing moves past either end.
+    useHeld.getState().move("s1", useHeld.getState().held.s1![0]!.id, -1)
+    expect(useHeld.getState().held.s1?.map((h) => h.text)).toEqual(["c", "a", "b"])
+    turnEnded({})
+    await vi.waitFor(() => expect(sent).toEqual([{ type: "prompt", sessionId: "s1", text: "c" }]))
+  })
 })
