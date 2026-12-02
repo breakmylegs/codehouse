@@ -39,6 +39,10 @@ export type ShellMessage =
   // Mac fork: a request the notification could not answer, shown in the window (notify-mac.ts); and the page is
   // listening, so the window may pass on a folder from the Finder.
   | `notify-open:${string}`
+  // E-025: the taskbar button's count of waiting decisions, and its bar while a Max approval session works.
+  | `badge:${number}`
+  | "progress:on"
+  | "progress:off"
   | "shell-ready"
 
 export function tellShell(message: ShellMessage): void {

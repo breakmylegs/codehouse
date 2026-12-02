@@ -2545,6 +2545,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-025 The Windows taskbar button shows what waits (feat/e19-cache-insight)
+
+- Enhancements rank 25. ADR 0061. No dependency added. Gated on Windows (a window message and packaging).
+- `packaging/Taskbar.cs` (built into Codehouse.exe by `scripts/package.mjs`): an overlay with the number of requests waiting (1 to 9, then 9+), and indeterminate progress while a Max approval session works; `apps/web/src/lib/taskbar.ts` tells the window ("badge:N", "progress:on|off") only on change. The Mac ignores the messages.
+- **For the owner to confirm**: the Mac's Dock keeps "!"; no progress for goal runs yet.
+- Tests: `apps/host/test/taskbar-win.test.ts`, `apps/web/test/taskbar.test.ts`. **Still to do before the release**: `npm run package:check` (the full Codehouse.exe build, too heavy for this laptop's free memory today).
+
 ### E-024 Keep worktree branches current (feat/e19-cache-insight)
 
 - Enhancements rank 24. ADR 0060. No dependency added.

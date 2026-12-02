@@ -171,6 +171,7 @@ internal sealed class MainForm : Form
         // The tray marks from the Codehouse pack: the normal one, and the one with the amber dot while a decision waits.
         trayNormal = TrayIcon("normal");
         trayAttention = TrayIcon("attention");
+        taskbar = new TaskbarButton(this);
         tray.Icon = trayNormal ?? Icon;
         tray.Text = "Codehouse";
         Activated += delegate { tray.Icon = trayNormal ?? Icon; };
@@ -418,6 +419,8 @@ internal sealed class MainForm : Form
             string m = null;
             try { m = e.TryGetWebMessageAsString(); } catch (Exception) { }
             if (m == "attention") Attention();
+            else if (TaskbarMessage.Badge(m) >= 0) taskbar.SetCount(TaskbarMessage.Badge(m));
+            else if (m == "progress:on" || m == "progress:off") taskbar.SetBusy(m == "progress:on");
             else if (m == "voice") VoiceTyping();
             else if (m != null && m.StartsWith("hotkey:")) SetHotkey(m.Substring("hotkey:".Length));
             else if (m != null && m.StartsWith("popout:")) PopOut(m.Substring("popout:".Length));
@@ -956,6 +959,8 @@ internal sealed class MainForm : Form
     private DateTime lastAttention = DateTime.MinValue;
     private Icon trayNormal;
     private Icon trayAttention;
+    // E-025: the taskbar button's count of waiting decisions, and its bar while a session carries on.
+    private TaskbarButton taskbar;
 
     /// <summary>A tray mark from the pack (tray-normal-16.png and the rest, next to the exe), sized for the screen.</summary>
     private static Icon TrayIcon(string state)

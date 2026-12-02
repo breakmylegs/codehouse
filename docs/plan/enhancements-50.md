@@ -9,6 +9,7 @@ Built in rank order; each with tests, break checks and an ADR, and a threat-mode
 - Rank 1, deferred-execution guard: built (ADR 0036, T181).
 - Rank 3, settings kept in step between the PC and the Mac: your rules built, through CNW, end to end encrypted (ADR 0040, T183); remembered choices, prompts, launch profiles and appearance not yet.
 - Rank 5, plan notes and revision diff: built (ADR 0039).
+- Rank 25, Windows taskbar badge and progress: built (ADR 0061); the full exe build waits for package:check.
 - Rank 24, keep worktree branches current: built (ADR 0060), offered and done on your click; no automatic mode yet.
 - Rank 23, reorder queued messages: built (ADR 0059), Move up and Move down on held messages.
 - Rank 22, follow the agent: built (ADR 0058), in the session's menu.
