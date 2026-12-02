@@ -45,6 +45,7 @@ import { DodPanel } from "../components/DodPanel"
 import { ReadinessPanel } from "../components/ReadinessPanel"
 import { EffortPanel } from "../components/EffortPanel"
 import { CachePanel } from "../components/CachePanel"
+import { ConflictPanel } from "../components/ConflictPanel"
 import { AiRegisterPanel } from "../components/AiRegisterPanel"
 import { NoticesPanel } from "../components/NoticesPanel"
 import { RetentionPanel } from "../components/RetentionPanel"
@@ -509,6 +510,7 @@ function SessionPane({
   const [readyOpen, setReadyOpen] = useState(false)
   const [effortOpen, setEffortOpen] = useState(false)
   const [cacheOpen, setCacheOpen] = useState(false)
+  const [conflictsOpen, setConflictsOpen] = useState(false)
   // /statusline, or Status line... in the menu: what the line under the session bar shows.
   const [statusOpen, setStatusOpen] = useState(false)
   // /tasks, or Background tasks... in the menu: what every session has working in the background, and what ended.
@@ -874,6 +876,7 @@ function SessionPane({
     ...(chat ? [] : [{ label: "Release readiness...", onSelect: () => setReadyOpen(true) }]),
     { label: "Effort and billing...", onSelect: () => setEffortOpen(true) },
     { label: "Prompt cache...", onSelect: () => setCacheOpen(true) },
+    { label: "Merge conflicts...", onSelect: () => setConflictsOpen(true) },
     { label: "Status line...", onSelect: () => setStatusOpen(true) },
     { label: "Background tasks...", onSelect: () => setTasksOpen(true) },
     ...(chat ? [] : [{ label: "Agents...", onSelect: () => setAgentsOpen(true) }]),
@@ -1229,6 +1232,11 @@ function SessionPane({
       {cacheOpen ? (
         <div className="max-h-[60vh] overflow-auto px-3 pt-2">
           <CachePanel sessionId={session.id} onClose={() => setCacheOpen(false)} />
+        </div>
+      ) : null}
+      {conflictsOpen ? (
+        <div className="max-h-[60vh] overflow-auto px-3 pt-2">
+          <ConflictPanel sessionId={session.id} onClose={() => setConflictsOpen(false)} />
         </div>
       ) : null}
       {registerOpen ? (
