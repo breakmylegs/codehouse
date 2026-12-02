@@ -9,6 +9,7 @@ import { api } from "../lib/api"
 import { Explanation, type ExplanationData } from "../components/Explanation"
 import { Insights } from "./Insights"
 import { PolicyChoices } from "./PolicyChoices"
+import { PolicyLint } from "../components/PolicyLint"
 
 interface RuleLike {
   id: string
@@ -227,6 +228,8 @@ function Rules({ data }: { data: PolicyData }) {
   if (!rules) return <p className="text-mut">No policy is loaded.</p>
   return (
     <div className="grid gap-5">
+      {/* E-021: rules that silently do nothing, checked again whenever the live rules change. */}
+      <PolicyLint hash={data.status.hash} />
       <p className="m-0 text-mut">
         Workspace roots: <span className="mono">{rules.workspaceRoots.join(", ") || "none"}</span>.
         Rules file: <span className="mono">{data.rulesPath}</span>

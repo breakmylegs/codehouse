@@ -10,7 +10,7 @@ import { hotspots } from "./hotspots.js"
 import { listFiles } from "./mutation.js"
 import { legalDraft, personalDataMap } from "./personal-data.js"
 import { dpiaDraft } from "./dpia.js"
-import { findProjectRoot } from "@gatehouse/policy"
+import { findProjectRoot, lintPolicy } from "@gatehouse/policy"
 import { complianceIndex, gatherSources, indexMarkdown } from "./compliance-map.js"
 import { sessionNotes as commitNotes } from "./slsa.js"
 import { execFileSync as runGit } from "node:child_process"
@@ -1293,6 +1293,17 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
 
   // G29 (backlog): when each remembered rule was added and last used, from the audit log of the past year, so one you
   // no longer use can be seen and removed.
+  // E-021: rules that silently do nothing, from the rules' shapes and the last 90 days of the audit log. Read only.
+  app.get("/api/policy/lint", async (_req, reply) => {
+    const policy = ctx.store.current
+    if (!policy) return bad(reply, 409, "No rules are loaded.")
+    const used = new Set<string>()
+    for (const r of recordsSince(ctx.auditDir, Date.now() - 90 * DAY)) {
+      used.add(r.verdict.ruleId)
+      for (const s of (r.verdict as { segments?: Array<{ ruleId?: string }> }).segments ?? []) if (s.ruleId) used.add(s.ruleId)
+    }
+    return { hash: policy.hash, findings: lintPolicy(policy.rules, policy.sources as Record<string, string>, { used }) }
+  })
   app.get("/api/policy/remember/usage", async (_req, reply) => {
     const localPath = ctx.loadOptions.localPath
     let entries: ReturnType<typeof readRememberEntries> = []
