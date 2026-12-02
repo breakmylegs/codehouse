@@ -25,7 +25,7 @@ describe("E-019: the prompt cache, and what broke it", () => {
     const model = turn({ startedAt: 2_000, endedAt: 3_000, model: "claude-sonnet-5-5", cacheRead: 0, cacheWrite: 40_000 })
     const instr = turn({ startedAt: 4_000, endedAt: 5_000, model: "claude-sonnet-5-5", cacheRead: 1_000, cacheWrite: 40_000, instructionsChanged: true })
     const idle = turn({ startedAt: 5_000 + CACHE_LIFETIME_MS + 120_000, endedAt: 5_000 + CACHE_LIFETIME_MS + 130_000, model: "claude-sonnet-5-5", cacheRead: 0, cacheWrite: 40_000 })
-    const growth = turn({ startedAt: idle.endedAt + 1_000, endedAt: idle.endedAt + 2_000, model: "claude-sonnet-5-5", cacheWrite: BREAK_MIN_TOKENS - 1 })
+    const growth = turn({ startedAt: idle.endedAt + 1_000, endedAt: idle.endedAt + 2_000, model: "claude-sonnet-5-5", cacheRead: 0, cacheWrite: BREAK_MIN_TOKENS - 1 })
     const r = cacheInsight([t0, model, instr, idle, growth])
     expect(r.breaks.map((b) => b.cause)).toEqual(["model-switch", "instructions", "idle"])
     expect(r.breaks[2]).toMatchObject({ idleMinutes: 7, words: expect.stringContaining("7 minutes") })
