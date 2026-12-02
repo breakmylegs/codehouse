@@ -2462,6 +2462,12 @@ function PausedLine({
           <strong>Paused.</strong> Nothing was heard from you within this session's dead-man timer, so
           Max approval stopped it. Start it again when you are back.
         </span>
+      ) : paused.reason === "storm" ? (
+        // E-017: the storm brake: many requests to you in a short time.
+        <span>
+          <strong>Paused.</strong> This session sent you many requests in a short time, so Codehouse paused it at
+          the end of its turn. Look at what it asked (the notice says what), then start it again.
+        </span>
       ) : paused.reason === "risk" ? (
         // D-018: the session's risk budget is spent.
         <span>

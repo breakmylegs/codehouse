@@ -102,6 +102,7 @@ interface Config {
   memoryGovernor?: { percent: number; off?: boolean; on?: boolean }
   testIntegrity?: { strictAll?: boolean; strictProjects?: string[] }
   riskBudget?: { points: number; off?: boolean }
+  stormBrake?: { off?: boolean; limit?: number }
   allowedLicences?: string[]
   evidence?: { retentionDays: number }
   dataClassification?: { default?: string; projects?: Record<string, string> }
@@ -228,6 +229,8 @@ interface Values {
   tiAll: boolean
   /** D-018: points of the risk budget, or "" for none. */
   rbPoints: string
+  /** E-017: requests to you in five minutes that pause a session, or off. */
+  storm: string
   tiProjects: string
   /** D-055: the licences allowed without asking, one to a line; empty is the permissive default. */
   licences: string
@@ -390,6 +393,7 @@ export function valuesOf(d: SettingsData): Values {
     priceText: pricingText(c.modelPricing ?? []),
     tiAll: c.testIntegrity?.strictAll === true,
     rbPoints: c.riskBudget && !c.riskBudget.off ? String(c.riskBudget.points) : "",
+    storm: c.stormBrake?.off ? "off" : String(c.stormBrake?.limit ?? 8),
     tiProjects: (c.testIntegrity?.strictProjects ?? []).join("\n"),
     licences: (c.allowedLicences ?? []).join("\n"),
     evDays: String(c.evidence?.retentionDays ?? 90),
@@ -608,6 +612,13 @@ export function bodyOf(d: SettingsData, v: Values): Record<string, unknown> {
   else delete body.spendCapUsd
   // C-004: absent is 85%, so the default is not written; a percentage is kept beside off for an older reader.
   // D-018: absent is no budget; off is kept beside the points for an older reader.
+  // E-017: on at 8 unless you choose otherwise; anything else a newer version keeps there stays.
+  {
+    const { off: _o, limit: _l, ...rest } = (d.saved.stormBrake as Record<string, unknown> | undefined) ?? {}
+    const sb = { ...rest, ...(v.storm === "off" ? { off: true } : v.storm !== "8" ? { limit: Number(v.storm) } : {}) }
+    if (Object.keys(sb).length) body.stormBrake = sb
+    else delete body.stormBrake
+  }
   if (!v.rbPoints && !d.saved.riskBudget) delete body.riskBudget
   else
     body.riskBudget = v.rbPoints
@@ -800,6 +811,7 @@ export const DEFAULT_VALUES: Values = {
   priceText: "",
   tiAll: false,
   rbPoints: "",
+  storm: "8",
   tiProjects: "",
   licences: "",
   evDays: "90",
@@ -1123,6 +1135,7 @@ export function Settings() {
   const cmErrors = parseModels(v.cmText).errors
   const tiChanged = differs(v, ["tiAll", "tiProjects"])
   const rbChanged = differs(v, ["rbPoints"])
+  const stormChanged = differs(v, ["storm"])
   const licChanged = differs(v, ["licences"])
   const evChanged = differs(v, ["evDays"])
   const dcChanged = differs(v, ["dcProjects", "dcDefault"])
@@ -1710,6 +1723,21 @@ export function Settings() {
                   {withCurrent(["", "3", "5", "10", "20", "50"], v.rbPoints).map((n) => (
                     <option key={n} value={n}>
                       {n === "" ? "No budget (off)" : `${n} points`}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </Group>
+
+            <Group section="sessions" title="Storm brake" gap="gap-2" changed={stormChanged}>
+              <Field
+                label="Pause a session that sends you this many requests within five minutes"
+                help="On unless you switch it off. A burst of requests is how a bad call gets allowed by a tired person, so Codehouse pauses the session at the end of its turn, with one notice of what it asked, and it starts again only when you start it. Requests Max approval answers by itself are not counted. It only pauses, and never allows anything."
+              >
+                <select className="field" value={v.storm} onChange={(e) => change({ storm: e.target.value }, "Storm brake")}>
+                  {withCurrent(["off", "5", "8", "12", "20"], v.storm).map((n) => (
+                    <option key={n} value={n}>
+                      {n === "off" ? "Off" : `${n} requests${n === "8" ? " (the default)" : ""}`}
                     </option>
                   ))}
                 </select>
