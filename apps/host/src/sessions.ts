@@ -18,6 +18,8 @@ import type { EvidenceService } from "./evidence.js"
 import type { SastCommitGuard } from "./sast.js"
 import { GRANTABLE_TOOLS, UNTRUSTED_FILES, type RuleTerms } from "./provenance.js"
 import type { ActionRequest, ActionResult } from "./codehouse-action.js"
+import { checkActions } from "./project-actions.js"
+import { checkWorktreeSetup, setUpWorktree } from "./worktree-setup.js"
 import { CLAIM_WORDS, commandFor, findClaims, projectCommand, type ClaimKind, type ClaimOutcome } from "./claims.js"
 import { freshSeed, seedEnv, seededCommand } from "./seeds.js"
 import { CounterexamplePins } from "./counterexample-pins.js"
@@ -513,6 +515,8 @@ export interface SessionEvents {
         | "mutant_rechecked"
         | "handed_prompt"
         | "breaker_findings"
+        // E-012: what setting up a new worktree did.
+        | "worktree_setup"
       data: Record<string, unknown>
     },
   ]
@@ -3330,6 +3334,24 @@ export class Session extends EventEmitter<SessionEvents> {
     this.emit("state", this.info())
   }
 
+  /** E-012: a worktree just made for this session, set up as Settings say (once); what happened is told as a notice. */
+  async setUpWorktree(repo: string): Promise<void> {
+    const project = path.basename(repo)
+    const setup = checkWorktreeSetup(this.#deps.config().worktreeSetup?.[project])
+    if (!setup.run && !setup.copy?.length) return
+    const lines = await setUpWorktree({
+      sessionId: this.id,
+      repo,
+      worktree: this.cwd,
+      project,
+      setup,
+      actions: checkActions(this.#deps.config().projectActions?.[project]),
+      level: this.#resources,
+      ...(this.#deps.codehouseAction ? { run: this.#deps.codehouseAction } : {}),
+    }).catch((e: Error) => [`Setting up the worktree failed: ${e.message}`])
+    if (lines.length) this.emit("event", { type: "worktree_setup", data: { lines } })
+  }
+
   get running(): boolean {
     return this.#running
   }
@@ -3583,6 +3605,8 @@ export class SessionManager extends EventEmitter<ManagerEvents> {
     // A plain chat takes the warm one when it is ready and still fits; anything else is started as before.
     const warm = await this.#claimWarm(opts)
     if (warm) return warm
+    // E-012: the repository of a worktree made for this start, to set it up once the session runs.
+    let madeWorktree: string | undefined
     // After the checks above, so a refused start leaves nothing behind.
     if (opts.kind === "chat" && (opts.restore || opts.resume !== undefined)) {
       // A chat brought back, or carried on in a fork (Retry, Edit), keeps its own folder, where Claude Code finds the
@@ -3642,6 +3666,7 @@ export class SessionManager extends EventEmitter<ManagerEvents> {
         latencyMs: 0,
       })
       opts = { ...opts, cwd: wt.path, inWorktree: { branch: wt.branch, repo: wt.repo } }
+      madeWorktree = wt.repo
     }
     // Ask about code (owner, 6 Nov): a chat about a code session open now, looked up by its id. The chat keeps where
     // the session works and its conversation's id, so it can read them; it never writes to either.
@@ -3690,6 +3715,8 @@ export class SessionManager extends EventEmitter<ManagerEvents> {
     }
     this.#sessions.set(session.id, session)
     this.emit("session", session.info())
+    // E-012: only a worktree made just now is set up, never one a session is brought back in.
+    if (madeWorktree) void session.setUpWorktree(madeWorktree)
     return session
   }
 

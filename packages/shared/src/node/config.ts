@@ -501,6 +501,20 @@ function build(loose: boolean) {
       )
       .optional(),
     /**
+     * E-012: by project, how a new worktree is set up: run your Setup actions in it, copy these untracked files into
+     * it, and run a command before it is removed. A key of its own, so an older copy keeps it unused.
+     */
+    worktreeSetup: z
+      .record(
+        z.string().min(1).max(120),
+        obj({
+          run: z.boolean().optional(),
+          copy: z.array(z.string().min(1).max(260)).max(20).optional(),
+          teardown: z.string().min(1).max(2000).regex(/^[^\r\n]*$/).optional(),
+        }),
+      )
+      .optional(),
+    /**
      * Owner's Settings overhaul (6 Nov): where new worktrees go. Absent: beside the project. A folder must be inside a
      * workspace root (checked when a worktree is made). Older versions keep it unused and put them beside.
      */

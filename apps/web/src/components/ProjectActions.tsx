@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { api } from "../lib/api"
 import { OutLink } from "../lib/links"
+import { WorktreeSetup } from "./WorktreeSetup"
 
 /**
  * T-091: a project's actions in the terminal pane. Yours (kept in Settings by project) run as if you typed them; the
@@ -91,6 +92,8 @@ export function ProjectActions({ sessionId, busy, onRun, onOutput }: { sessionId
               Save
             </button>
           </span>
+          {/* E-012: and how each new worktree of the project is set up with them. */}
+          <WorktreeSetup sessionId={sessionId} />
         </div>
       ) : null}
       {repo.length ? (

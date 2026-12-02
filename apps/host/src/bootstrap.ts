@@ -98,6 +98,7 @@ import { createTimelineWriter } from "./timeline-writer.js"
 import { chatFolderOf } from "./triage.js"
 import { CnwService } from "./cnw/service.js"
 import { SyncService } from "./sync/service.js"
+import { checkWorktreeSetup } from "./worktree-setup.js"
 import { bridgeFor } from "./mcp-builder/bridge.js"
 import { McpRunner } from "./mcp-builder/runner.js"
 import { BuiltServers } from "./mcp-builder/store.js"
@@ -2147,6 +2148,14 @@ export function createHost(opts: HostOptions = {}): Host {
         return await lookAtPage(url, { edge: () => findEdge(), redact: (t) => redactString(t, { terms: config.redactTerms }) })
       },
       prWatcher,
+      // E-012: a worktree's teardown, from its project's setting, run in it first as a Codehouse action.
+      worktreeTeardown: async (rec) => {
+        const project = path.basename(rec.repo)
+        const command = checkWorktreeSetup(config.worktreeSetup?.[project]).teardown
+        if (!command || !deps.codehouseAction) return undefined
+        const r = await deps.codehouseAction({ sessionId: "desktop", cwd: rec.path, project, command, why: "tearing down a worktree before it is removed", level: "high", timeoutMs: 5 * 60_000 })
+        return !r.ran ? `Teardown not run: ${r.refused ?? "refused"}.` : r.exitCode === 0 ? "Teardown done." : `Teardown ended with code ${r.exitCode ?? "unknown"}.`
+      },
       // T-075: a change to a pull request from its page, judged like the same gh command from the session.
       forgeAct: (id, cwd, command, why) =>
         runCodehouseAction(

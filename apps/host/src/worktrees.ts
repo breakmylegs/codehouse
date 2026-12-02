@@ -326,7 +326,14 @@ function folderBytes(dir: string): number {
  */
 export function registerWorktreeRoutes(
   app: FastifyInstance,
-  ctx: { worktrees?: Worktrees; audit: HostAudit; openIn?: (folder: string) => boolean; conflicts?: () => Conflict[] },
+  ctx: {
+    worktrees?: Worktrees
+    audit: HostAudit
+    openIn?: (folder: string) => boolean
+    conflicts?: () => Conflict[]
+    /** E-012: the project's teardown command run in the worktree first, as a Codehouse action; what happened, or none. */
+    teardown?: (rec: WorktreeRecord) => Promise<string | undefined>
+  },
 ): void {
   // T-089: Clean up now, with the rules you chose on the page; it says what went and what stayed, and why.
   app.post("/api/worktrees/cleanup", async (req, reply) => {
@@ -379,8 +386,12 @@ export function registerWorktreeRoutes(
     if (!recorded)
       return reply.code(503).send({ error: "It could not be recorded, so it was not removed." })
     try {
+      // E-012: its teardown first (stopping what the setup started, say). It is reported, and the removal you asked for
+      // goes ahead whatever it did.
+      const rec = ctx.worktrees.records().find((w) => samePath(w.path, b.path as string))
+      const teardown = rec && fs.existsSync(rec.path) ? await ctx.teardown?.(rec).catch((e: Error) => `Teardown failed: ${e.message}`) : undefined
       const gone = await ctx.worktrees.remove(b.path, { force: b.force === true })
-      return { removed: gone.path, branch: gone.branch }
+      return { removed: gone.path, branch: gone.branch, ...(teardown ? { teardown } : {}) }
     } catch (e) {
       return reply
         .code(e instanceof WorktreeError ? 409 : 500)

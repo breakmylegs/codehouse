@@ -924,6 +924,11 @@ export function describeEvent(event: string, data: Record<string, unknown>): str
       const problems = Array.isArray(data.problems) ? data.problems.filter((p): p is string => typeof p === "string") : []
       return `Writing rules: the ${str(data.where) ?? "text"} ${problems.slice(0, 5).join("; ")}.`
     }
+    case "worktree_setup": {
+      // E-012: what setting up the new worktree did, a line each (files copied, your Setup actions run).
+      const lines = Array.isArray(data.lines) ? data.lines.filter((l): l is string => typeof l === "string") : []
+      return `Worktree set up: ${lines.slice(0, 8).join(" ")}`
+    }
     case "merge_conflict_ahead":
       // E-051: found by trying the merge in git's object store; nothing was merged.
       return `Merge conflict ahead: ${str(data.line) ?? ""} Nothing has been merged; sort it out before merging back.`

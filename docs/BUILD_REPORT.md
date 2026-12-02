@@ -2545,6 +2545,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-012 A new worktree set up the way you set it up by hand (feat/e12-worktree-setup)
+
+- Enhancements rank 12. ADR 0048.
+- Settings key `worktreeSetup`, by project (added; older copies keep it unused), set under your project actions (Edit actions, New worktrees): run your own Setup actions (T-091) in each new worktree, copy listed untracked files in (Codehouse copies them, so a secret in one never reaches a transcript; only paths inside the repository, files that are there, at most 5 MB, never over one already there, never through a link out), and a teardown command run before removal. Each command is a Codehouse action, judged by the rules like the same command from the session; a failing or refused step stops the rest. Only a worktree made just now is set up, never one a session is brought back in; what it did is a notice. A repository's own actions still never run by themselves.
+- **For the owner to confirm**: no seeding step of its own (a Setup action does it); a failed teardown does not stop the removal.
+- Tests: `apps/host/test/worktree-setup.test.ts`; regression `apps/host/test/worktrees.test.ts`.
+
 ### E-011 Launch profiles (feat/e11-profiles)
 
 - Enhancements rank 11. ADR 0044. (Rank 10, moving a session between the PC and the Mac, needs both computers to prove it: left for a session with the Mac to hand.)
