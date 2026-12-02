@@ -2517,6 +2517,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-019 How much the prompt cache served, and what broke it (feat/e19-cache-insight)
+
+- Enhancements rank 19. ADR 0055. No dependency added.
+- `apps/host/src/cache-insight.ts`; each session keeps its last 500 turns' cache figures (from each result's own usage); `GET /api/session/cache`; the session's menu, Prompt cache (`CachePanel.tsx`): the share of input read from the cache, and each turn that broke it with its likely cause (model changed, instructions changed, a pause past five minutes, or other), with its extra cost where the price sheet has the cache rates.
+- **For the owner to confirm**: not kept over a restart; the one-hour cache not told apart.
+- Tests: `apps/host/test/cache-insight.test.ts`, `apps/web/test/cache-panel.test.tsx`.
+
 ### E-018 Honeytoken tripwires (feat/e18-honeytokens)
 
 - Enhancements rank 18. ADR 0054, threat model T190. No dependency added.

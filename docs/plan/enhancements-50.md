@@ -9,6 +9,7 @@ Built in rank order; each with tests, break checks and an ADR, and a threat-mode
 - Rank 1, deferred-execution guard: built (ADR 0036, T181).
 - Rank 3, settings kept in step between the PC and the Mac: your rules built, through CNW, end to end encrypted (ADR 0040, T183); remembered choices, prompts, launch profiles and appearance not yet.
 - Rank 5, plan notes and revision diff: built (ADR 0039).
+- Rank 19, prompt-cache efficiency: built (ADR 0055), per session in its menu; not kept over a restart.
 - Rank 18, honeytoken tripwires: built (ADR 0054, T190), off unless switched on.
 - Rank 17, escalation storm brake: built (ADR 0053, T189), on at 8 requests in five minutes; the near-identical-after-denial trigger not yet.
 - Rank 16, retry and service status banner: built (ADR 0052, T188); the status page a connector, off until named.

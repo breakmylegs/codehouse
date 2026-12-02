@@ -228,6 +228,8 @@ export interface AdminContext {
   cnw?: CnwService
   /** E-012: a worktree's teardown from its project's setting, run first when it is removed; what happened, or none. */
   worktreeTeardown?: (rec: import("./worktrees.js").WorktreeRecord) => Promise<string | undefined>
+  /** E-019: a running session's prompt cache report, priced from the price sheet. */
+  sessionCache?: (id: string) => import("./cache-insight.js").CacheReport | undefined
   /** E-016: how the service status page is fetched (tests give their own). */
   statusFetch?: typeof fetch
   /** E-003: your rules kept in step with your other computers, through Neighbourhood Watch. */
@@ -1040,6 +1042,13 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
   })
 
   // T-113: the ports a session's processes listen on, for its browser panel.
+  // E-019: how much of the session's input the prompt cache served, and the turns that broke it.
+  app.get("/api/session/cache", async (req, reply) => {
+    const id = String((req.query as { session?: string }).session ?? "")
+    const report = ctx.sessionCache?.(id)
+    if (!report) return reply.code(404).send({ error: "That session is not running." })
+    return report
+  })
   app.get("/api/session/ports", async (req, reply) => {
     const id = String((req.query as { session?: string }).session ?? "")
     if (!ctx.sessionCwd?.(id)) return reply.code(404).send({ error: "That session is not running." })
