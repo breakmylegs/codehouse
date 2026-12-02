@@ -920,6 +920,21 @@ export const Health = z.object({
   slowFastApprovals: z.boolean().optional(),
   /** O58: a prompt-injection flag holds network commands (Settings, Safety). Absent: off. */
   holdNetworkAfterInjection: z.boolean().optional(),
+  /** E-026: how this computer is doing, numbers only, for the CNW board (read every 30 seconds). */
+  machine: z
+    .object({
+      at: z.string(),
+      commitPercent: z.number().optional(),
+      memoryPoint: z.number().optional(),
+      physAvailMb: z.number().optional(),
+      physTotalMb: z.number().optional(),
+      power: z.enum(["battery", "mains", "unknown"]).optional(),
+      diskFreeMb: z.number().optional(),
+      approverP90Ms: z.number().optional(),
+      approverTimeouts: z.number().optional(),
+      suspended: z.number().optional(),
+    })
+    .optional(),
 })
 export type Health = z.infer<typeof Health>
 

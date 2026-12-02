@@ -2517,6 +2517,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-026 Each computer's health on the CNW board (feat/e19-cache-insight)
+
+- Enhancements rank 26. ADR 0062, threat model T191. No dependency added; CNW stays at 1.5.0 (not deployed yet, so this goes out with O64).
+- The Host's health gains `machine` (numbers only, every 30 seconds: memory committed and the governor's point, memory free, power, disk free, rule-check p90 and timeouts from `ApproverClient.timings()`, sessions suspended). CNW's `machineOf` keeps sensible numbers only and words the board's line and "Struggling: ..." itself.
+- **For the owner to confirm**: the thresholds (past the governor's point or 90%, under 1 GB free, under 5 GB disk, any rule-check timeout in the hour, 5 s or slower).
+- Tests: `apps/cnw/test/board.test.ts`, `apps/host/test/approver-client.test.ts`.
+
 ### E-025 The Windows taskbar button shows what waits (feat/e19-cache-insight)
 
 - Enhancements rank 25. ADR 0061. No dependency added. Gated on Windows (a window message and packaging).

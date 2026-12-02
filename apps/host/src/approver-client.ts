@@ -61,6 +61,9 @@ export function unavailableVerdict(why: string): Verdict {
 export class ApproverClient {
   readonly #opts: Omit<Required<ApproverClientOptions>, "onRetry"> & Pick<ApproverClientOptions, "onRetry">
   #id = 0
+  /** E-026: how long the last evaluations took (ms), and when one timed out, for the computer's health. */
+  #took: number[] = []
+  #timeouts: number[] = []
 
   constructor(opts: ApproverClientOptions) {
     this.#opts = { timeoutMs: APPROVER_TIMEOUT_MS, ...opts }
@@ -73,10 +76,27 @@ export class ApproverClient {
    * a second timeout, or any other failure, still escalates (invariant 1).
    */
   async evaluate(call: EvaluateCall, ctx: EvaluateCtx): Promise<Verdict> {
+    const started = Date.now()
     const first = await this.#evaluateOnce(call, ctx, 1)
-    if (first.ruleId !== "evaluator-unavailable" || !first.reason.includes("(timed out)")) return first
+    if (first.ruleId !== "evaluator-unavailable" || !first.reason.includes("(timed out)")) return this.#noted(started, first, false)
     this.#opts.onRetry?.(call, "timed out")
-    return await this.#evaluateOnce(call, ctx, 2)
+    return this.#noted(started, await this.#evaluateOnce(call, ctx, 2), true)
+  }
+
+  /** E-026: the time an evaluation took, and whether it timed out at all, for the computer's health. The verdict is returned as it is. */
+  #noted(started: number, v: Verdict, timedOut: boolean): Verdict {
+    const now = Date.now()
+    this.#took = [...this.#took, now - started].slice(-100)
+    if (timedOut) this.#timeouts.push(now)
+    return v
+  }
+
+  /** E-026: the 90th percentile of the last evaluations' times, and how many timed out in the last hour. */
+  timings(now = Date.now()): { p90Ms?: number; timeouts: number } {
+    this.#timeouts = this.#timeouts.filter((t) => now - t < 3_600_000)
+    const sorted = [...this.#took].sort((a, b) => a - b)
+    const p90 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.ceil(0.9 * sorted.length) - 1)] : undefined
+    return { ...(p90 !== undefined ? { p90Ms: p90 } : {}), timeouts: this.#timeouts.length }
   }
 
   async #evaluateOnce(call: EvaluateCall, ctx: EvaluateCtx, factor: number): Promise<Verdict> {

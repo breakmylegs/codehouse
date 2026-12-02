@@ -445,6 +445,10 @@ function boardView() {
           el("span", { class: `state${c.online ? " on" : ""}`, text: c.online ? "Online" : "Offline" }),
           el("span", { class: "meta", text: parts.length ? `, ${parts.join(", ")}` : "" }),
           c.needsUpdate ? el("span", { class: "warn", text: ` ${c.needsUpdate === "cnw" ? "CNW needs updating" : "Codehouse needs updating"}` }) : null,
+          // E-026: how the computer is doing, and a warning when it is struggling (worked out by CNW from its numbers).
+          c.online && c.machine?.line ? el("br") : null,
+          c.online && c.machine?.line ? el("span", { class: "meta", text: c.machine.line }) : null,
+          c.online && c.machine?.warnings?.length ? el("span", { class: "warn", text: ` Struggling: ${c.machine.warnings.join(", ")}` }) : null,
           el("br"),
           el("span", { class: "meta", text: pairingText(c) }),
           ...pairingBadges(c),

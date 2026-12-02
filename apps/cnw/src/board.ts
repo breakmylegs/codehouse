@@ -79,6 +79,72 @@ export interface BoardRow {
   pairedAt?: string
   newer?: true
   staleSince?: number
+  /** E-026: how the computer is doing, numbers it sent, and CNW's own warnings from them. */
+  machine?: Machine
+}
+
+/** E-026: one computer's health on the board. Numbers only; the warnings are worked out here, never taken from it. */
+export interface Machine {
+  commitPercent?: number
+  memoryPoint?: number
+  physAvailMb?: number
+  physTotalMb?: number
+  power?: "battery" | "mains" | "unknown"
+  diskFreeMb?: number
+  approverP90Ms?: number
+  approverTimeouts?: number
+  suspended?: number
+  /** When the computer read them. */
+  at?: string
+  warnings: string[]
+  /** The line the board shows, worked out here. */
+  line?: string
+}
+
+/** A whole number in range, or nothing: anything else a computer sends is left out. */
+const count = (v: unknown, max: number): number | undefined =>
+  typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max ? Math.round(v) : undefined
+
+/** E-026: a computer's health.machine, kept to numbers, with what looks like trouble. */
+export function machineOf(v: unknown): Machine | undefined {
+  const m = obj(v)
+  if (!Object.keys(m).length) return undefined
+  const out: Machine = { warnings: [] }
+  const set = <K extends keyof Machine>(k: K, value: Machine[K] | undefined) => {
+    if (value !== undefined) out[k] = value
+  }
+  set("commitPercent", count(m.commitPercent, 1000))
+  set("memoryPoint", count(m.memoryPoint, 100))
+  set("physAvailMb", count(m.physAvailMb, 1e8))
+  set("physTotalMb", count(m.physTotalMb, 1e8))
+  set("power", m.power === "battery" || m.power === "mains" || m.power === "unknown" ? m.power : undefined)
+  set("diskFreeMb", count(m.diskFreeMb, 1e10))
+  set("approverP90Ms", count(m.approverP90Ms, 1e7))
+  set("approverTimeouts", count(m.approverTimeouts, 1e6))
+  set("suspended", count(m.suspended, 1e4))
+  const at = str(m.at, 40)
+  if (at && !Number.isNaN(Date.parse(at))) out.at = at
+  if (out.commitPercent !== undefined && out.commitPercent >= (out.memoryPoint ?? 90)) out.warnings.push(`memory ${out.commitPercent}% committed`)
+  if (out.physAvailMb !== undefined && out.physAvailMb < 1024) out.warnings.push(`${out.physAvailMb} MB of memory free`)
+  if (out.diskFreeMb !== undefined && out.diskFreeMb < 5 * 1024) out.warnings.push(`${(out.diskFreeMb / 1024).toFixed(1)} GB of disk free`)
+  if (out.approverTimeouts) out.warnings.push(`${out.approverTimeouts} rule ${out.approverTimeouts === 1 ? "check" : "checks"} timed out in the last hour`)
+  else if (out.approverP90Ms !== undefined && out.approverP90Ms >= 5_000) out.warnings.push(`rule checks taking ${Math.round(out.approverP90Ms / 1000)} s`)
+  const line = machineLine(out)
+  if (line) out.line = line
+  return out
+}
+
+/** E-026: the line the board shows for a computer's health. */
+export function machineLine(m: Machine): string {
+  const parts = [
+    m.physAvailMb !== undefined ? `${(m.physAvailMb / 1024).toFixed(1)} GB free${m.physTotalMb ? ` of ${Math.round(m.physTotalMb / 1024)}` : ""}` : "",
+    m.commitPercent !== undefined ? `${m.commitPercent}% committed` : "",
+    m.power === "battery" ? "on battery" : m.power === "mains" ? "on mains" : "",
+    m.diskFreeMb !== undefined ? `disk ${Math.round(m.diskFreeMb / 1024)} GB free` : "",
+    m.approverP90Ms !== undefined ? `rules in ${m.approverP90Ms < 1000 ? `${m.approverP90Ms} ms` : `${(m.approverP90Ms / 1000).toFixed(1)} s`}` : "",
+    m.suspended ? `${m.suspended} suspended` : "",
+  ]
+  return parts.filter(Boolean).join(", ")
 }
 
 /** O56: one session as the fleet view shows it, from the computer's own SessionInfo; anything unexpected left out. */
@@ -144,7 +210,7 @@ export function whatOf(tool: string, input: unknown): string {
 }
 
 /** A computer's GET /api/state, kept to what the board needs. Anything unexpected is left out, never trusted. */
-export function summarise(c: { id: string; label: string }, state: unknown, now = Date.now(), stallMs = STALL_MS): Pick<BoardRow, "sessions" | "waiting" | "fleet" | "kill" | "safeMode"> {
+export function summarise(c: { id: string; label: string }, state: unknown, now = Date.now(), stallMs = STALL_MS): Pick<BoardRow, "sessions" | "waiting" | "fleet" | "kill" | "safeMode" | "machine"> {
   const s = obj(state)
   const sessions = Array.isArray(s.sessions) ? s.sessions.map(obj) : []
   const pending = Array.isArray(s.pending) ? s.pending.map(obj) : []
@@ -175,6 +241,7 @@ export function summarise(c: { id: string; label: string }, state: unknown, now 
   }
   const kill = obj(health.killSwitch).engaged === true
   const safeMode = obj(health.safeMode).on === true
+  const machine = machineOf(health.machine)
   return {
     sessions: {
       total: sessions.filter((x) => x.state !== "ended").length,
@@ -189,6 +256,7 @@ export function summarise(c: { id: string; label: string }, state: unknown, now 
       .filter((x): x is FleetSession => x !== undefined),
     ...(kill ? { kill } : {}),
     ...(safeMode ? { safeMode } : {}),
+    ...(machine ? { machine } : {}),
   }
 }
 
