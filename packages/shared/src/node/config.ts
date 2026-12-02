@@ -258,6 +258,11 @@ function build(loose: boolean) {
     traceReceiver: z.object({ enabled: z.boolean().optional(), port: z.number().int().min(1024).max(65535).optional() }).passthrough().optional(),
     /** E-026: heavy checks in a Podman container (no network, project read-only). Off unless switched on. */
     containerRuns: z.object({ enabled: z.boolean().optional(), image: z.string().max(255).optional() }).passthrough().optional(),
+    /**
+     * E-016: a service status page (a Statuspage summary), asked by the Host only while a session's request is being
+     * retried, at most every two minutes. Off until switched on and named (owner, 9 Nov); it can only inform.
+     */
+    serviceStatus: z.object({ enabled: z.boolean().optional(), url: z.string().max(300).optional() }).passthrough().optional(),
     /** O36: the risk at or above which Rules-based Extreme approval waits for you, 1 to 101 (101: never). Absent: 80. */
     extremeRiskLimit: z.number().int().min(1).max(101).optional(),
     /** T-061: read-only forge connections through each forge's own command line. Off unless switched on. */

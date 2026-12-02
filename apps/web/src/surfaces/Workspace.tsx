@@ -79,6 +79,7 @@ import {
 } from "@gatehouse/shared/ws-protocol"
 import clsx from "clsx"
 import { EditDiff } from "../components/EditDiff"
+import { RetryBanner } from "../components/RetryBanner"
 import {
   createContext,
   isValidElement,
@@ -1478,6 +1479,7 @@ function SessionPane({
             >
               <RecapCard sessionId={session.id} />
               <SideAnswerCard sessionId={session.id} />
+              <RetryBanner retry={transcript.retry} />
               {finding ? (
                 <FindBar
                   query={findQuery}

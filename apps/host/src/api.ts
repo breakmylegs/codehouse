@@ -21,6 +21,7 @@ import { findAgents, findRuntimes } from "./welcome.js"
 import { listDistros } from "./wsl-projects.js"
 import { checkActions, repoActions } from "./project-actions.js"
 import { checkWorktreeSetup } from "./worktree-setup.js"
+import { statusChecker } from "./service-status.js"
 import { contextReport, projectBlocks } from "./context-efficiency.js"
 import { staleInstructions } from "./stale-instructions.js"
 import { glossary } from "./glossary.js"
@@ -227,6 +228,8 @@ export interface AdminContext {
   cnw?: CnwService
   /** E-012: a worktree's teardown from its project's setting, run first when it is removed; what happened, or none. */
   worktreeTeardown?: (rec: import("./worktrees.js").WorktreeRecord) => Promise<string | undefined>
+  /** E-016: how the service status page is fetched (tests give their own). */
+  statusFetch?: typeof fetch
   /** E-003: your rules kept in step with your other computers, through Neighbourhood Watch. */
   sync?: SyncService
   /** O42: each session's ten-minute summaries. */
@@ -938,6 +941,9 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
     const wt = ctx.worktrees?.records().find((w) => path.resolve(w.path).toLowerCase() === path.resolve(TestLocks.rootOf(cwd)).toLowerCase())
     return path.basename(wt ? wt.repo : TestLocks.rootOf(cwd))
   }
+  // E-016: the service status page, asked only while the window shows a retry; it informs and decides nothing.
+  const serviceStatus = statusChecker(ctx.statusFetch ? { fetch: ctx.statusFetch } : {})
+  app.get("/api/service-status", async () => serviceStatus(ctx.config().serviceStatus))
   app.get("/api/worktree-setup", async (req, reply) => {
     const project = setupProject(String((req.query as { session?: string }).session ?? ""))
     if (!project) return reply.code(404).send({ error: "That session is not running." })
