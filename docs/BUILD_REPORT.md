@@ -2517,6 +2517,11 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-023 Reorder held messages (feat/e19-cache-insight)
+
+- Enhancements rank 23. ADR 0059. Move up and Move down on each message T-039 holds, kept in the window's storage; the first goes next. Buttons only, no dragging (for the owner to confirm).
+- Tests: `apps/web/test/held.test.tsx`.
+
 ### E-022 Follow the agent (feat/e19-cache-insight)
 
 - Enhancements rank 22. ADR 0058. No dependency added.
