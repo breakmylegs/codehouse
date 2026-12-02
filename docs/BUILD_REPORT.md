@@ -2517,6 +2517,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-021 Rules that silently do nothing (feat/e19-cache-insight)
+
+- Enhancements rank 21. ADR 0057. No dependency added.
+- `packages/policy/src/lint.ts` (`lintPolicy`, `covers`), `GET /api/policy/lint`, the Policy page's Rules tab (`PolicyLint.tsx`, checked again whenever the live rules change): rules that never decide anything (a stronger list covers them), overridden by your organisation's or a shared pack's rule, never the one named in their own list, and allow rules you wrote unused for 90 days. Conservative: conditions compared by equal values, commands and globs as text. Codehouse's own rules pass.
+- **For the owner to confirm**: unused deny and ask rules never listed; overlays and remembered choices not checked yet.
+- Tests: `packages/policy/test/lint.test.ts` (lint.ts at 98% of lines), `apps/web/test/policy-lint.test.tsx`.
+
 ### E-020 A predicted merge conflict shown file by file (feat/e19-cache-insight)
 
 - Enhancements rank 20. ADR 0056. No dependency added.
