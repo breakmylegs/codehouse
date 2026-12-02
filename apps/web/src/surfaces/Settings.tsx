@@ -125,6 +125,7 @@ interface Config {
   titleByClaude?: boolean
   forges?: { github?: boolean }
   containerRuns?: { enabled?: boolean; image?: string }
+  serviceStatus?: { enabled?: boolean; url?: string }
   titleInstructions?: string
   chatHandoff?: { target?: "edge" | "browser" | "app"; edgeProfile?: string; appLink?: boolean }
 }
@@ -286,6 +287,9 @@ interface Values {
   /** E-026: heavy checks in a Podman container. */
   containers: boolean
   containerImage: string
+  /** E-016: a service status page, asked while a session's request is being retried. */
+  statusOn: boolean
+  statusUrl: string
   titleInstr: string
   /** Open in Claude (CH-06). */
   handoff: "edge" | "browser" | "app"
@@ -426,6 +430,8 @@ export function valuesOf(d: SettingsData): Values {
     github: c.forges?.github === true,
     containers: c.containerRuns?.enabled === true,
     containerImage: c.containerRuns?.image ?? "",
+    statusOn: c.serviceStatus?.enabled === true,
+    statusUrl: c.serviceStatus?.url ?? "",
     titleInstr: c.titleInstructions ?? "",
     handoff: c.chatHandoff?.target ?? "edge",
     edgeProfile: c.chatHandoff?.edgeProfile ?? "Default",
@@ -504,6 +510,14 @@ export function bodyOf(d: SettingsData, v: Values): Record<string, unknown> {
     const runs = { ...rest, ...(v.containers ? { enabled: true } : {}), ...(v.containerImage.trim() ? { image: v.containerImage.trim() } : {}) }
     if (Object.keys(runs).length) body.containerRuns = runs
     else delete body.containerRuns
+  }
+  // E-016: anything else kept in serviceStatus by a newer version stays.
+  {
+    const { enabled: _e, url: _u, ...rest } = (d.saved.serviceStatus as Record<string, unknown> | undefined) ?? {}
+    const url = v.statusUrl.trim()
+    const st = { ...rest, ...(v.statusOn ? { enabled: true } : {}), ...(url ? { url } : {}) }
+    if (Object.keys(st).length) body.serviceStatus = st
+    else delete body.serviceStatus
   }
   if (v.titles) delete body.titleByClaude
   else body.titleByClaude = false
@@ -824,6 +838,8 @@ export const DEFAULT_VALUES: Values = {
   github: false,
   containers: false,
   containerImage: "",
+  statusOn: false,
+  statusUrl: "",
   titleInstr: "",
   handoff: "edge",
   edgeProfile: "Default",
@@ -2487,6 +2503,27 @@ export function Settings() {
                 Off until you switch it on, and only when Podman is on this computer (Doctor says whether it is). Held-out
                 checks, mutation runs and a breaker's tests then run with no network, the project read-only and a scratch
                 folder of their own. Each command is still judged by your rules first.
+              </p>
+            </Group>
+
+            <Group section="connectors" title="Service status" gap="gap-2" changed={differs(v, ["statusOn", "statusUrl"])}>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={v.statusOn} onChange={(e) => change({ statusOn: e.target.checked }, "Service status")} />
+                Ask a status page while a session's request is being retried
+              </label>
+              <label className="grid gap-1">
+                <span className="text-xs text-mut">Status page address (a Statuspage summary, https)</span>
+                <input
+                  className="field mono"
+                  value={v.statusUrl}
+                  placeholder="https://status.example.com/api/v2/status.json"
+                  onChange={(e) => change({ statusUrl: e.target.value }, "Service status")}
+                />
+              </label>
+              <p className="m-0 text-xs text-mut">
+                Off until you switch it on and name the page. Asked only while a session shows that Claude Code is
+                trying a request again, at most once every two minutes, and nothing about you or your work is sent. What
+                it says is shown beside the retry; it never changes a decision.
               </p>
             </Group>
 

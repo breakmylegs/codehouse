@@ -320,3 +320,7 @@ Neither decides anything (no permissionDecision), so invariant 2 is unchanged. C
 ## Prompt suggestions (T-020, 17 Nov)
 
 - `Options.promptSuggestions: true` (sdk.d.ts) makes Claude Code send a `prompt_suggestion` message (`SDKPromptSuggestionMessage`: `suggestion`, `uuid`, `session_id`) after each turn's `result`, at most one a turn, from the turn's own prompt cache. It is suppressed on the first turn, after API errors, in Plan mode, near the plan limit and by `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`. The session's pump reads the stream past `result` already, so it reaches the window as any message does. Codehouse only shows it in the empty prompt box, where Tab fills it in; it is never sent by itself. Off in Settings, Sessions (`promptSuggestions: false`).
+
+## Retries (E-016, 2 Dec, sdk.d.ts SDKAPIRetryMessage)
+
+- When a request fails with a retryable error, Claude Code sends a system message, subtype `api_retry` (`SDKAPIRetryMessage`): `attempt`, `max_retries`, `retry_delay_ms`, `error_status` (null for a connection error with no HTTP answer), `error` (`SDKAssistantMessageError`: `overloaded`, `rate_limit`, `server_error` and others), and `no_response` (`waited_ms`, `retry_wait_ms`) when no headers came within the first-byte window, a cause with its own cap of normally one retry. The pump already passes every message to the window, which shows the retry until the session's next message of another kind. Read from the types; not yet seen in a live session.

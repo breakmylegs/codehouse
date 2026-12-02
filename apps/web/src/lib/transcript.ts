@@ -2,6 +2,7 @@
  * Turns the SDK's message stream into a flat list of things to show. The SDK shapes are only read
  * defensively: anything unexpected becomes a plain "system" line rather than an exception.
  */
+import { retryOf, type Retry } from "./retry"
 /**
  * A picture to show: one you attached, or one a tool gave back (a page Claude captured, a picture it read). One you
  * attached comes back after a restart by its place in the session folder, shown through the folder's preview address.
@@ -171,6 +172,8 @@ export interface Transcript {
   pickup?: boolean
   /** The id (uuid) of the newest message of the conversation seen, for Retry and Edit. */
   lastUuid?: string
+  /** E-016: Claude Code is trying a request again, until the session's next message. */
+  retry?: Retry
 }
 
 export const MAX_ITEMS = 3000
@@ -346,6 +349,12 @@ function push(t: Transcript, add: Item[], todos?: Todo[], at: number = Date.now(
 export function reduce(t: Transcript, message: unknown): Transcript {
   const m = obj(message)
   const type = str(m.type)
+  // E-016: a request being tried again shows until the session's next message of any other kind.
+  if (type === "system" && str(m.subtype) === "api_retry") return { ...t, retry: retryOf(m) }
+  if (t.retry && type !== "system") {
+    const { retry: _gone, ...rest } = t
+    t = rest
+  }
   // The conversation's own messages carry an id; the newest is where a Retry or Edit after it would carry on from.
   if ((type === "assistant" || type === "user") && str(m.uuid)) t = { ...t, lastUuid: str(m.uuid) }
   const sub = typeof m.parent_tool_use_id === "string" ? m.parent_tool_use_id : undefined

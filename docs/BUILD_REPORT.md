@@ -2517,6 +2517,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-016 A request being retried, and the service status page (feat/e12-worktree-setup)
+
+- Enhancements rank 16. ADR 0052, threat model T188. No dependency added. The SDK message is recorded in sdk-notes ("Retries").
+- `apps/web/src/lib/retry.ts` and `RetryBanner.tsx`: from the SDK's `api_retry` message until the session's next message of another kind, why and when the next try is, counting down.
+- `apps/host/src/service-status.ts`, `GET /api/service-status`, settings key `serviceStatus` (added; older copies keep it unused): a status page connector, off until switched on and named, asked only while a retry shows, at most every two minutes; https only, no credentials, no redirects, 64 KB, five seconds. It only informs.
+- **For the owner to confirm**: no address suggested; the banner on the desktop only.
+- Tests: `apps/host/test/service-status.test.ts`, `apps/web/test/retry.test.tsx`.
+
 ### E-015 An edit request drawn as the change it makes on the phone (feat/e12-worktree-setup)
 
 - Enhancements rank 15. ADR 0051. No dependency added: E-013's code moved to `packages/shared/src/word-diff.ts` (shared already depended on `diff`), exported through `@gatehouse/shared/highlight`, which the window and the phone already import, so no package or tsconfig entry changed.
