@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process"
 import { readAdrs } from "./adr.js"
 import { readNote, type LineageNote } from "./lineage.js"
+import { readTrace, TRACE_REF } from "./agent-trace.js"
 import { withoutCredentials } from "./codehouse-action.js"
 
 /**
@@ -16,6 +17,8 @@ export interface Why {
   /** The line is not committed yet. */
   uncommitted?: boolean
   note?: LineageNote
+  /** E-029: what the commit's Agent Trace record says of this line. */
+  trace?: { type: "ai" | "unknown"; model?: string }
   adrs: Array<{ file: string; title: string; status: string; because: "same session" | "names the commit" | "covers the file" }>
   /** Each with what it cites. */
   answer: Array<{ text: string; cites: string }>
@@ -54,6 +57,20 @@ export async function whyLine(root: string, rel: string, line: number): Promise<
     out.answer.push({ text: `It was made in Codehouse session ${note.session}; the decisions behind it are in that session's audit, from record ${note.auditSeq}.`, cites: `refs/notes/codehouse on ${out.commit.short}` })
     if (note.evidence) out.answer.push({ text: `Its evidence pack is ${note.evidence.slice(0, 12)}.`, cites: `evidence ${note.evidence}` })
   } else out.answer.push({ text: "It carries no Codehouse note, so it was made outside Codehouse or before commits were noted.", cites: `commit ${sha}` })
+
+  // E-029: the commit's Agent Trace record, for the line as it was in that commit (blame's original line number).
+  const orig = Number(/^[0-9a-f]{40,64} (\d+) /.exec(porcelain)?.[1])
+  const trace = await readTrace(root, sha)
+  const said = trace?.files
+    .find((f) => f.path === rel)
+    ?.conversations.find((c) => c.ranges.some((r) => orig >= r.start_line && orig <= r.end_line))?.contributor
+  if (said) {
+    out.trace = { type: said.type, ...(said.model_id ? { model: said.model_id } : {}) }
+    out.answer.push({
+      text: said.type === "ai" ? `Its Agent Trace record says an agent session wrote this line${said.model_id ? ` (${said.model_id})` : ""}.` : "Its Agent Trace record has this line in the commit, but not who wrote it.",
+      cites: `refs/notes/${TRACE_REF} on ${out.commit.short}`,
+    })
+  }
 
   // An ADR that names the commit, by its short hash (the full one contains it).
   const grep = await git(root, ["grep", "-l", "-i", "-e", sha.slice(0, 7), "--", "docs/adr"]).catch(() => "")

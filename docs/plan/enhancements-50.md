@@ -9,6 +9,7 @@ Built in rank order; each with tests, break checks and an ADR, and a threat-mode
 - Rank 1, deferred-execution guard: built (ADR 0036, T181).
 - Rank 3, settings kept in step between the PC and the Mac: your rules built, through CNW, end to end encrypted (ADR 0040, T183); remembered choices, prompts, launch profiles and appearance not yet.
 - Rank 5, plan notes and revision diff: built (ADR 0039).
+- Rank 29, line-level AI attribution (Agent Trace): built (ADR 0065), git notes and Why is line N; no gutter marks yet.
 - Rank 28, turn waterfall: built (ADR 0064), in the session's menu, for turns seen live.
 - Rank 27, model and effort advisor: built (ADR 0063), in the start form; learns from sessions from now on.
 - Rank 26, each computer's health on the CNW board: built (ADR 0062, T191), numbers only, words by CNW.
