@@ -35,3 +35,6 @@ export function splitByHighlights(command: string, segments: readonly string[]):
   if (at < command.length) parts.push({ text: command.slice(at), hit: false })
   return parts.length ? parts : [{ text: command, hit: false }]
 }
+
+// E-013 and E-015: the words that changed and lines that moved in a diff, for the window and the phone alike.
+export * from "./word-diff.js"
