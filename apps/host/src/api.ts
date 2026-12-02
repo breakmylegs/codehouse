@@ -22,6 +22,7 @@ import { listDistros } from "./wsl-projects.js"
 import { checkActions, repoActions } from "./project-actions.js"
 import { checkWorktreeSetup } from "./worktree-setup.js"
 import { statusChecker } from "./service-status.js"
+import { resolvePrompt, threeWay } from "./conflict-views.js"
 import { contextReport, projectBlocks } from "./context-efficiency.js"
 import { staleInstructions } from "./stale-instructions.js"
 import { glossary } from "./glossary.js"
@@ -228,6 +229,8 @@ export interface AdminContext {
   cnw?: CnwService
   /** E-012: a worktree's teardown from its project's setting, run first when it is removed; what happened, or none. */
   worktreeTeardown?: (rec: import("./worktrees.js").WorktreeRecord) => Promise<string | undefined>
+  /** E-020: the merge conflicts predicted for a running session's worktree (E-051); undefined when it is not running. */
+  sessionConflicts?: (id: string) => import("./conflict-check.js").Conflict[] | undefined
   /** E-019: a running session's prompt cache report, priced from the price sheet. */
   sessionCache?: (id: string) => import("./cache-insight.js").CacheReport | undefined
   /** E-016: how the service status page is fetched (tests give their own). */
@@ -1042,6 +1045,22 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
   })
 
   // T-113: the ports a session's processes listen on, for its browser panel.
+  // E-020: the conflicts predicted for the session's worktree, and each file's three versions, read from git's objects.
+  app.get("/api/session/conflicts", async (req, reply) => {
+    const id = String((req.query as { session?: string }).session ?? "")
+    const list = ctx.sessionConflicts?.(id)
+    if (!list) return reply.code(404).send({ error: "That session is not running." })
+    return { conflicts: list.map((c) => ({ branch: c.branch, with: c.with, files: c.files, prompt: resolvePrompt(c) })) }
+  })
+  app.get("/api/session/conflict-file", async (req, reply) => {
+    const q = req.query as { session?: string; branch?: string; with?: string; file?: string }
+    const list = ctx.sessionConflicts?.(String(q.session ?? ""))
+    if (!list) return reply.code(404).send({ error: "That session is not running." })
+    const c = list.find((x) => x.branch === q.branch && x.with === q.with)
+    if (!c) return reply.code(404).send({ error: "That conflict is no longer predicted." })
+    const r = await threeWay(c, String(q.file ?? ""))
+    return "error" in r ? reply.code(422).send(r) : r
+  })
   // E-019: how much of the session's input the prompt cache served, and the turns that broke it.
   app.get("/api/session/cache", async (req, reply) => {
     const id = String((req.query as { session?: string }).session ?? "")

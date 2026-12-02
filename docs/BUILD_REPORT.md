@@ -2545,6 +2545,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-020 A predicted merge conflict shown file by file (feat/e19-cache-insight)
+
+- Enhancements rank 20. ADR 0056. No dependency added.
+- `apps/host/src/conflict-views.ts`, `GET /api/session/conflicts` and `/api/session/conflict-file`, the session's menu, Merge conflicts (`ConflictPanel.tsx`): E-051's conflicts for the session's worktree; each file as what this branch and the other changed since their merge base, read from git's objects only; Ask this session to resolve puts the request (merge, resolve, test, do not commit) in the prompt box for you to send.
+- **For the owner to confirm**: two diffs from the base, not three columns; the request is never sent by itself; a merge already stopped in a working tree is not read here yet.
+- Tests: `apps/host/test/conflict-views.test.ts`, `apps/web/test/conflict-panel.test.tsx`.
+
 ### E-019 How much the prompt cache served, and what broke it (feat/e19-cache-insight)
 
 - Enhancements rank 19. ADR 0055. No dependency added.

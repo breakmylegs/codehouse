@@ -2159,6 +2159,11 @@ export function createHost(opts: HostOptions = {}): Host {
       sessionPorts: (id) => sessionPorts(manager.get(id)?.rootPid),
       // E-019: the session's prompt cache, priced from your price sheet where it has the model's cache rates.
       sessionCache: (id) => manager.get(id)?.cacheReport(config.modelPricing),
+      // E-020: the conflicts E-051 last found for the worktree this session works in.
+      sessionConflicts: (id) => {
+        const cwd = manager.get(id)?.info().cwd
+        return cwd ? conflictWatch.conflicts.filter((c) => c.paths.some((p) => sameFolder(p, cwd))) : undefined
+      },
       pageShot: async (url) => {
         await governor.admit("page look", {})
         return await lookAtPage(url, { edge: () => findEdge(), redact: (t) => redactString(t, { terms: config.redactTerms }) })
