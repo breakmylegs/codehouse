@@ -2462,6 +2462,12 @@ function PausedLine({
           <strong>Paused.</strong> Nothing was heard from you within this session's dead-man timer, so
           Max approval stopped it. Start it again when you are back.
         </span>
+      ) : paused.reason === "tripwire" ? (
+        // E-018: a planted decoy credential was touched.
+        <span>
+          <strong>Paused.</strong> This session touched a decoy credential Codehouse planted, which nothing legitimate
+          uses, so the call was denied. Look at what it did and what it read before you start it again.
+        </span>
       ) : paused.reason === "storm" ? (
         // E-017: the storm brake: many requests to you in a short time.
         <span>

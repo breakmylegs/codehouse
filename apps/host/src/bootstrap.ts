@@ -1,5 +1,6 @@
 import { portHolder, windowsSnapshot } from "./session-procs.js"
 import { SecretHolds } from "./secret-holds.js"
+import { Honeytokens } from "./honeytokens.js"
 import { devDriveCheck, readDevDrive } from "./devdrive.js"
 import { containerCheck, containerFor, findPodman } from "./container-runs.js"
 import { IacPlans } from "./iac-plans.js"
@@ -699,9 +700,12 @@ export function createHost(opts: HostOptions = {}): Host {
   })
   // O59: what secret-in-commit last held in each repository, and a finding you allowed once (never the value).
   const secretHolds = new SecretHolds()
+  // E-018: the decoy credentials planted in projects, kept in the data folder, never the repository.
+  const honeytokens = new Honeytokens({ file: path.join(gatehouseDataDir(env), "honeytokens.json"), log })
   const deps: SessionDeps = {
     egress: egressProxy,
     secretHolds,
+    honeytokens,
     debugger: debuggerSvc,
     governor,
     defaultResources: () => (power.onBattery ? "low" : undefined),
@@ -1674,6 +1678,11 @@ export function createHost(opts: HostOptions = {}): Host {
       const body = "It kept repeating the same thing after it was told, so Codehouse stopped the turn. Look at it on the desktop."
       void phone.notify("notify", { title: "Stopped: going round in circles", body, project }).catch(() => undefined)
       void ntfy.note("stopped, repeating itself", body, project)
+    } else if (type === "tripwire_tripped") {
+      // E-018: a planted decoy was touched: the phone and push channels are told, without the value or the call.
+      const body = "It touched a decoy credential Codehouse planted, which nothing legitimate uses, so Codehouse denied the call and paused it. Look at it on the desktop."
+      void phone.notify("notify", { title: "Paused: a tripwire was touched", body, project }).catch(() => undefined)
+      void ntfy.note("paused, tripwire touched", body, project)
     } else if (type === "storm_paused") {
       // E-017: the storm brake paused a session: the phone and push channels are told, a count only.
       const body = `It sent you ${typeof data.count === "number" ? data.count : "many"} requests in a short time, so Codehouse paused it at the end of its turn. Look at them on the desktop, then start it again.`
