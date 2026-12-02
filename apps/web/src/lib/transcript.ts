@@ -44,6 +44,8 @@ export type Item =
         images?: Picture[]
         /** A web search's results, from the message's tool_use_result (W1-10). */
         found?: Array<{ title: string; url: string }>
+        /** E-028: when the result came back (ms), for the turn's timings; absent for history read back. */
+        doneAt?: number
       }
       subagent?: string
     }
@@ -439,6 +441,7 @@ export function reduce(t: Transcript, message: unknown): Transcript {
           isError: b.is_error === true,
           ...(images.length ? { images } : {}),
           ...(found.length ? { found } : {}),
+          doneAt: Date.now(),
         },
       }
       changed = true
