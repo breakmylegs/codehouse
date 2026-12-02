@@ -26,6 +26,7 @@ import { resolvePrompt, threeWay } from "./conflict-views.js"
 import { branchState, refreshBranch } from "./branch-current.js"
 import { runGit as gitRun } from "./conflict-check.js"
 import { projectCommand } from "./claims.js"
+import { advise, samplesFrom } from "./advisor.js"
 import { contextReport, projectBlocks } from "./context-efficiency.js"
 import { staleInstructions } from "./stale-instructions.js"
 import { glossary } from "./glossary.js"
@@ -2770,6 +2771,15 @@ function registerInsightRoutes(app: FastifyInstance, ctx: AdminContext): void {
     return { root: path.basename(root), ...contextReport(projectBlocks(root), sessionRecords(ctx.auditDir, id), recent), stale }
   })
 
+  // E-027: a model and effort suggested from this project's last 90 days, advice only.
+  app.get("/api/insights/advice", async (req, reply) => {
+    if (!ctx.usage) return bad(reply, 501, "Usage is not available here.")
+    const project = String((req.query as { project?: string }).project ?? "").slice(0, 120)
+    if (!project) return bad(reply, 400, "Say which project.")
+    const to = Date.now()
+    const report = applyPricing(ctx.usage.report(localDay(new Date(to - 89 * DAY)), localDay(new Date(to))), ctx.config().modelPricing)
+    return advise(samplesFrom(report, recordsSince(ctx.auditDir, to - 90 * DAY)), project)
+  })
   // D-076 and D-100: cost per accepted change, rework included, and estimates from that history.
   app.get("/api/insights/outcomes", async (req, reply) => {
     if (!ctx.usage) return bad(reply, 501, "Usage is not available here.")

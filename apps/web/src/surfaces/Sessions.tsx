@@ -1,4 +1,5 @@
 import { MemoryCard } from "../components/MemoryCard"
+import { ModelAdvice } from "../components/ModelAdvice"
 import { InstructionsReview } from "../components/InstructionsReview"
 import { WslFolders } from "../components/WslFolders"
 import { runModels, runsStarted } from "../lib/runs"
@@ -407,6 +408,17 @@ export function Sessions() {
             />
           )}
         </div>
+        {/* E-027: a model and effort suggested from your history in this project; advice only. */}
+        {fresh ? null : (
+          <ModelAdvice
+            cwd={cwd}
+            models={models.map((m) => m.id)}
+            onUse={(m, e) => {
+              setModel(m)
+              setEffort(e as EffortId | "")
+            }}
+          />
+        )}
         {fresh ? (
           <div className="grid gap-2">
             <label className="grid gap-1">
