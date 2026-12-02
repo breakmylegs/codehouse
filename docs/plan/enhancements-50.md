@@ -9,6 +9,7 @@ Built in rank order; each with tests, break checks and an ADR, and a threat-mode
 - Rank 1, deferred-execution guard: built (ADR 0036, T181).
 - Rank 3, settings kept in step between the PC and the Mac: your rules built, through CNW, end to end encrypted (ADR 0040, T183); remembered choices, prompts, launch profiles and appearance not yet.
 - Rank 5, plan notes and revision diff: built (ADR 0039).
+- Rank 22, follow the agent: built (ADR 0058), in the session's menu.
 - Rank 21, policy lint: built (ADR 0057), on the Policy page's Rules tab; overlays and remembered choices not checked yet.
 - Rank 20, assisted merge-conflict resolution: built (ADR 0056), from E-051's prediction; a merge already stopped is not read yet.
 - Rank 19, prompt-cache efficiency: built (ADR 0055), per session in its menu; not kept over a restart.

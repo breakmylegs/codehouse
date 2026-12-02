@@ -2517,6 +2517,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-022 Follow the agent (feat/e19-cache-insight)
+
+- Enhancements rank 22. ADR 0058. No dependency added.
+- `apps/web/src/lib/follow.ts` and the session's menu, Follow the agent: while on, each file Claude reads or edits opens in the viewer as it happens (a read at its line), inside the session's folder only, from the next call on.
+- **For the owner to confirm**: per pane and not saved; an edit opens at the top of the file.
+- Tests: `apps/web/test/follow-agent.test.tsx`.
+
 ### E-021 Rules that silently do nothing (feat/e19-cache-insight)
 
 - Enhancements rank 21. ADR 0057. No dependency added.

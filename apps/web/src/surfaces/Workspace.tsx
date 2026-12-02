@@ -46,6 +46,7 @@ import { ReadinessPanel } from "../components/ReadinessPanel"
 import { EffortPanel } from "../components/EffortPanel"
 import { CachePanel } from "../components/CachePanel"
 import { ConflictPanel } from "../components/ConflictPanel"
+import { followTarget } from "../lib/follow"
 import { AiRegisterPanel } from "../components/AiRegisterPanel"
 import { NoticesPanel } from "../components/NoticesPanel"
 import { RetentionPanel } from "../components/RetentionPanel"
@@ -459,6 +460,19 @@ function SessionPane({
   )
   const session = selected ? sessions[selected] : undefined
   const [opened, setOpened] = useState<Opened>()
+  // E-022: Follow the agent: each file Claude reads or edits opens in the viewer as it happens, inside the folder only.
+  const [follow, setFollow] = useState(false)
+  const followed = useRef<string | undefined>(undefined)
+  const lastTool = useMemo(
+    () => transcript.items.findLast((i): i is Extract<Item, { kind: "tool" }> => i.kind === "tool"),
+    [transcript.items],
+  )
+  useEffect(() => {
+    if (!follow || !session || !lastTool || lastTool.id === followed.current) return
+    followed.current = lastTool.id
+    const t = followTarget(lastTool, session.cwd)
+    if (t) setOpened({ kind: "file", rel: t.rel, ...(t.line ? { line: t.line } : {}) })
+  }, [follow, lastTool, session])
   const [side, setSide] = useState<Side | null>(null)
   const barFolded = useStore((s) => s.barFolded)
   const setBarFolded = useStore((s) => s.setBarFolded)
@@ -877,6 +891,15 @@ function SessionPane({
     { label: "Effort and billing...", onSelect: () => setEffortOpen(true) },
     { label: "Prompt cache...", onSelect: () => setCacheOpen(true) },
     { label: "Merge conflicts...", onSelect: () => setConflictsOpen(true) },
+    {
+      label: "Follow the agent",
+      checked: follow,
+      onSelect: () => {
+        // From the next file on: turning it on does not jump back to one already read.
+        followed.current = lastTool?.id
+        setFollow((f) => !f)
+      },
+    },
     { label: "Status line...", onSelect: () => setStatusOpen(true) },
     { label: "Background tasks...", onSelect: () => setTasksOpen(true) },
     ...(chat ? [] : [{ label: "Agents...", onSelect: () => setAgentsOpen(true) }]),
@@ -1616,7 +1639,7 @@ function SessionPane({
         </DetailView.Provider>
         {opened ? (
           <Viewer
-            key={opened.kind === "file" ? opened.rel : "browser"}
+            key={opened.kind === "file" ? `${opened.rel}:${opened.line ?? ""}` : "browser"}
             sessionId={session.id}
             opened={opened}
             onClose={() => setOpened(undefined)}
