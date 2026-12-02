@@ -532,3 +532,15 @@ describe("a plan edited before it is approved", () => {
     )
   })
 })
+
+describe("E-013: an edit request shows the change it makes", () => {
+  it("shows the Edit as a diff with the changed word marked, and a command shows none", () => {
+    const input = { file_path: "C:\\dev\\atlas\\src\\a.ts", old_string: "const port = 8080", new_string: "const port = 9090" }
+    render(<ApprovalCard view={view({ toolName: "Edit", input }, { rawInput: input })} />)
+    const change = screen.getByLabelText("The change")
+    expect([...change.querySelectorAll("mark.diff-word")].map((m) => m.textContent)).toEqual(["8080", "9090"])
+    cleanup()
+    render(<ApprovalCard view={view()} />)
+    expect(screen.queryByLabelText("The change")).toBeNull()
+  })
+})

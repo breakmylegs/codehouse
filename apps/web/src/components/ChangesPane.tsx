@@ -4,6 +4,8 @@ import { toast } from "sonner"
 import { clock } from "../lib/format"
 import { structuredPatch } from "diff"
 import { DiffView } from "./CodeViews"
+import { DiffLineText } from "./DiffLineText"
+import { patchLines } from "../lib/wordDiff"
 import { MoreLines, shownLines } from "./MoreLines"
 import { REVIEW_PROMPT } from "./ReviewCard"
 import { askForGuide } from "./ReviewGuide"
@@ -1066,7 +1068,7 @@ function DiffText({ text }: { text: string }) {
         No text to show.
       </p>
     )
-  const lines = text.split("\n").filter((l) => !/^(diff --git|index |--- |\+\+\+ )/.test(l))
+  const lines = patchLines(text)
   return (
     <pre className="m-0 max-h-80 overflow-auto border-t border-line bg-s2 py-1 text-[12px] leading-[1.5]">
       {shownLines(lines, all).map((l, i) => (
@@ -1074,12 +1076,20 @@ function DiffText({ text }: { text: string }) {
           key={i}
           className={clsx(
             "mono whitespace-pre-wrap px-2.5 [overflow-wrap:anywhere]",
-            l.startsWith("+") && "bg-hi",
-            l.startsWith("-") && "text-sev",
-            l.startsWith("@@") && "text-mut",
+            l.kind === "added" && "bg-hi",
+            l.kind === "removed" && "text-sev",
+            l.head && "text-mut",
           )}
         >
-          {l || " "}
+          {l.head ? (
+            l.text || " "
+          ) : (
+            <>
+              {l.kind === "added" ? "+" : l.kind === "removed" ? "-" : l.mark}
+              <DiffLineText line={l} />
+              {l.text ? null : " "}
+            </>
+          )}
         </div>
       ))}
       <MoreLines total={lines.length} all={all} onShow={() => setAll(true)} />

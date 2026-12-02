@@ -78,7 +78,7 @@ import {
   type SessionInfo,
 } from "@gatehouse/shared/ws-protocol"
 import clsx from "clsx"
-import { diffLines } from "diff"
+import { EditDiff } from "../components/EditDiff"
 import {
   createContext,
   isValidElement,
@@ -153,7 +153,6 @@ import { StartProgress } from "./Sessions"
 import { modelLabel, useModels } from "../lib/models"
 import { SessionCode } from "../components/SessionCode"
 import { Menu, type MenuItem } from "../components/Menu"
-import { MoreLines, shownLines } from "../components/MoreLines"
 import { parseFindings, REVIEW_FENCE, ReviewCard, ReviewSession } from "../components/ReviewCard"
 import { GUIDE_FENCE, GuideCard, parseGuide } from "../components/ReviewGuide"
 import { Walkthrough } from "../components/Walkthrough"
@@ -4230,7 +4229,7 @@ function ToolCard({ item }: { item: Extract<Item, { kind: "tool" }> }) {
           </div>
         ) : edit ? (
           <div className="copyable">
-            <DiffView oldText={s("old_string") as string} newText={s("new_string") as string} />
+            <EditDiff oldText={s("old_string") as string} newText={s("new_string") as string} />
             <CopyButton
               text={s("new_string") as string}
               what="the new text"
@@ -4289,43 +4288,6 @@ function ToolCard({ item }: { item: Extract<Item, { kind: "tool" }> }) {
   )
 }
 
-/** Line diff with +/- markers as well as colour, so it reads in any theme and without colour. */
-function DiffView({ oldText, newText }: { oldText: string; newText: string }) {
-  const [all, setAll] = useState(false)
-  const lines = useMemo(
-    () =>
-      diffLines(oldText, newText).flatMap((p, i) =>
-        p.value
-          .replace(/\n$/, "")
-          .split("\n")
-          .map((line, j) => ({ key: `${i}-${j}`, line, added: p.added, removed: p.removed })),
-      ),
-    [oldText, newText],
-  )
-  return (
-    <pre className="cmd max-h-96 overflow-auto !p-0" aria-label="Changes">
-      {shownLines(lines, all).map((l) => (
-        <div
-          key={l.key}
-          className={clsx(
-            "px-3",
-            l.added && "bg-hi font-semibold",
-            l.removed && "text-sev line-through decoration-1",
-          )}
-        >
-          <span aria-hidden="true" className="mr-2 inline-block w-3 select-none">
-            {l.added ? "+" : l.removed ? "-" : " "}
-          </span>
-          <span className="sr-only">
-            {l.added ? "Added: " : l.removed ? "Removed: " : "Unchanged: "}
-          </span>
-          {l.line}
-        </div>
-      ))}
-      <MoreLines total={lines.length} all={all} onShow={() => setAll(true)} />
-    </pre>
-  )
-}
 
 /** An artifact Claude saved, in the reply where it was made: its title and kind, and Open beside the chat. */
 function ArtifactCard({

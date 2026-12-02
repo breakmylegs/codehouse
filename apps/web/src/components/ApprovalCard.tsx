@@ -10,6 +10,8 @@ import { keyLabel, onMac } from "../lib/platform-mac" // Mac fork
 import { useNow } from "../lib/useNow"
 import { send, useStore } from "../store"
 import { CopyButton } from "./CopyButton"
+import { EditDiff } from "./EditDiff"
+import { editPairs } from "../lib/wordDiff"
 import { ExplainDecision } from "./ExplainDecision"
 import { useAllowChord } from "../lib/allow-chord"
 import { useLoadPreset } from "../lib/appearance"
@@ -118,6 +120,7 @@ export function ApprovalCard({ view }: { view: PendingView }) {
     [req.toolName, view.rawInput],
   )
   const [edited, setEdited] = useState(command)
+  const edits = useMemo(() => editPairs(req.toolName, view.rawInput), [req.toolName, view.rawInput])
   // U4 (C2, decided 9 Nov): gestures in proportion to risk. High waits a second before Allow can be used, so a request
   // that appears under your cursor or hands is not allowed by the click or keys meant for something else; Severe asks
   // you to type "allow" first, which a keyboard, a mouse and a screen reader can all do.
@@ -440,6 +443,24 @@ export function ApprovalCard({ view }: { view: PendingView }) {
                   ),
                 )}
               </pre>
+              {/* E-013: an edit shown as the change it makes, words that changed and lines that moved marked. */}
+              {edits.length ? (
+                <details className="mt-1.5" open>
+                  <summary className="cursor-pointer text-[13px] font-semibold">
+                    The change{edits.length > 1 ? ` (${edits.length} edits)` : ""}
+                  </summary>
+                  <div className="mt-1 grid gap-1.5">
+                    {edits.map((e, i) => (
+                      <EditDiff
+                        key={i}
+                        oldText={e.oldText}
+                        newText={e.newText}
+                        label={edits.length > 1 ? `The change, edit ${i + 1} of ${edits.length}` : "The change"}
+                      />
+                    ))}
+                  </div>
+                </details>
+              ) : null}
               {hasHidden(command) ? (
                 <p role="note" className="m-0 mt-1.5 text-[13px] font-semibold text-sev">
                   It holds characters you cannot see, shown above as their codes in brackets.
