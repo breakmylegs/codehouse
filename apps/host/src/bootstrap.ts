@@ -2157,6 +2157,8 @@ export function createHost(opts: HostOptions = {}): Host {
       ntfySecrets,
       sessionCwd: (id) => manager.get(id)?.cwd,
       sessionPorts: (id) => sessionPorts(manager.get(id)?.rootPid),
+      // E-019: the session's prompt cache, priced from your price sheet where it has the model's cache rates.
+      sessionCache: (id) => manager.get(id)?.cacheReport(config.modelPricing),
       pageShot: async (url) => {
         await governor.admit("page look", {})
         return await lookAtPage(url, { edge: () => findEdge(), redact: (t) => redactString(t, { terms: config.redactTerms }) })

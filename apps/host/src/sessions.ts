@@ -21,6 +21,7 @@ import type { ActionRequest, ActionResult } from "./codehouse-action.js"
 import { checkActions } from "./project-actions.js"
 import { checkWorktreeSetup, setUpWorktree } from "./worktree-setup.js"
 import { StormBrake, stormLimit, type StormSetting } from "./storm-brake.js"
+import { cacheInsight } from "./cache-insight.js"
 import { CLAIM_WORDS, commandFor, findClaims, projectCommand, type ClaimKind, type ClaimOutcome } from "./claims.js"
 import { freshSeed, seedEnv, seededCommand } from "./seeds.js"
 import { CounterexamplePins } from "./counterexample-pins.js"
@@ -870,6 +871,10 @@ export class Session extends EventEmitter<SessionEvents> {
   #compactAfterTurn = false
   /** Paused at the plan limit: nothing carries on by itself until it starts again. */
   #paused: SessionInfo["paused"]
+  /** E-019: each turn's cache figures, for how much of its input the prompt cache served (the last 500 turns). */
+  #cacheTurns: import("./cache-insight.js").TurnCache[] = []
+  #turnStartedAt: number | undefined
+  #instructionsChanged = false
   /** E-017: requests to you counted, to pause a session that sends a storm of them. */
   #storm = new StormBrake({ limit: () => stormLimit((this.#deps.config() as { stormBrake?: StormSetting }).stormBrake) })
   /**
@@ -990,6 +995,33 @@ export class Session extends EventEmitter<SessionEvents> {
     await this.pause(0, undefined, "tripwire").catch((e: Error) => this.#deps.log(`tripwire pause: ${e.message}`))
   }
 
+  /** E-019: a turn's cache figures, from its result's own usage (not the session's running totals). */
+  #noteCache(m: Record<string, unknown>): void {
+    const u = (m.usage ?? {}) as Record<string, unknown>
+    const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0)
+    const endedAt = Date.now()
+    const model = this.info().model
+    this.#cacheTurns = [
+      ...this.#cacheTurns,
+      {
+        startedAt: this.#turnStartedAt ?? endedAt,
+        endedAt,
+        ...(model ? { model } : {}),
+        input: n(u.input_tokens),
+        cacheRead: n(u.cache_read_input_tokens),
+        cacheWrite: n(u.cache_creation_input_tokens),
+        ...(this.#instructionsChanged ? { instructionsChanged: true } : {}),
+      },
+    ].slice(-500)
+    this.#instructionsChanged = false
+    this.#turnStartedAt = undefined
+  }
+
+  /** E-019: how much of this session's input the prompt cache served, and the turns that broke it. */
+  cacheReport(prices?: readonly import("./model-pricing.js").ModelPrice[]): import("./cache-insight.js").CacheReport {
+    return cacheInsight(this.#cacheTurns, prices)
+  }
+
   /** E-017: the storm brake tripped this turn: recorded with what was asked, then the session waits for you. */
   async #stormPause(): Promise<void> {
     const s = this.#storm.take()
@@ -1070,6 +1102,8 @@ export class Session extends EventEmitter<SessionEvents> {
       this.#instructionsSeen = key
       await recordInstructionsChanged(this.#deps.audit, this.id, this.cwd, this.project, changed)
       this.emit("event", { type: "instructions_changed", data: { files: changed } })
+      // E-019: the next turn's cache break, if any, is put down to this.
+      this.#instructionsChanged = true
       // The screen shows the change for review while this is set.
       this.emit("state", this.info())
     }
@@ -1928,6 +1962,7 @@ export class Session extends EventEmitter<SessionEvents> {
     // is a turn like any other, so the session is working again though nothing was sent just now.
     if (!this.#running && this.#state === "idle" && (msg.type === "assistant" || (msg.type as string) === "stream_event")) {
       this.#running = true
+      this.#turnStartedAt = Date.now()
       this.#stuck.start()
       this.#setState(this.#deps.broker.countFor(this.id) > 0 ? "waiting" : "running")
     }
@@ -1980,6 +2015,7 @@ export class Session extends EventEmitter<SessionEvents> {
         void this.#recheckMutant(task)
       }
       this.#deps.usage.record(this.id, this.project, m)
+      this.#noteCache(m)
       this.#deps.effort?.turn(this.id, this.project, m)
       if (this.#deps.aiRegister || this.#deps.residency) {
         const cfg = this.#deps.config() as { providers?: { boundaries?: unknown }; dataClassification?: unknown }
@@ -2501,6 +2537,7 @@ export class Session extends EventEmitter<SessionEvents> {
       throw new Error(`The session has ${this.#state}`)
     if (this.#deps.kill.isEngaged()) throw new KillSwitchEngagedError()
     this.#running = true
+    this.#turnStartedAt = Date.now()
     this.#stuck.start()
     this.#setState(this.#deps.broker.countFor(this.id) > 0 ? "waiting" : "running")
     this.#input.push(text)
