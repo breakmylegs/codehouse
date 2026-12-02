@@ -18,10 +18,13 @@ export function taskbarOf(s: {
   return { count, busy }
 }
 
+/** What the button starts as: nothing shown, so a page with nothing waiting says nothing at all. */
+export const TASKBAR_CLEAR: TaskbarState = { count: 0, busy: false }
+
 /** The messages for a change, in order; none when nothing changed. */
-export function taskbarMessages(now: TaskbarState, was: TaskbarState | undefined): Array<`badge:${number}` | "progress:on" | "progress:off"> {
+export function taskbarMessages(now: TaskbarState, was: TaskbarState = TASKBAR_CLEAR): Array<`badge:${number}` | "progress:on" | "progress:off"> {
   const out: Array<`badge:${number}` | "progress:on" | "progress:off"> = []
-  if (!was || now.count !== was.count) out.push(`badge:${Math.min(999, Math.max(0, now.count))}`)
-  if (!was ? now.busy : now.busy !== was.busy) out.push(now.busy ? "progress:on" : "progress:off")
+  if (now.count !== was.count) out.push(`badge:${Math.min(999, Math.max(0, now.count))}`)
+  if (now.busy !== was.busy) out.push(now.busy ? "progress:on" : "progress:off")
   return out
 }

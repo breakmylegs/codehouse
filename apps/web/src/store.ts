@@ -15,7 +15,8 @@ import { toast } from "sonner"
 import { useMemo } from "react"
 import { create } from "zustand"
 import { tellShell } from "./lib/shell"
-import { taskbarMessages, taskbarOf, type TaskbarState } from "./lib/taskbar"
+import { TASKBAR_CLEAR, taskbarMessages, taskbarOf, type TaskbarState } from "./lib/taskbar"
+import { isMac } from "./lib/platform-mac" // Mac fork: the Dock has its own badge
 import { Connection, type ConnState, type Reply, takeToken } from "./lib/connection"
 import { CnwConnection, cnwComputer } from "./lib/cnwConnection"
 import {
@@ -789,10 +790,11 @@ useStore.subscribe((s, prev) => {
     // storage full or blocked: the view is only a convenience
   }
 })
-// E-025: the window's taskbar button, told only when what it shows changes (a count only).
-let taskbarWas: TaskbarState | undefined
+// E-025: the window's taskbar button on Windows, told only when what it shows changes (a count only). Not on the
+// Mac, whose Dock keeps its own badge.
+let taskbarWas: TaskbarState = TASKBAR_CLEAR
 useStore.subscribe((s, prev) => {
-  if (taskbarWas && s.pending === prev.pending && s.sessions === prev.sessions) return
+  if (isMac() || (s.pending === prev.pending && s.sessions === prev.sessions)) return
   const now = taskbarOf(s)
   for (const m of taskbarMessages(now, taskbarWas)) tellShell(m)
   taskbarWas = now

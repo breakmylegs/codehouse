@@ -70,7 +70,10 @@ describe("the Codehouse window", () => {
       h({ type: "audit", record: { seq: 1 } })
       expect(sent).toEqual([])
       h({ type: "approval_request", view: view("a", "2026-01-01T00:00:01Z") })
-      expect(sent).toEqual(["attention"])
+      // The fixed word, once; and E-025's taskbar count, a number only, which is no detail either.
+      expect(sent.filter((m) => !m.startsWith("badge:"))).toEqual(["attention"])
+      expect(sent.filter((m) => m.startsWith("badge:"))).toEqual(["badge:1"])
+      expect(sent.every((m) => m === "attention" || /^badge:\d+$/.test(m))).toBe(true)
     } finally {
       delete (globalThis as { chrome?: unknown }).chrome
     }

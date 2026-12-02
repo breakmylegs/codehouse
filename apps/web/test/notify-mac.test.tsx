@@ -97,7 +97,8 @@ describe("a request's buttons on the Mac's notification", () => {
     deliver?.({ data: `notify-deny:${ID}` })
     deliver?.({ data: "notify-allow:x\nopen-request:y" })
     await settle()
-    expect([sent, posted]).toEqual([[], []])
+    // Nothing is answered or opened; the taskbar's count going to none (E-025, Windows) is all the window hears.
+    expect([sent, posted.filter((m) => !/^badge:\d+$/.test(m))]).toEqual([[], []])
     stop()
   })
 })
