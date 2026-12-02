@@ -3002,6 +3002,39 @@ tr:has(> .audit-cell[data-outcome="deny"]) {
   background-color: color-mix(in srgb, var(--c-sev) 12%, transparent);
 }
 
+/* E-028: where a turn's time went: a bar of the model, the tools and waiting for you, with a pattern as well as a
+   colour so it reads without colour (the words beside it say the same). */
+.turn-bar {
+  display: flex;
+  height: 10px;
+  border: 1px solid var(--c-line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.turn-bar > span,
+.turn-key {
+  min-width: 2px;
+}
+.turn-key {
+  display: inline-block;
+  width: 12px;
+  height: 10px;
+  border: 1px solid var(--c-line);
+  border-radius: 3px;
+}
+.turn-bar > [data-kind="model"],
+.turn-key[data-kind="model"] {
+  background: color-mix(in srgb, var(--c-acc) 45%, transparent);
+}
+.turn-bar > [data-kind="tool"],
+.turn-key[data-kind="tool"] {
+  background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--c-ok) 55%, transparent) 0 3px, transparent 3px 6px);
+}
+.turn-bar > [data-kind="you"],
+.turn-key[data-kind="you"] {
+  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--c-warn) 60%, transparent) 0 2px, transparent 2px 4px);
+}
+
 /* E-016: a request being tried again, over the top of the transcript like the recap, until Claude answers. */
 .retry-banner {
   position: sticky;

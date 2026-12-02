@@ -46,6 +46,7 @@ import { ReadinessPanel } from "../components/ReadinessPanel"
 import { EffortPanel } from "../components/EffortPanel"
 import { CachePanel } from "../components/CachePanel"
 import { ConflictPanel } from "../components/ConflictPanel"
+import { TurnTimings } from "../components/TurnTimings"
 import { followTarget } from "../lib/follow"
 import { AiRegisterPanel } from "../components/AiRegisterPanel"
 import { NoticesPanel } from "../components/NoticesPanel"
@@ -525,6 +526,7 @@ function SessionPane({
   const [effortOpen, setEffortOpen] = useState(false)
   const [cacheOpen, setCacheOpen] = useState(false)
   const [conflictsOpen, setConflictsOpen] = useState(false)
+  const [timingsOpen, setTimingsOpen] = useState(false)
   // /statusline, or Status line... in the menu: what the line under the session bar shows.
   const [statusOpen, setStatusOpen] = useState(false)
   // /tasks, or Background tasks... in the menu: what every session has working in the background, and what ended.
@@ -891,6 +893,7 @@ function SessionPane({
     { label: "Effort and billing...", onSelect: () => setEffortOpen(true) },
     { label: "Prompt cache...", onSelect: () => setCacheOpen(true) },
     { label: "Merge conflicts...", onSelect: () => setConflictsOpen(true) },
+    { label: "Turn timings...", onSelect: () => setTimingsOpen(true) },
     {
       label: "Follow the agent",
       checked: follow,
@@ -1260,6 +1263,11 @@ function SessionPane({
       {conflictsOpen ? (
         <div className="max-h-[60vh] overflow-auto px-3 pt-2">
           <ConflictPanel sessionId={session.id} onClose={() => setConflictsOpen(false)} />
+        </div>
+      ) : null}
+      {timingsOpen ? (
+        <div className="max-h-[60vh] overflow-auto px-3 pt-2">
+          <TurnTimings sessionId={session.id} onClose={() => setTimingsOpen(false)} />
         </div>
       ) : null}
       {registerOpen ? (

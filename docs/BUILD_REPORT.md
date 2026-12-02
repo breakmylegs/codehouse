@@ -2545,6 +2545,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-028 Where a turn's time went (feat/e27-advisor)
+
+- Enhancements rank 28. ADR 0064. No dependency added.
+- `apps/web/src/lib/waterfall.ts`, `TurnTimings.tsx` (the session's menu, Turn timings): the last ten live turns, each split into the model's time, each tool, and waiting for your decision, in words with the slowest named, and a patterned bar. Tool results now carry `doneAt` (the window only).
+- **For the owner to confirm**: live turns only; the rules' time not split out; subagent calls inside the model's time.
+- Tests: `apps/web/test/waterfall.test.tsx`.
+
 ### E-027 A model and effort suggested from your own history (feat/e27-advisor)
 
 - Enhancements rank 27. ADR 0063. No dependency added.
