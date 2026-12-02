@@ -2517,6 +2517,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-027 A model and effort suggested from your own history (feat/e27-advisor)
+
+- Enhancements rank 27. ADR 0063. No dependency added.
+- Sessions record `session_settings` (model, effort, mode) at their first message and on each model or effort change. `apps/host/src/advisor.ts` and `GET /api/insights/advice?project=`: groups of at least five changing sessions by model and effort over 90 days; suggests a group as good on checked claims at four fifths of the cost per change or less. Shown under the start form's model and effort (`ModelAdvice.tsx`); Use these fills the fields only.
+- **For the owner to confirm**: the thresholds; start form only for now.
+- Tests: `apps/host/test/advisor.test.ts`, `apps/web/test/model-advice.test.tsx`.
+
 ### E-026 Each computer's health on the CNW board (feat/e19-cache-insight)
 
 - Enhancements rank 26. ADR 0062, threat model T191. No dependency added; CNW stays at 1.5.0 (not deployed yet, so this goes out with O64).

@@ -2538,6 +2538,8 @@ export class Session extends EventEmitter<SessionEvents> {
   }
 
   #send(text: string): void {
+    // E-027: the first message records what the session works at.
+    if (!this.#said) queueMicrotask(() => this.#noteSettings())
     this.#said = true
     if (this.#state === "error" || this.#state === "ended")
       throw new Error(`The session has ${this.#state}`)
@@ -3184,6 +3186,7 @@ export class Session extends EventEmitter<SessionEvents> {
     await this.#q?.applyFlagSettings({ effortLevel: effort })
     this.#effort = effort
     this.emit("state", this.info())
+    if (this.#said) this.#noteSettings()
   }
 
   /**
@@ -3426,6 +3429,22 @@ export class Session extends EventEmitter<SessionEvents> {
     await this.#q?.setModel(model)
     this.#model = model
     this.emit("state", this.info())
+    if (this.#said) this.#noteSettings()
+  }
+
+  /**
+   * E-027: the model and effort this session works at, recorded when its first message is sent and whenever either
+   * changes, so the advisor can compare what each has cost and how often its claims held up. Never fatal.
+   */
+  #noteSettings(): void {
+    const info = this.info()
+    void this.#auditLimit(
+      "session_settings",
+      "session-settings",
+      { ...(info.model ? { model: info.model } : {}), ...(info.effort ? { effort: info.effort } : {}), mode: info.mode },
+      `The session works with ${info.model ?? "the default model"} at ${info.effort ?? "the default"} effort.`,
+      "rules",
+    ).catch(() => undefined)
   }
 
   /** E-012: a worktree just made for this session, set up as Settings say (once); what happened is told as a notice. */
