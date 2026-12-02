@@ -2517,6 +2517,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-029 Which lines an agent session wrote, as Agent Trace records (feat/e27-advisor)
+
+- Enhancements rank 29. ADR 0065. No dependency added. Format: agent-trace.dev schema v1 (read 2 Dec; the repository link in the research note now 404s, the schema is at agent-trace.dev/schemas/v1/trace-record.json).
+- `apps/host/src/agent-trace.ts`: after D-030's note on each session commit, a record under `refs/notes/agent-trace`: the commit's added and changed line ranges per file with a SHA-256 prefix of their text, `ai` with the model for files the session wrote, `unknown` for the rest; never the text. `why.ts` (D-081) says what it records of the line.
+- **For the owner to confirm**: `ai` per file; `tool.version` "unknown"; no gutter marks in the file view yet.
+- Tests: `apps/host/test/agent-trace.test.ts`.
+
 ### E-028 Where a turn's time went (feat/e27-advisor)
 
 - Enhancements rank 28. ADR 0064. No dependency added.

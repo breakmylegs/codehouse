@@ -21,6 +21,7 @@ import type { ActionRequest, ActionResult } from "./codehouse-action.js"
 import { checkActions } from "./project-actions.js"
 import { checkWorktreeSetup, setUpWorktree } from "./worktree-setup.js"
 import { StormBrake, stormLimit, type StormSetting } from "./storm-brake.js"
+import { noteTrace } from "./agent-trace.js"
 import { cacheInsight } from "./cache-insight.js"
 import { CLAIM_WORDS, commandFor, findClaims, projectCommand, type ClaimKind, type ClaimOutcome } from "./claims.js"
 import { freshSeed, seedEnv, seededCommand } from "./seeds.js"
@@ -1544,9 +1545,19 @@ export class Session extends EventEmitter<SessionEvents> {
           ...(d.evidence
             ? { evidence: async (commit: string) => (await d.evidence!.build({ id: this.id, cwd, project: this.project, assumptions: this.openAssumptions() }, { commit }))?.sha }
             : {}),
-        }).then(
-          (n) => n && this.emit("event", { type: "commit_noted", data: { auditSeq: n.auditSeq } }),
-        )
+        })
+          .then((n) => {
+            if (n) this.emit("event", { type: "commit_noted", data: { auditSeq: n.auditSeq } })
+            // E-029: then which of the commit's lines came from this session, as an Agent Trace record in a note beside it.
+            return noteTrace({
+              cwd,
+              sessionId: this.id,
+              ...(this.info().model ? { model: this.info().model } : {}),
+              wroteFile: (abs) => this.#written.has(writtenKey(abs, this.cwd)),
+              log: d.log,
+            })
+          })
+          .catch(() => undefined)
       },
       // D-061: a result that looked like prompt injection: recorded (what kind, never the result) and shown.
       onInjection: (tool, findings, toolUseId) => {
