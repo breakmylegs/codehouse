@@ -20,6 +20,7 @@ import { stakeholderSummary } from "./stakeholder-summary.js"
 import { findAgents, findRuntimes } from "./welcome.js"
 import { listDistros } from "./wsl-projects.js"
 import { checkActions, repoActions } from "./project-actions.js"
+import { checkWorktreeSetup } from "./worktree-setup.js"
 import { contextReport, projectBlocks } from "./context-efficiency.js"
 import { staleInstructions } from "./stale-instructions.js"
 import { glossary } from "./glossary.js"
@@ -224,6 +225,8 @@ export interface AdminContext {
   titles?: TitleDeps
   /** O41: Neighbourhood Watch, paired and run from Settings. */
   cnw?: CnwService
+  /** E-012: a worktree's teardown from its project's setting, run first when it is removed; what happened, or none. */
+  worktreeTeardown?: (rec: import("./worktrees.js").WorktreeRecord) => Promise<string | undefined>
   /** E-003: your rules kept in step with your other computers, through Neighbourhood Watch. */
   sync?: SyncService
   /** O42: each session's ten-minute summaries. */
@@ -926,6 +929,55 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
     return { project, own: actions }
   })
 
+  // E-012: how a new worktree of a session's project is set up. The project is the repository's, so a session in a
+  // worktree shows and changes its repository's setting. Saved by adding to the settings file, recorded first; at the
+  // computer only (what runs by itself is yours to say).
+  const setupProject = (id: string): string | undefined => {
+    const cwd = ctx.sessionCwd?.(id)
+    if (!cwd) return undefined
+    const wt = ctx.worktrees?.records().find((w) => path.resolve(w.path).toLowerCase() === path.resolve(TestLocks.rootOf(cwd)).toLowerCase())
+    return path.basename(wt ? wt.repo : TestLocks.rootOf(cwd))
+  }
+  app.get("/api/worktree-setup", async (req, reply) => {
+    const project = setupProject(String((req.query as { session?: string }).session ?? ""))
+    if (!project) return reply.code(404).send({ error: "That session is not running." })
+    return { project, setup: checkWorktreeSetup(ctx.config().worktreeSetup?.[project]) }
+  })
+  app.put("/api/worktree-setup", async (req, reply) => {
+    if (remoteOf(req.headers as Record<string, unknown>)) return bad(reply, 403, "How a worktree is set up is changed at the computer itself.")
+    const b = (req.body ?? {}) as { session?: unknown; setup?: unknown }
+    const project = typeof b.session === "string" ? setupProject(b.session) : undefined
+    if (!project) return reply.code(404).send({ error: "That session is not running." })
+    const setup = checkWorktreeSetup(b.setup)
+    const asked = (b.setup ?? {}) as { copy?: unknown; teardown?: unknown }
+    if ((Array.isArray(asked.copy) && asked.copy.length !== (setup.copy?.length ?? 0)) || (typeof asked.teardown === "string" && asked.teardown.trim() && !setup.teardown))
+      return bad(reply, 422, "Each file to copy is a path inside the repository (no .. and not absolute); the teardown is one line.")
+    const file = configPath(ctx.env)
+    let onDisk: Record<string, unknown> = {}
+    try {
+      onDisk = JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>
+    } catch {
+      // no settings file yet
+    }
+    const all = { ...((onDisk.worktreeSetup as Record<string, unknown> | undefined) ?? {}) }
+    if (setup.run || setup.copy?.length || setup.teardown) all[project] = setup
+    else delete all[project]
+    const recorded = await ctx.audit.record({
+      session: "desktop",
+      event: "settings_changed",
+      channel: "desktop",
+      tool: "settings",
+      input: { changed: ["worktreeSetup"], project, run: setup.run === true, copy: setup.copy ?? [], teardown: Boolean(setup.teardown) },
+      verdict: { outcome: "allow", ruleId: "settings-changed", reason: "How a new worktree is set up was changed from the desktop.", risk: 0, decidedBy: "human-desktop", policyHash: ctx.store.current?.hash ?? "" },
+      latencyMs: 0,
+    })
+    if (!recorded) return bad(reply, 503, "It could not be recorded, so it was not saved.")
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    await writeFileAtomic(file, JSON.stringify({ ...onDisk, worktreeSetup: all }, null, 2) + "\n")
+    ;(ctx.config() as { worktreeSetup?: unknown }).worktreeSetup = all
+    return { project, setup }
+  })
+
   // T-071: your own keys for Codehouse's commands, saved by adding to the settings file (what else is there is kept).
   app.put("/api/shortcuts", async (req, reply) => {
     const raw = (req.body as { shortcuts?: unknown } | undefined)?.shortcuts
@@ -1345,7 +1397,7 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
         latencyMs: 0,
       }),
   })
-  registerWorktreeRoutes(app, ctx)
+  registerWorktreeRoutes(app, { ...ctx, ...(ctx.worktreeTeardown ? { teardown: ctx.worktreeTeardown } : {}) })
   if (ctx.safeMode) registerSafeModeRoutes(app, ctx.safeMode)
   if (ctx.redactionLists)
     registerRedactionListRoutes(app, {
