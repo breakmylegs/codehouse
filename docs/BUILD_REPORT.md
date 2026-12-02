@@ -2517,6 +2517,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-024 Keep worktree branches current (feat/e19-cache-insight)
+
+- Enhancements rank 24. ADR 0060. No dependency added.
+- `apps/host/src/branch-current.ts`, `GET /api/session/branch`, `POST /api/session/branch/refresh` (refused through CNW), event `branch_behind` at the end of a turn for a clean worktree whose base moved on, and Bring it up to date in the Merge conflicts panel: rebase onto the base, the project's tests, put back if they fail; a stopped rebase aborted; never with uncommitted work; each command a Codehouse action.
+- **For the owner to confirm**: no automatic per-project mode yet; tests at the medium level.
+- Tests: `apps/host/test/branch-current.test.ts`.
+
 ### E-023 Reorder held messages (feat/e19-cache-insight)
 
 - Enhancements rank 23. ADR 0059. Move up and Move down on each message T-039 holds, kept in the window's storage; the first goes next. Buttons only, no dragging (for the owner to confirm).

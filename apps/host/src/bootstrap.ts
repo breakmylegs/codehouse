@@ -116,7 +116,8 @@ import { canaryProblem, runCanaries, type CanaryRun } from "./canaries.js"
 import { REASON_TEXT, SafeMode, safeModePlan, type SafeModeReason } from "./safe-mode.js"
 import { RedactionLists, withTeamTerms } from "./redaction-lists.js"
 import { readSchema, resultInstruction, TaskResults } from "./task-results.js"
-import { ConflictWatch, conflictLine } from "./conflict-check.js"
+import { ConflictWatch, conflictLine, runGit } from "./conflict-check.js"
+import { behindLine, branchState } from "./branch-current.js"
 import { checkRuntime, runtimeLabel, type LocalRuntimeConfig } from "./providers/local-runtime.js"
 import { localQuery } from "./providers/local-query.js"
 import { createRequire } from "node:module"
@@ -1907,6 +1908,25 @@ export function createHost(opts: HostOptions = {}): Host {
 
   // D-084: each session's breaker run; a breaker's findings are kept with the session it tried to break.
   const adversary = new AdversaryStore()
+  // E-024: at the end of a turn, a clean worktree whose base has moved on is told so, once for each state, with how to
+  // bring it up to date. Nothing is rebased by itself.
+  const toldBehind = new Set<string>()
+  manager.on("event", ({ sessionId, type }) => {
+    if (type !== "stop") return
+    const s = manager.get(sessionId)
+    const cwd = s?.info().cwd
+    const rec = cwd ? worktrees.records().find((w) => sameFolder(w.path, cwd)) : undefined
+    if (!s || !rec) return
+    void (async () => {
+      const base = rec.baseName === "HEAD" ? (await runGit(rec.repo, ["rev-parse", "--abbrev-ref", "HEAD"])).stdout.trim() : rec.baseName
+      const st = await branchState(rec.path, base)
+      if (!st?.clean || !st.behind) return
+      const key = `${sessionId}:${base}:${st.behind}`
+      if (toldBehind.has(key)) return
+      toldBehind.add(key)
+      s.branchBehind(behindLine(st))
+    })().catch(() => undefined)
+  })
   manager.on("event", ({ type, data }) => {
     if (type === "breaker_findings" && typeof data.of === "string") adversary.reported(data.of, Array.isArray(data.findings) ? (data.findings as string[]) : [])
   })
@@ -2170,6 +2190,8 @@ export function createHost(opts: HostOptions = {}): Host {
       },
       prWatcher,
       // E-012: a worktree's teardown, from its project's setting, run in it first as a Codehouse action.
+      // E-024: a worktree's branch brought up to date, each command a Codehouse action at the session's own level.
+      ...(deps.codehouseAction ? { branchAction: deps.codehouseAction } : {}),
       worktreeTeardown: async (rec) => {
         const project = path.basename(rec.repo)
         const command = checkWorktreeSetup(config.worktreeSetup?.[project]).teardown
