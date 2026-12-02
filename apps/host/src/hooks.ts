@@ -26,6 +26,7 @@ import {
   type Found,
 } from "./commit-scan.js"
 import type { SecretHolds } from "./secret-holds.js"
+import { HONEYTOKEN_RULE } from "./honeytokens.js"
 import type { HookCallback, HookJSONOutput } from "@anthropic-ai/claude-agent-sdk"
 import { evaluateFloor, type Policy, type PwshWorker } from "@gatehouse/policy"
 import type { Verdict } from "@gatehouse/shared"
@@ -182,6 +183,10 @@ export interface SessionHookDeps {
   commitScanner?: (cwd: string, command: string) => Promise<Found[]>
   /** O59: what secret-in-commit held in each repository, and a finding the owner allowed once there. */
   secretHolds?: SecretHolds
+  /** E-018: why a call touches a planted decoy credential, or nothing (honeytokens.ts). */
+  tripwire?: (tool: string, input: Record<string, unknown>, cwd: string) => string | undefined
+  /** E-018: a decoy was touched; the session pauses until you start it. */
+  onTripwire?: (tool: string, reason: string) => void
   log: (line: string) => void
 }
 
@@ -208,6 +213,33 @@ export function createFloorHook(deps: SessionHookDeps): HookCallback {
           "The Codehouse kill switch is engaged. Everything is denied until the user re-arms it.",
         )
       const policy = deps.policy()
+      // E-018: a planted decoy credential touched: a floor deny, and the session is paused. Checked before the floor
+      // rules, which deny some of the same calls (secrets-files) without the pause. A fault in the check is a fault of the
+      // hook, which denies (fail closed).
+      const tripped = deps.tripwire?.(input.tool_name, toolInput, cwd)
+      if (tripped) {
+        const verdict: Verdict = {
+          outcome: "deny",
+          ruleId: HONEYTOKEN_RULE,
+          reason: tripped,
+          risk: 100,
+          decidedBy: "floor",
+          policyHash: policy?.hash ?? "none",
+        }
+        await deps.audit.record({
+          session: deps.sessionId,
+          event: "floor_deny",
+          channel: "host",
+          tool: input.tool_name,
+          toolUseId: input.tool_use_id,
+          cwd,
+          input: toolInput,
+          verdict,
+          latencyMs: 0,
+        })
+        deps.onTripwire?.(input.tool_name, tripped)
+        return denyOutput(`${tripped} The session is paused until the person looks at it. (rule ${HONEYTOKEN_RULE})`)
+      }
       const hit = await evaluateFloor(
         policy,
         { toolName: input.tool_name, input: toolInput },

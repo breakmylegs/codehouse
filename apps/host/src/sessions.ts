@@ -288,10 +288,12 @@ async function recordInstructionsChanged(
 }
 
 export class LimitPausedError extends Error {
-  constructor(reason?: "spend" | "risk" | "heartbeat" | "phone" | "battery" | "storm") {
+  constructor(reason?: "spend" | "risk" | "heartbeat" | "phone" | "battery" | "storm" | "tripwire") {
     super(
       reason === "risk"
         ? "This session is paused: its risk budget is spent. Start it again from its pane when you have looked at what it did."
+        : reason === "tripwire"
+        ? "This session is paused: it touched a decoy credential Codehouse planted. Look at what it did before you start it again."
         : reason === "storm"
         ? "This session is paused: it sent you many requests in a short time. Start it again from its pane when you have looked at what it asked."
         : reason === "heartbeat"
@@ -474,7 +476,7 @@ export interface SessionInfo {
   /** Owner, 9 Nov: your bypass of the limits for this session, while it lasts. */
   bypass?: { since: string; until?: string; maxUsd?: number; spentUsd: number }
   /** Paused at the plan's 5-hour limit: starts again when it resets, or when you start it. */
-  paused?: { until?: string; percent: number; wasRunning: boolean; reason?: "spend" | "risk" | "heartbeat" | "phone" | "battery" | "storm" }
+  paused?: { until?: string; percent: number; wasRunning: boolean; reason?: "spend" | "risk" | "heartbeat" | "phone" | "battery" | "storm" | "tripwire" }
 }
 
 export interface SessionEvents {
@@ -506,6 +508,7 @@ export interface SessionEvents {
         | "remember_refused"
         | "risk_budget_exhausted"
         | "storm_paused"
+        | "tripwire_tripped"
         | "thrash_warned"
         | "injection_flagged"
         | "thrash_paused"
@@ -545,6 +548,8 @@ export interface SessionDeps {
   egress?: { envFor(sessionId: string): Promise<Record<string, string> | undefined>; release(sessionId: string): void }
   /** O59: what secret-in-commit held in each repository, and findings the owner allowed once. */
   secretHolds?: import("./secret-holds.js").SecretHolds
+  /** E-018: the planted decoy credentials, and the tripwire on them. */
+  honeytokens?: import("./honeytokens.js").Honeytokens
   /** Your title, pin and archive for a Claude Code session id. Absent where they are not kept. */
   sessionMeta?: (sdkSessionId: string | undefined) => {
     title?: string
@@ -974,6 +979,15 @@ export class Session extends EventEmitter<SessionEvents> {
     )
     this.emit("event", { type: "heartbeat_missed", data: { minutes: d.minutes } })
     await this.pause(0, undefined, "heartbeat")
+  }
+
+  /** E-018: a planted decoy was touched: the call was denied; recorded, told, and the session paused at once. */
+  async #tripPause(tool: string, reason: string): Promise<void> {
+    await this.#auditLimit("honeytoken_tripped", "honeytoken", { tool }, reason, "rules").catch((e: Error) =>
+      this.#deps.log(`tripwire not recorded: ${e.message}`),
+    )
+    this.emit("event", { type: "tripwire_tripped", data: { tool, reason } })
+    await this.pause(0, undefined, "tripwire").catch((e: Error) => this.#deps.log(`tripwire pause: ${e.message}`))
   }
 
   /** E-017: the storm brake tripped this turn: recorded with what was asked, then the session waits for you. */
@@ -1442,6 +1456,13 @@ export class Session extends EventEmitter<SessionEvents> {
         ? { instructions: d.instructions, instructionCalls: this.#instructionCalls }
         : {}),
       ...(d.secretHolds ? { secretHolds: d.secretHolds } : {}),
+      // E-018: a planted decoy touched is a floor deny, and the session pauses until you start it.
+      ...(d.honeytokens
+        ? {
+            tripwire: (tool: string, input: Record<string, unknown>, cwd: string) => d.honeytokens?.trip(tool, input, cwd),
+            onTripwire: (tool: string, reason: string) => void this.#tripPause(tool, reason),
+          }
+        : {}),
       decided: this.#decided,
       onEvent: (type, data) => this.emit("event", { type, data }),
       onDecision: this.#tellDecision,
@@ -2790,7 +2811,7 @@ export class Session extends EventEmitter<SessionEvents> {
    * background work stop, nothing carries on by itself, and it is recorded. It starts again when the limit resets, or
    * when you start it.
    */
-  async pause(percent: number, until?: string, reason?: "spend" | "risk" | "heartbeat" | "phone" | "battery" | "storm"): Promise<void> {
+  async pause(percent: number, until?: string, reason?: "spend" | "risk" | "heartbeat" | "phone" | "battery" | "storm" | "tripwire"): Promise<void> {
     if (!this.live || this.#paused) return
     const wasRunning = this.#running || this.#background.size > 0
     this.#paused = {
@@ -2813,6 +2834,8 @@ export class Session extends EventEmitter<SessionEvents> {
         ? "Nothing was heard from you in time, so Codehouse paused this Extreme session until you start it again."
         : reason === "risk"
         ? "The session's risk budget is spent, so Codehouse paused this Extreme session until you start it again."
+        : reason === "tripwire"
+        ? "The session touched a decoy credential Codehouse planted, so Codehouse paused it until you start it again."
         : reason === "storm"
         ? "The session sent you many requests in a short time, so Codehouse paused it at the end of its turn until you start it again."
         : reason === "spend"
@@ -2840,7 +2863,7 @@ export class Session extends EventEmitter<SessionEvents> {
     // E-089: a pause for the battery ends on mains power or when you start it, never at a limit reset.
     if (p.reason === "battery" && by === "limit-reset") return false
     // E-017: one the storm brake paused, only when you start it.
-    if (p.reason === "storm" && by !== "you") return false
+    if ((p.reason === "storm" || p.reason === "tripwire") && by !== "you") return false
     if (p.reason === "risk" || p.reason === "heartbeat") {
       if (by !== "you") return false
       if (p.reason === "risk") this.#fillBudget()
@@ -3745,6 +3768,9 @@ export class SessionManager extends EventEmitter<ManagerEvents> {
     this.emit("session", session.info())
     // E-012: only a worktree made just now is set up, never one a session is brought back in.
     if (madeWorktree) void session.setUpWorktree(madeWorktree)
+    // E-018: with decoys switched on, a code session's folder gets its decoy credentials, once (never a chat's).
+    if (opts.kind !== "chat" && (this.#deps.config() as { honeytokens?: { enabled?: boolean } }).honeytokens?.enabled === true)
+      this.#deps.honeytokens?.plant(session.cwd)
     return session
   }
 

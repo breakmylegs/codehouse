@@ -80,6 +80,7 @@ interface Config {
   slowFastApprovals?: boolean
   /** O58: true makes a prompt-injection flag hold network commands. */
   holdNetworkAfterInjection?: boolean
+  honeytokens?: { enabled?: boolean }
   remoteStart?: boolean
   onePassword?: boolean
   /** T-020: false turns off the suggested next prompt. */
@@ -215,6 +216,8 @@ interface Values {
   slowFast: boolean
   /** O58: Hold network commands after a prompt-injection flag. */
   holdNet: boolean
+  /** E-018: decoy credentials planted in projects, with a tripwire. */
+  decoys: boolean
   remoteStart: boolean
   onePassword: boolean
   /** T-020: a suggested next prompt after each turn. */
@@ -385,6 +388,7 @@ export function valuesOf(d: SettingsData): Values {
     batPause: c.pauseExtremeOnBattery === true,
     slowFast: c.slowFastApprovals === true,
     holdNet: c.holdNetworkAfterInjection === true,
+    decoys: c.honeytokens?.enabled === true,
     remoteStart: c.remoteStart === true,
     onePassword: c.onePassword === true,
     psOn: c.promptSuggestions !== false,
@@ -696,6 +700,13 @@ export function bodyOf(d: SettingsData, v: Values): Record<string, unknown> {
   // O58: off is no setting at all.
   if (v.holdNet) body.holdNetworkAfterInjection = true
   else delete body.holdNetworkAfterInjection
+  // E-018: anything else a newer version keeps in honeytokens stays.
+  {
+    const { enabled: _e, ...rest } = (d.saved.honeytokens as Record<string, unknown> | undefined) ?? {}
+    const ht = { ...rest, ...(v.decoys ? { enabled: true } : {}) }
+    if (Object.keys(ht).length) body.honeytokens = ht
+    else delete body.honeytokens
+  }
   if (v.remoteStart) body.remoteStart = true
   else delete body.remoteStart
   // E-094: saved only when a channel waits; all at once is no setting at all.
@@ -803,6 +814,7 @@ export const DEFAULT_VALUES: Values = {
   batPause: false,
   slowFast: false,
   holdNet: false,
+  decoys: false,
   remoteStart: false,
   onePassword: false,
   psOn: true,
@@ -1126,6 +1138,7 @@ export function Settings() {
   const batChanged = differs(v, ["batPause"])
   const slowChanged = differs(v, ["slowFast"])
   const holdChanged = differs(v, ["holdNet"])
+  const decoysChanged = differs(v, ["decoys"])
   const remoteStartChanged = differs(v, ["remoteStart"])
   const psChanged = differs(v, ["psOn"])
   const cmChanged = differs(v, ["cmText"])
@@ -1902,6 +1915,21 @@ export function Settings() {
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={v.holdNet} onChange={(e) => change({ holdNet: e.target.checked }, "Hold network commands after a prompt-injection flag")} />
                 Hold network commands after a prompt-injection flag
+              </label>
+            </Group>
+
+            {/* E-018: honeytoken tripwires; off unless switched on, as they write a file into each project. */}
+            <Group section="safety" title="Plant decoy credentials" gap="gap-2" changed={decoysChanged}>
+              <p className="m-0 text-sm text-mut">
+                With this on, each project a coding session starts in gets a file of fake credentials (.env.backup, kept out of
+                git), unless a file of that name is already there. Nothing legitimate uses it, so a call that opens it or carries
+                one of its values is denied, the session pauses until you start it again, the audit log records it, and your phone
+                is told. The values are made up, never real, and always taken out of logs. A task that looks through a
+                project's settings files may trip it, which is why it is off unless you switch it on.
+              </p>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={v.decoys} onChange={(e) => change({ decoys: e.target.checked }, "Plant decoy credentials")} />
+                Plant decoy credentials in each project
               </label>
             </Group>
 

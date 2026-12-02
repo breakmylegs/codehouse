@@ -924,6 +924,9 @@ export function describeEvent(event: string, data: Record<string, unknown>): str
       const problems = Array.isArray(data.problems) ? data.problems.filter((p): p is string => typeof p === "string") : []
       return `Writing rules: the ${str(data.where) ?? "text"} ${problems.slice(0, 5).join("; ")}.`
     }
+    case "tripwire_tripped":
+      // E-018: a planted decoy credential was touched; the call was denied and the session paused.
+      return `Tripwire: ${str(data.reason) ?? "the session touched a decoy credential"} The call was denied and the session paused.`
     case "storm_paused":
       // E-017: the storm brake: one summary of what was asked, in place of a stream of cards.
       return str(data.words) ?? "This session sent you many requests in a short time, so Codehouse paused it."

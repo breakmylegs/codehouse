@@ -45,7 +45,7 @@ export interface PauseTarget {
   paused?: SessionInfo["paused"]
   /** Your bypass of the limits for this session, while it lasts. Neither limit pauses it meanwhile. */
   bypass?: LimitBypass
-  pause(percent: number, until?: string, reason?: "spend" | "risk" | "heartbeat" | "phone" | "battery" | "storm"): Promise<void>
+  pause(percent: number, until?: string, reason?: "spend" | "risk" | "heartbeat" | "phone" | "battery" | "storm" | "tripwire"): Promise<void>
   resume(by: "limit-reset"): Promise<boolean>
   /** The bypass ran out: its time, or its spending. */
   endBypass(why: "time" | "spend", spentUsd: number): Promise<void>
@@ -260,7 +260,7 @@ export class LimitPauser {
     for (const s of this.#d.sessions())
       // E-095: a pause from the phone waits for you on the desktop, whatever the limits say. E-089: one for the battery,
       // for mains power.
-      if (bypassed(s) && s.paused && !["risk", "heartbeat", "phone", "battery", "storm"].includes(s.paused.reason ?? ""))
+      if (bypassed(s) && s.paused && !["risk", "heartbeat", "phone", "battery", "storm", "tripwire"].includes(s.paused.reason ?? ""))
         await s
           .resume("limit-reset")
           .catch((e: Error) => this.#d.log(`session ${s.id} could not start again: ${e.message}`))

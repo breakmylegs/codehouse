@@ -2545,6 +2545,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-018 Honeytoken tripwires (feat/e18-honeytokens)
+
+- Enhancements rank 18. ADR 0054, threat model T190. No dependency added.
+- `apps/host/src/honeytokens.ts`, settings key `honeytokens` (added; off unless switched on): a decoy `.env.backup` of fake credentials in each project a coding session starts in, kept out of git through `.git/info/exclude`, never over a file of yours. In the floor hook (every mode), a call carrying a decoy value or naming the file is a floor deny (rule `honeytoken`); recorded, the session paused (reason "tripwire") until you start it, the phone told. The values are shapes the redactor always takes out (invariant 12).
+- **For the owner to confirm**: off by default; the name `.env.backup`; decoys keep tripping after the setting is off.
+- Tests: `apps/host/test/honeytokens.test.ts`.
+
 ### E-017 The escalation storm brake (feat/e12-worktree-setup)
 
 - Enhancements rank 17. ADR 0053, threat model T189. No dependency added.

@@ -40,6 +40,8 @@ export interface StackOptions {
   managed?: () => ManagedSettings | undefined
   /** G26: the outgoing-connection proxy, for a test of it. */
   egress?: SessionDeps["egress"]
+  /** E-018: the decoy credentials, for a test of the tripwire. */
+  honeytokens?: SessionDeps["honeytokens"]
   /** D-025: a shorter dead-man minute and look, for tests. */
   deadman?: { minuteMs: number; lookMs: number }
 }
@@ -183,6 +185,7 @@ export async function buildStack(opts: StackOptions = {}): Promise<Stack> {
   const deps: SessionDeps = {
     ...(opts.locks ? { locks: opts.locks } : {}),
     ...(opts.egress ? { egress: opts.egress } : {}),
+    ...(opts.honeytokens ? { honeytokens: opts.honeytokens } : {}),
     ...(opts.instructions ? { instructions: opts.instructions } : {}),
     ...(opts.codehouseAction ? { codehouseAction: opts.codehouseAction } : {}),
     ...(opts.judgeClaim ? { judgeClaim: opts.judgeClaim } : {}),
