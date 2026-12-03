@@ -23,6 +23,7 @@ import { checkWorktreeSetup, setUpWorktree } from "./worktree-setup.js"
 import { StormBrake, stormLimit, type StormSetting } from "./storm-brake.js"
 import { noteTrace } from "./agent-trace.js"
 import { needsTwo } from "./two-person.js"
+import { notesText, projectRootOf, taints } from "./scratchpad.js"
 import { cacheInsight } from "./cache-insight.js"
 import { CLAIM_WORDS, commandFor, findClaims, projectCommand, type ClaimKind, type ClaimOutcome } from "./claims.js"
 import { freshSeed, seedEnv, seededCommand } from "./seeds.js"
@@ -520,6 +521,7 @@ export interface SessionEvents {
         | "merge_conflict_ahead"
         | "branch_behind"
         | "task_suggested"
+        | "project_note"
         | "writing_flagged"
         | "commit_noted"
         | "mutant_task_started"
@@ -553,6 +555,8 @@ export interface SessionDeps {
   egress?: { envFor(sessionId: string): Promise<Record<string, string> | undefined>; release(sessionId: string): void }
   /** O59: what secret-in-commit held in each repository, and findings the owner allowed once. */
   secretHolds?: import("./secret-holds.js").SecretHolds
+  /** E-034: the projects' shared notes. */
+  scratchpad?: import("./scratchpad.js").Scratchpad
   /** E-018: the planted decoy credentials, and the tripwire on them. */
   honeytokens?: import("./honeytokens.js").Honeytokens
   /** Your title, pin and archive for a Claude Code session id. Absent where they are not kept. */
@@ -1035,6 +1039,28 @@ export class Session extends EventEmitter<SessionEvents> {
     )
     this.emit("event", { type: "storm_paused", data: { words: s.words, count: s.count, minutes: s.minutes, kinds: s.kinds.slice(0, 10) } })
     await this.pause(0, undefined, "storm").catch((e: Error) => this.#deps.log(`storm pause: ${e.message}`))
+  }
+
+  /** E-034: the project's notes as this session reads them; a note another session wrote while tainted taints this one. */
+  scratchpadRead(): { text: string; isError?: boolean } {
+    const pad = this.#deps.scratchpad
+    if (!pad) return { text: "This session has no project notes.", isError: true }
+    const notes = pad.read(projectRootOf(this.cwd))
+    const text = notesText(notes, this.id)
+    if (taints(notes, this.id)) this.#provenance.add(text, "the project's notes, written by a session that read untrusted content")
+    return { text }
+  }
+
+  /** E-034: a note for the project, marked with this session's taint, recorded by its length and taint only. */
+  async scratchpadNote(text: string): Promise<{ text: string; isError?: boolean }> {
+    const pad = this.#deps.scratchpad
+    if (!pad) return { text: "This session has no project notes.", isError: true }
+    const taint = this.#provenance.sessionTaint()
+    const note = await pad.add(projectRootOf(this.cwd), this.id, text, taint)
+    if (!note) return { text: "Not added: the note is empty.", isError: true }
+    await this.#auditLimit("project_note_added", "project-notes", { chars: note.text.length, taint }, "The session left a note for the project's other sessions.", "rules").catch(() => undefined)
+    this.emit("event", { type: "project_note", data: { id: note.id } })
+    return { text: "Added to the project's notes." }
   }
 
   /** E-031: side tasks this session suggested, kept for its cards (at most ten). */

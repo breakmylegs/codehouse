@@ -1,6 +1,7 @@
 import { portHolder, windowsSnapshot } from "./session-procs.js"
 import { SecretHolds } from "./secret-holds.js"
 import { Honeytokens } from "./honeytokens.js"
+import { Scratchpad } from "./scratchpad.js"
 import { needsTwo, TWO_PERSON_RULE } from "./two-person.js"
 import { devDriveCheck, readDevDrive } from "./devdrive.js"
 import { containerCheck, containerFor, findPodman } from "./container-runs.js"
@@ -726,12 +727,15 @@ export function createHost(opts: HostOptions = {}): Host {
   })
   // O59: what secret-in-commit last held in each repository, and a finding you allowed once (never the value).
   const secretHolds = new SecretHolds()
+  // E-034: each project's shared notes, in the data folder, redacted.
+  const scratchpad = new Scratchpad({ dataDir: gatehouseDataDir(env), redact: (t) => redactString(t, { terms: config.redactTerms }) })
   // E-018: the decoy credentials planted in projects, kept in the data folder, never the repository.
   const honeytokens = new Honeytokens({ file: path.join(gatehouseDataDir(env), "honeytokens.json"), log })
   const deps: SessionDeps = {
     egress: egressProxy,
     secretHolds,
     honeytokens,
+    scratchpad,
     debugger: debuggerSvc,
     governor,
     defaultResources: () => (power.onBattery ? "low" : undefined),
@@ -892,6 +896,11 @@ export function createHost(opts: HostOptions = {}): Host {
                     },
                   }
                 : {}),
+              // E-034: the project's notes, shared by its sessions, with a note's taint carried to its readers.
+              scratchpad: {
+                read: async () => manager.get(sessionId)?.scratchpadRead() ?? { text: "This session is not running.", isError: true },
+                note: async (text: string) => (await manager.get(sessionId)?.scratchpadNote(text)) ?? { text: "This session is not running.", isError: true },
+              },
               // E-031: a side task the session suggests, shown as a card to start later or drop.
               suggestions: {
                 suggest: async (sug: { title: string; prompt: string; why?: string }) => {
@@ -2254,6 +2263,8 @@ export function createHost(opts: HostOptions = {}): Host {
       },
       prWatcher,
       // E-012: a worktree's teardown, from its project's setting, run in it first as a Codehouse action.
+      // E-034: the projects' shared notes.
+      scratchpad,
       // E-024: a worktree's branch brought up to date, each command a Codehouse action at the session's own level.
       ...(deps.codehouseAction ? { branchAction: deps.codehouseAction } : {}),
       worktreeTeardown: async (rec) => {

@@ -25,6 +25,7 @@ import { statusChecker } from "./service-status.js"
 import { resolvePrompt, threeWay } from "./conflict-views.js"
 import { branchState, refreshBranch } from "./branch-current.js"
 import { compareRuns, runFile, takeFile } from "./run-compare.js"
+import { projectRootOf } from "./scratchpad.js"
 import { runGit as gitRun } from "./conflict-check.js"
 import { projectCommand } from "./claims.js"
 import { advise, samplesFrom } from "./advisor.js"
@@ -234,6 +235,8 @@ export interface AdminContext {
   cnw?: CnwService
   /** E-012: a worktree's teardown from its project's setting, run first when it is removed; what happened, or none. */
   worktreeTeardown?: (rec: import("./worktrees.js").WorktreeRecord) => Promise<string | undefined>
+  /** E-034: the projects' shared notes. */
+  scratchpad?: import("./scratchpad.js").Scratchpad
   /** E-024: how a worktree's branch is brought up to date: each command a Codehouse action. */
   branchAction?: (r: import("./codehouse-action.js").ActionRequest) => Promise<import("./codehouse-action.js").ActionResult>
   /** E-020: the merge conflicts predicted for a running session's worktree (E-051); undefined when it is not running. */
@@ -1084,6 +1087,45 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
       ...(projectCommand(w.rec.path, "tests") ? { tests: projectCommand(w.rec.path, "tests") } : {}),
       act: ctx.branchAction,
     })
+  })
+  // E-034: the project's shared notes: read anywhere, added to and removed from at the computer only, recorded.
+  const notesFor = (id: string) => {
+    const cwd = ctx.sessionCwd?.(id)
+    return cwd && ctx.scratchpad ? { root: projectRootOf(cwd), pad: ctx.scratchpad } : undefined
+  }
+  app.get("/api/scratchpad", async (req, reply) => {
+    const n = notesFor(String((req.query as { session?: string }).session ?? ""))
+    if (!n) return reply.code(404).send({ error: "That session is not running." })
+    return { project: path.basename(n.root), notes: n.pad.read(n.root) }
+  })
+  const noteRecord = async (session: string, what: string, input: Record<string, unknown>) =>
+    ctx.audit.record({
+      session,
+      event: "project_note_changed",
+      channel: "desktop",
+      tool: "project-notes",
+      input,
+      verdict: { outcome: "allow", ruleId: "project-notes", reason: what, risk: 0, decidedBy: "human-desktop", policyHash: ctx.store.current?.hash ?? "" },
+      latencyMs: 0,
+    })
+  app.post("/api/scratchpad", async (req, reply) => {
+    if (remoteOf(req.headers as Record<string, unknown>)) return bad(reply, 403, "Project notes are changed at the computer itself.")
+    const b = (req.body ?? {}) as { session?: unknown; text?: unknown }
+    const n = notesFor(String(b.session ?? ""))
+    if (!n) return reply.code(404).send({ error: "That session is not running." })
+    const text = String(b.text ?? "").slice(0, 1000)
+    if (!(await noteRecord(String(b.session), "You added a note to the project's notes.", { chars: text.length }))) return bad(reply, 503, "It could not be recorded, so it was not added.")
+    const note = await n.pad.add(n.root, "you", text, "none")
+    return note ? { note } : bad(reply, 400, "The note is empty.")
+  })
+  app.post("/api/scratchpad/remove", async (req, reply) => {
+    if (remoteOf(req.headers as Record<string, unknown>)) return bad(reply, 403, "Project notes are changed at the computer itself.")
+    const b = (req.body ?? {}) as { session?: unknown; id?: unknown }
+    const n = notesFor(String(b.session ?? ""))
+    if (!n) return reply.code(404).send({ error: "That session is not running." })
+    const id = String(b.id ?? "")
+    if (!(await noteRecord(String(b.session), "You removed a note from the project's notes.", { id }))) return bad(reply, 503, "It could not be recorded, so it was not removed.")
+    return (await n.pad.remove(n.root, id)) ? { removed: id } : bad(reply, 404, "That note is not there.")
   })
   // E-033: two runs of one prompt compared file by file, and a file taken from one into the run you keep.
   const runPair = async (a: string, b: string) => {

@@ -2545,6 +2545,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-034 A shared scratchpad per project (feat/e33-run-compare)
+
+- Enhancements rank 34. ADR 0070, threat model T193. No dependency added.
+- `apps/host/src/scratchpad.ts`, Companion tools `read_project_notes` and `add_project_note`, `GET/POST /api/scratchpad` and `/api/scratchpad/remove` (writes at the computer only, recorded), and the session's menu, Project notes (`ProjectNotes.tsx`). Per project by its real folder (worktrees share their main repository's), at most 200 redacted notes, queued writes. Each note carries its writer's taint, and reading a tainted note another session wrote taints the reader.
+- **For the owner to confirm**: not on the phone; your notes untainted; no notes for chats.
+- Tests: `apps/host/test/scratchpad.test.ts`, `apps/companion/test/notes.test.ts`, `apps/web/test/project-notes.test.tsx`.
+
 ### E-033 Two runs compared file by file (feat/e33-run-compare)
 
 - Enhancements rank 33. ADR 0069. No dependency added.

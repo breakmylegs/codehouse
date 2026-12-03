@@ -21,6 +21,7 @@ import { HostKillSwitch } from "../src/kill.js"
 import { SessionManager, type SessionDeps } from "../src/sessions.js"
 import { UsageStore } from "../src/usage.js"
 import { needsTwo } from "../src/two-person.js"
+import { Scratchpad } from "../src/scratchpad.js"
 import { FakeSdk } from "./fake-sdk.js"
 
 export interface StackOptions {
@@ -189,6 +190,8 @@ export async function buildStack(opts: StackOptions = {}): Promise<Stack> {
     ...(opts.locks ? { locks: opts.locks } : {}),
     ...(opts.egress ? { egress: opts.egress } : {}),
     ...(opts.honeytokens ? { honeytokens: opts.honeytokens } : {}),
+    // E-034: each project's notes, in the stack's own folder.
+    scratchpad: new Scratchpad({ dataDir: dir, redact: (t) => t }),
     ...(opts.instructions ? { instructions: opts.instructions } : {}),
     ...(opts.codehouseAction ? { codehouseAction: opts.codehouseAction } : {}),
     ...(opts.judgeClaim ? { judgeClaim: opts.judgeClaim } : {}),

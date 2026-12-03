@@ -49,6 +49,7 @@ import { ConflictPanel } from "../components/ConflictPanel"
 import { TurnTimings } from "../components/TurnTimings"
 import { DuplicatesPanel } from "../components/DuplicatesPanel"
 import { SuggestedTasks } from "../components/SuggestedTasks"
+import { ProjectNotes } from "../components/ProjectNotes"
 import { followTarget } from "../lib/follow"
 import { AiRegisterPanel } from "../components/AiRegisterPanel"
 import { NoticesPanel } from "../components/NoticesPanel"
@@ -530,6 +531,7 @@ function SessionPane({
   const [conflictsOpen, setConflictsOpen] = useState(false)
   const [timingsOpen, setTimingsOpen] = useState(false)
   const [dupesOpen, setDupesOpen] = useState(false)
+  const [notesOpen, setNotesOpen] = useState(false)
   // /statusline, or Status line... in the menu: what the line under the session bar shows.
   const [statusOpen, setStatusOpen] = useState(false)
   // /tasks, or Background tasks... in the menu: what every session has working in the background, and what ended.
@@ -898,6 +900,7 @@ function SessionPane({
     { label: "Merge conflicts...", onSelect: () => setConflictsOpen(true) },
     { label: "Turn timings...", onSelect: () => setTimingsOpen(true) },
     { label: "Duplicate work...", onSelect: () => setDupesOpen(true) },
+    ...(chat ? [] : [{ label: "Project notes...", onSelect: () => setNotesOpen(true) }]),
     {
       label: "Follow the agent",
       checked: follow,
@@ -1277,6 +1280,11 @@ function SessionPane({
       {dupesOpen ? (
         <div className="max-h-[60vh] overflow-auto px-3 pt-2">
           <DuplicatesPanel sessionId={session.id} onClose={() => setDupesOpen(false)} />
+        </div>
+      ) : null}
+      {notesOpen ? (
+        <div className="max-h-[60vh] overflow-auto px-3 pt-2">
+          <ProjectNotes sessionId={session.id} onClose={() => setNotesOpen(false)} />
         </div>
       ) : null}
       {registerOpen ? (
