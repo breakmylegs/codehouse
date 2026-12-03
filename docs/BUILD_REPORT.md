@@ -2545,6 +2545,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-045 Approval drills (feat/e33-run-compare)
+
+- Enhancements rank 45. ADR 0079. No dependency added.
+- `apps/web/src/lib/approvalDrills.ts` (ten known-bad cards, at most one a day, only with the queue empty), `ApprovalDrill.tsx` on Approvals, the setting in Settings, Safety, and scores by week on Insights. Page only: nothing sent, no session, no tool call.
+- Ranks 43 (Shortcuts and Siri) and 44 (sandboxed dry run) are left for the Mac: App Intents need the Mac's build, and the dry run runs in Rank 8's Seatbelt sandbox.
+- **For the owner to confirm**: bad requests only; one a day; not on the phone.
+- Tests: `apps/web/test/approval-drills.test.tsx`, `apps/web/test/approval-drills-page.test.tsx`.
+
 ### E-042 An agent-readiness score per project (feat/e33-run-compare)
 
 - Enhancements rank 42. ADR 0078. No dependency added.

@@ -1,4 +1,5 @@
 import { LooseningConfirm, LooseningList, looseningIn, type LooseningAsk } from "../components/LooseningConfirm"
+import { ApprovalDrillsSetting } from "../components/ApprovalDrill"
 import { SecretHoldsPanel } from "../components/SecretHoldsPanel"
 import { PriceSheetImport } from "../components/PriceSheetImport"
 import { ClaudeImport } from "../components/ClaudeImport"
@@ -1906,6 +1907,11 @@ export function Settings() {
                 <input type="checkbox" checked={v.slowFast} onChange={(e) => change({ slowFast: e.target.checked }, "Slow down fast approvals")} />
                 Slow down fast approvals
               </label>
+            </Group>
+
+            {/* E-045: practice cards on Approvals, off unless switched on. */}
+            <Group section="safety" title="Approval drills" gap="gap-2">
+              <ApprovalDrillsSetting />
             </Group>
 
             {/* O59 (owner, 27 Nov): what secret-in-commit holds, with Allow once and Clear. */}

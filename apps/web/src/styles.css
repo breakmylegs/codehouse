@@ -3200,3 +3200,12 @@ html.screenshare [data-screen-secret] {
   background: var(--c-line);
   border-radius: 4px;
 }
+
+/* E-045: a practice card never looks like a real one: dashed frame, no risk colour. */
+.drill-card {
+  border: 2px dashed var(--color-line);
+  border-radius: 10px;
+  background: var(--color-s1);
+  max-width: 720px;
+  text-align: left;
+}

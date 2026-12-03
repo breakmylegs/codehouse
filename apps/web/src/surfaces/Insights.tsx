@@ -9,6 +9,7 @@ import { DeadCode } from "../components/DeadCode"
 import { Lessons } from "../components/Lessons"
 import { ContextEfficiency } from "../components/ContextEfficiency"
 import { AgentReadiness } from "../components/AgentReadiness"
+import { DrillScores } from "../components/ApprovalDrill"
 import { Glossary } from "../components/Glossary"
 import {
   Bar,
@@ -273,6 +274,7 @@ export function Insights() {
       <DeadCode />
       <Lessons />
       <AgentReadiness />
+      <DrillScores />
       <ContextEfficiency />
       <Glossary />
 

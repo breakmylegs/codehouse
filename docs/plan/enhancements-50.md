@@ -9,6 +9,9 @@ Built in rank order; each with tests, break checks and an ADR, and a threat-mode
 - Rank 1, deferred-execution guard: built (ADR 0036, T181).
 - Rank 3, settings kept in step between the PC and the Mac: your rules built, through CNW, end to end encrypted (ADR 0040, T183); remembered choices, prompts, launch profiles and appearance not yet.
 - Rank 5, plan notes and revision diff: built (ADR 0039).
+- Rank 45, approval drills: built (ADR 0079), off by default, page only.
+- Rank 44, sandboxed dry run: not built on the PC; it runs inside Rank 8's sandbox (Seatbelt), which needs the Mac.
+- Rank 43, Shortcuts and Siri: not built on the PC; App Intents are Mac files only and need the Mac's build (App Intents metadata) to prove them.
 - Rank 42, agent-readiness score: built (ADR 0078), read only, on Insights.
 - Rank 41, jump list and Dock menu: built (ADR 0077); the Mac side to build on the Mac.
 - Rank 40, read aloud: built (ADR 0076), on request only.

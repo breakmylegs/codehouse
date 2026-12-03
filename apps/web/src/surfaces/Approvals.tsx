@@ -13,6 +13,7 @@ import { isMac, keyLabel } from "../lib/platform-mac" // Mac fork
 import { useNow } from "../lib/useNow"
 import { usePending, useStore } from "../store"
 import { EmptyState } from "../components/EmptyState"
+import { ApprovalDrill } from "../components/ApprovalDrill"
 import { PhoneBack } from "../components/Phone"
 import { usePhone } from "../lib/phone"
 
@@ -112,6 +113,8 @@ export function Approvals() {
             <p className="m-0 text-mut">
               Nothing is waiting. Automatic decisions are going through.
             </p>
+            {/* E-045: a practice card, only when nothing real waits and drills are on. */}
+            <ApprovalDrill waiting={pending.length} />
           </EmptyState>
         ) : (
           <Virtuoso
