@@ -94,7 +94,7 @@ export interface PendingView {
   request: EscalationRequest
   rawInput: Record<string, unknown>
   defaultToNo: boolean
-  phone: "none" | "held" | "delivered" | "expired"
+  phone: "none" | "held" | "delivered" | "expired" | "desk"
   hardDeadline: string
 }
 
@@ -150,6 +150,8 @@ interface Entry {
   held?: Array<{ timer: NodeJS.Timeout; tell: () => boolean }>
   /** E-032: the first allow, when the two-person rule needs two. */
   half?: "desktop" | "phone"
+  /** E-036: you chose on the phone to decide it at your desk: no more pings. */
+  atDesk?: true
 }
 
 const MAX_MESSAGE = 500
@@ -287,7 +289,8 @@ export class Broker extends EventEmitter<BrokerEvents> {
       const tell = (l: typeof ladder) => {
         after(l?.phoneMs, () => this.#deliverToPhone(request.id))
         after(l?.pushMs, () => {
-          if (this.#pending.has(request.id)) this.emit("push_due", view)
+          // E-036: not once you chose to decide it at your desk.
+          if (this.#pending.has(request.id) && !this.#pending.get(request.id)?.atDesk) this.emit("push_due", view)
         })
       }
       const away = this.#opts.away
@@ -326,7 +329,7 @@ export class Broker extends EventEmitter<BrokerEvents> {
   #deliverToPhone(id: string): void {
     const entry = this.#pending.get(id)
     const phone = this.#opts.phone
-    if (!entry || !phone) return
+    if (!entry || !phone || entry.atDesk) return
     const now = this.#now()
     const quiet = this.#opts.quietHours?.()
     if (phoneHeld(now, quiet)) {
@@ -359,6 +362,21 @@ export class Broker extends EventEmitter<BrokerEvents> {
         ?.cancel(id, "Expired on the phone. Still waiting on the desktop.")
         ?.catch(() => undefined)
     }
+  }
+
+  /**
+   * E-036: "Decide at my desk", from the phone: the request stops pinging the phone and the push channels and goes to
+   * the top of the desktop's list. It only defers: it decides nothing, and the request still times out to a deny.
+   */
+  defer(id: string): boolean {
+    const entry = this.#pending.get(id)
+    if (!entry) return false
+    entry.atDesk = true
+    for (const h of entry.held ?? []) clearTimeout(h.timer)
+    entry.held = []
+    this.#setPhone(entry, "desk")
+    void this.#opts.phone?.cancel(id, "You chose to decide this at your desk.")?.catch(() => undefined)
+    return true
   }
 
   /** Takes an answer. The first valid one for a request wins, whichever channel it came from. */

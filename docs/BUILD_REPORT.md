@@ -2545,6 +2545,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-036 "Decide at my desk" from the phone (feat/e33-run-compare)
+
+- Enhancements rank 36. ADR 0072, threat model T194. No dependency added. Phone envelope type `defer` (added; an older Host refuses it).
+- Phone: Decide at my desk (`deferToDesk`, passkey-signed, bound to the request). Host: verified like a decision but carrying none, recorded as `phone_deferred`, then `Broker.defer` stops the phone and push pings, tells the phone, and marks it `desk`, which the desktop sorts first. It still times out to a deny.
+- **For the owner to confirm**: a new phone power (it only defers), widening invariant 11's list; questions keep Answer and Decline only.
+- Tests: `apps/host/test/decide-at-desk.test.ts`, `apps/host/test/relay-verify.test.ts`, `apps/phone/test/app.test.tsx`, `apps/web/test/desk-order.test.ts`. The phone app needs `npm run relay:build-phone` to carry the button.
+
 ### E-035 A calm notice when a session spends well above its project's usual rate (feat/e33-run-compare)
 
 - Enhancements rank 35. ADR 0071. No dependency added.

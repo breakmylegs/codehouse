@@ -58,6 +58,8 @@ vi.mock("../src/core", () => ({
     state.answers.push({ id: item.relayId, what })
   }),
   kill: vi.fn(async () => void state.kills++),
+  // E-036: moving a request to your desk.
+  deferToDesk: vi.fn(async (_s: unknown, _d: unknown, item: { relayId: string }) => void state.answers.push({ defer: item.relayId })),
   enableNotifications: vi.fn(async () => undefined),
   renewNotifications: vi.fn(async () => undefined),
   register: vi.fn(async () => ({
@@ -354,6 +356,16 @@ describe("the list and a request", () => {
     expect(change.textContent).toContain("Removed: ")
     expect(screen.getByText("C:\\proj\\src\\server.ts")).toBeInTheDocument()
     expect(screen.getByLabelText("What will run").closest("details")).not.toBeNull()
+  })
+
+  it("moves a request to your desk, signed, and says it still times out to a deny (E-036)", async () => {
+    state.items = [opened()]
+    await unlocked()
+    await userEvent.click(await screen.findByRole("button", { name: /Run shell command/ }))
+    await userEvent.click(screen.getByRole("button", { name: "Decide at my desk" }))
+    expect(state.answers).toContainEqual({ defer: "r1" })
+    expect(await screen.findByText(/Moved to your desk: no more notifications for it here\. It still times out to a deny\./)).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Deny" })).toBeNull()
   })
 
   it("allows a Severe request only by holding, then Face ID; a tap does nothing (U4)", async () => {

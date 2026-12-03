@@ -842,7 +842,8 @@ export const PendingView = z.object({
   /** The real, unredacted input. The desktop shows it, the phone never gets it in the clear. */
   rawInput: z.record(z.string(), z.unknown()),
   defaultToNo: z.boolean(),
-  phone: z.enum(["none", "held", "delivered", "expired"]),
+  /** E-036: "desk" when you chose on the phone to decide it at your desk. */
+  phone: z.enum(["none", "held", "delivered", "expired", "desk"]),
   hardDeadline: z.string(),
 })
 export type PendingView = z.infer<typeof PendingView>
@@ -965,7 +966,7 @@ export const ServerEvent = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("phone_status"),
     id: z.string(),
-    status: z.enum(["none", "held", "delivered", "expired"]),
+    status: z.enum(["none", "held", "delivered", "expired", "desk"]),
   }),
   z.object({
     type: z.literal("term_output"),

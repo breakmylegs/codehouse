@@ -352,6 +352,26 @@ export async function answer(
 }
 
 /** D-025: "I'm still here", for a session's dead-man timer, signed with this phone's passkey. */
+/**
+ * E-036: "Decide at my desk": signed with the passkey and bound to the request like a decision, it stops the pings for
+ * it and puts it at the top of the desktop's list. It decides nothing, and the request still times out to a deny.
+ */
+export async function deferToDesk(session: Session, device: DeviceInfo, item: PendingItem): Promise<void> {
+  const o = item.opened
+  if (!o) throw new Error("This request cannot be moved")
+  const envelope = newEnvelope({
+    type: "defer",
+    deviceId: device.phoneId,
+    now: Date.now(),
+    ttlMs: ttl.decision,
+    requestId: o.payload.id,
+    nonce: o.payload.nonce,
+    payloadHash: o.payloadHash,
+  })
+  const sealed = await signAndSeal(envelope, signWith(device), device.hostPublicKey, item.relayId)
+  await call("POST", "/api/phone/envelopes", { requestId: item.relayId, sealed }, session.token)
+}
+
 export async function stillHere(session: Session, device: DeviceInfo): Promise<void> {
   const envelope = newEnvelope({ type: "heartbeat", deviceId: device.phoneId, now: Date.now(), ttlMs: ttl.kill })
   const sealed = await signAndSeal(envelope, signWith(device), device.hostPublicKey, "kill")

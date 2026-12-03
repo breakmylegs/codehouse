@@ -613,6 +613,29 @@ export class PhoneService extends EventEmitter implements PhoneChannel {
       await this.#pauseProject(a.project, phone.name, phone.id)
       return
     }
+    if (a.type === "defer") {
+      // E-036: recorded, then moved to your desk; nothing is decided, and it still times out to a deny.
+      const view = this.#d.broker.get(a.requestId)
+      await this.#d.audit.record({
+        session: view?.request.sessionId ?? "phone",
+        event: "phone_deferred",
+        channel: "phone",
+        tool: view?.request.toolName ?? "phone",
+        ...(view ? { toolUseId: view.request.toolUseId } : {}),
+        input: { requestId: a.requestId, phone: phone.id },
+        verdict: {
+          outcome: "escalate",
+          ruleId: "decide-at-desk",
+          reason: `You chose on ${phone.name} to decide this at your desk; it still times out to a deny.`,
+          risk: 0,
+          decidedBy: "human-phone",
+          policyHash: "n/a",
+        },
+        latencyMs: 0,
+      })
+      this.#d.broker.defer(a.requestId)
+      return
+    }
     if (a.type === "anchor") {
       const r = signed.assertion as { response?: { authenticatorData?: string; clientDataJSON?: string; signature?: string } }
       const got = r.response

@@ -44,6 +44,8 @@ export type PhoneAction =
   | { type: "anchor"; seq: number; hash: string }
   /** E-095: pauses every session in one project. Resuming is a desktop action only. */
   | { type: "pause_project"; project: string }
+  /** E-036: moves a waiting request to your desk; it decides nothing. */
+  | { type: "defer"; requestId: string }
 
 export type Accepted = {
   ok: true
@@ -155,7 +157,11 @@ async function verify(i: VerifyInput): Promise<Accepted | Rejected> {
     if (e.nonce !== p.nonce) return no("The nonce is not the one the Host sent")
     if (!e.payloadHash || e.payloadHash !== p.payloadHash)
       return no("The payload hash does not match the request")
-    if (e.type === "decision") {
+    if (e.type === "defer") {
+      // E-036: named, signed and bound to the request like a decision; it carries no decision, message or answers.
+      if (e.decision !== undefined || e.message !== undefined || e.answers !== undefined) return no("Deciding at your desk carries no decision")
+      action = { type: "defer", requestId: e.requestId }
+    } else if (e.type === "decision") {
       if (p.kind === "question") return no("A question needs answers, not a decision")
       if (e.decision !== "allow" && e.decision !== "deny")
         return no("The decision must be allow or deny")

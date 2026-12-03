@@ -44,6 +44,8 @@ const PHONE_TEXT: Record<PendingView["phone"], string> = {
   held: "Phone: held for quiet hours",
   delivered: "Phone notified",
   expired: "Phone: expired",
+  // E-036: you chose on the phone to decide it here.
+  desk: "You chose on your phone to decide this here",
 }
 
 /** U4: the risk bands that slow Allow down: High waits a moment, Severe asks you to type "allow". */

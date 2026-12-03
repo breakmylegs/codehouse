@@ -7,6 +7,7 @@ import { splitByHighlights } from "@gatehouse/shared/highlight"
 import {
   answer,
   awaitConfirmation,
+  deferToDesk,
   enableNotifications,
   isIos,
   isStandalone,
@@ -510,6 +511,8 @@ function Detail({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [sent, setSent] = useState(false)
+  // E-036: moved to your desk from here.
+  const [atDesk, setAtDesk] = useState(false)
   const [picked, setPicked] = useState<Record<string, string>>({})
 
   const input = (o?.payload.input ?? {}) as Record<string, unknown>
@@ -726,9 +729,9 @@ function Detail({
 
       <div className="action-bar glass grid gap-3">{/* Mac fork: pinned, in glass */}
         <div role="status" aria-live="polite" className="font-semibold empty:hidden">
-          {resolved ? resolved.summary : sent ? "Sent. Waiting for your computer to apply it." : ""}
+          {resolved ? resolved.summary : atDesk ? "Moved to your desk: no more notifications for it here. It still times out to a deny." : sent ? "Sent. Waiting for your computer to apply it." : ""}
         </div>
-        {resolved || sent ? null : o.payload.kind === "question" ? (
+        {resolved || sent || atDesk ? null : o.payload.kind === "question" ? (
           <>
             <button
               className="btn btn-primary"
@@ -794,6 +797,25 @@ function Detail({
                 Allow once…
               </button>
             </div>
+            <button
+              className="btn"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true)
+                setError(undefined)
+                try {
+                  await deferToDesk(session, device, item)
+                  setAtDesk(true)
+                  void onDone()
+                } catch (e) {
+                  setError(friendly(e))
+                } finally {
+                  setBusy(false)
+                }
+              }}
+            >
+              Decide at my desk
+            </button>
           </>
         )}
       </div>

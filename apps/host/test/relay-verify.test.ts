@@ -345,3 +345,18 @@ describe("a message or Interrupt from the phone (G32, invariant 11 as amended 30
       expect(await check(await sign(bad))).toMatchObject({ ok: false })
   })
 })
+
+describe("E-036: decide at my desk, from the phone", () => {
+  it("is signed and bound to the request like a decision, and carries no decision", async () => {
+    const defer = await check(await sign(baseEnv({ type: "defer", decision: undefined })))
+    expect(defer).toMatchObject({ ok: true, action: { type: "defer", requestId: "req-1" } })
+    for (const bad of [
+      baseEnv({ type: "defer" }),
+      baseEnv({ type: "defer", decision: undefined, message: "later" }),
+      baseEnv({ type: "defer", decision: undefined, payloadHash: "not-the-hash" }),
+      baseEnv({ type: "defer", decision: undefined, requestId: undefined }),
+    ])
+      expect(await check(await sign(bad))).toMatchObject({ ok: false })
+    expect(await check(await sign(baseEnv({ type: "defer", decision: undefined })), { pending: () => undefined })).toMatchObject({ ok: false })
+  })
+})

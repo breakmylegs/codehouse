@@ -1132,8 +1132,11 @@ export function startConnection(): boolean {
   return true
 }
 
+/** Oldest first, except that what you chose on the phone to decide at your desk comes first (E-036). */
 export const pendingList = (s: Pick<State, "pending">): PendingView[] =>
-  Object.values(s.pending).sort((a, b) => a.request.createdAt.localeCompare(b.request.createdAt))
+  Object.values(s.pending).sort(
+    (a, b) => Number(b.phone === "desk") - Number(a.phone === "desk") || a.request.createdAt.localeCompare(b.request.createdAt),
+  )
 
 /** Selectors that build a new array each call must not go straight into useStore (zustand 5 would re-render for ever). */
 export function usePending(): PendingView[] {
