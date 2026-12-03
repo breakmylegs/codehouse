@@ -2545,6 +2545,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-031 Side tasks Claude suggests, as cards to start later (feat/e30-duplicates)
+
+- Enhancements rank 31. ADR 0067. No dependency added.
+- Companion tool `suggest_task` (title, prompt, why; redacted), `Session.suggestTask` (at most ten, recorded by title only, event `task_suggested`), and `SuggestedTasks.tsx` above the prompt box: Start makes a Manual session in the same folder with the prompt; Drop forgets it.
+- **For the owner to confirm**: Manual mode only, no profile; cards not kept over a restart.
+- Tests: `apps/companion/test/suggest.test.ts`, `apps/host/test/suggest-task.test.ts`, `apps/web/test/suggested-tasks.test.tsx`.
+
 ### E-030 Work done twice for nothing (feat/e30-duplicates)
 
 - Enhancements rank 30. ADR 0066. No dependency added.

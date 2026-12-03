@@ -15,6 +15,7 @@ import { toast } from "sonner"
 import { useMemo } from "react"
 import { create } from "zustand"
 import { tellShell } from "./lib/shell"
+import { suggestionOf, useSuggestions } from "./lib/suggestions"
 import { TASKBAR_CLEAR, taskbarMessages, taskbarOf, type TaskbarState } from "./lib/taskbar"
 import { isMac } from "./lib/platform-mac" // Mac fork: the Dock has its own badge
 import { Connection, type ConnState, type Reply, takeToken } from "./lib/connection"
@@ -633,6 +634,12 @@ export const useStore = create<State>((set, get) => ({
               [e.sessionId]: markStopping(s.transcripts[e.sessionId] ?? emptyTranscript(), by),
             },
           }))
+          return
+        }
+        if (e.event === "task_suggested") {
+          // E-031: a side task for later, as a card above the prompt box; nothing starts by itself.
+          const sug = suggestionOf(e.data)
+          if (sug) useSuggestions.getState().add(e.sessionId, sug)
           return
         }
         if (e.event === "handed_prompt") {

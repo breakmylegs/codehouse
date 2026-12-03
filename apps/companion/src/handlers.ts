@@ -75,6 +75,11 @@ export interface HandoverClient {
   write(note: { state: string; next?: string[]; risks?: string[]; questions?: string[]; files?: string[] }): Promise<ToolText>
 }
 
+/** E-031: side tasks the session suggests, shown to you as cards to start or drop; nothing starts by itself. */
+export interface SuggestionClient {
+  suggest(s: { title: string; prompt: string; why?: string }): Promise<ToolText>
+}
+
 /** D-037: the session's assumption register, kept by the Host. */
 export interface AssumptionClient {
   declare(text: string, check?: string): Promise<ToolText>
@@ -103,6 +108,8 @@ export interface CompanionDeps {
   linked?: LinkedReadClient
   /** D-037: a coding session's assumptions. Absent: declare_assumption is not offered. */
   assumptions?: AssumptionClient
+  /** E-031: suggesting side tasks. Absent: suggest_task is not offered. */
+  suggestions?: SuggestionClient
   /** E-055: a coding session's handover notes. Absent: write_handover is not offered. */
   handover?: HandoverClient
   /** T-135: asking the person for a secret for one command. Absent: request_secret is not offered. */
@@ -313,6 +320,16 @@ export class CompanionHandlers {
     return action === "state" ? d.state() : d.stop()
   }
 
+  /** E-031: a side task worth doing later, for the person to start as a session of its own or drop. */
+  async suggestTask(a: Record<string, unknown>): Promise<ToolText> {
+    const title = typeof a.title === "string" ? oneLine(a.title).slice(0, 120) : ""
+    const prompt = typeof a.prompt === "string" ? a.prompt.trim().slice(0, 4000) : ""
+    if (!title || !prompt) return { text: "Not suggested: give the task a title and the prompt a new session would start with.", isError: true }
+    if (!this.#deps.suggestions) return { text: "Suggestions are not kept for this session.", isError: true }
+    const why = typeof a.why === "string" && a.why.trim() ? oneLine(a.why).slice(0, 300) : undefined
+    return this.#deps.suggestions.suggest({ title: this.#deps.redact(title), prompt: this.#deps.redact(prompt), ...(why ? { why: this.#deps.redact(why) } : {}) })
+  }
+
   /** E-055: where the work stands, for the next session in this folder. */
   async writeHandover(a: Record<string, unknown>): Promise<ToolText> {
     const state = typeof a.state === "string" ? a.state.trim() : ""
@@ -402,6 +419,7 @@ export interface CompanionToolDef {
     | "wait_for_session"
     | "declare_assumption"
     | "write_handover"
+    | "suggest_task"
     | "affected_tests"
     | "code_intel"
     | "request_secret"
@@ -688,6 +706,22 @@ export const ASSUMPTION_TOOLS: readonly CompanionToolDef[] = [
       openWorldHint: false,
     },
     run: (h, a) => h.declareAssumption(String(a.text ?? ""), typeof a.how_to_check === "string" ? a.how_to_check : undefined),
+  },
+]
+
+/** E-031: a side task for the person to start later, as a session of its own; it never starts by itself. */
+export const SUGGEST_TOOLS: readonly CompanionToolDef[] = [
+  {
+    name: "suggest_task",
+    description:
+      "Suggest a side task you noticed but should not do now (a missing test, a clean-up, a follow-up fix), so the person can start it later as a session of its own or drop it. Give a short title and the prompt that session would start with. It does not start anything, and it does not interrupt your work: keep to the task in hand.",
+    shape: {
+      title: z.string().min(1).max(120),
+      prompt: z.string().min(1).max(4000),
+      why: z.string().max(300).optional(),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: (h, a) => h.suggestTask(a),
   },
 ]
 

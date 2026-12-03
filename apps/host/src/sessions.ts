@@ -518,6 +518,7 @@ export interface SessionEvents {
         | "heartbeat_missed"
         | "merge_conflict_ahead"
         | "branch_behind"
+        | "task_suggested"
         | "writing_flagged"
         | "commit_noted"
         | "mutant_task_started"
@@ -1033,6 +1034,19 @@ export class Session extends EventEmitter<SessionEvents> {
     )
     this.emit("event", { type: "storm_paused", data: { words: s.words, count: s.count, minutes: s.minutes, kinds: s.kinds.slice(0, 10) } })
     await this.pause(0, undefined, "storm").catch((e: Error) => this.#deps.log(`storm pause: ${e.message}`))
+  }
+
+  /** E-031: side tasks this session suggested, kept for its cards (at most ten). */
+  #suggested = 0
+
+  /** E-031: a side task the session suggests: recorded by its title, and shown as a card. Nothing starts by itself. */
+  async suggestTask(s: { title: string; prompt: string; why?: string }): Promise<{ text: string; isError?: boolean }> {
+    if (this.#suggested >= 10) return { text: "Not suggested: ten are waiting already. Carry on with the task in hand." }
+    this.#suggested++
+    const id = `sug-${Date.now().toString(36)}-${this.#suggested}`
+    await this.#auditLimit("task_suggested", "suggest-task", { title: s.title }, `The session suggested a side task for later: ${s.title}.`, "rules").catch(() => undefined)
+    this.emit("event", { type: "task_suggested", data: { id, ...s } })
+    return { text: "Suggested: the person sees it as a card to start later as a session of its own, or drop. Carry on with the task in hand." }
   }
 
   /** E-024: this session's clean worktree branch is behind its base. */

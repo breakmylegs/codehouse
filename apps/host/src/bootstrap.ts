@@ -867,6 +867,13 @@ export function createHost(opts: HostOptions = {}): Host {
                     },
                   }
                 : {}),
+              // E-031: a side task the session suggests, shown as a card to start later or drop.
+              suggestions: {
+                suggest: async (sug: { title: string; prompt: string; why?: string }) => {
+                  const s = manager.get(sessionId)
+                  return s ? s.suggestTask(sug) : { text: "This session is not running.", isError: true }
+                },
+              },
               // E-055: a handover note, its files checked against the change, for the next session in the folder.
               handover: {
                 write: async (note: { state: string; next?: string[]; risks?: string[]; questions?: string[]; files?: string[] }) => {
