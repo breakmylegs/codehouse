@@ -72,9 +72,16 @@ export const storage = {
     ...(await get<Settings>("settings")),
   }),
   setSettings: (s: Settings) => put("settings", s),
+  /**
+   * E-047: the last requests and sessions the Relay gave, exactly as they came: sealed to this phone's key, so they are
+   * kept as ciphertext and opened only with the non-extractable key (invariant 9). Shown, read only, when offline.
+   */
+  lastView: () => get<unknown>("lastView"),
+  setLastView: (v: unknown) => put("lastView", v),
   /** Forget this phone entirely. The desktop must revoke it too, which is what makes it stop working. */
   forget: async () => {
     await del("device")
     await del("keys")
+    await del("lastView")
   },
 }

@@ -2559,6 +2559,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-047 The phone keeps its last view when offline (feat/e33-run-compare)
+
+- Enhancements rank 47. ADR 0081. No dependency added.
+- `apps/phone/src/core.ts` keeps the Relay's sealed answers as they came (`storage.lastView`) and opens them with `readLastView`; `checkHere` asks Face ID on the phone; `OfflineView` in `App.tsx`, offered only when unlock cannot reach Codehouse. Read only.
+- **For the owner to confirm**: Face ID first; no age limit (the age is shown).
+- Tests: `apps/phone/test/last-view.test.ts`, `apps/phone/test/offline-view.test.tsx`.
+
 ### O34.1 The offer card shows the offer in full (feat/e33-run-compare)
 
 - Owner, 3 Dec: the approval card for a chat's offer (`mcp__companion__offer_to_session`, rule `session-handoff`) showed the request but not the prompt. The card's input view knew only shell commands (`commandText`), and the one-line summariser (`summarise` in `apps/host/src/push/codes.ts`) knew no `prompt` or `why`.

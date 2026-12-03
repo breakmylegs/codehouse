@@ -251,10 +251,34 @@ export interface PendingItem {
   resolved?: { at: string; summary: string }
 }
 
+type RawPending = Array<{ id: string; sealed: Sealed; expiresAt: string; resolvedAt?: string; summary?: string }>
+type RawSessions = { sealed: Sealed; at: string }
+
+/** E-047: what was last kept for offline, exactly as the Relay sent it (sealed to this phone). */
+export interface LastViewRaw {
+  pendingAt?: string
+  pending?: RawPending
+  sessionsAt?: string
+  sessions?: RawSessions
+}
+
+/** E-047: keeps a sealed answer for when there is no signal; storage that fails loses only the offline view. */
+async function keep(part: "pending" | "sessions", raw: RawPending | RawSessions, now = new Date()): Promise<void> {
+  try {
+    const was = ((await storage.lastView()) ?? {}) as LastViewRaw
+    await storage.setLastView({ ...was, [part]: raw, [`${part}At`]: now.toISOString() })
+  } catch {
+    // no storage: nothing to show offline
+  }
+}
+
 export async function loadPending(session: Session, keys: KeyMaterial): Promise<PendingItem[]> {
-  const list = await call<
-    Array<{ id: string; sealed: Sealed; expiresAt: string; resolvedAt?: string; summary?: string }>
-  >("GET", "/api/phone/pending", undefined, session.token)
+  const list = await call<RawPending>("GET", "/api/phone/pending", undefined, session.token)
+  void keep("pending", list)
+  return openPending(list, keys)
+}
+
+async function openPending(list: RawPending, keys: KeyMaterial): Promise<PendingItem[]> {
   const out: PendingItem[] = []
   for (const r of list) {
     const base: PendingItem = {
@@ -292,9 +316,44 @@ export async function loadSessions(session: Session, keys: KeyMaterial): Promise
     if (e instanceof RelayError && e.status === 404) return { at: "", sessions: [] }
     throw e
   }
+  void keep("sessions", got)
+  return openSessions(got, keys)
+}
+
+async function openSessions(got: RawSessions, keys: KeyMaterial): Promise<PhoneSessions> {
   const opened = await openJson<PhoneSessions>(got.sealed, keys.privateKey, SESSIONS_AAD)
   if (!opened || !Array.isArray(opened.sessions)) throw new Error("The sessions could not be read.")
   return opened
+}
+
+/**
+ * E-047: the last view, opened with this phone's key, for when there is no signal: when each part was kept, and the
+ * requests and sessions as they were. Read only: an answer still needs a live connection, where the Host checks its
+ * nonce and expiry (invariant 8). Undefined when nothing was kept.
+ */
+export async function readLastView(
+  keys: KeyMaterial,
+): Promise<{ at: string; items: PendingItem[]; sessions?: PhoneSessions } | undefined> {
+  let raw: LastViewRaw | undefined
+  try {
+    raw = (await storage.lastView()) as LastViewRaw | undefined
+  } catch {
+    return undefined
+  }
+  if (!raw?.pending && !raw?.sessions) return undefined
+  const items = raw.pending ? await openPending(raw.pending, keys) : []
+  const sessions = raw.sessions ? await openSessions(raw.sessions, keys).catch(() => undefined) : undefined
+  const at = [raw.pendingAt, raw.sessionsAt].filter((x): x is string => !!x).sort()[0] ?? ""
+  return { at, items, ...(sessions ? { sessions } : {}) }
+}
+
+/** E-047: Face ID on this phone before the offline view shows, as unlocking does (nothing is sent). */
+export async function checkHere(device: DeviceInfo): Promise<void> {
+  const challenge = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "")
+  await signWith(device)(challenge)
 }
 
 // ---- answering ----

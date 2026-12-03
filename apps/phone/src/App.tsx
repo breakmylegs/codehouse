@@ -7,6 +7,9 @@ import { splitByHighlights } from "@gatehouse/shared/highlight"
 import {
   answer,
   awaitConfirmation,
+  checkHere,
+  readLastView,
+  RelayError,
   deferToDesk,
   enableNotifications,
   isIos,
@@ -73,6 +76,9 @@ export function App() {
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [browserOk, setBrowserOk] = useState(false)
+  // E-047: no connection at unlock, and the last view as it was kept (sealed to this phone), once Face ID says so.
+  const [offline, setOffline] = useState(false)
+  const [last, setLast] = useState<Awaited<ReturnType<typeof readLastView>>>()
 
   useEffect(() => {
     void (async () => {
@@ -135,8 +141,11 @@ export function App() {
     setError(undefined)
     try {
       setSession(await unlock(device))
+      setOffline(false)
+      setLast(undefined)
     } catch (e) {
       setError(friendly(e))
+      if (e instanceof RelayError && e.status === 0) setOffline(true)
     } finally {
       setBusy(false)
     }
@@ -163,6 +172,13 @@ export function App() {
       </Frame>
     )
 
+  if (!session && last && keys)
+    return (
+      <Frame title="No connection">
+        <OfflineView view={last} onRetry={() => void doUnlock()} busy={busy} />
+      </Frame>
+    )
+
   if (!session)
     return (
       <Frame title="Codehouse">
@@ -176,6 +192,26 @@ export function App() {
           <button className="btn btn-primary" disabled={busy} onClick={() => void doUnlock()}>
             {busy ? "Waiting for Face ID…" : "Unlock with Face ID"}
           </button>
+          {offline && keys ? (
+            <button
+              className="btn"
+              disabled={busy}
+              onClick={() =>
+                void (async () => {
+                  try {
+                    await checkHere(device)
+                    const v = await readLastView(keys)
+                    if (v) setLast(v)
+                    else setError("Nothing was kept from before, so there is nothing to show without a connection.")
+                  } catch (e) {
+                    setError(friendly(e))
+                  }
+                })()
+              }
+            >
+              See how things were
+            </button>
+          ) : null}
         </div>
       </Frame>
     )
@@ -308,6 +344,64 @@ export function App() {
         ) : null}
       </div>
     </Frame>
+  )
+}
+
+/** Minutes or hours since a time, in words. */
+function agoWords(iso: string, now = Date.now()): string {
+  const m = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000))
+  return m < 1 ? "just now" : m < 60 ? `${m} minute${m === 1 ? "" : "s"} ago` : `${Math.round(m / 60)} hour${Math.round(m / 60) === 1 ? "" : "s"} ago`
+}
+
+/**
+ * E-047: the last requests and sessions this phone was given, shown when there is no signal, with their age. Read
+ * only: nothing here can be answered, since an answer needs a live connection where the Host checks it.
+ */
+function OfflineView({ view, onRetry, busy }: { view: NonNullable<Awaited<ReturnType<typeof readLastView>>>; onRetry: () => void; busy: boolean }) {
+  const waiting = view.items.filter((i) => !i.resolved)
+  const sessions = view.sessions?.sessions ?? []
+  return (
+    <div className="grid gap-4 p-5">
+      <p className="m-0 font-semibold" role="status">
+        No connection. This is how things were {view.at ? agoWords(view.at) : "earlier"}
+        {view.at ? ` (${new Date(view.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})` : ""}. Deciding needs a connection.
+      </p>
+      <section aria-label="Waiting then">
+        <h2 className="m-0 mb-1 text-[17px] font-semibold">Waiting then</h2>
+        {waiting.length ? (
+          <ul className="m-0 grid list-none gap-1 p-0">
+            {waiting.map((i) => (
+              <li key={i.relayId} className="grid gap-0.5">
+                <span className="font-semibold">{i.opened ? title(i.opened.payload.kind, i.opened.payload.toolName) : "Request"}</span>
+                <span className="text-[15px] text-mut">
+                  {i.opened?.payload.project ?? ""}
+                  {i.opened ? `, risk ${i.opened.payload.verdict.risk}` : ""}
+                  {Date.parse(i.expiresAt) < Date.now() ? ", expired since" : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="m-0 text-mut">Nothing was waiting.</p>
+        )}
+      </section>
+      {sessions.length ? (
+        <section aria-label="Sessions then">
+          <h2 className="m-0 mb-1 text-[17px] font-semibold">Sessions then</h2>
+          <ul className="m-0 grid list-none gap-1 p-0 text-[15px]">
+            {sessions.map((x) => (
+              <li key={x.id}>
+                {x.title ?? x.project}: {x.state}
+                {x.waiting ? `, ${x.waiting} waiting` : ""}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      <button className="btn btn-primary" disabled={busy} onClick={onRetry}>
+        {busy ? "Waiting for Face ID…" : "Try again"}
+      </button>
+    </div>
   )
 }
 
