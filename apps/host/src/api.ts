@@ -33,6 +33,7 @@ import { contextReport, projectBlocks } from "./context-efficiency.js"
 import { staleInstructions } from "./stale-instructions.js"
 import { glossary } from "./glossary.js"
 import { TestLocks } from "./test-locks.js"
+import { agentReadiness } from "./agent-readiness.js"
 import { grantLimitsFor } from "./canuse.js"
 import { createHash, randomBytes } from "node:crypto"
 import { registerAttachRoutes } from "./attach-api.js"
@@ -235,6 +236,8 @@ export interface AdminContext {
   cnw?: CnwService
   /** E-012: a worktree's teardown from its project's setting, run first when it is removed; what happened, or none. */
   worktreeTeardown?: (rec: import("./worktrees.js").WorktreeRecord) => Promise<string | undefined>
+  /** E-042: the locked tests, for the agent-readiness score (read only). */
+  testLocks?: TestLocks
   /** E-039: pairing your checkout with a worktree. */
   pairing?: import("./pairing.js").Pairing
   /** E-034: the projects' shared notes. */
@@ -2855,6 +2858,19 @@ function registerInsightRoutes(app: FastifyInstance, ctx: AdminContext): void {
     // D-082: and what the instructions name that the project no longer has.
     const stale = await staleInstructions(root, await listFiles(root).catch(() => [] as string[]))
     return { root: path.basename(root), ...contextReport(projectBlocks(root), sessionRecords(ctx.auditDir, id), recent), stale }
+  })
+
+  // E-042: how ready the session's project is for agents, out of 100, with a fix for each gap. Read only.
+  app.get("/api/insights/readiness", async (req, reply) => {
+    const id = String((req.query as { session?: string }).session ?? "")
+    const cwd = ctx.sessionCwd?.(id)
+    if (!cwd) return reply.code(404).send({ error: "That session is not running." })
+    const root = TestLocks.rootOf(cwd)
+    const files = await listFiles(root).catch(() => [] as string[])
+    const stale = (await staleInstructions(root, files).catch(() => [])).length
+    const locked = (await ctx.testLocks?.state(cwd).catch(() => undefined))?.files.length ?? 0
+    const capped = ctx.autonomy?.caps()[path.basename(root)]?.level
+    return agentReadiness(root, files, { stale, locked, ...(capped ? { cap: capped } : {}) })
   })
 
   // E-027: a model and effort suggested from this project's last 90 days, advice only.

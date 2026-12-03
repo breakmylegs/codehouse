@@ -2288,6 +2288,7 @@ export function createHost(opts: HostOptions = {}): Host {
       // E-034: the projects' shared notes.
       scratchpad,
       pairing,
+      testLocks: locks,
       // E-024: a worktree's branch brought up to date, each command a Codehouse action at the session's own level.
       ...(deps.codehouseAction ? { branchAction: deps.codehouseAction } : {}),
       worktreeTeardown: async (rec) => {

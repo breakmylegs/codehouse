@@ -9,6 +9,7 @@ Built in rank order; each with tests, break checks and an ADR, and a threat-mode
 - Rank 1, deferred-execution guard: built (ADR 0036, T181).
 - Rank 3, settings kept in step between the PC and the Mac: your rules built, through CNW, end to end encrypted (ADR 0040, T183); remembered choices, prompts, launch profiles and appearance not yet.
 - Rank 5, plan notes and revision diff: built (ADR 0039).
+- Rank 42, agent-readiness score: built (ADR 0078), read only, on Insights.
 - Rank 41, jump list and Dock menu: built (ADR 0077); the Mac side to build on the Mac.
 - Rank 40, read aloud: built (ADR 0076), on request only.
 - Rank 39, pairing mode: built (ADR 0075), one way, a clean checkout only.

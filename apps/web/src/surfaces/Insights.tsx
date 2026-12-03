@@ -8,6 +8,7 @@ import { ComplianceIndex } from "../components/ComplianceIndex"
 import { DeadCode } from "../components/DeadCode"
 import { Lessons } from "../components/Lessons"
 import { ContextEfficiency } from "../components/ContextEfficiency"
+import { AgentReadiness } from "../components/AgentReadiness"
 import { Glossary } from "../components/Glossary"
 import {
   Bar,
@@ -271,6 +272,7 @@ export function Insights() {
       <ComplianceIndex days={days} />
       <DeadCode />
       <Lessons />
+      <AgentReadiness />
       <ContextEfficiency />
       <Glossary />
 

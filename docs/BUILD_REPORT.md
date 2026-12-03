@@ -2545,6 +2545,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-042 An agent-readiness score per project (feat/e33-run-compare)
+
+- Enhancements rank 42. ADR 0078. No dependency added.
+- `apps/host/src/agent-readiness.ts`, `GET /api/insights/readiness`, Ready for agents on Insights (`AgentReadiness.tsx`). Eight checks to 100, gaps biggest first with their fixes; read only.
+- **For the owner to confirm**: the weights; test speed left out (it would mean running the tests).
+- Tests: `apps/host/test/agent-readiness.test.ts`, `apps/web/test/agent-readiness.test.tsx`.
+
 ### E-041 The jump list and the Dock menu (feat/e33-run-compare)
 
 - Enhancements rank 41. ADR 0077. No dependency added (the shell's own COM interfaces on Windows, AppKit on the Mac).
