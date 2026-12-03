@@ -35,6 +35,9 @@ describe("the bisect assistant", () => {
   it("finds the seeded bad commit", { timeout: 120_000 }, async () => {
     const statusBefore = g("status", "--porcelain")
     const headBefore = g("rev-parse", "HEAD")
+    // Only this run's worktree folder counts: one left by an earlier run that was stopped part way is not this run's.
+    const worktrees = () => fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith("codeh-bisect-") && !f.startsWith("codeh-bisect-repo-"))
+    const before = new Set(worktrees())
     const r = await bisect(root, shas[0]!, shas[7]!, "node check.js", run)
     expect(r.notFound).toBeUndefined()
     expect(r.first).toMatchObject({ sha: shas[4], subject: "change 5" })
@@ -47,7 +50,7 @@ describe("the bisect assistant", () => {
     // What node_modules held is still there, and the worktree is gone.
     expect(fs.readFileSync(path.join(root, "node_modules", "dep", "index.js"), "utf8")).toBe("module.exports = 1\n")
     expect(g("worktree", "list").split("\n")).toHaveLength(1)
-    expect(fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith("codeh-bisect-") && !f.startsWith("codeh-bisect-repo-"))).toEqual([])
+    expect(worktrees().filter((f) => !before.has(f))).toEqual([])
   })
 
   it("refuses names that could carry a command, and says when the check was not run", async () => {
