@@ -72,6 +72,48 @@ enum FinderFolder {
   }
 }
 
+/// E-041: the Dock icon's menu, from the page's "jumplist:" message (the same one Windows' jump list reads,
+/// packaging/JumpList.cs): lines of kind, value and name, separated by tabs. A folder must be a full path that is a
+/// folder; a profile an id of letters, digits, _ and -; a name 80 characters at most with no control characters. At
+/// most eight of each. Nil when it is not the message.
+enum DockMenu {
+  struct Entry: Equatable {
+    let kind: String
+    let value: String
+    let name: String
+  }
+
+  static func validId(_ id: String) -> Bool {
+    !id.isEmpty && id.count <= 64 && id.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) && $0.isASCII || $0 == "_" || $0 == "-" }
+  }
+
+  /// Whether a menu action is one Codehouse knows: new, next, pause or profile:<id>.
+  static func validAction(_ a: String) -> Bool {
+    if a == "new" || a == "next" || a == "pause" { return true }
+    return a.hasPrefix("profile:") && validId(String(a.dropFirst("profile:".count)))
+  }
+
+  static func parse(_ m: String, isFolder: (String) -> Bool) -> [Entry]? {
+    guard m.hasPrefix("jumplist:"), m.count <= 64000 else { return nil }
+    var out: [Entry] = []
+    var folders = 0, profiles = 0
+    for line in m.dropFirst("jumplist:".count).split(separator: "\n", omittingEmptySubsequences: true) {
+      let p = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+      guard p.count == 3 else { continue }
+      let name = p[2].trimmingCharacters(in: .whitespaces)
+      guard !name.isEmpty, name.count <= 80, !name.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { continue }
+      if p[0] == "folder", folders < 8, FinderFolder.pick([p[1]], isFolder: isFolder) != nil {
+        out.append(Entry(kind: "folder", value: p[1], name: name))
+        folders += 1
+      } else if p[0] == "profile", profiles < 8, validId(p[1]) {
+        out.append(Entry(kind: "profile", value: p[1], name: name))
+        profiles += 1
+      }
+    }
+    return out
+  }
+}
+
 /// A line for the Host's input. Only these words: the Host ignores anything else.
 enum MacSignal: String {
   case locked, unlocked, sleep, wake, power

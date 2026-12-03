@@ -7,6 +7,8 @@
 //   --env                                 the Host's environment, KEY=value a line
 //   --host-line <line>                    what a line from the Host is: its notice, as JSON, for attention and settled
 //   --folder <path>...                    the folder the Finder's paths open, or none
+//   --jumplist <message>                  the Dock menu's entries (\n and \t as written), kind|name|value a line
+//   --menu-action <action>                valid or invalid
 import Foundation
 
 func json(_ o: [String: Any]) -> String {
@@ -53,6 +55,20 @@ if a.count == 3 && a[1] == "--host-line" {
   case .settled(let id): print(json(["event": "settled", "id": id]))
   default: print(json(["event": "other"]))
   }
+  exit(0)
+}
+if a.count == 3 && a[1] == "--jumplist" {
+  // E-041: the Dock menu's entries, kind|name|value a line, or none.
+  let message = a[2].replacingOccurrences(of: "\\n", with: "\n").replacingOccurrences(of: "\\t", with: "\t")
+  guard let list = DockMenu.parse(message, isFolder: FinderFolder.isFolder) else {
+    print("none")
+    exit(0)
+  }
+  for e in list { print("\(e.kind)|\(e.name)|\(e.value)") }
+  exit(0)
+}
+if a.count == 3 && a[1] == "--menu-action" {
+  print(DockMenu.validAction(a[2]) ? "valid" : "invalid")
   exit(0)
 }
 if a.count >= 2 && a[1] == "--folder" {

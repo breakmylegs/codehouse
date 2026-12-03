@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { listProfiles, removeProfile, saveProfile, startProfile, type LaunchProfile } from "../lib/launchProfiles"
+import { onWantedProfile, takeWantedProfile } from "../lib/jumpList"
 
 const MODES: Array<{ id: NonNullable<LaunchProfile["mode"]>; label: string }> = [
   { id: "default", label: "Manual" },
@@ -30,6 +31,21 @@ export function LaunchProfiles() {
   useEffect(() => {
     void load()
   }, [])
+  // E-041: a profile chosen from the jump list or the Dock menu: started, or its blanks asked for first.
+  useEffect(() => {
+    if (!profiles) return
+    const pick = () => {
+      const id = takeWantedProfile()
+      const p = id ? profiles.find((x) => x.id === id) : undefined
+      if (id && !p) toast("That launch profile is not there any more.", { id: "profile" })
+      if (p) {
+        if (p.blanks.length) setFilling({ p, values: {} })
+        else void start(p)
+      }
+    }
+    pick()
+    return onWantedProfile(pick)
+  }, [profiles])
   if (!profiles) return null
 
   async function start(p: LaunchProfile, values: Record<string, string> = {}) {

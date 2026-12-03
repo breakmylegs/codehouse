@@ -426,6 +426,7 @@ internal sealed class MainForm : Form
             else if (m != null && m.StartsWith("popout:")) PopOut(m.Substring("popout:".Length));
             else if (m == "folder-drop") FolderDropped(e);
             else if (m == "screenshare:on" || m == "screenshare:off") ScreenShare(m == "screenshare:on");
+            else if (m != null && m.StartsWith("jumplist:", StringComparison.Ordinal)) SetJumpList(m);
         };
         // Only the window's own loads of its page count: a link the guard cancelled, and opened in your browser, also
         // finishes as a failure (OperationCanceled) and must leave the interface as it is (owner, 18 Nov).
@@ -446,6 +447,7 @@ internal sealed class MainForm : Form
                 PrepareWing();
                 OpenPendingFolder();
                 OpenPendingLink();
+                OpenPendingMenu();
                 RegisterLinks();
                 SayIfRestarted();
             }
@@ -697,6 +699,35 @@ internal sealed class MainForm : Form
         string what = NavGuard.Dropped(path, path != null && Directory.Exists(path), path != null && File.Exists(path));
         if (what == "folder") Tell("open-folder:" + path);
         else if (what == "not-folder") Tell("drop-not-folder");
+    }
+
+    // ---- the jump list (E-041) ----
+
+    /// <summary>Where Codehouse.exe --menu leaves its action for the window: read once, then removed.</summary>
+    internal static string MenuFile { get { return Path.Combine(Hosting.DataDir(), "menu-action.txt"); } }
+
+    /// <summary>The page's recent folders and launch profiles, as the taskbar button's jump list.</summary>
+    private void SetJumpList(string m)
+    {
+        List<JumpMenu.Entry> entries = JumpMenu.Parse(m, Directory.Exists);
+        if (entries != null) JumpMenu.Apply(Application.ExecutablePath, entries);
+    }
+
+    /// <summary>A jump list item's action, handed to the page: open, start or pause, never an allow.</summary>
+    internal void OpenPendingMenu()
+    {
+        if (env == null || url == null) return; // the page is not up yet; it looks again when it is
+        string action;
+        try
+        {
+            if (!File.Exists(MenuFile)) return;
+            action = File.ReadAllText(MenuFile).Trim();
+            File.Delete(MenuFile);
+        }
+        catch (Exception ex) { Remember("[menu] the action could not be read: " + ex.Message); return; }
+        if (!JumpMenu.ValidAction(action)) return;
+        ShowWindow();
+        Tell("menu:" + action);
     }
 
     // ---- prompt links (T-087) ----
@@ -1141,6 +1172,7 @@ internal static class Program
         string relayArgs = "";
         string openFolder = null;
         string openLink = null;
+        string menuAction = null;
         for (int i = 0; i < args.Length; i++)
         {
             string a = args[i];
@@ -1156,6 +1188,8 @@ internal static class Program
             else if (a == "--open" && i + 1 < args.Length) openFolder = args[++i];
             // T-087: a prompt link, from the browser or another program: --link codehouse://new?prompt=...
             else if (a == "--link" && i + 1 < args.Length) openLink = args[++i];
+            // E-041: a jump list item: --menu new, next, pause or profile:<id>.
+            else if (a == "--menu" && i + 1 < args.Length) menuAction = args[++i];
             else if (a.StartsWith("codehouse:", StringComparison.OrdinalIgnoreCase) && openLink == null) openLink = a;
             else if (!a.StartsWith("-") && openFolder == null && Directory.Exists(a)) openFolder = a;
             else
@@ -1172,6 +1206,7 @@ internal static class Program
             Console.WriteLine("  --relay [--public-url URL]    also start the phone Relay (docs\\relay-local.md)");
             Console.WriteLine("  Codehouse.exe <folder>        open Codehouse on a new session in that folder (--open <folder> too)");
             Console.WriteLine("  --link codehouse://new?prompt=...   open a draft of that prompt (nothing is sent)");
+            Console.WriteLine("  --menu new|next|pause|profile:<id>   what the taskbar button's jump list does");
             Console.WriteLine("  --tray                        start hidden in the tray (what start at sign-in uses)");
             Console.WriteLine("  --browser                     use the default browser instead of this window");
             Console.WriteLine("Use Codehouse-Console.exe for a console window with the Host's messages.");
@@ -1209,6 +1244,12 @@ internal static class Program
             try { Directory.CreateDirectory(Hosting.DataDir()); File.WriteAllText(MainForm.OpenLinkFile, openLink); }
             catch (Exception ex) { Console.WriteLine("[gatehouse] The link could not be passed on: " + ex.Message); return 1; }
         }
+        if (menuAction != null)
+        {
+            if (!JumpMenu.ValidAction(menuAction)) { Console.WriteLine("[gatehouse] That is not a menu action."); return 2; }
+            try { Directory.CreateDirectory(Hosting.DataDir()); File.WriteAllText(MainForm.MenuFile, menuAction); }
+            catch (Exception ex) { Console.WriteLine("[gatehouse] The action could not be passed on: " + ex.Message); return 1; }
+        }
         bool created;
         string lockName = SingleInstanceName();
         Mutex single = new Mutex(true, "Local\\Gatehouse.App" + lockName, out created);
@@ -1227,7 +1268,7 @@ internal static class Program
         {
             while (show.WaitOne())
             {
-                try { form.BeginInvoke((Action)delegate { form.ShowWindow(); form.OpenPendingFolder(); form.OpenPendingLink(); }); } catch (Exception) { }
+                try { form.BeginInvoke((Action)delegate { form.ShowWindow(); form.OpenPendingFolder(); form.OpenPendingLink(); form.OpenPendingMenu(); }); } catch (Exception) { }
             }
         });
         watcher.IsBackground = true;

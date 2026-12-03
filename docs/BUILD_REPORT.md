@@ -2545,6 +2545,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-041 The jump list and the Dock menu (feat/e33-run-compare)
+
+- Enhancements rank 41. ADR 0077. No dependency added (the shell's own COM interfaces on Windows, AppKit on the Mac).
+- `packaging/JumpList.cs` (built into Codehouse.exe; `--menu` actions), `DockMenu` in `packaging/mac/MacEvents.swift` and `applicationDockMenu` in `AppDelegate.swift`, `apps/web/src/lib/jumpList.ts` (the `jumplist:` message, `menu:` actions). Nothing in the menu allows; Pause every session interrupts only after you confirm.
+- **Mac side written on Windows, not yet built**: `dock-menu-mac.test.ts` and `npm run package:mac` run on the Mac after the merge.
+- **For the owner to confirm**: Pause every session means Interrupt; recent folders from the conversations' history.
+- Tests: `apps/host/test/jumplist-win.test.ts`, `apps/host/test/dock-menu-mac.test.ts`, `apps/web/test/jump-list.test.ts`, `apps/web/test/jump-list-profile.test.tsx`.
+
 ### E-040 Read aloud (feat/e33-run-compare)
 
 - Enhancements rank 40. ADR 0076. No dependency added (the browser's speech synthesis).

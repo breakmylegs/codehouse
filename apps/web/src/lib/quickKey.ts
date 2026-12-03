@@ -4,6 +4,7 @@ import { useStore } from "../store"
 import { fromNotification } from "./notify-mac"
 import { inShell, onShell, tellShell } from "./shell"
 import { readPromptLink } from "./prompt-link"
+import { readJumpList, readMenuAction, runMenuAction } from "./jumpList"
 
 /**
  * The quick prompt's shortcut (W1-15). The window registers it with Windows and says how that went: taken, it keeps
@@ -85,6 +86,9 @@ export function startShell(): () => void {
       if (!st.panes.includes(id)) st.openBeside(id)
       return
     }
+    // E-041: an item of the taskbar button's jump list, or the Dock icon's menu.
+    const menu = readMenuAction(m)
+    if (menu) return runMenuAction(menu)
     // T-002: a folder opened from a terminal (Codehouse.exe <folder>): the start-session form, with it filled in.
     if (m.startsWith("open-folder:")) {
       const folder = m.slice(12).trim()
@@ -137,7 +141,16 @@ export function startShell(): () => void {
   chooseHotkey(savedHotkey())
   // Mac fork: the window holds a folder from the Finder until the page listens (Windows ignores this).
   tellShell("shell-ready")
-  return off
+  // E-041: the jump list's recent folders and launch profiles, five seconds after start (out of the way of starting)
+  // and every ten minutes.
+  const jump = () => void readJumpList().then(tellShell, () => undefined)
+  const first = setTimeout(jump, 5000)
+  const every = setInterval(jump, 10 * 60_000)
+  return () => {
+    clearTimeout(first)
+    clearInterval(every)
+    off()
+  }
 }
 
 const subscribe = (f: () => void) => {

@@ -32,6 +32,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
   /// The main page listens (it said shell-ready), so a folder from the Finder can be passed on.
   private var pageReady = false
   private var folderWaiting: String?
+  /// E-041: the Dock icon's menu, as the page last sent it (recent folders and launch profiles).
+  private var dockEntries: [DockMenu.Entry] = []
   /// The exit code for --check.
   private(set) var exitCode: Int32 = 0
 
@@ -199,6 +201,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
       // The Mac's own dictation, in the box that has the focus (the page focuses the prompt box first), as Win+H
       // does on Windows. macOS types the words; Codehouse hears nothing.
       NSApp.perform(Selector(("startDictation:")), with: nil)
+    } else if m.hasPrefix("jumplist:") {
+      if let list = DockMenu.parse(m, isFolder: FinderFolder.isFolder) { dockEntries = list }
     } else if m.hasPrefix("hotkey:") {
       setHotkey(String(m.dropFirst("hotkey:".count)))
     } else if m.hasPrefix("popout:") {
@@ -487,6 +491,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
   private func openRequest(_ id: String) {
     showWindow()
     main.tell("open-request:\(id)")
+  }
+
+  // MARK: the Dock icon's menu (E-041)
+
+  /// New Session, Open the Next Decision, Pause Every Session, then the recent folders and launch profiles the page
+  /// sent. Nothing in it can allow anything; the page does each one as Windows' jump list does.
+  func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+    let menu = NSMenu()
+    func add(_ title: String, _ action: String) {
+      let item = NSMenuItem(title: title, action: #selector(dockChose(_:)), keyEquivalent: "")
+      item.target = self
+      item.representedObject = action
+      menu.addItem(item)
+    }
+    add("New Session", "menu:new")
+    add("Open the Next Decision", "menu:next")
+    add("Pause Every Session", "menu:pause")
+    for (kind, heading) in [("folder", "Recent Folders"), ("profile", "Launch Profiles")] {
+      let some = dockEntries.filter { $0.kind == kind }
+      if some.isEmpty { continue }
+      menu.addItem(.separator())
+      let head = NSMenuItem(title: heading, action: nil, keyEquivalent: "")
+      head.isEnabled = false
+      menu.addItem(head)
+      for e in some { add(e.name, kind == "folder" ? "folder:\(e.value)" : "menu:profile:\(e.value)") }
+    }
+    return menu
+  }
+
+  @objc private func dockChose(_ item: NSMenuItem) {
+    guard let action = item.representedObject as? String else { return }
+    if action.hasPrefix("folder:") {
+      openFolder([String(action.dropFirst("folder:".count))])
+    } else if action.hasPrefix("menu:"), DockMenu.validAction(String(action.dropFirst("menu:".count))), pageReady {
+      showWindow()
+      main.tell(action)
+    }
   }
 
   func userNotificationCenter(

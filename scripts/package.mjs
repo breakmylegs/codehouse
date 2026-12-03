@@ -271,6 +271,7 @@ execFileSync(
     pk("Hotkey.cs"),
     pk("NavGuard.cs"),
     pk("Taskbar.cs"),
+    pk("JumpList.cs"),
     pk("Capture.cs"),
     pk("Backdrop.cs"),
     pk("Common.cs"),

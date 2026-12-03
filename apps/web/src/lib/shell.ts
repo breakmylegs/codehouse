@@ -44,6 +44,8 @@ export type ShellMessage =
   | "progress:on"
   | "progress:off"
   | "shell-ready"
+  // E-041: the recent folders and launch profiles for the taskbar button's jump list and the Dock icon's menu.
+  | `jumplist:${string}`
 
 export function tellShell(message: ShellMessage): void {
   try {
