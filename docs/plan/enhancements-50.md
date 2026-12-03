@@ -9,6 +9,7 @@ Built in rank order; each with tests, break checks and an ADR, and a threat-mode
 - Rank 1, deferred-execution guard: built (ADR 0036, T181).
 - Rank 3, settings kept in step between the PC and the Mac: your rules built, through CNW, end to end encrypted (ADR 0040, T183); remembered choices, prompts, launch profiles and appearance not yet.
 - Rank 5, plan notes and revision diff: built (ADR 0039).
+- Rank 37, sound cues: built (ADR 0073), off unless switched on.
 - Rank 36, "Decide at my desk" from the phone: built (ADR 0072, T194); it only defers.
 - Rank 35, cost anomaly notice: built (ADR 0071), a notice only.
 - Rank 34, a shared scratchpad per project: built (ADR 0070, T193), notes carry their writer's taint.

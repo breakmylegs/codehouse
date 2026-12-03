@@ -2545,6 +2545,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-037 Sound cues (feat/e33-run-compare)
+
+- Enhancements rank 37. ADR 0073. No dependency added.
+- `apps/web/src/lib/sounds.ts`, Settings, Notifications, Sound cues (off by default, this window only): Web Audio tones for needs you, finished and failed; finished and failed only when away and the turn took a while; never in quiet hours or while sharing the screen.
+- **For the owner to confirm**: no volume or sound choice; quiet hours read when the window opens.
+- Tests: `apps/web/test/sounds.test.ts`.
+
 ### E-036 "Decide at my desk" from the phone (feat/e33-run-compare)
 
 - Enhancements rank 36. ADR 0072, threat model T194. No dependency added. Phone envelope type `defer` (added; an older Host refuses it).

@@ -14,6 +14,7 @@ import {
   AppearancePanel,
   GoTo,
   NotifyKindsSetting,
+  SoundCuesSetting,
   UsageLimitsPanel,
 } from "../components/SettingsPanels"
 import { TempFilesPanel } from "../components/TempFilesPanel"
@@ -2770,6 +2771,7 @@ export function Settings() {
                 Show a browser notification when a decision is waiting
               </label>
               <NotifyKindsSetting on={notify} />
+              <SoundCuesSetting />
               <p className="m-0 text-xs text-mut">
                 The notification never shows the command or file names. This choice applies to this
                 browser only.

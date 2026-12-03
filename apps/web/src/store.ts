@@ -15,6 +15,7 @@ import { toast } from "sonner"
 import { useMemo } from "react"
 import { create } from "zustand"
 import { tellShell } from "./lib/shell"
+import { cue } from "./lib/sounds"
 import { suggestionOf, useSuggestions } from "./lib/suggestions"
 import { TASKBAR_CLEAR, taskbarMessages, taskbarOf, type TaskbarState } from "./lib/taskbar"
 import { isMac } from "./lib/platform-mac" // Mac fork: the Dock has its own badge
@@ -599,6 +600,8 @@ export const useStore = create<State>((set, get) => ({
               : "A turn finished.",
           )
           finished(e.sessionId, done.duration_ms, get())
+          // E-037: a sound too, if switched on, when you are away and the turn took a while.
+          void cue(done.is_error === true || String(done.subtype ?? "").startsWith("error") ? "failed" : "finished", done.duration_ms)
         }
         set((s) => ({
           transcripts: {
@@ -1074,6 +1077,8 @@ function queueEmpty(sessionId: string, s: State): void {
 
 function announce(v: PendingView, s: State): void {
   tellShell("attention")
+  // E-037: and a sound, if switched on.
+  void cue("needs-you")
   const project = v.request.project
   const what =
     v.request.kind === "question"

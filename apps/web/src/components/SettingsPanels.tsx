@@ -10,6 +10,7 @@ import {
   type Appearance,
 } from "../lib/appearance"
 import { readKinds, saveKinds, type NotifyKinds } from "../lib/notifyKinds"
+import { readSounds, writeSounds } from "../lib/sounds"
 import { useNow } from "../lib/useNow"
 import { useStore } from "../store"
 import { isMac, systemName } from "../lib/platform-mac" // Mac fork
@@ -297,6 +298,31 @@ export function NotifyKindsSetting({ on }: { on: boolean }) {
       )}
       {box("queueEmpty", "Build queue empty", "When a session says its build queue is empty.")}
     </div>
+  )
+}
+
+/** E-037: short sounds for a request that needs you, a turn finished and one that failed; off unless switched on. */
+export function SoundCuesSetting() {
+  const [on, setOn] = useState(() => readSounds().on)
+  return (
+    <label className="flex items-start gap-2">
+      <input
+        type="checkbox"
+        className="mt-1"
+        checked={on}
+        onChange={(e) => {
+          setOn(e.target.checked)
+          writeSounds(e.target.checked)
+        }}
+      />
+      <span className="grid">
+        <span>Sound cues</span>
+        <span className="text-xs text-mut">
+          A short sound when something needs you, and, when Codehouse is not in front, when a long turn finishes or fails.
+          Never during quiet hours or while you share your screen. This choice applies to this window only.
+        </span>
+      </span>
+    </label>
   )
 }
 
