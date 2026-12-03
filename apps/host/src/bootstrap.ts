@@ -2,6 +2,7 @@ import { portHolder, windowsSnapshot } from "./session-procs.js"
 import { SecretHolds } from "./secret-holds.js"
 import { Honeytokens } from "./honeytokens.js"
 import { Scratchpad } from "./scratchpad.js"
+import { anomaly, spendBySession, usualRate } from "./cost-anomaly.js"
 import { needsTwo, TWO_PERSON_RULE } from "./two-person.js"
 import { devDriveCheck, readDevDrive } from "./devdrive.js"
 import { containerCheck, containerFor, findPodman } from "./container-runs.js"
@@ -1981,6 +1982,24 @@ export function createHost(opts: HostOptions = {}): Host {
 
   // D-084: each session's breaker run; a breaker's findings are kept with the session it tried to break.
   const adversary = new AdversaryStore()
+  // E-035: a session spending at several times its project's usual rate per turn is told once. A notice only.
+  const toldCost = new Set<string>()
+  manager.on("event", ({ sessionId, type }) => {
+    if (type !== "stop" || toldCost.has(sessionId)) return
+    const s = manager.get(sessionId)
+    if (!s) return
+    try {
+      const to = Date.now()
+      const spend = spendBySession(applyPricing(usage.report(localDay(new Date(to - 29 * 86_400_000)), localDay(new Date(to))), config.modelPricing))
+      const mine = spend.get(sessionId)
+      const line = mine ? anomaly(mine, usualRate(spend, mine.project, sessionId)) : undefined
+      if (!line) return
+      toldCost.add(sessionId)
+      s.costAnomaly(line)
+    } catch (e) {
+      log(`cost check: ${(e as Error).message.slice(0, 160)}`)
+    }
+  })
   // E-024: at the end of a turn, a clean worktree whose base has moved on is told so, once for each state, with how to
   // bring it up to date. Nothing is rebased by itself.
   const toldBehind = new Set<string>()

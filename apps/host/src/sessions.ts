@@ -522,6 +522,7 @@ export interface SessionEvents {
         | "branch_behind"
         | "task_suggested"
         | "project_note"
+        | "cost_anomaly"
         | "writing_flagged"
         | "commit_noted"
         | "mutant_task_started"
@@ -1074,6 +1075,11 @@ export class Session extends EventEmitter<SessionEvents> {
     await this.#auditLimit("task_suggested", "suggest-task", { title: s.title }, `The session suggested a side task for later: ${s.title}.`, "rules").catch(() => undefined)
     this.emit("event", { type: "task_suggested", data: { id, ...s } })
     return { text: "Suggested: the person sees it as a card to start later as a session of its own, or drop. Carry on with the task in hand." }
+  }
+
+  /** E-035: this session is spending at several times its project's usual rate; a notice only. */
+  costAnomaly(line: string): void {
+    this.emit("event", { type: "cost_anomaly", data: { line } })
   }
 
   /** E-024: this session's clean worktree branch is behind its base. */

@@ -953,6 +953,9 @@ export function describeEvent(event: string, data: Record<string, unknown>): str
       const lines = Array.isArray(data.lines) ? data.lines.filter((l): l is string => typeof l === "string") : []
       return `Worktree set up: ${lines.slice(0, 8).join(" ")}`
     }
+    case "cost_anomaly":
+      // E-035: spending well above the project's usual rate; a notice only, nothing was stopped.
+      return str(data.line) ?? "This session is spending well above this project's usual rate."
     case "branch_behind":
       // E-024: a clean worktree branch whose base moved on; nothing was rebased.
       return str(data.line) ?? "This worktree's branch is behind the branch it came from."

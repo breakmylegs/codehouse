@@ -2545,6 +2545,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-035 A calm notice when a session spends well above its project's usual rate (feat/e33-run-compare)
+
+- Enhancements rank 35. ADR 0071. No dependency added.
+- `apps/host/src/cost-anomaly.ts`; at each turn's end (bootstrap), a session at three times or more its project's median cost per turn (30 days, at least five other sessions), after three turns, gets one notice (`cost_anomaly`). It stops nothing.
+- **For the owner to confirm**: the thresholds; per turn, not per change. The end-of-turn check is glue without a test of its own.
+- Tests: `apps/host/test/cost-anomaly.test.ts`.
+
 ### E-034 A shared scratchpad per project (feat/e33-run-compare)
 
 - Enhancements rank 34. ADR 0070, threat model T193. No dependency added.
