@@ -263,6 +263,8 @@ function build(loose: boolean) {
      * retried, at most every two minutes. Off until switched on and named (owner, 9 Nov); it can only inform.
      */
     serviceStatus: z.object({ enabled: z.boolean().optional(), url: z.string().max(300).optional() }).passthrough().optional(),
+    /** E-032: the projects whose Severe allows need both the desktop and the paired phone's passkey. None unless named. */
+    twoPerson: z.object({ projects: z.array(z.string().min(1).max(120)).max(50).optional() }).passthrough().optional(),
     /** E-018: decoy credentials planted in each project a code session starts in, and a tripwire on them. Off unless switched on. */
     honeytokens: z.object({ enabled: z.boolean().optional() }).passthrough().optional(),
     /** E-017: the escalation storm brake, on unless switched off; how many requests to you in five minutes trip it. */

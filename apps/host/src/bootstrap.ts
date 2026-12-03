@@ -1,6 +1,7 @@
 import { portHolder, windowsSnapshot } from "./session-procs.js"
 import { SecretHolds } from "./secret-holds.js"
 import { Honeytokens } from "./honeytokens.js"
+import { needsTwo, TWO_PERSON_RULE } from "./two-person.js"
 import { devDriveCheck, readDevDrive } from "./devdrive.js"
 import { containerCheck, containerFor, findPodman } from "./container-runs.js"
 import { IacPlans } from "./iac-plans.js"
@@ -405,7 +406,31 @@ export function createHost(opts: HostOptions = {}): Host {
     // E-002: and on Windows, idle time and the lock screen.
     ...(process.platform === "win32" ? { away: windowsAway() } : {}),
     redact: (v) => redact(v, { terms: config.redactTerms }),
+    // E-032: a Severe request in a project under the two-person rule needs the desktop and the phone's passkey.
+    coSign: (spec) => needsTwo(spec.project, spec.verdict.risk, config.twoPerson),
   })
+  // E-032: the first of the two allows is recorded as it comes; the decision itself is recorded when the second does.
+  broker.on("half", ({ id, sessionId, side }) =>
+    void audit
+      .record({
+        session: sessionId,
+        event: "two_person_half",
+        channel: side,
+        tool: "broker",
+        cwd: "",
+        input: { requestId: id, side },
+        verdict: {
+          outcome: "escalate",
+          ruleId: TWO_PERSON_RULE,
+          reason: `Allowed on the ${side === "phone" ? "phone" : "desktop"}; under the two-person rule it still waits for the ${side === "phone" ? "desktop" : "phone's passkey"}.`,
+          risk: 0,
+          decidedBy: side === "phone" ? "human-phone" : "human-desktop",
+          policyHash: store.current?.hash ?? "",
+        },
+        latencyMs: 0,
+      })
+      .catch(() => undefined),
+  )
   // 15 seconds, or 35 while the policy has the judge on (its own limit is 25). Still bounded, still fail-closed.
   // It was 5: on a busy laptop (Claude streaming a 40,000 character file, 29 Oct) a 30 ms answer took 7 seconds
   // to come back, and the call went to a person even in Extreme approval.

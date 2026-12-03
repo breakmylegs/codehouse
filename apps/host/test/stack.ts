@@ -20,6 +20,7 @@ import { HostAudit } from "../src/hostaudit.js"
 import { HostKillSwitch } from "../src/kill.js"
 import { SessionManager, type SessionDeps } from "../src/sessions.js"
 import { UsageStore } from "../src/usage.js"
+import { needsTwo } from "../src/two-person.js"
 import { FakeSdk } from "./fake-sdk.js"
 
 export interface StackOptions {
@@ -155,6 +156,8 @@ export async function buildStack(opts: StackOptions = {}): Promise<Stack> {
     phoneExpiryMs: config.phoneExpiryMs,
     hardTimeoutMs: config.hardTimeoutMs,
     redact: (v) => redact(v),
+    // E-032: as the Host does, from the settings the test gives.
+    coSign: (spec) => needsTwo(spec.project, spec.verdict.risk, (config as { twoPerson?: { projects?: string[] } }).twoPerson),
   })
   const sdk = new FakeSdk()
   const usage = new UsageStore(path.join(dir, "usage.json"))

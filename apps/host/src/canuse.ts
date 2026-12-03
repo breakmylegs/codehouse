@@ -113,6 +113,8 @@ export interface CanUseDeps {
   instructionCalls?: Map<string, string[]>
   /** D-001: Extreme approval approved a weakening of the tests, which the session then says (pattern, reason). */
   onTestsWeakened?: (pattern: string, reason: string) => void
+  /** E-032: whether this request falls under the two-person rule, which Max approval leaves to the two. */
+  twoPerson?: (verdict: Verdict) => boolean
   /** E-017: a request is going to a person, for the storm brake (it only pauses, never answers). */
   onEscalation?: (tool: string, verdict: Verdict) => void
   /** The session's permission mode now: in Plan mode no file is changed until the plan is approved. */
@@ -548,7 +550,8 @@ export function createCanUseTool(deps: CanUseDeps): CanUseTool {
       if (deps.extreme?.() === true) {
         // O45 (owner, 20 Nov): one kind, Max approval: it answers every request a rule makes, whatever its risk; a
         // failure (invariant 1) and a chat's hand-off (O34) still wait for you, and a floor deny stays a deny.
-        if (extremeAnswers(verdict)) {
+        // E-032: a project under the two-person rule leaves its Severe requests to the desktop and the phone.
+        if (extremeAnswers(verdict) && deps.twoPerson?.(verdict) !== true) {
           const approved = await extremeApprove(deps, toolName, input, toolUseID, verdict)
           // D-001, the default: approved and flagged, so the session says its tests were weakened.
           if (weakens && approved.behavior === "allow")
