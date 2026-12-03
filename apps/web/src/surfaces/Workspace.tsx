@@ -47,6 +47,7 @@ import { EffortPanel } from "../components/EffortPanel"
 import { CachePanel } from "../components/CachePanel"
 import { ConflictPanel } from "../components/ConflictPanel"
 import { TurnTimings } from "../components/TurnTimings"
+import { DuplicatesPanel } from "../components/DuplicatesPanel"
 import { followTarget } from "../lib/follow"
 import { AiRegisterPanel } from "../components/AiRegisterPanel"
 import { NoticesPanel } from "../components/NoticesPanel"
@@ -527,6 +528,7 @@ function SessionPane({
   const [cacheOpen, setCacheOpen] = useState(false)
   const [conflictsOpen, setConflictsOpen] = useState(false)
   const [timingsOpen, setTimingsOpen] = useState(false)
+  const [dupesOpen, setDupesOpen] = useState(false)
   // /statusline, or Status line... in the menu: what the line under the session bar shows.
   const [statusOpen, setStatusOpen] = useState(false)
   // /tasks, or Background tasks... in the menu: what every session has working in the background, and what ended.
@@ -894,6 +896,7 @@ function SessionPane({
     { label: "Prompt cache...", onSelect: () => setCacheOpen(true) },
     { label: "Merge conflicts...", onSelect: () => setConflictsOpen(true) },
     { label: "Turn timings...", onSelect: () => setTimingsOpen(true) },
+    { label: "Duplicate work...", onSelect: () => setDupesOpen(true) },
     {
       label: "Follow the agent",
       checked: follow,
@@ -1268,6 +1271,11 @@ function SessionPane({
       {timingsOpen ? (
         <div className="max-h-[60vh] overflow-auto px-3 pt-2">
           <TurnTimings sessionId={session.id} onClose={() => setTimingsOpen(false)} />
+        </div>
+      ) : null}
+      {dupesOpen ? (
+        <div className="max-h-[60vh] overflow-auto px-3 pt-2">
+          <DuplicatesPanel sessionId={session.id} onClose={() => setDupesOpen(false)} />
         </div>
       ) : null}
       {registerOpen ? (
