@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { api } from "../lib/api"
+import { ReadAloud } from "./ReadAloud"
 
 /** O42: one summary on a session's timeline, as the Host keeps it (apps/host/src/session-timeline.ts). */
 export interface SummaryNode {
@@ -131,6 +132,9 @@ export function SummaryTimeline({ sessionId, onClose, onAuditTrail }: { sessionI
                 {node.activity.tools === 1 ? "1 tool call" : `${node.activity.tools} tool calls`}
               </span>
               <p className="m-0">{node.summary}</p>
+              <span>
+                <ReadAloud text={node.summary} what="this summary" />
+              </span>
             </div>
           ) : null}
         </>

@@ -2545,6 +2545,20 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-040 Read aloud (feat/e33-run-compare)
+
+- Enhancements rank 40. ADR 0076. No dependency added (the browser's speech synthesis).
+- `apps/web/src/lib/speak.ts` (`forSpeech`, `speak`, `stopSpeaking`), `ReadAloud.tsx` on Claude's replies, timeline summaries and decision cards. On request only; code and addresses named, not spelled out; 6,000 characters at most.
+- **For the owner to confirm**: the system's default voice and speed; not on the phone.
+- Test: `apps/web/test/read-aloud.test.tsx`.
+
+### E-039 Pairing with a session's worktree (feat/e33-run-compare)
+
+- Enhancements rank 39. ADR 0075. No dependency added.
+- `apps/host/src/pairing.ts` (`Pairing`, kept in `pairing.json`), `POST /api/worktrees/pair` (recorded first), Pair with this session and Stop pairing in the Worktrees panel. A clean checkout only, one way, a file you change while pairing is yours and left alone; remove and merge back refused while pairing.
+- **For the owner to confirm**: one way (Sculptor syncs both ways); a poll every 1.5 seconds rather than a watcher.
+- Tests: `apps/host/test/pairing.test.ts`, `apps/web/test/worktree-pairing.test.tsx`.
+
 ### E-038 A changed image shown as images (feat/e33-run-compare)
 
 - Enhancements rank 38. ADR 0074. No dependency added.

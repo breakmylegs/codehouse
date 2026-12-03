@@ -10,6 +10,7 @@ import { keyLabel, onMac } from "../lib/platform-mac" // Mac fork
 import { useNow } from "../lib/useNow"
 import { send, useStore } from "../store"
 import { CopyButton } from "./CopyButton"
+import { ReadAloud } from "./ReadAloud"
 import { EditDiff } from "./EditDiff"
 import { editPairs } from "../lib/wordDiff"
 import { ExplainDecision } from "./ExplainDecision"
@@ -362,9 +363,21 @@ export function ApprovalCard({ view }: { view: PendingView }) {
           </p>
         ) : null}
         <div className="grid content-start gap-4 p-5">
-          <h2 id={`t-${req.id}`} className="m-0 text-[22px]">
-            {title}
-          </h2>
+          <div className="flex flex-wrap items-baseline gap-2">
+            <h2 id={`t-${req.id}`} className="m-0 text-[22px]">
+              {title}
+            </h2>
+            {/* E-040: the card read aloud, on request only. */}
+            <ReadAloud
+              className="ml-auto"
+              what="this request"
+              text={() =>
+                [title, req.project, `${riskBand(req.verdict.risk)} risk, ${req.verdict.risk}`, req.verdict.reason, command ? `It would run: ${command}` : ""]
+                  .filter(Boolean)
+                  .join(". ")
+              }
+            />
+          </div>
           {openUrl ? (
             <p className="m-0 text-[14px]">
               Allow tells the server you will open this address; Codehouse does not open it. Check

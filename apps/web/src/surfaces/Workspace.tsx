@@ -173,6 +173,7 @@ import { RenameDialog } from "../components/RenameDialog"
 import { archiveSession, copyConversation, setSessionMeta, titleOf } from "../lib/sessionActions"
 import { useShallow } from "zustand/react/shallow"
 import { CopyButton } from "../components/CopyButton"
+import { ReadAloud } from "../components/ReadAloud"
 import { Fighter } from "../components/Fighter"
 import { openExport } from "../components/ExportDialog"
 import { SourcesPane } from "../components/SourcesPane"
@@ -4138,6 +4139,7 @@ function ClaudeText({ text, at, subagent }: { text: string; at?: number; subagen
           html={() => plainHtml(body.current)}
           what={subagent ? "the subagent's reply" : "Claude's reply"}
         />
+        <ReadAloud text={text} what={subagent ? "the subagent's reply" : "Claude's reply"} />
         <Stamp at={at} />
       </div>
     </div>
