@@ -24,6 +24,7 @@ import { checkWorktreeSetup } from "./worktree-setup.js"
 import { statusChecker } from "./service-status.js"
 import { resolvePrompt, threeWay } from "./conflict-views.js"
 import { branchState, refreshBranch } from "./branch-current.js"
+import { compareRuns, runFile, takeFile } from "./run-compare.js"
 import { runGit as gitRun } from "./conflict-check.js"
 import { projectCommand } from "./claims.js"
 import { advise, samplesFrom } from "./advisor.js"
@@ -1083,6 +1084,47 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
       ...(projectCommand(w.rec.path, "tests") ? { tests: projectCommand(w.rec.path, "tests") } : {}),
       act: ctx.branchAction,
     })
+  })
+  // E-033: two runs of one prompt compared file by file, and a file taken from one into the run you keep.
+  const runPair = async (a: string, b: string) => {
+    const [x, y] = await Promise.all([worktreeOf(a), worktreeOf(b)])
+    if (!x?.rec || !y?.rec || !x.base || !y.base || x.base === "HEAD" || y.base === "HEAD") return undefined
+    return { a: { worktree: x.rec.path, base: x.base, repo: x.rec.repo }, b: { worktree: y.rec.path, base: y.base, repo: y.rec.repo } }
+  }
+  app.get("/api/runs/compare", async (req, reply) => {
+    const q = req.query as { a?: string; b?: string }
+    const p = await runPair(String(q.a ?? ""), String(q.b ?? ""))
+    if (!p) return reply.code(404).send({ error: "Both runs must be running, each in a worktree of its own." })
+    return { files: await compareRuns(p.a, p.b) }
+  })
+  app.get("/api/runs/file", async (req, reply) => {
+    const q = req.query as { a?: string; b?: string; file?: string }
+    const p = await runPair(String(q.a ?? ""), String(q.b ?? ""))
+    if (!p) return reply.code(404).send({ error: "Both runs must be running, each in a worktree of its own." })
+    return runFile(p.a.worktree, p.b.worktree, String(q.file ?? ""))
+  })
+  app.post("/api/runs/take", async (req, reply) => {
+    if (remoteOf(req.headers as Record<string, unknown>)) return bad(reply, 403, "A file is taken from another run at the computer itself.")
+    const b = (req.body ?? {}) as { into?: unknown; from?: unknown; file?: unknown }
+    const into = String(b.into ?? "")
+    const from = String(b.from ?? "")
+    const file = String(b.file ?? "").slice(0, 400)
+    const p = await runPair(into, from)
+    if (!p || path.resolve(p.a.repo).toLowerCase() !== path.resolve(p.b.repo).toLowerCase())
+      return bad(reply, 409, "Both runs must be running, in worktrees of the same repository.")
+    const recorded = await ctx.audit.record({
+      session: into,
+      event: "run_file_taken",
+      channel: "desktop",
+      tool: "worktree",
+      cwd: p.a.worktree,
+      input: { file, from },
+      verdict: { outcome: "allow", ruleId: "run-compare", reason: `You took ${file} from another run into this one.`, risk: 0, decidedBy: "human-desktop", policyHash: ctx.store.current?.hash ?? "" },
+      latencyMs: 0,
+    })
+    if (!recorded) return bad(reply, 503, "It could not be recorded, so nothing was copied.")
+    const r = takeFile(p.b.worktree, p.a.worktree, file)
+    return r.ok ? { taken: file } : bad(reply, 422, r.error)
   })
   // E-020: the conflicts predicted for the session's worktree, and each file's three versions, read from git's objects.
   app.get("/api/session/conflicts", async (req, reply) => {

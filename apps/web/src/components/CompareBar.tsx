@@ -5,6 +5,7 @@ import { money } from "../lib/format"
 import { send, useStore } from "../store"
 import { modelLabel } from "../lib/models"
 import { reportStanding, useRank } from "../lib/run-rank"
+import { RunFiles } from "./RunFiles"
 
 /** A model's name as the pickers show it. */
 const modelName = (id: string | undefined, local?: boolean) =>
@@ -82,6 +83,8 @@ export function CompareBar({ sessionId }: { sessionId: string }) {
   }, [active, run, sessionId, stats.testsFailing, stats.size, stats.hits])
   const place = useRank(sessionId, run && compare ? compare.ids : [])
   const [asking, setAsking] = useState(false)
+  // E-033: this run beside another, file by file.
+  const [comparing, setComparing] = useState(false)
   if (!compare || !active || !session) return null
   const seconds =
     firstAt !== undefined ? Math.max(0, Math.round((firstAt - compare.at) / 1000)) : undefined
@@ -121,6 +124,7 @@ export function CompareBar({ sessionId }: { sessionId: string }) {
         ? "tests failing"
         : "tests passing"
   return (
+    <>
     <div
       className="compare-bar"
       role="group"
@@ -167,6 +171,13 @@ export function CompareBar({ sessionId }: { sessionId: string }) {
           Keep this one
         </button>
       )}
+      {run && compare.ids.length > 1 ? (
+        <button type="button" className="btn !min-h-7" aria-expanded={comparing} onClick={() => setComparing((c) => !c)}>
+          Compare files
+        </button>
+      ) : null}
     </div>
+    {run && comparing ? <RunFiles sessionId={sessionId} others={compare.ids.filter((id) => id !== sessionId)} /> : null}
+    </>
   )
 }

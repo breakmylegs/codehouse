@@ -2545,6 +2545,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-033 Two runs compared file by file (feat/e33-run-compare)
+
+- Enhancements rank 33. ADR 0069. No dependency added.
+- `apps/host/src/run-compare.ts`, `GET /api/runs/compare`, `GET /api/runs/file`, `POST /api/runs/take` (refused through CNW, recorded first as `run_file_taken`), and Compare files on each run's bar (`RunFiles.tsx`): the files either run changed since the base, committed or not, as diffs; Take this file copies the other run's version into this one, inside both worktrees only.
+- **For the owner to confirm**: deletions not taken; files over 1 MB left out.
+- Tests: `apps/host/test/run-compare.test.ts`, `apps/web/test/run-files.test.tsx`.
+
 ### E-032 The two-person rule for Severe requests (feat/e30-duplicates)
 
 - Enhancements rank 32. ADR 0068, threat model T192. No dependency added.

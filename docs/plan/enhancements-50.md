@@ -9,6 +9,7 @@ Built in rank order; each with tests, break checks and an ADR, and a threat-mode
 - Rank 1, deferred-execution guard: built (ADR 0036, T181).
 - Rank 3, settings kept in step between the PC and the Mac: your rules built, through CNW, end to end encrypted (ADR 0040, T183); remembered choices, prompts, launch profiles and appearance not yet.
 - Rank 5, plan notes and revision diff: built (ADR 0039).
+- Rank 33, compare best-of-N runs file by file: built (ADR 0069), with Take this file.
 - Rank 32, two-person rule for Severe: built (ADR 0068, T192), per project; Max approval leaves these to the two.
 - Rank 31, suggested follow-up tasks: built (ADR 0067), suggest_task and cards; Manual mode, no profile yet.
 - Rank 30, duplicate work detector: built (ADR 0066), in the session's menu, this conversation only.
