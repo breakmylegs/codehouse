@@ -2551,6 +2551,7 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - `apps/host/src/two-person.ts`, the broker's `coSign` and `half` event, `twoPerson.projects` in Settings, Safety (added): in a named project a Severe permission request needs the desktop and the phone's passkey, in either order; never one side twice, a notification code, an edited input or a remember; a deny from either denies; a timeout denies. Max approval leaves these to the two (canuse `twoPerson`).
 - **For the owner to confirm**: Max approval waiting for these; 85 as the line; the first half told as a message, not a mark on the card.
 - Tests: `apps/host/test/two-person.test.ts`.
+- **Found while break-checking it (a test trap, for the owner)**: the fake SDK swallows an error thrown in a stack test's turn script, so an `expect(...)` inside `s.sdk.turn` checks nothing (the turn still ends with a result and the test passes). The E-032 test records what happens in the turn and asserts after it. Older tests assert inside turns (`auto-mode.test.ts`, for one) and may prove less than they say; making FakeSdk surface turn errors would show which. Not changed here: it touches every stack test.
 
 ### E-031 Side tasks Claude suggests, as cards to start later (feat/e30-duplicates)
 
