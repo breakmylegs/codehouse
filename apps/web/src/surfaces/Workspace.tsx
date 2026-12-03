@@ -48,6 +48,7 @@ import { CachePanel } from "../components/CachePanel"
 import { ConflictPanel } from "../components/ConflictPanel"
 import { TurnTimings } from "../components/TurnTimings"
 import { DuplicatesPanel } from "../components/DuplicatesPanel"
+import { SuggestedTasks } from "../components/SuggestedTasks"
 import { followTarget } from "../lib/follow"
 import { AiRegisterPanel } from "../components/AiRegisterPanel"
 import { NoticesPanel } from "../components/NoticesPanel"
@@ -3344,6 +3345,8 @@ function Composer({
     <div className="relative grid gap-1">
       <QuoteSelection pane={quotePane} onQuote={quoteIn} disabled={disabled} />
       <HeldList sessionId={sessionId} onEdit={(held) => setText((cur) => (cur.trim() ? `${cur}\n\n${held}` : held))} />
+      {/* E-031: side tasks Claude suggested, to start later as sessions of their own, or drop. */}
+      <SuggestedTasks sessionId={sessionId} />
       {searching ? (
         <HistorySearch
           older={searching}
