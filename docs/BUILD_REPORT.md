@@ -2517,6 +2517,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-030 Work done twice for nothing (feat/e30-duplicates)
+
+- Enhancements rank 30. ADR 0066. No dependency added.
+- `apps/web/src/lib/duplicates.ts`, `DuplicatesPanel.tsx` (the session's menu, Duplicate work): files read again unchanged, the same search again, the same test run again with nothing changed, with rough tokens, and a CLAUDE.md line per kind to copy. An edit, a write or any other shell command ends a repeat; failures never count.
+- **For the owner to confirm**: this conversation only; subagents left out.
+- Tests: `apps/web/test/duplicates.test.tsx`.
+
 ### E-029 Which lines an agent session wrote, as Agent Trace records (feat/e27-advisor)
 
 - Enhancements rank 29. ADR 0065. No dependency added. Format: agent-trace.dev schema v1 (read 2 Dec; the repository link in the research note now 404s, the schema is at agent-trace.dev/schemas/v1/trace-record.json).
