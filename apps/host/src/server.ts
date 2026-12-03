@@ -3078,6 +3078,11 @@ export class HostServer {
         const s = this.#session(cmd.sessionId)
         return await a.checkpoints.versions(s.cwd, cmd.ref, cmd.path)
       }
+      case "change_images": {
+        // E-038: only an image the Changes pane lists, at most 5 MB a version.
+        const s = this.#session(cmd.sessionId)
+        return await a.checkpoints.images(s.cwd, cmd.ref, cmd.path)
+      }
       case "undo_files": {
         const s = this.#session(cmd.sessionId)
         if (!cmd.confirm) throw new CommandError("not-confirmed", "Undoing needs your confirmation")

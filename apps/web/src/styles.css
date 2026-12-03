@@ -3002,6 +3002,27 @@ tr:has(> .audit-cell[data-outcome="deny"]) {
   background-color: color-mix(in srgb, var(--c-sev) 12%, transparent);
 }
 
+/* E-038: a changed image, side by side, as a swipe, or as an overlay. A checked background shows what is see-through. */
+.image-diff-side {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.image-diff-img {
+  max-width: 100%;
+  max-height: 360px;
+  background: repeating-conic-gradient(var(--c-s2) 0% 25%, var(--c-s1) 0% 50%) 50% / 16px 16px;
+  border: 1px solid var(--c-line);
+}
+.image-diff-stack {
+  position: relative;
+  display: inline-block;
+}
+.image-diff-top {
+  position: absolute;
+  inset: 0;
+}
+
 /* E-028: where a turn's time went: a bar of the model, the tools and waiting for you, with a pattern as well as a
    colour so it reads without colour (the words beside it say the same). */
 .turn-bar {

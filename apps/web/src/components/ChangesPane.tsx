@@ -5,6 +5,7 @@ import { clock } from "../lib/format"
 import { structuredPatch } from "diff"
 import { DiffView } from "./CodeViews"
 import { DiffLineText } from "./DiffLineText"
+import { ImageDiff, isImage } from "./ImageDiff"
 import { patchLines } from "../lib/wordDiff"
 import { MoreLines, shownLines } from "./MoreLines"
 import { REVIEW_PROMPT } from "./ReviewCard"
@@ -530,7 +531,10 @@ export function ChangesPane({ sessionId, cwd }: { sessionId: string; cwd: string
                   </ul>
                 ) : null}
                 {open[f.path] ? (
-                  f.binary ? (
+                  f.binary && isImage(f.path) ? (
+                    // E-038: a changed image as images.
+                    <ImageDiff sessionId={sessionId} at={since.ref} path={f.path} />
+                  ) : f.binary ? (
                     <DiffText text={f.diff} />
                   ) : (
                     <FileDiff

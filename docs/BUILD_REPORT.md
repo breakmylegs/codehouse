@@ -2545,6 +2545,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-038 A changed image shown as images (feat/e33-run-compare)
+
+- Enhancements rank 38. ADR 0074. No dependency added.
+- `apps/host/src/image-diff.ts`, `CheckpointManager.images`, window command `change_images` (added), `ImageDiff.tsx` in the Changes pane: side by side, swipe and overlay with sizes; only a listed image, at most 5 MB a version; SVG drawn in `<img>` (no scripts).
+- **For the owner to confirm**: no pixel-difference highlight; BMP, TIFF and ICO stay "binary".
+- Tests: `apps/host/test/image-diff.test.ts`, `apps/web/test/image-diff.test.tsx`, `apps/web/test/changes-image.test.tsx`.
+
 ### E-037 Sound cues (feat/e33-run-compare)
 
 - Enhancements rank 37. ADR 0073. No dependency added.

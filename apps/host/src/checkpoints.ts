@@ -13,6 +13,7 @@ import {
 } from "@gatehouse/shared/node"
 import { secretGlobs, type Policy } from "@gatehouse/policy"
 import { effectsOf } from "./effects.js"
+import { imageVersions } from "./image-diff.js"
 import type { GatehouseConfig } from "@gatehouse/shared/node"
 
 export const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"])
@@ -149,6 +150,11 @@ export class CheckpointManager {
   /** One changed file before and after, for the side-by-side diff. Only a file the Changes pane lists. */
   versions(cwd: string, ref: string, file: string) {
     return fileVersions(cwd, ref, file, this.#excludes())
+  }
+
+  /** E-038: a changed image before and after, as data addresses; only an image the Changes pane lists. */
+  images(cwd: string, ref: string, file: string) {
+    return imageVersions(cwd, ref, file, this.#excludes())
   }
 
   /** Puts some files back as they were at a checkpoint, after a safety checkpoint. Needs `confirm: true`. */

@@ -493,6 +493,13 @@ export const ClientCommand = z.discriminatedUnion("type", [
     ref: z.string().min(1).max(500),
     path: z.string().min(1).max(4096),
   }),
+  /** E-038: a changed image before and after, as data addresses for <img>. */
+  z.object({
+    type: z.literal("change_images"),
+    sessionId: Id,
+    ref: z.string().min(1).max(500),
+    path: z.string().min(1).max(4096),
+  }),
   /** Puts these files back as they were at the checkpoint, after a safety checkpoint. */
   z.object({
     type: z.literal("undo_files"),
