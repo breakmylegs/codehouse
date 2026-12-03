@@ -115,6 +115,7 @@ import { EvalStore, PluginEvaluator } from "./plugin-eval.js"
 import { readItModels } from "./providers/it-models.js"
 import { claudeVersion } from "./doctor.js"
 import { Worktrees } from "./worktrees.js"
+import { Pairing } from "./pairing.js"
 import { canaryProblem, runCanaries, type CanaryRun } from "./canaries.js"
 import { REASON_TEXT, SafeMode, safeModePlan, type SafeModeReason } from "./safe-mode.js"
 import { RedactionLists, withTeamTerms } from "./redaction-lists.js"
@@ -581,6 +582,8 @@ export function createHost(opts: HostOptions = {}): Host {
     roots: () => store.current?.rules.workspaceRoots ?? [],
     branchPrefix: () => config.pullRequests?.branchPrefix,
   })
+  // E-039: your checkout paired with a worktree, its edits mirrored there every second and a half.
+  const pairing = new Pairing(gatehouseDataDir(env))
   // B34: routines, started as normal sessions on their days and times while Codehouse is open.
   const routines = new RoutineStore(path.join(gatehouseDataDir(env), "routines.json"))
   // T-089: your worktree clean-up rules, if you turned any on, applied an hour after start and then every six hours.
@@ -2284,6 +2287,7 @@ export function createHost(opts: HostOptions = {}): Host {
       // E-012: a worktree's teardown, from its project's setting, run in it first as a Codehouse action.
       // E-034: the projects' shared notes.
       scratchpad,
+      pairing,
       // E-024: a worktree's branch brought up to date, each command a Codehouse action at the session's own level.
       ...(deps.codehouseAction ? { branchAction: deps.codehouseAction } : {}),
       worktreeTeardown: async (rec) => {

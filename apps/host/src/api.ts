@@ -235,6 +235,8 @@ export interface AdminContext {
   cnw?: CnwService
   /** E-012: a worktree's teardown from its project's setting, run first when it is removed; what happened, or none. */
   worktreeTeardown?: (rec: import("./worktrees.js").WorktreeRecord) => Promise<string | undefined>
+  /** E-039: pairing your checkout with a worktree. */
+  pairing?: import("./pairing.js").Pairing
   /** E-034: the projects' shared notes. */
   scratchpad?: import("./scratchpad.js").Scratchpad
   /** E-024: how a worktree's branch is brought up to date: each command a Codehouse action. */

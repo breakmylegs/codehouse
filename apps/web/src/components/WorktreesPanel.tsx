@@ -17,6 +17,8 @@ export interface WorktreeRow {
   open: boolean
   /** E-051: branches this one would conflict with, and where (absent from an older Host). */
   conflicts?: Array<{ with: string; files: string[] }>
+  /** E-039: your checkout paired with it (absent when not, or from an older Host). */
+  pairing?: { repo: string; was: string; mirrored: number; kept: string[]; error?: string }
 }
 
 /** What merging a worktree back would bring (apps/host/src/worktree-merge.ts). */
@@ -103,6 +105,28 @@ export function WorktreesPanel() {
     } else toast.error(r.error ?? "It could not be merged.")
   }
 
+  // E-039: Pair with this session, and turning it off.
+  const pair = async (w: WorktreeRow, on: boolean) => {
+    setBusy(true)
+    const r = await api<{ restored?: boolean; was?: string; kept?: string[] }>("POST", "/api/worktrees/pair", { path: w.path, on })
+    setBusy(false)
+    if (!r.ok) toast.error(r.error ?? (on ? "It could not pair." : "Pairing could not be turned off."))
+    else if (on) toast(`Your checkout is on ${w.branch}'s work now. New edits appear there as the session makes them.`)
+    else if (r.data?.restored) toast(`Pairing is off. Your checkout is back on ${r.data.was}.`)
+    else
+      toast(
+        `Pairing is off. You changed ${plural(r.data?.kept?.length ?? 0, "file", "files")} while pairing, so they are kept and your checkout stays where it is. Commit them or put them aside, then go back to ${r.data?.was}.`,
+      )
+    void load()
+  }
+  // While pairing, what is mirrored is read again every few seconds.
+  const pairing = rows?.some((w) => w.pairing)
+  useEffect(() => {
+    if (!pairing) return
+    const t = setInterval(() => void load(), 4000)
+    return () => clearInterval(t)
+  }, [pairing, load])
+
   if (!rows?.length) return null
   return (
     <section aria-labelledby="worktrees-title" className="grid gap-2">
@@ -141,6 +165,16 @@ export function WorktreesPanel() {
                 {c.files.length > 5 ? ` and ${c.files.length - 5} more` : ""}.
               </span>
             ))}
+            {w.pairing ? (
+              <span role="status" className="text-[13px] font-semibold">
+                Pairing: your checkout {w.pairing.repo} is on this work, with{" "}
+                {plural(w.pairing.mirrored, "file", "files")} mirrored. Turning it off puts it back on {w.pairing.was}.
+                {w.pairing.kept.length
+                  ? ` You changed ${w.pairing.kept.slice(0, 5).join(", ")}${w.pairing.kept.length > 5 ? ` and ${w.pairing.kept.length - 5} more` : ""}, so those are yours and left alone.`
+                  : ""}
+                {w.pairing.error ? ` The last mirror failed: ${w.pairing.error}` : ""}
+              </span>
+            ) : null}
             {merging?.path === w.path ? (
               <MergeLook
                 preview={merging.preview}
@@ -173,7 +207,19 @@ export function WorktreesPanel() {
               </span>
             ) : (
               <span className="flex flex-wrap gap-2">
-                {w.commits > 0 ? (
+                {w.exists ? (
+                  <button
+                    type="button"
+                    className="btn !min-h-7"
+                    disabled={busy || (!w.pairing && rows.some((o) => o.pairing && o.repo === w.repo))}
+                    aria-pressed={!!w.pairing}
+                    title={w.pairing ? undefined : "Put your checkout on this work and mirror the session's edits there, so your editor and dev server see them"}
+                    onClick={() => void pair(w, !w.pairing)}
+                  >
+                    {w.pairing ? "Stop pairing" : "Pair with this session"}
+                  </button>
+                ) : null}
+                {w.commits > 0 && !w.pairing ? (
                   <button
                     type="button"
                     className="btn !min-h-7"
@@ -187,8 +233,8 @@ export function WorktreesPanel() {
                 <button
                   type="button"
                   className="btn !min-h-7"
-                  disabled={w.open}
-                  title={w.open ? "Close the session first" : undefined}
+                  disabled={w.open || !!w.pairing}
+                  title={w.open ? "Close the session first" : w.pairing ? "Stop pairing first" : undefined}
                   aria-label={`Remove the worktree ${w.branch}`}
                   onClick={() => setAsking(w.path)}
                 >

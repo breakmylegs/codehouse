@@ -15,6 +15,7 @@ import type { HostAudit } from "./hostaudit.js"
 import { MergeError, mergeBack, previewMerge } from "./worktree-merge.js"
 import { cleanUp } from "./worktree-cleanup.js"
 import type { Conflict } from "./conflict-check.js"
+import { PairingError, type Pairing } from "./pairing.js"
 
 export class WorktreeError extends Error {}
 
@@ -333,6 +334,8 @@ export function registerWorktreeRoutes(
     conflicts?: () => Conflict[]
     /** E-012: the project's teardown command run in the worktree first, as a Codehouse action; what happened, or none. */
     teardown?: (rec: WorktreeRecord) => Promise<string | undefined>
+    /** E-039: pairing your checkout with a worktree. */
+    pairing?: Pairing
   },
 ): void {
   // T-089: Clean up now, with the rules you chose on the page; it says what went and what stayed, and why.
@@ -353,6 +356,7 @@ export function registerWorktreeRoutes(
       worktrees: list.map((w) => ({
         ...w,
         open: ctx.openIn?.(w.path) ?? false,
+        ...(ctx.pairing?.of(w.path) ? { pairing: ctx.pairing.of(w.path) } : {}),
         conflicts: conflicts
           .filter((c) => c.paths.some((p) => samePath(p, w.path)))
           .map((c) => ({ with: c.branch === w.branch ? c.with : c.branch, files: c.files })),
@@ -366,6 +370,7 @@ export function registerWorktreeRoutes(
       return reply.code(422).send({ error: "Say which worktree." })
     if (ctx.openIn?.(b.path))
       return reply.code(409).send({ error: "A session is working there. Close it first." })
+    if (ctx.pairing?.of(b.path)) return reply.code(409).send({ error: "You are pairing with it. Turn pairing off first." })
     const recorded = await ctx.audit.record({
       session: "desktop",
       event: "worktree_removed",
@@ -426,6 +431,7 @@ export function registerWorktreeRoutes(
       !/^[0-9a-f]{40,64}$/.test(b.tip)
     )
       return reply.code(422).send({ error: "Look at what it brings before merging." })
+    if (ctx.pairing?.pairedRepo(rec.repo)) return reply.code(409).send({ error: "Your checkout is pairing with a session. Turn pairing off first." })
     const recorded = await ctx.audit.record({
       session: "desktop",
       event: "worktree_merged",
@@ -449,6 +455,42 @@ export function registerWorktreeRoutes(
       return await mergeBack(rec, { into: b.into, tip: b.tip })
     } catch (e) {
       return reply.code(e instanceof MergeError ? 409 : 500).send({ error: (e as Error).message })
+    }
+  })
+
+  // E-039: Pair with this session, and turning it off. Recorded first: when it cannot be recorded nothing changes.
+  app.post("/api/worktrees/pair", async (req, reply) => {
+    if (!ctx.worktrees || !ctx.pairing) return reply.code(404).send({ error: "Pairing is not available here." })
+    const b = (req.body ?? {}) as { path?: unknown; on?: unknown }
+    const rec = recordOf(b.path)
+    if (!rec) return reply.code(404).send({ error: "Codehouse did not make that worktree." })
+    if (typeof b.on !== "boolean") return reply.code(422).send({ error: "Say whether to pair." })
+    if (b.on && ctx.openIn?.(rec.repo))
+      return reply.code(409).send({ error: "A session is working in your checkout. Close it first, so the mirrored edits do not reach it." })
+    const recorded = await ctx.audit.record({
+      session: "desktop",
+      event: b.on ? "pairing_started" : "pairing_stopped",
+      channel: "desktop",
+      tool: "git",
+      cwd: "",
+      input: { worktree: rec.path, branch: rec.branch, checkout: rec.repo },
+      verdict: {
+        outcome: "allow",
+        ruleId: b.on ? "pairing-started" : "pairing-stopped",
+        reason: b.on
+          ? "Your checkout was put on a session's worktree commit from the desktop, with its edits mirrored there."
+          : "Pairing with a session's worktree was turned off from the desktop, and the mirrored edits taken away.",
+        risk: 0,
+        decidedBy: "human-desktop",
+        policyHash: "",
+      },
+      latencyMs: 0,
+    })
+    if (!recorded) return reply.code(503).send({ error: "It could not be recorded, so nothing changed." })
+    try {
+      return b.on ? { pairing: await ctx.pairing.start(rec.path, rec.repo) } : await ctx.pairing.stop(rec.path)
+    } catch (e) {
+      return reply.code(e instanceof PairingError ? 409 : 500).send({ error: (e as Error).message })
     }
   })
 }
