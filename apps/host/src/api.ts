@@ -413,6 +413,10 @@ export function queryAudit(
     project?: string
     session?: string
     text?: string
+    /** E-046: only records at or after `from` and before `to` (ISO times), and at least this risk. */
+    from?: string
+    to?: string
+    minRisk?: number
   },
 ): { records: AuditRecord[]; nextBefore?: number } {
   const out: AuditRecord[] = []
@@ -437,6 +441,9 @@ export function queryAudit(
       if (q.rule && !rec.verdict.ruleId.toLowerCase().includes(q.rule.toLowerCase())) continue
       if (q.project && rec.project !== q.project) continue
       if (q.session && rec.session !== q.session) continue
+      if (q.from && rec.ts < q.from) continue
+      if (q.to && rec.ts >= q.to) continue
+      if (q.minRisk !== undefined && rec.verdict.risk < q.minRisk) continue
       if (
         needle &&
         !`${rec.tool}\n${rec.inputJson}\n${rec.verdict.reason}\n${rec.verdict.ruleId}\n${rec.cwd ?? ""}`
@@ -620,6 +627,10 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
       ...(q.project ? { project: q.project } : {}),
       ...(q.session ? { session: q.session } : {}),
       ...(q.q ? { text: q.q } : {}),
+      // E-046: a time window and a lowest risk, from a plain request in the palette.
+      ...(q.from && !Number.isNaN(Date.parse(q.from)) ? { from: new Date(q.from).toISOString() } : {}),
+      ...(q.to && !Number.isNaN(Date.parse(q.to)) ? { to: new Date(q.to).toISOString() } : {}),
+      ...(q.minRisk !== undefined && Number(q.minRisk) >= 0 && Number(q.minRisk) <= 100 ? { minRisk: Number(q.minRisk) } : {}),
     })
   })
 

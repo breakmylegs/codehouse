@@ -8,7 +8,8 @@ import { openConversation } from "../lib/redo"
 import { keyLabel } from "../lib/platform-mac" // Mac fork
 import { readHideEnded } from "../lib/rail"
 import { searchSaid, sessionKeywords } from "../lib/sessionSearch"
-import { usePending, useSessionList, useStore } from "../store"
+import { askAudit, understand, type PlainIntent } from "../lib/plainRequest"
+import { send, usePending, useSessionList, useStore } from "../store"
 import { EmptyState } from "./EmptyState"
 
 /**
@@ -98,6 +99,21 @@ export function CommandPalette() {
   }
   const here = all.filter((c) => c.page === route)
   const rest = all.filter((c) => c.page !== route)
+  // E-046: a plain request, said back as what it will do; done only when you choose it.
+  const meant = understand(query, { sessions })
+  const doIt = (i: PlainIntent) => {
+    if (i.kind === "pause") for (const id of i.sessionIds) void send({ type: "interrupt", sessionId: id })
+    else if (i.kind === "audit") {
+      askAudit({ filter: i.filter, say: i.say.replace(/, in the audit log$/, "") })
+      setRoute("audit")
+    } else if (i.kind === "go") setRoute(i.route)
+    else if (i.kind === "next") {
+      const first = pending[0]
+      if (first) selectRequest(first.request.id)
+      setRoute("approvals")
+    } else if (i.kind === "theme") setTheme(i.theme)
+    else useStore.getState().openFolder(i.folder)
+  }
   const commandItems = (list: AppCommand[]) =>
     list.map((c) => (
       <Item key={c.id} value={`${c.label} ${c.keywords ?? ""}`} onSelect={run(c.run)} keys={c.keys}>
@@ -135,6 +151,19 @@ export function CommandPalette() {
               <p className="m-0">Nothing matches.</p>
             </EmptyState>
           </Command.Empty>
+          {meant ? (
+            <Command.Group heading="Your request" className="text-[13px] text-mut" forceMount>
+              {"error" in meant ? (
+                <Command.Item value={query} disabled forceMount className="rounded px-2 py-1.5 text-[14px] text-mut">
+                  {meant.error}
+                </Command.Item>
+              ) : (
+                <Item value={query} onSelect={run(() => doIt(meant))} forceMount>
+                  {meant.say}
+                </Item>
+              )}
+            </Command.Group>
+          ) : null}
           {pending.length > 0 ? (
             <Command.Group heading="Waiting on you" className="text-[13px] text-mut">
               {pending.slice(0, 50).map((p) => (
@@ -280,16 +309,20 @@ function Item({
   onSelect,
   keys,
   children,
+  forceMount,
 }: {
   value: string
   onSelect: () => void
   keys?: string | undefined
   children: React.ReactNode
+  /** E-046: shown whatever the list's own filter thinks of it. */
+  forceMount?: boolean
 }) {
   return (
     <Command.Item
       value={value}
       onSelect={onSelect}
+      {...(forceMount ? { forceMount: true } : {})}
       className="flex cursor-pointer items-center justify-between gap-3 rounded px-3 py-1.5 text-tx data-[selected=true]:bg-s2 data-[selected=true]:font-semibold"
     >
       <span>{children}</span>

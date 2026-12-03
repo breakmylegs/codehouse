@@ -133,6 +133,18 @@ describe("audit endpoints", () => {
     expect(queryAudit(auditDir, { limit: 5, session: "other" }).records).toEqual([])
   })
 
+  // E-046: "show yesterday's Severe denials" in the palette becomes a time window and a lowest risk.
+  it("filters by a time window and a lowest risk", async () => {
+    const hourAgo = new Date(Date.now() - 3600_000).toISOString()
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString()
+    expect((await get(`/api/audit?from=${hourAgo}&to=${tomorrow}`)).records.length).toBe(3)
+    expect((await get(`/api/audit?from=${tomorrow}`)).records.length).toBe(0)
+    expect((await get(`/api/audit?to=${hourAgo}`)).records.length).toBe(0)
+    expect((await get("/api/audit?minRisk=50")).records.map((r: { verdict: { outcome: string } }) => r.verdict.outcome)).toEqual(["escalate"])
+    // Nonsense is ignored rather than trusted.
+    expect((await get("/api/audit?minRisk=500&from=never")).records.length).toBe(3)
+  })
+
   it("reports an intact chain, then a broken one", async () => {
     const ok = await get("/api/audit/verify")
     expect(ok).toMatchObject({ ok: true, records: 3, problems: [] })

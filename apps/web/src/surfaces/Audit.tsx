@@ -1,4 +1,5 @@
 import clsx from "clsx"
+import { takeAuditAsk } from "../lib/plainRequest"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { TableVirtuoso } from "react-virtuoso"
 import { api, download } from "../lib/api"
@@ -85,15 +86,22 @@ export function Audit() {
   const [error, setError] = useState<string>()
   const [selected, setSelected] = useState<Rec>()
   const [verify, setVerify] = useState<Verify>()
-  const [f, setF] = useState({ decision: "", channel: "", rule: "", q: "" })
+  // E-046: a filter asked for in plain words in the palette (a time, a lowest risk, a project), until you clear it.
+  const [asked, setAsked] = useState(takeAuditAsk)
+  const [f, setF] = useState({ decision: asked?.filter.decision ?? "", channel: "", rule: "", q: "" })
   const [applied, setApplied] = useState(f)
 
   const query = useCallback((a: typeof f, before?: number) => {
     const p = new URLSearchParams({ limit: "200" })
     for (const [k, v] of Object.entries(a)) if (v.trim()) p.set(k, v.trim())
+    const x = asked?.filter
+    if (x?.project) p.set("project", x.project)
+    if (x?.from) p.set("from", x.from)
+    if (x?.to) p.set("to", x.to)
+    if (x?.minRisk !== undefined) p.set("minRisk", String(x.minRisk))
     if (before !== undefined) p.set("before", String(before))
     return `/api/audit?${p}`
-  }, [])
+  }, [asked])
 
   const load = useCallback(
     async (a: typeof f, more?: number) => {
@@ -268,6 +276,14 @@ export function Audit() {
       ) : null}
       </div>
 
+      {asked ? (
+        <p className="m-0 flex flex-wrap items-center gap-2 px-6 text-[13px]" role="status">
+          <span>From your request: {asked.say}.</span>
+          <button type="button" className="pane-tool" onClick={() => setAsked(undefined)}>
+            Show everything
+          </button>
+        </p>
+      ) : null}
       <div role="group" aria-label="Quick views" className="audit-views">
         {VIEWS.map((v) => {
           const on =

@@ -2559,6 +2559,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-046 A palette that understands plain requests (feat/e33-run-compare)
+
+- Enhancements rank 46. ADR 0080. No dependency added.
+- `apps/web/src/lib/plainRequest.ts` (plain matching), Your request at the top of Ctrl+K, the Audit page taking a request's filter; `queryAudit` and `GET /api/audit` take `from`, `to` and `minRisk` (added).
+- **For the owner to confirm**: no model; English phrasings only.
+- Tests: `apps/web/test/plain-request.test.tsx`, `apps/host/test/api.test.ts`.
+
 ### E-045 Approval drills (feat/e33-run-compare)
 
 - Enhancements rank 45. ADR 0079. No dependency added.
