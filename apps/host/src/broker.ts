@@ -54,13 +54,15 @@ export interface Resolution {
   rememberFor?: RememberFor
   at: string
   waitedMs: number
+  /** E-032: allowed under the two-person rule, by the desktop and the phone's passkey both. */
+  coSigned?: true
 }
 
 export type ResolveResult =
   | { ok: true; resolution: Resolution }
   | {
       ok: false
-      reason: "not-pending" | "invalid-answer" | "not-allowed-on-channel"
+      reason: "not-pending" | "invalid-answer" | "not-allowed-on-channel" | "co-sign-pending"
       detail?: string
     }
 
@@ -116,6 +118,12 @@ export interface BrokerOptions {
   /** Mac fork (owner, 18 Nov): nobody is using the computer. With the ladder's onlyWhenHere, away tells every channel at once. */
   away?: () => Promise<boolean>
   phone?: PhoneChannel
+  /**
+   * E-032, the two-person rule (opt-in per project): whether this request's allow needs both the desktop and the
+   * paired phone's passkey. A deny from either is a deny; the deadlines are unchanged, so waiting for the second is a
+   * timeout and a deny.
+   */
+  coSign?: (spec: BrokerRequestSpec) => boolean
   /** Makes the redacted copy of the input that the phone and the audit see (invariant 12). */
   redact: <T>(value: T) => T
   now?: () => Date
@@ -127,6 +135,8 @@ export interface BrokerEvents {
   phone: [{ id: string; status: PendingView["phone"] }]
   /** E-094: the push channels may tell you of it now (at once, or after the ladder's wait). */
   push_due: [PendingView]
+  /** E-032: the first of the two allows the two-person rule needs, and from which side. */
+  half: [{ id: string; sessionId: string; side: "desktop" | "phone" }]
 }
 
 interface Entry {
@@ -138,6 +148,8 @@ interface Entry {
   abort?: { signal: AbortSignal; listener: () => void }
   /** Mac fork: what the ladder holds back only while you are here (onlyWhenHere), for hurry(). */
   held?: Array<{ timer: NodeJS.Timeout; tell: () => boolean }>
+  /** E-032: the first allow, when the two-person rule needs two. */
+  half?: "desktop" | "phone"
 }
 
 const MAX_MESSAGE = 500
@@ -357,6 +369,26 @@ export class Broker extends EventEmitter<BrokerEvents> {
     if (problem) return problem
 
     const waitedMs = this.#now().getTime() - entry.createdMs
+    // E-032: under the two-person rule an allow needs the desktop and the phone's passkey, one after the other.
+    let coSigned = false
+    if (answer.kind === "decision" && answer.decision === "allow" && entry.view.request.kind === "permission" && this.#opts.coSign?.(entry.spec)) {
+      if (answer.updatedInput !== undefined || answer.remember || answer.rememberFor)
+        return { ok: false, reason: "invalid-answer", detail: "Under the two-person rule a request is allowed as it is, never edited or remembered." }
+      const side = channel === "phone" ? "phone" : channel === "desktop" || channel === "cnw" ? "desktop" : undefined
+      if (!side)
+        return { ok: false, reason: "not-allowed-on-channel", detail: "Under the two-person rule this needs the desktop and your phone's passkey, not a notification's code." }
+      if (entry.half === side) return { ok: false, reason: "co-sign-pending", detail: "Already allowed here: it needs the other one now." }
+      if (!entry.half) {
+        entry.half = side
+        this.emit("half", { id, sessionId: entry.spec.sessionId, side })
+        return {
+          ok: false,
+          reason: "co-sign-pending",
+          detail: side === "desktop" ? "Allowed here. Under the two-person rule, allow it with your phone's passkey too before it times out." : "Allowed on the phone. Under the two-person rule, allow it on the desktop too before it times out.",
+        }
+      }
+      coSigned = true
+    }
     let resolution: Resolution
     if (answer.kind === "answers") {
       resolution = this.#resolution("allow", channel, { answers: answer.answers, waitedMs })
@@ -369,6 +401,7 @@ export class Broker extends EventEmitter<BrokerEvents> {
         ...(answer.remember && answer.rememberFor ? { rememberFor: answer.rememberFor } : {}),
       })
     }
+    if (coSigned) resolution = { ...resolution, coSigned: true }
     this.#finish(id, resolution)
     return { ok: true, resolution }
   }

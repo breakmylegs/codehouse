@@ -22,6 +22,7 @@ import { checkActions } from "./project-actions.js"
 import { checkWorktreeSetup, setUpWorktree } from "./worktree-setup.js"
 import { StormBrake, stormLimit, type StormSetting } from "./storm-brake.js"
 import { noteTrace } from "./agent-trace.js"
+import { needsTwo } from "./two-person.js"
 import { cacheInsight } from "./cache-insight.js"
 import { CLAIM_WORDS, commandFor, findClaims, projectCommand, type ClaimKind, type ClaimOutcome } from "./claims.js"
 import { freshSeed, seedEnv, seededCommand } from "./seeds.js"
@@ -1709,6 +1710,8 @@ export class Session extends EventEmitter<SessionEvents> {
         this.emit("event", { type: "tests_weakened", data: { pattern, reason } })
         this.emit("state", this.info())
       },
+      // E-032: the two-person rule, read at each call.
+      twoPerson: (verdict) => needsTwo(this.project, verdict.risk, d.config().twoPerson),
       // E-017: counted for the storm brake, which pauses the session at the end of its turn.
       onEscalation: (tool, verdict) => void this.#storm.note(tool, verdict.ruleId),
       ...(d.notifyAutoApproved ? { notifyAutoApproved: d.notifyAutoApproved } : {}),

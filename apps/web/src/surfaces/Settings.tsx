@@ -81,6 +81,7 @@ interface Config {
   /** O58: true makes a prompt-injection flag hold network commands. */
   holdNetworkAfterInjection?: boolean
   honeytokens?: { enabled?: boolean }
+  twoPerson?: { projects?: string[] }
   remoteStart?: boolean
   onePassword?: boolean
   /** T-020: false turns off the suggested next prompt. */
@@ -218,6 +219,8 @@ interface Values {
   holdNet: boolean
   /** E-018: decoy credentials planted in projects, with a tripwire. */
   decoys: boolean
+  /** E-032: projects whose Severe allows need the desktop and the phone's passkey, one a line. */
+  twoPerson: string
   remoteStart: boolean
   onePassword: boolean
   /** T-020: a suggested next prompt after each turn. */
@@ -389,6 +392,7 @@ export function valuesOf(d: SettingsData): Values {
     slowFast: c.slowFastApprovals === true,
     holdNet: c.holdNetworkAfterInjection === true,
     decoys: c.honeytokens?.enabled === true,
+    twoPerson: (c.twoPerson?.projects ?? []).join("\n"),
     remoteStart: c.remoteStart === true,
     onePassword: c.onePassword === true,
     psOn: c.promptSuggestions !== false,
@@ -700,6 +704,14 @@ export function bodyOf(d: SettingsData, v: Values): Record<string, unknown> {
   // O58: off is no setting at all.
   if (v.holdNet) body.holdNetworkAfterInjection = true
   else delete body.holdNetworkAfterInjection
+  // E-032: anything else a newer version keeps in twoPerson stays.
+  {
+    const { projects: _p, ...rest } = (d.saved.twoPerson as Record<string, unknown> | undefined) ?? {}
+    const projects = [...new Set(v.twoPerson.split(/\r?\n/).map((p) => p.trim()).filter(Boolean))].slice(0, 50)
+    const tp = { ...rest, ...(projects.length ? { projects } : {}) }
+    if (Object.keys(tp).length) body.twoPerson = tp
+    else delete body.twoPerson
+  }
   // E-018: anything else a newer version keeps in honeytokens stays.
   {
     const { enabled: _e, ...rest } = (d.saved.honeytokens as Record<string, unknown> | undefined) ?? {}
@@ -815,6 +827,7 @@ export const DEFAULT_VALUES: Values = {
   slowFast: false,
   holdNet: false,
   decoys: false,
+  twoPerson: "",
   remoteStart: false,
   onePassword: false,
   psOn: true,
@@ -1139,6 +1152,7 @@ export function Settings() {
   const slowChanged = differs(v, ["slowFast"])
   const holdChanged = differs(v, ["holdNet"])
   const decoysChanged = differs(v, ["decoys"])
+  const twoChanged = differs(v, ["twoPerson"])
   const remoteStartChanged = differs(v, ["remoteStart"])
   const psChanged = differs(v, ["psOn"])
   const cmChanged = differs(v, ["cmText"])
@@ -1915,6 +1929,20 @@ export function Settings() {
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={v.holdNet} onChange={(e) => change({ holdNet: e.target.checked }, "Hold network commands after a prompt-injection flag")} />
                 Hold network commands after a prompt-injection flag
+              </label>
+            </Group>
+
+            {/* E-032: the two-person rule, for the projects named. */}
+            <Group section="safety" title="Two-person rule" gap="gap-2" changed={twoChanged}>
+              <p className="m-0 text-sm text-mut">
+                For the projects named here, one a line, a Severe request is allowed only when you allow it on this computer and
+                with your paired phone's passkey, one after the other, before it times out. Either alone is not enough, a
+                notification's code never counts, and a deny from either is a deny. Max approval leaves these to you as well.
+                It needs a paired phone.
+              </p>
+              <label className="grid gap-1">
+                <span className="text-xs text-mut">Projects (their folder names)</span>
+                <textarea className="field mono" rows={3} value={v.twoPerson} onChange={(e) => change({ twoPerson: e.target.value }, "Two-person rule")} />
               </label>
             </Group>
 

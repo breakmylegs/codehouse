@@ -2545,6 +2545,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-032 The two-person rule for Severe requests (feat/e30-duplicates)
+
+- Enhancements rank 32. ADR 0068, threat model T192. No dependency added.
+- `apps/host/src/two-person.ts`, the broker's `coSign` and `half` event, `twoPerson.projects` in Settings, Safety (added): in a named project a Severe permission request needs the desktop and the phone's passkey, in either order; never one side twice, a notification code, an edited input or a remember; a deny from either denies; a timeout denies. Max approval leaves these to the two (canuse `twoPerson`).
+- **For the owner to confirm**: Max approval waiting for these; 85 as the line; the first half told as a message, not a mark on the card.
+- Tests: `apps/host/test/two-person.test.ts`.
+
 ### E-031 Side tasks Claude suggests, as cards to start later (feat/e30-duplicates)
 
 - Enhancements rank 31. ADR 0067. No dependency added.
