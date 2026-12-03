@@ -108,3 +108,24 @@ export async function readLinked(
   }
   return { text: await readAbout(link, d) }
 }
+
+/**
+ * O34: one line for a notification about a chat's offer (the tray's balloon, the Mac's notice, a push channel): who
+ * offers it to whom, the prompt's first line and why, each kept short. Made from the request's redacted copy; the
+ * caller redacts the whole line again, titles included. Undefined for any other request.
+ */
+export function offerNotice(
+  toolName: string,
+  input: unknown,
+  chat?: { title?: string | undefined; about?: { title: string } | undefined },
+): string | undefined {
+  if (toolName !== HANDOFF_TOOL || !input || typeof input !== "object") return undefined
+  const i = input as Record<string, unknown>
+  if (typeof i.prompt !== "string") return undefined
+  const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 3)}...` : s)
+  const first = i.prompt.split(/\r?\n/).find((l) => l.trim())?.trim() ?? ""
+  const why = typeof i.why === "string" ? i.why.replace(/\s+/g, " ").trim() : ""
+  const from = chat?.title ? `The chat "${short(chat.title, 60)}"` : "An Ask about code chat"
+  const to = chat?.about ? `the code session "${short(chat.about.title, 60)}"` : "its code session"
+  return `${from} offers a prompt to ${to}: "${short(first, 90)}"${why ? `. Why: ${short(why, 120)}` : ""}`
+}

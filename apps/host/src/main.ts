@@ -7,6 +7,8 @@ import { AwakeWatch } from "./awake.js"
 import path from "node:path"
 import { createInterface } from "node:readline"
 import { attentionDetail } from "./notify-mac.js"
+import { redact } from "@gatehouse/policy"
+import { offerNotice } from "./about-session.js"
 import { generateToken } from "./approver-process.js"
 import { gatehouseDataDir } from "@gatehouse/shared/node"
 import { createHost, REPO_ROOT } from "./bootstrap.js"
@@ -43,8 +45,13 @@ const token = generateToken()
 // on a Mac it also carries the request's id, kind and risk band (notify-mac.ts), for the notification's Deny and
 // Allow once, and "settled" takes a decided request's notification away.
 const mac = process.platform === "darwin"
+// O34: a chat's offer to its code session is the one request whose line says what it is (who offers it, to whom, its
+// first line and why), redacted, so the tray and the Mac's notice can be judged from; it is still decided on the desktop.
 host.app.broker.on("created", (view) => {
-  process.stdout.write(JSON.stringify({ event: "attention", ...(mac ? attentionDetail(view) : {}) }) + "\n")
+  const chat = host.app.manager.get(view.request.sessionId)
+  const offered = offerNotice(view.request.toolName, view.request.input, chat ? { title: chat.info().title, about: chat.restartOptions().about } : undefined)
+  const summary = offered ? redact(offered, { terms: host.config.redactTerms }) : undefined
+  process.stdout.write(JSON.stringify({ event: "attention", ...(mac ? attentionDetail(view) : {}), ...(summary ? { summary } : {}) }) + "\n")
 })
 if (mac) host.app.broker.on("resolved", ({ id }) => process.stdout.write(JSON.stringify({ event: "settled", id }) + "\n"))
 // Keep the computer awake while a session works (owner, 4 Nov): the window app asks Windows not to sleep while this

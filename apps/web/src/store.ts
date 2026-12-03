@@ -1,4 +1,5 @@
 import { holdNotice } from "./lib/screenshare"
+import { offerNames, offerSummary, readOffer } from "./lib/offer"
 import { noteOpen } from "./lib/lastOpen"
 import { readKinds, worthTelling } from "./lib/notifyKinds"
 import { readInit, type SessionMeta } from "./lib/sessionMeta"
@@ -1086,7 +1087,10 @@ function announce(v: PendingView, s: State): void {
       : v.request.kind === "plan"
         ? "A plan"
         : "An action"
-  toast(`${what} in ${project} needs you`, {
+  // O34: a chat's offer to its code session says who offers it, to whom, its first line and why (redacted copy).
+  const offer = readOffer(v.request.toolName, v.request.input)
+  const offered = offer ? offerSummary(offer, offerNames(v.request.sessionId, s.sessions)) : undefined
+  toast(offered ?? `${what} in ${project} needs you`, {
     action: { label: "Open", onClick: () => useStore.getState().selectRequest(v.request.id) },
   })
   if (
@@ -1097,7 +1101,7 @@ function announce(v: PendingView, s: State): void {
   ) {
     // Detail stays out of the notification: it can show on a locked screen or be mirrored.
     const n = new Notification("Codehouse", {
-      body: `${what} needs your decision`,
+      body: offered ?? `${what} needs your decision`,
       tag: v.request.id,
     })
     shown.set(v.request.id, n)

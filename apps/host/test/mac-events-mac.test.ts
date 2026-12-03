@@ -34,6 +34,14 @@ afterAll(() => {
 })
 
 describe.skipIf(!can)("a request's notification on a Mac", () => {
+  // O34: a chat's offer to its code session says what it is, on one line, and still offers no Allow.
+  it("shows a chat's offer from its summary, on one line, with Deny only", () => {
+    const summary = 'The chat "Why is login slow" offers a prompt to the code session "shop": "Add an index". Why: login scans users'
+    const n = line({ event: "attention", id: ID, kind: "permission", band: "severe", allow: false, summary: `${summary}\n` })
+    expect(n).toMatchObject({ body: summary, category: "codehouse-request-deny", allow: "none" })
+    expect(line({ event: "attention", id: ID, kind: "question", summary }).body).toBe("Claude has a question for you")
+  })
+
   it("has Deny and Allow once for a permission the Host may allow from it, and says only how risky", () => {
     expect(line({ event: "attention", id: ID, kind: "permission", band: "moderate", allow: true })).toEqual({
       event: "attention",

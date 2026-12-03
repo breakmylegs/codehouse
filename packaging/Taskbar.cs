@@ -30,9 +30,30 @@ static class TaskbarMessage
         return n > 9 ? "9+" : n.ToString();
     }
 
+    /// <summary>
+    /// O34: the redacted summary on the Host's "attention" line, which only a chat's offer to its code session carries
+    /// (who offers it, to whom, its first line and why), for the tray's balloon. At most 200 characters (a balloon takes 255), on one line,
+    /// with no control characters. Null when the line has none.
+    /// </summary>
+    public static string Summary(string line)
+    {
+        if (line == null) return null;
+        System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(line, "\"summary\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+        if (!m.Success) return null;
+        string s;
+        try { s = System.Text.RegularExpressions.Regex.Unescape(m.Groups[1].Value); }
+        catch (ArgumentException) { return null; }
+        System.Text.StringBuilder b = new System.Text.StringBuilder();
+        foreach (char c in s) b.Append(char.IsControl(c) ? ' ' : c);
+        s = b.ToString().Trim();
+        if (s.Length == 0) return null;
+        return s.Length > 200 ? s.Substring(0, 197) + "..." : s;
+    }
+
 #if TASKBAR_CLI
     static int Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == "--summary") { Console.WriteLine(Summary(args[1]) ?? "none"); return 0; }
         int n = Badge(args.Length > 0 ? args[0] : null);
         Console.WriteLine(n < 0 ? "none" : (Label(n) ?? "clear"));
         return 0;

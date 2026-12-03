@@ -40,6 +40,20 @@ describe.skipIf(!csc)("the taskbar button (Windows only: the Mac's Dock has its 
     for (const m of ["badge:", "badge:-1", "badge:1e3", "badge:1000", "badge:3 ", "attention", "progress:on"]) expect(show(m)).toBe("none")
   })
 
+  // O34: the tray's balloon for a chat's offer reads the redacted summary on the Host's attention line.
+  it("reads a chat offer's summary from the Host's line for the tray balloon, on one line and short", () => {
+    const sum = (o: Record<string, unknown>) => execFileSync(exe, ["--summary", JSON.stringify(o)], { windowsHide: true }).toString().trim()
+    expect(sum({ event: "attention", summary: 'The chat "Login" offers a prompt to "shop": "Add an index". Why: a \\ path' })).toBe(
+      'The chat "Login" offers a prompt to "shop": "Add an index". Why: a \\ path',
+    )
+    expect(sum({ event: "attention", summary: "line one\nline two" })).toBe("line one line two")
+    expect(sum({ event: "attention", summary: "x".repeat(300) })).toBe(`${"x".repeat(197)}...`)
+    expect(sum({ event: "attention" })).toBe("none")
+    const app = fs.readFileSync(path.join(REPO, "packaging", "CodehouseApp.cs"), "utf8")
+    expect(app).toContain("string summary = TaskbarMessage.Summary(ev.Data);")
+    expect(app).toContain('tray.ShowBalloonTip(8000, "Codehouse: a chat offers a prompt", summary')
+  })
+
   it("is built into Codehouse.exe, and the window acts on the page's messages", () => {
     const pkg = fs.readFileSync(path.join(REPO, "scripts", "package.mjs"), "utf8")
     expect(pkg).toContain('pk("Taskbar.cs")')

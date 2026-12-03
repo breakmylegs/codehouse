@@ -2559,6 +2559,15 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### O34.1 The offer card shows the offer in full (feat/e33-run-compare)
+
+- Owner, 3 Dec: the approval card for a chat's offer (`mcp__companion__offer_to_session`, rule `session-handoff`) showed the request but not the prompt. The card's input view knew only shell commands (`commandText`), and the one-line summariser (`summarise` in `apps/host/src/push/codes.ts`) knew no `prompt` or `why`.
+- The card (`OfferView.tsx`, one component for Approvals, the Dashboard and the session pane): a heading naming the chat and the code session, the why, and the whole prompt from the real input in a block that scrolls; past 18 lines or 2,000 characters it starts at a fixed height with Show all, never cut. [REDACTED] markers are called out.
+- Notifications (`apps/web/src/lib/offer.ts`, `offerNotice` in `apps/host/src/about-session.ts`): the in-window toast and the browser notification, the tray balloon (`TaskbarMessage.Summary`, from a `summary` field on the Host's attention line), the Mac notice (`RequestNotice.summary`) and push channels give who offers it to whom, the first line and the why, from the redacted copy and redacted again. Only this rule's line carries a summary; every other request's notice stays detail-free.
+- **Unchanged**: the rule itself. Only you, on the desktop, approve each one; the notice offers no Allow.
+- **Decision taken, for the owner to confirm**: this one notice now shows text on a locked screen (redacted), which the others deliberately do not; the Mac notice part is written on Windows and is built on the Mac after the merge (`mac-events-mac.test.ts`).
+- Tests: `apps/web/test/offer-card.test.tsx`, `apps/host/test/offer-notice.test.ts`, `apps/host/test/taskbar-win.test.ts`, `apps/host/test/mac-events-mac.test.ts`.
+
 ### E-046 A palette that understands plain requests (feat/e33-run-compare)
 
 - Enhancements rank 46. ADR 0080. No dependency added.

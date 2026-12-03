@@ -10,6 +10,8 @@ import { keyLabel, onMac } from "../lib/platform-mac" // Mac fork
 import { useNow } from "../lib/useNow"
 import { send, useStore } from "../store"
 import { CopyButton } from "./CopyButton"
+import { OfferView } from "./OfferView"
+import { readOffer } from "../lib/offer"
 import { ReadAloud } from "./ReadAloud"
 import { EditDiff } from "./EditDiff"
 import { editPairs } from "../lib/wordDiff"
@@ -317,6 +319,7 @@ export function ApprovalCard({ view }: { view: PendingView }) {
           : req.toolName
   const planText =
     req.kind === "plan" && typeof view.rawInput.plan === "string" ? view.rawInput.plan : undefined
+  const offer = req.kind === "permission" ? readOffer(req.toolName, view.rawInput) : undefined
 
   return (
     <article
@@ -439,6 +442,9 @@ export function ApprovalCard({ view }: { view: PendingView }) {
                 }}
               />
             </>
+          ) : offer ? (
+            // O34: a chat's prompt for its code session, shown in full (rule session-handoff).
+            <OfferView offer={offer} chatId={req.sessionId} />
           ) : (
             <div className="pass-cmd">
               <div className="pass-cmd-head">

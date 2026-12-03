@@ -280,7 +280,12 @@ internal sealed class MainForm : Form
                 if (ev.Data == null) return;
                 Match m = Hosting.ReadyLine.Match(ev.Data);
                 if (m.Success) OnUi(delegate { OnHostReady(m.Groups[1].Value); });
-                else if (ev.Data.Contains("\"event\":\"attention\"")) OnUi(delegate { Attention(); });
+                else if (ev.Data.Contains("\"event\":\"attention\""))
+                {
+                    // O34: a chat's offer carries a redacted summary for the balloon.
+                    string summary = TaskbarMessage.Summary(ev.Data);
+                    OnUi(delegate { Attention(summary); });
+                }
                 else if (Hosting.ApplyLine.IsMatch(ev.Data)) { string line = ev.Data; OnUi(delegate { ApplyUpdate(line); }); }
                 else if (Hosting.RestartLine.IsMatch(ev.Data)) OnUi(delegate { Restart(); });
                 else if (Hosting.ProgressLine.IsMatch(ev.Data)) { string text = Hosting.JsonField(ev.Data, "text"); OnUi(delegate { Step(text); }); }
@@ -1006,10 +1011,17 @@ internal sealed class MainForm : Form
         catch (Exception) { return null; }
     }
 
-    private void Attention()
+    private void Attention(string summary = null)
     {
         if (ContainsFocus && Visible && WindowState != FormWindowState.Minimized) return;
         if (trayAttention != null) tray.Icon = trayAttention;
+        // O34: a chat's offer says what it is (redacted by the Host), so it can be judged; it is decided in the window.
+        if (summary != null)
+        {
+            lastAttention = DateTime.UtcNow;
+            tray.ShowBalloonTip(8000, "Codehouse: a chat offers a prompt", summary + " Open Codehouse to read it in full and decide.", ToolTipIcon.Warning);
+            return;
+        }
         // The Host's line and the page can both report the same request; show one notification for it.
         if ((DateTime.UtcNow - lastAttention).TotalSeconds < 3) return;
         lastAttention = DateTime.UtcNow;

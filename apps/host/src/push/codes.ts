@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
+import { offerNotice } from "../about-session.js"
 import type { PendingView } from "@gatehouse/shared"
 import type { Broker } from "../broker.js"
 
@@ -106,6 +107,9 @@ export function summarise(view: PendingView, redact: (t: string) => string): str
   const r = view.request
   if (r.kind === "question") return "Claude has a question for you."
   if (r.kind === "plan") return "Claude has a plan for you to approve."
+  // O34: a chat's offer: who offers it, its first line and why.
+  const offered = offerNotice(r.toolName, r.input)
+  if (offered) return redact(offered)
   const input = r.input as Record<string, unknown>
   const pick = (k: string) => (typeof input[k] === "string" ? (input[k] as string) : undefined)
   const raw = pick("command") ?? pick("file_path") ?? pick("url") ?? pick("path") ?? ""

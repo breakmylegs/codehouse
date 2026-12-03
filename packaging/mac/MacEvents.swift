@@ -7,12 +7,15 @@
 //   - the screen locking, sleep, wake and power changes go to the Host as one line each (apps/host/src/presence-mac.ts)
 import Foundation
 
-/// What the Host's "attention" line says of a request: never the command, a path or the project.
+/// What the Host's "attention" line says of a request: never the command, a path or the project. The one exception
+/// (O34): a chat's offer to its code session carries a redacted summary (who offers it, to whom, its first line and
+/// why), so it can be judged; it is still decided in the window.
 struct RequestNotice: Equatable {
   let id: String
   let kind: String
   let band: String
   let allow: Bool
+  var summary: String = ""
 
   static let allowCategory = "codehouse-request-allow"
   static let denyCategory = "codehouse-request-deny"
@@ -25,7 +28,14 @@ struct RequestNotice: Equatable {
     let band = j["band"] as? String ?? ""
     return RequestNotice(
       id: id, kind: kind, band: ["low", "moderate", "high", "severe"].contains(band) ? band : "",
-      allow: j["allow"] as? Bool == true && kind == "permission")
+      allow: j["allow"] as? Bool == true && kind == "permission",
+      summary: kind == "permission" ? clean(j["summary"] as? String ?? "") : "")
+  }
+
+  /// One line of at most 200 characters, with no control characters.
+  static func clean(_ s: String) -> String {
+    let one = String(s.unicodeScalars.map { CharacterSet.controlCharacters.contains($0) ? " " : Character($0) }).trimmingCharacters(in: .whitespaces)
+    return one.count > 200 ? String(one.prefix(197)) + "..." : one
   }
 
   static func validId(_ id: String) -> Bool {
@@ -45,7 +55,9 @@ struct RequestNotice: Equatable {
     switch kind {
     case "question": return "Claude has a question for you"
     case "plan": return "A plan is waiting for your approval"
-    default: return band.isEmpty ? "Something needs your decision" : "A \(band) risk request needs your decision"
+    default:
+      if !summary.isEmpty { return summary }
+      return band.isEmpty ? "Something needs your decision" : "A \(band) risk request needs your decision"
     }
   }
 
