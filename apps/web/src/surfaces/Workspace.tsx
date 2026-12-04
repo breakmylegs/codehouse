@@ -1607,9 +1607,13 @@ function SessionPane({
                   ) : (
                     <Virtuoso
                       ref={scroller}
+                      className="transcript-scroller"
                       style={{ height: "100%" }}
                       data={shownItems}
-                      followOutput={() => (following.current ? "smooth" : false)} // Mac fork
+                      // At once, not smoothly (owner, 4 Dec: scrolled to the bottom, it jumped back up): a smooth scroll
+                      // begun as output arrived could still be heading for an earlier, higher end once the list had moved
+                      // to the new one, which in the Mac window's Safari engine showed as a jump up.
+                      followOutput={() => (following.current ? "auto" : false)} // Mac fork
                       // Mac fork: a trackpad scrolls a few pixels at a time, so within the 80 px below the output kept
                       // pulled you back down; scrolling up stops following at once, and scrolling down at the end starts it.
                       onWheel={(e) => {

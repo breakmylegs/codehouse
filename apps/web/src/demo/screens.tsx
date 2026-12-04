@@ -651,6 +651,17 @@ else if (view === "perf") {
     panes: [],
     transcripts: { s1: { items, todos: [], seq: items.length } },
   })
+  // The demo only: a way for a scroll check to stream output in, as a working session does (scripts/scroll-check).
+  ;(window as unknown as { __demoStream?: (text: string) => void }).__demoStream = (text: string) =>
+    useStore.setState((st) => {
+      const t = st.transcripts.s1!
+      const last = t.items.at(-1)
+      const items =
+        last?.kind === "text" && last.id.startsWith("live")
+          ? [...t.items.slice(0, -1), { ...last, text: last.text + text }]
+          : [...t.items, { id: `live${t.items.length}`, kind: "text" as const, at: Date.now(), text }]
+      return { transcripts: { ...st.transcripts, s1: { ...t, items } } }
+    })
 } else useStore.setState({ route: "approvals", selectedRequest: "r1" })
 for (const r of ["r1", "r2", "r3"]) useStore.getState().markSeen?.(r)
 

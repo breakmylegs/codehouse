@@ -3209,3 +3209,11 @@ html.screenshare [data-screen-secret] {
   max-width: 720px;
   text-align: left;
 }
+
+/* The conversation stops at its ends (owner, 4 Dec: scrolled to the bottom, it jumped back up). In the Mac window's
+   Safari engine a trackpad flick bounced past the end and back, and the list, reading the bounce as a scroll, moved
+   to make up for it. */
+.transcript-scroller,
+.pane-linear {
+  overscroll-behavior-y: none;
+}

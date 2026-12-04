@@ -2367,6 +2367,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### S1 The conversation no longer jumps back up from its end (fix/scroll-jump)
+
+- Owner, 4 Dec: "The scrolling to the bottom and then it jumping back up issue has returned." Not reproduced in Edge: a probe (headless Edge through the DevTools protocol, the 10,000-message demo with output streamed in, scrolled up and then back to the end with wheel events) stayed at the end and never moved up. Codehouse.app draws in Safari's engine (WKWebView), whose trackpad scrolling bounces past the end of a scrolling area and whose smooth scrolls behave differently, and that engine cannot be driven here (Safari's automation needs a setting only the owner can switch on).
+- Two changes for what that engine does, harmless in the others: the conversation's scrolling area has `overscroll-behavior-y: none` (a flick stops at the end rather than bouncing past it and back, which the list read as a scroll and made up for); and following new output scrolls at once (`followOutput` "auto") rather than smoothly, since a smooth scroll begun as output arrived could still be heading for an earlier, higher end after the list had moved to the new one.
+- The demo's perf view can now have output streamed into it (`window.__demoStream`, the demo only) for such checks. Tests: `apps/web/test/transcript-follow-mac.test.tsx`. **To confirm on the Mac**: scroll to the end of a working session with the trackpad.
+
 ### R1 Routines start on your account, and Claude sets them up for you (fix/routine-account)
 
 - Owner, 4 Dec: "I setup a routine and it failed to start, can you investigate and fix, also add the ability for you to setup routines for me, and check and edit any active/scheduled routines."

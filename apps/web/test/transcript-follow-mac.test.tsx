@@ -68,6 +68,16 @@ describe("the conversation following its latest output", () => {
     act(() => list.onWheel({ deltaY: 4 }))
     act(() => list.totalListHeightChanged())
     expect(scrollToIndex).toHaveBeenCalledTimes(2)
-    expect(list.followOutput(true)).toBe("smooth")
+    // At once, never a smooth scroll that could still be heading for an earlier end (owner, 4 Dec).
+    expect(list.followOutput(true)).toBe("auto")
+  })
+
+  it("stops at its ends, so a trackpad bounce past the bottom is not read as a scroll (owner, 4 Dec)", async () => {
+    const fs = await import("node:fs")
+    const path = await import("node:path")
+    const css = fs.readFileSync(path.resolve(__dirname, "../src/styles.css"), "utf8")
+    expect(css).toMatch(/\.transcript-scroller,\s*\.pane-linear\s*\{\s*overscroll-behavior-y: none;/)
+    render(<Workspace />)
+    expect((list as unknown as { className?: string }).className).toBe("transcript-scroller")
   })
 })
