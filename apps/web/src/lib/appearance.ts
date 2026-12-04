@@ -25,6 +25,22 @@ export interface Appearance {
   titleStatus: boolean
   /** D-093: presets that lighten the load: plans a step at a time, no movement, fewer panels, one task at a time. */
   load: LoadPreset[]
+  /**
+   * E-050: letter, word and line spacing for conversations and diffs: the usual, a little more, or the text spacing
+   * WCAG 2.2 asks a page to allow (1.4.12: line height 1.5, letters 0.12 em, words 0.16 em, paragraphs 2 em).
+   */
+  spacing: Spacing
+  /** E-050: a reading font for conversations, from the system's own fonts; "" for the usual one. */
+  readingFont: ReadingFont
+}
+
+export type Spacing = "usual" | "relaxed" | "wcag"
+export type ReadingFont = "" | "verdana" | "georgia" | "comic"
+/** The system fonts a reading font names, each with fallbacks the Mac and Windows both have. */
+export const READING_FONTS: Record<Exclude<ReadingFont, "">, string> = {
+  verdana: 'Verdana, Tahoma, "Segoe UI", sans-serif',
+  georgia: 'Georgia, "Times New Roman", serif',
+  comic: '"Comic Sans MS", "Comic Neue", "Chalkboard SE", sans-serif',
 }
 
 export type LoadPreset = "chunked" | "calm" | "fewer" | "focus"
@@ -40,6 +56,8 @@ export const DEFAULT_APPEARANCE: Appearance = {
   announce: "all",
   titleStatus: false,
   load: [],
+  spacing: "usual",
+  readingFont: "",
 }
 
 export const CODE_SIZES = [0, 11, 12, 13, 14, 15, 16] as const
@@ -74,6 +92,8 @@ export function readAppearance(): Appearance {
       announce: v?.announce === "requests" || v?.announce === "off" ? v.announce : d.announce,
       titleStatus: v?.titleStatus === true,
       load: Array.isArray(v?.load) ? LOAD_PRESETS.filter((p) => (v.load as unknown[]).includes(p)) : [],
+      spacing: v?.spacing === "relaxed" || v?.spacing === "wcag" ? v.spacing : d.spacing,
+      readingFont: v?.readingFont === "verdana" || v?.readingFont === "georgia" || v?.readingFont === "comic" ? v.readingFont : d.readingFont,
     }
   } catch {
     return DEFAULT_APPEARANCE
@@ -99,6 +119,11 @@ export function applyAppearance(a: Appearance, root: HTMLElement = document.docu
   else delete root.dataset.motion
   if (a.load.length) root.dataset.load = a.load.join(" ")
   else delete root.dataset.load
+  // E-050: reading comfort, read by the stylesheet from data-spacing and --font-reading.
+  if (a.spacing !== "usual") root.dataset.spacing = a.spacing
+  else delete root.dataset.spacing
+  if (a.readingFont) root.style.setProperty("--font-reading", READING_FONTS[a.readingFont])
+  else root.style.removeProperty("--font-reading")
 }
 
 const subscribeAppearance = (f: () => void) => {

@@ -3217,3 +3217,29 @@ html.screenshare [data-screen-secret] {
 .pane-linear {
   overscroll-behavior-y: none;
 }
+
+/* E-050: reading comfort. A reading font for what you and Claude write; spacing for that and for diffs. Code blocks
+   keep the code font. WCAG 2.2, 1.4.12 text spacing for Widest. */
+:root {
+  --font-reading: inherit;
+}
+.reply,
+.msg-you {
+  font-family: var(--font-reading);
+}
+.reply :where(pre, code) {
+  font-family: var(--font-code);
+}
+:root[data-spacing="relaxed"] :where(.reply, .msg-you, .diff-view .cm-content, pre.cmd) {
+  line-height: 1.6;
+  letter-spacing: 0.03em;
+  word-spacing: 0.06em;
+}
+:root[data-spacing="wcag"] :where(.reply, .msg-you, .diff-view .cm-content, pre.cmd) {
+  line-height: 1.5;
+  letter-spacing: 0.12em;
+  word-spacing: 0.16em;
+}
+:root[data-spacing="wcag"] .reply :where(p, ul, ol, blockquote) {
+  margin-bottom: 2em;
+}

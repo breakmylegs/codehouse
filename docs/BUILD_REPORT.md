@@ -2559,6 +2559,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-050 Reading comfort settings (feat/e33-run-compare)
+
+- Enhancements rank 50, the last. ADR 0085. No dependency added; no font downloaded.
+- `spacing` and `readingFont` in `apps/web/src/lib/appearance.ts` (added fields, read tolerantly), `data-spacing` and `--font-reading` in `styles.css`, two rows in `AppearancePanel`; `msg-you` class on your messages in `Workspace.tsx`.
+- **For the owner to confirm**: the three fonts; spacing on card commands too.
+- Test: `apps/web/test/reading-comfort.test.tsx`.
+
 ### E-049 The weekly retrospective (feat/e33-run-compare)
 
 - Enhancements rank 49. ADR 0084. No dependency added.

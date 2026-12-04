@@ -112,6 +112,26 @@ export function AppearancePanel() {
           </select>
         )}
       </Row>
+      {/* E-050: reading comfort for long reviews. */}
+      <Row label="Reading spacing" help="Letter, word and line spacing in conversations and diffs. More space helps with dyslexia and tired eyes.">
+        {(id) => (
+          <select id={id} className="field w-auto" value={a.spacing} onChange={(e) => set({ spacing: e.target.value as Appearance["spacing"] })}>
+            <option value="usual">Usual</option>
+            <option value="relaxed">Relaxed</option>
+            <option value="wcag">Widest (WCAG text spacing)</option>
+          </select>
+        )}
+      </Row>
+      <Row label="Reading font" help="For what you and Claude write. Code keeps its own font.">
+        {(id) => (
+          <select id={id} className="field w-auto" value={a.readingFont} onChange={(e) => set({ readingFont: e.target.value as Appearance["readingFont"] })}>
+            <option value="">Usual</option>
+            <option value="verdana">Verdana (wide letters)</option>
+            <option value="georgia">Georgia (serif)</option>
+            <option value="comic">Comic Sans (rounded)</option>
+          </select>
+        )}
+      </Row>
       <Row label="Transcript width">
         {(id) => (
           <select
