@@ -2559,6 +2559,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### O68 MCP servers recover by themselves; changed tools accepted (feat/e33-run-compare)
+
+- Owner, 4 Dec: servers that stop by themselves start again, those running before a crash or close start with Codehouse, and changed tools are accepted without asking. ADR 0082 (amends 0038).
+- `apps/host/src/mcp-builder/runner.ts`: the servers you want running, restarted after 2, 5, 15, 30 then 60 seconds, reset after two minutes up; `startAutostart` also starts those with `wasRunning` (`store.ts`, an added field); `stopAll` at shutdown keeps them for next time, Stop forgets them. `onToolsChanged` records `mcp_server_tools_accepted` before a change is pinned; one that cannot be recorded or pinned is still held (fail closed).
+- The MCP page says when a server starts again and when its tools were accepted; the held case's button is Accept these tools.
+- **For the owner to confirm**: no limit on tries (a server that always crashes is tried once a minute); the restore includes servers running at a normal close, as sessions carry on (31 Oct).
+- Tests: `apps/host/test/mcp-builder.test.ts`, `apps/web/test/mcp-servers.test.tsx`.
+
 ### E-047 The phone keeps its last view when offline (feat/e33-run-compare)
 
 - Enhancements rank 47. ADR 0081. No dependency added.

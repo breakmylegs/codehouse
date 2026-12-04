@@ -14,8 +14,12 @@ export interface BuiltServerView {
   tools: Array<{ name: string; description?: string }>
   limited: boolean
   startedAt?: string
-  /** E-004: its tools differ from the ones you trusted, so its calls are refused until you trust them. */
+  /** E-004: its tools changed and the change could not be recorded or saved, so its calls are held (fail closed). */
   changed?: true
+  /** Owner, 4 Dec: when its tools last changed and were accepted by themselves. */
+  toolsAcceptedAt?: string
+  /** Owner, 4 Dec: it stopped by itself and starts again at this time. */
+  retryAt?: string
 }
 
 export const listServers = () => api<{ servers: BuiltServerView[] }>("GET", "/api/mcp-servers")

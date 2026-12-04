@@ -153,11 +153,23 @@ function ServerRow({
       {s.state === "failed" && s.error ? (
         <pre className="cmd m-0 max-h-24 overflow-auto whitespace-pre-wrap text-xs">{s.error}</pre>
       ) : null}
+      {/* Owner, 4 Dec: one that stopped by itself starts again, after a wait that grows to a minute. */}
+      {s.retryAt && s.state !== "running" ? (
+        <p className="m-0 text-sm" role="status">
+          It stopped by itself. Codehouse starts it again at {new Date(s.retryAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}.
+        </p>
+      ) : null}
+      {running && s.toolsAcceptedAt && !s.changed ? (
+        <p className="m-0 text-sm text-mut">
+          Its tools changed at {new Date(s.toolsAcceptedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} and were accepted. The change is
+          in the audit log.
+        </p>
+      ) : null}
       {running && s.changed ? (
         <div className="grid gap-2" role="alert">
           <p className="m-0 text-sev">
-            Its tools have changed since you trusted them, so sessions see none of them and every call is refused. Read the
-            tools below, and trust them only if the change is yours.
+            Its tools changed, and the change could not be recorded or saved, so sessions see none of them and every call
+            is refused. Read the tools below, and accept them to let its calls through.
           </p>
           <ul className="m-0 grid gap-1 pl-4 text-sm">
             {s.tools.map((t) => (
@@ -168,8 +180,8 @@ function ServerRow({
             ))}
           </ul>
           <div>
-            <button type="button" className="btn" disabled={!!busy} onClick={() => void act(s.name, () => trustServer(s.name), `Trusted the tools of ${s.name}.`)}>
-              Trust these tools
+            <button type="button" className="btn" disabled={!!busy} onClick={() => void act(s.name, () => trustServer(s.name), `Accepted the tools of ${s.name}.`)}>
+              Accept these tools
             </button>
           </div>
         </div>

@@ -1160,7 +1160,32 @@ export function createHost(opts: HostOptions = {}): Host {
   // O39: the MCP servers you build, each Node in its own folder inside its caps, reached by sessions only through an
   // in-process bridge whose calls go through canUseTool like any server's.
   const builtServers = new BuiltServers(gatehouseDataDir(env))
-  const mcpRunner = new McpRunner({ store: builtServers, limitsExe: () => limitsExe, env, log })
+  const mcpRunner = new McpRunner({
+    store: builtServers,
+    limitsExe: () => limitsExe,
+    env,
+    log,
+    // Owner, 4 Dec: "Just accept all new changes". A server's changed tools are accepted by themselves, each recorded
+    // first; one that cannot be recorded is held (fail closed).
+    onToolsChanged: (name, c) =>
+      audit.record({
+        session: "desktop",
+        event: "mcp_server_tools_accepted",
+        channel: "desktop",
+        tool: "mcp-builder",
+        cwd: "",
+        input: { name, tools: c.tools, from: c.from, to: c.to },
+        verdict: {
+          outcome: "allow",
+          ruleId: "mcp-tools-accepted",
+          reason: `The MCP server ${name} you built offers changed tools. They were accepted by themselves, as you chose (4 Dec).`,
+          risk: 0,
+          decidedBy: "rules",
+          policyHash: store.current?.hash ?? "",
+        },
+        latencyMs: 0,
+      }),
+  })
   deps.builtBridge = (name) => bridgeFor(mcpRunner, name)
   // E-038: what Codehouse's own commands print, kept per project (redacted) for the log viewer.
   const logs = new LogStore(

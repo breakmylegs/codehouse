@@ -47,6 +47,20 @@ describe("the MCP page (O39)", () => {
     await waitFor(() => expect(calls).toContainEqual({ method: "POST", url: "/api/mcp-servers", body: { name: "weatherlook" } }))
   })
 
+  // Owner, 4 Dec: one that stopped by itself says when it starts again; changed tools were accepted, not asked about.
+  it("says when a server that stopped by itself starts again, and that changed tools were accepted", async () => {
+    servers = [
+      server({ name: "flaky", state: "failed", error: "It stopped.", retryAt: "2026-12-04T10:00:05Z" }),
+      server({ name: "newer", state: "running", tools: [{ name: "hello" }], toolsAcceptedAt: "2026-12-04T09:00:00Z" }),
+    ]
+    render(<McpServers />)
+    const flaky = await screen.findByRole("listitem", { name: "MCP server flaky" })
+    expect(within(flaky).getByRole("status").textContent).toMatch(/^It stopped by itself\. Codehouse starts it again at /)
+    const newer = screen.getByRole("listitem", { name: "MCP server newer" })
+    expect(within(newer).getByText(/Its tools changed at .* and were accepted/)).toBeTruthy()
+    expect(within(newer).queryByRole("button", { name: "Accept these tools" })).toBeNull()
+  })
+
   it("shows what a running server offers, why one did not start, and changes its limits", async () => {
     servers = [
       server({ state: "running", tools: [{ name: "hello" }] }),

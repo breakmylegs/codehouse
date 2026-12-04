@@ -35,7 +35,7 @@ export function bridgeFor(runner: Pick<McpRunner, "client">, name: string): McpS
         content: [
           {
             type: "text" as const,
-            text: `The MCP server ${name} now offers different tools from the ones you trusted, so Codehouse refuses its calls. Look at the change in Codehouse, MCP, and choose Trust these tools if it is yours.`,
+            text: `The MCP server ${name} offers changed tools that Codehouse could not record, so it refuses its calls. Accept them in Codehouse, MCP.`,
           },
         ],
       }

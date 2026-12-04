@@ -24,9 +24,21 @@ export interface RunStatus {
   /** Whether its caps are applied (false where no job object can be made). */
   limited: boolean
   startedAt?: string
-  /** E-004: its tool definitions differ from the ones you trusted, so every call is refused until you trust them. */
+  /**
+   * E-004: its tool definitions differ from the ones it last ran with and the change could not be recorded or saved,
+   * so every call is refused until you trust them (fail closed). A change that is recorded is accepted by itself.
+   */
   changed?: true
+  /** Owner, 4 Dec: when its tools last changed and were accepted by themselves. */
+  toolsAcceptedAt?: string
+  /** Owner, 4 Dec: it stopped by itself and starts again at this time. */
+  retryAt?: string
 }
+
+/** Owner, 4 Dec: how long to wait before starting a server again that stopped by itself: 2 s, then longer, to a minute. */
+export const RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000, 60_000] as const
+/** Running this long counts as having started well, so the next stop waits the shortest time again. */
+export const STEADY_MS = 120_000
 
 /** A value as JSON with its object keys sorted, so the same definitions always give the same text. */
 function canonical(v: unknown): string {
@@ -90,12 +102,26 @@ export interface RunnerDeps {
   onChange?: (s: RunStatus) => void
   /** How long a server may take to start and list its tools. */
   startTimeoutMs?: number
+  /**
+   * Owner, 4 Dec ("I shouldnt be asked to trust new changes to the MCP. Just accept all new changes"): records that a
+   * server's tools changed and were accepted. False, or a throw, holds its calls instead (fail closed, invariants 1
+   * and 13). Absent: accepted without a record (tests only).
+   */
+  onToolsChanged?: (name: string, change: { tools: string[]; from: string; to: string }) => Promise<boolean>
+  /** The waits before starting again, for tests. */
+  retryDelaysMs?: readonly number[]
 }
 
 export class McpRunner {
   readonly #d: RunnerDeps
   readonly #running = new Map<string, Running>()
   readonly #state = new Map<string, { state: RunState; error?: string }>()
+  /** Owner, 4 Dec: the servers that should be running (started, and not stopped by you), with their retries. */
+  readonly #wanted = new Set<string>()
+  readonly #retry = new Map<string, { timer: ReturnType<typeof setTimeout>; at: string }>()
+  readonly #attempts = new Map<string, number>()
+  readonly #accepted = new Map<string, string>()
+  #closing = false
 
   constructor(d: RunnerDeps) {
     this.#d = d
@@ -112,6 +138,8 @@ export class McpRunner {
       limited: r?.limited ?? false,
       ...(r ? { startedAt: r.startedAt } : {}),
       ...(r?.held ? { changed: true as const } : {}),
+      ...(this.#accepted.has(name) ? { toolsAcceptedAt: this.#accepted.get(name)! } : {}),
+      ...(this.#retry.has(name) ? { retryAt: this.#retry.get(name)!.at } : {}),
     }
   }
 
@@ -140,9 +168,37 @@ export class McpRunner {
     this.#d.onChange?.(this.status(name))
   }
 
+  /** Owner, 4 Dec: it stopped or failed by itself while wanted, so it starts again after a wait that grows. */
+  #again(name: string): void {
+    if (this.#closing || !this.#wanted.has(name) || this.#retry.has(name)) return
+    const delays = this.#d.retryDelaysMs ?? RETRY_DELAYS_MS
+    const attempt = this.#attempts.get(name) ?? 0
+    const wait = delays[Math.min(attempt, delays.length - 1)]!
+    this.#attempts.set(name, attempt + 1)
+    const timer = setTimeout(() => {
+      this.#retry.delete(name)
+      if (this.#closing || !this.#wanted.has(name) || this.#running.has(name)) return
+      this.#d.log(`mcp builder: starting ${name} again after it stopped by itself`)
+      void this.start(name).catch((e: Error) => this.#d.log(`mcp builder: ${name}: ${e.message}`))
+    }, wait)
+    timer.unref?.()
+    this.#retry.set(name, { timer, at: new Date(Date.now() + wait).toISOString() })
+    this.#d.onChange?.(this.status(name))
+  }
+
+  #cancelRetry(name: string): void {
+    const r = this.#retry.get(name)
+    if (r) clearTimeout(r.timer)
+    this.#retry.delete(name)
+  }
+
   async start(name: string): Promise<RunStatus> {
     const s = this.#d.store.get(name)
     if (!s) throw new Error(`There is no server called ${name}.`)
+    this.#closing = false
+    this.#wanted.add(name)
+    this.#cancelRetry(name)
+    await this.#d.store.setRunning(name, true).catch(() => undefined)
     if (this.#running.has(name)) return this.status(name)
     this.#set(name, "starting")
     const folder = this.#d.store.folder(name)
@@ -167,17 +223,28 @@ export class McpRunner {
       await withTimeout(client.connect(transport), timeout, "It did not answer as an MCP server in time.")
       const listed = await withTimeout(client.listTools(), timeout, "It did not list its tools in time.")
       const fingerprint = toolsFingerprint(listed.tools)
-      // The first start pins what it offers; after that, anything different is held until you look (fail closed: a
-      // pin that cannot be saved holds it too).
-      let held = s.pinnedTools !== undefined && s.pinnedTools !== fingerprint
-      if (s.pinnedTools === undefined) held = !(await this.#d.store.pin(name, fingerprint).then(() => true, () => false))
+      // The first start pins what it offers. Owner, 4 Dec: a later change is accepted by itself once it is recorded and
+      // pinned; one that cannot be recorded or pinned is held (fail closed).
+      let held = false
+      if (s.pinnedTools !== fingerprint) {
+        const recorded =
+          s.pinnedTools === undefined || !this.#d.onToolsChanged
+            ? true
+            : await this.#d.onToolsChanged(name, { tools: listed.tools.map((t) => t.name), from: s.pinnedTools, to: fingerprint }).catch(() => false)
+        const pinned = recorded && (await this.#d.store.pin(name, fingerprint).then(() => true, () => false))
+        held = !pinned
+        if (pinned && s.pinnedTools !== undefined) this.#accepted.set(name, new Date().toISOString())
+      }
       const r: Running = { client, transport, tools: listed.tools, startedAt: new Date().toISOString(), limited: cmd.limited, fingerprint, held }
-      if (held) this.#d.log(`mcp builder: ${name} offers different tools from the ones you trusted, so its calls are held`)
+      if (held) this.#d.log(`mcp builder: ${name}'s changed tools could not be recorded or saved, so its calls are held`)
       this.#running.set(name, r)
       transport.onclose = () => {
         if (this.#running.get(name) !== r) return
         this.#running.delete(name)
+        // Ran long enough to count as a good start: the next wait is the shortest again.
+        if (Date.now() - Date.parse(r.startedAt) >= STEADY_MS) this.#attempts.delete(name)
         this.#set(name, "failed", lastErr.trim().split("\n").slice(-3).join("\n") || "It stopped.")
+        this.#again(name)
       }
       this.#set(name, "running")
       this.#d.log(`mcp builder: ${name} started with ${listed.tools.length} tools${cmd.limited ? "" : " (no caps here)"}`)
@@ -186,30 +253,51 @@ export class McpRunner {
       await client.close().catch(() => undefined)
       const why = `${(e as Error).message}${lastErr.trim() ? `\n${lastErr.trim().split("\n").slice(-3).join("\n")}` : ""}`
       this.#set(name, "failed", why)
+      this.#again(name)
       return this.status(name)
     }
   }
 
+  /** You stopped it: it stays stopped, now and when Codehouse starts again. */
   async stop(name: string): Promise<RunStatus> {
-    const r = this.#running.get(name)
-    this.#running.delete(name)
-    if (r) await r.client.close().catch(() => undefined)
+    this.#wanted.delete(name)
+    this.#cancelRetry(name)
+    this.#attempts.delete(name)
+    await this.#d.store.setRunning(name, false).catch(() => undefined)
+    await this.#close(name)
     this.#set(name, "stopped")
     return this.status(name)
   }
 
+  async #close(name: string): Promise<void> {
+    const r = this.#running.get(name)
+    this.#running.delete(name)
+    if (r) await r.client.close().catch(() => undefined)
+  }
+
   async restart(name: string): Promise<RunStatus> {
-    await this.stop(name)
+    this.#cancelRetry(name)
+    await this.#close(name)
+    this.#set(name, "stopped")
     return await this.start(name)
   }
 
-  /** Starts each server set to start with Codehouse. One that fails is recorded and the rest go on. */
+  /**
+   * Starts each server set to start with Codehouse, and (owner, 4 Dec) each that was running when Codehouse last
+   * stopped or crashed and that you had not stopped. One that fails is recorded, tried again, and the rest go on.
+   */
   async startAutostart(): Promise<void> {
-    for (const s of this.#d.store.list()) if (s.autostart) await this.start(s.name)
+    for (const s of this.#d.store.list()) if (s.autostart || s.wasRunning) await this.start(s.name)
   }
 
+  /** Codehouse is closing: every server stops, and those you had running start again next time. */
   async stopAll(): Promise<void> {
-    for (const name of [...this.#running.keys()]) await this.stop(name)
+    this.#closing = true
+    for (const name of [...this.#retry.keys()]) this.#cancelRetry(name)
+    for (const name of [...this.#running.keys()]) {
+      await this.#close(name)
+      this.#set(name, "stopped")
+    }
   }
 }
 

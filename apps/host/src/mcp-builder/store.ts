@@ -31,6 +31,11 @@ export interface BuiltServer {
    * recorded on its first start. A later start with different ones holds every call until you trust them again.
    */
   pinnedTools?: string
+  /**
+   * Owner, 4 Dec: it was running when Codehouse last stopped or crashed, and you had not stopped it, so it starts again
+   * when Codehouse starts (outside safe mode).
+   */
+  wasRunning?: true
 }
 
 export const DEFAULT_LIMITS = { cpu: 20, memoryMb: 512 } as const
@@ -56,6 +61,7 @@ function readOne(v: unknown): BuiltServer | undefined {
     startSec: typeof o.startSec === "number" && Number.isInteger(o.startSec) && o.startSec >= 5 && o.startSec <= MAX_START_SEC ? o.startSec : DEFAULT_START_SEC,
     createdAt: typeof o.createdAt === "string" ? o.createdAt : "",
     ...(typeof o.pinnedTools === "string" && /^[0-9a-f]{64}$/.test(o.pinnedTools) ? { pinnedTools: o.pinnedTools } : {}),
+    ...(o.wasRunning === true ? { wasRunning: true as const } : {}),
   }
 }
 
@@ -181,6 +187,14 @@ export class BuiltServers {
     if (!/^[0-9a-f]{64}$/.test(fingerprint)) throw new Error("That is not a fingerprint.")
     if (!this.get(name)) throw new Error(`There is no server called ${name}.`)
     await this.#write(name, (old) => ({ ...old, pinnedTools: fingerprint }))
+  }
+
+  /** Owner, 4 Dec: whether it should start again with Codehouse (it is running and you did not stop it). */
+  async setRunning(name: string, on: boolean): Promise<void> {
+    const s = this.get(name)
+    if (!s || (s.wasRunning === true) === on) return
+    // Written as true or false, never taken out, so the file only gains fields.
+    await this.#write(name, (old) => (old ? { ...old, wasRunning: on } : old))
   }
 
   /** Takes it off the list. Its folder is kept, so nothing you built is lost by a slip. */
