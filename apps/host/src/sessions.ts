@@ -532,6 +532,8 @@ export interface SessionEvents {
         | "breaker_findings"
         // E-012: what setting up a new worktree did.
         | "worktree_setup"
+        // E-048: the turn you asked to hear about ended.
+        | "watch_done"
       data: Record<string, unknown>
     },
   ]
@@ -1282,6 +1284,7 @@ export class Session extends EventEmitter<SessionEvents> {
     const cap = this.#autonomyCap()
     return {
       ...(cap !== "extreme" ? { autonomyCap: cap } : {}),
+      ...(this.#watched ? { watched: true } : {}),
       id: this.id,
       cwd: this.cwd,
       project: this.project,
@@ -3214,6 +3217,17 @@ export class Session extends EventEmitter<SessionEvents> {
       verdict: { outcome: "allow", ruleId, reason, risk: 0, decidedBy, policyHash: "" },
       latencyMs: 0,
     })
+    this.emit("state", this.info())
+  }
+
+  /** E-048: tell you once when this session's turn next ends, whatever the notification settings. */
+  #watched = false
+  get watched(): boolean {
+    return this.#watched
+  }
+  watch(on: boolean): void {
+    if (this.#watched === on) return
+    this.#watched = on
     this.emit("state", this.info())
   }
 

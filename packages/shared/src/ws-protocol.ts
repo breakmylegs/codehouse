@@ -140,6 +140,8 @@ export const ClientCommand = z.discriminatedUnion("type", [
     summary: z.string().min(1).max(500),
   }),
   z.object({ type: z.literal("interrupt"), sessionId: Id }),
+  // E-048: tell me once when this session's turn ends.
+  z.object({ type: z.literal("watch_session"), sessionId: Id, on: z.boolean() }),
   /** Stops the turn and every background task now. */
   z.object({ type: z.literal("stop_session"), sessionId: Id }),
   /** Ends the Claude process at once and starts it again on the same conversation, under the same id. */
@@ -613,6 +615,8 @@ export const ClientMessage = z.object({ cmdId: Id.optional(), command: ClientCom
 export type ClientMessage = z.infer<typeof ClientMessage>
 
 export const SessionInfo = z.object({
+  /** E-048: you asked to be told once when its turn next ends. */
+  watched: z.boolean().optional(),
   id: z.string(),
   cwd: z.string(),
   project: z.string(),

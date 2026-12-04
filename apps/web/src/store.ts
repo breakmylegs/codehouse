@@ -640,6 +640,11 @@ export const useStore = create<State>((set, get) => ({
           }))
           return
         }
+        if (e.event === "watch_done") {
+          // E-048: the session you asked to hear about: told once, whatever the notification settings.
+          watchDone(e.sessionId, e.data.failed === true, get())
+          return
+        }
         if (e.event === "task_suggested") {
           // E-031: a side task for later, as a card above the prompt box; nothing starts by itself.
           const sug = suggestionOf(e.data)
@@ -1042,6 +1047,32 @@ function finished(sessionId: string, durationMs: unknown, s: State): void {
     const st = useStore.getState()
     st.selectSession(sessionId)
     st.setRoute("workspace")
+    n.close()
+  }
+}
+
+/**
+ * E-048: the session you asked to hear about ended its turn: a toast, the window's attention and, where the browser
+ * may, a notification, whatever the notification settings. Only the session's name goes in it.
+ */
+function watchDone(sessionId: string, failed: boolean, s: State): void {
+  if (holdNotice("a watched session finished")) return
+  const info = s.sessions[sessionId]
+  const name = info ? (info.title ?? info.project) : "A session"
+  const text = failed ? `${name}: the turn ended with an error` : `${name}: Claude has finished`
+  const open = () => {
+    const st = useStore.getState()
+    st.selectSession(sessionId)
+    st.setRoute("workspace")
+  }
+  notice(sessionId, failed ? "the turn you asked to hear about ended with an error." : "the turn you asked to hear about has finished.")
+  toast(text, { action: { label: "Open", onClick: open } })
+  tellShell("attention")
+  if (typeof Notification === "undefined" || Notification.permission !== "granted") return
+  const n = new Notification("Codehouse", { body: text, tag: `watch-${sessionId}` })
+  n.onclick = () => {
+    window.focus()
+    open()
     n.close()
   }
 }

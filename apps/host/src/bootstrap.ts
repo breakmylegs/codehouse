@@ -116,6 +116,7 @@ import { readItModels } from "./providers/it-models.js"
 import { claudeVersion } from "./doctor.js"
 import { Worktrees } from "./worktrees.js"
 import { Pairing } from "./pairing.js"
+import { watchedResult } from "./watch-session.js"
 import { canaryProblem, runCanaries, type CanaryRun } from "./canaries.js"
 import { REASON_TEXT, SafeMode, safeModePlan, type SafeModeReason } from "./safe-mode.js"
 import { RedactionLists, withTeamTerms } from "./redaction-lists.js"
@@ -1869,6 +1870,11 @@ export function createHost(opts: HostOptions = {}): Host {
   conflictWatch.start()
   manager.on("message", ({ sessionId, message }) => {
     if (phoneLive.message(sessionId, message)) phoneSessions.poke()
+    // E-048: the one session you asked to hear about: told once when its turn ends, whatever the settings.
+    watchedResult(manager.get(sessionId), message, {
+      phone: (title, body, project) => phone.notify("notify", { title, body, project }, { withDecisions: true }),
+      note: (title, body, project) => ntfy.note(title, body, project),
+    })
   })
   manager.on("prompted", ({ sessionId, text }) => {
     phoneLive.prompted(sessionId, text)

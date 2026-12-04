@@ -900,6 +900,12 @@ function SessionPane({
     { label: "Prompt cache...", onSelect: () => setCacheOpen(true) },
     { label: "Merge conflicts...", onSelect: () => setConflictsOpen(true) },
     { label: "Turn timings...", onSelect: () => setTimingsOpen(true) },
+    // E-048: one notice when this session's turn ends, on the desktop, the phone and the push channels.
+    {
+      label: "Tell me when this one finishes",
+      checked: session.watched === true,
+      onSelect: () => void send({ type: "watch_session", sessionId: session.id, on: session.watched !== true }),
+    },
     { label: "Duplicate work...", onSelect: () => setDupesOpen(true) },
     ...(chat ? [] : [{ label: "Project notes...", onSelect: () => setNotesOpen(true) }]),
     {

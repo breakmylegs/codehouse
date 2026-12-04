@@ -2559,6 +2559,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-048 Tell me when this one finishes (feat/e33-run-compare)
+
+- Enhancements rank 48. ADR 0083. No dependency added.
+- `apps/host/src/watch-session.ts` (`watchedResult`), `Session.watch` and `watched` in its info (`sessions.ts`, small), window command `watch_session` (added), the `watch_done` session event; `watchDone` in `apps/web/src/store.ts`; the title menu item in `Workspace.tsx`. Told once on the desktop, the phone (sealed) and ntfy (project only), whatever the settings.
+- **For the owner to confirm**: desktop sets it; the phone's own bell waits for a Relay update (a new signed command type).
+- Tests: `apps/host/test/watch-session.test.ts`, `apps/web/test/watch-session.test.ts`, `apps/web/test/watch-menu.test.tsx`.
+
 ### O68 MCP servers recover by themselves; changed tools accepted (feat/e33-run-compare)
 
 - Owner, 4 Dec: servers that stop by themselves start again, those running before a crash or close start with Codehouse, and changed tools are accepted without asking. ADR 0082 (amends 0038).

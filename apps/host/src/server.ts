@@ -1272,6 +1272,9 @@ export class HostServer {
         a.scheduler?.cancelSession(cmd.sessionId, "the session was interrupted")
         await this.#session(cmd.sessionId).interrupt()
         return undefined
+      case "watch_session":
+        this.#session(cmd.sessionId).watch(cmd.on)
+        return undefined
       case "stop_session":
         a.scheduler?.cancelSession(cmd.sessionId)
         await this.#session(cmd.sessionId).stop()
