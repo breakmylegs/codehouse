@@ -203,6 +203,7 @@ import { TestExplorer } from "./test-explorer.js"
 import { refreshSeedRules, type SeedResult } from "./seed-rules.js"
 import { LanguageServers } from "./lsp-client.js"
 import { codeIntel } from "./code-intel.js"
+import { routineClient } from "./routine-tools.js"
 import { TsService } from "./ts-service.js"
 import { Debugger, debugClient } from "./dap-client.js"
 import { Sharing } from "./share.js"
@@ -586,6 +587,13 @@ export function createHost(opts: HostOptions = {}): Host {
   const pairing = new Pairing(gatehouseDataDir(env))
   // B34: routines, started as normal sessions on their days and times while Codehouse is open.
   const routines = new RoutineStore(path.join(gatehouseDataDir(env), "routines.json"))
+  // A routine saved before routines kept an account runs on the account your most recent session used, which is
+  // signed in, rather than the main one, which may not be (owner, 4 Dec).
+  const latestAccount = (): string | undefined =>
+    manager
+      .list()
+      .slice()
+      .sort((a, b) => (b.activeAt ?? b.createdAt).localeCompare(a.activeAt ?? a.createdAt))[0]?.account
   // T-089: your worktree clean-up rules, if you turned any on, applied an hour after start and then every six hours.
   const cleanupTick = () => {
     const p = config.worktreeCleanup
@@ -853,6 +861,16 @@ export function createHost(opts: HostOptions = {}): Host {
           ? {
               // D-065: the tests a change affects, for the inner loop.
               testImpact: true,
+              // Owner, 4 Dec: your routines, listed freely, saved and removed once you allowed it on the card.
+              routines: routineClient({
+                store: routines,
+                audit,
+                sessionId,
+                cwd,
+                account: () => manager.get(sessionId)?.account ?? MAIN_ACCOUNT,
+                redact: (t) => redactString(t, { terms: config.redactTerms }),
+                policyHash: () => store.current?.hash ?? "",
+              }),
               // Code intelligence, read only, with the file view's checks (code-intel.ts).
               codeIntel: {
                 ask: (op, file, line, column) =>
@@ -1432,7 +1450,7 @@ export function createHost(opts: HostOptions = {}): Host {
       start: async (id) => {
         const r = routines.list().find((x) => x.id === id && x.phone === true)
         if (!r) throw new Error("no such routine")
-        const session = await manager.start(routineSessionOptions(r))
+        const session = await manager.start(routineSessionOptions(r, latestAccount()))
         session.prompt(r.prompt)
         const branch = session.info().worktree?.branch
         await routines
@@ -2647,6 +2665,14 @@ export function createHost(opts: HostOptions = {}): Host {
           .then(() => opts.onHealthChanged?.())
           .catch(() => undefined)
       limitPauser.start()
+      // Owner, 4 Dec: a routine that did not start says so where you look (Settings, Routines) and on the paired phone,
+      // not only in the Host's log.
+      const routineFailed = async (r: Routine, message: string): Promise<void> => {
+        await routines.failed(r.id, message).catch(() => undefined)
+        void phoneHolder.svc
+          ?.notify("notify", { title: "A routine did not start", body: `${r.name}: ${message}`.slice(0, 300), project: path.basename(r.folder) })
+          .catch(() => undefined)
+      }
       // B34: each routine through the same path as any session: kill switch, sign-in, organisation, limits.
       const runRoutine = async (r: Routine, byYou = false, payload?: unknown): Promise<string> => {
         const why = byYou
@@ -2688,7 +2714,8 @@ export function createHost(opts: HostOptions = {}): Host {
           await routines.noteRun({ routineId: r.id, name: r.name, sessionId: open.id, at: new Date().toISOString() }).catch((e: Error) => log(`routine run not noted: ${e.message}`))
           return open.id
         }
-        const session = await manager.start(routineSessionOptions(r))
+        const session = await manager.start(routineSessionOptions(r, latestAccount()))
+        await routines.started(r.id).catch(() => undefined)
         session.readFromOutside(filled.untrusted, outside, filled.injection)
         session.prompt(filled.text)
         // G23: kept for the review inbox in Settings; a run that cannot be noted still runs.
@@ -2712,11 +2739,20 @@ export function createHost(opts: HostOptions = {}): Host {
       }
       // E-089: on battery a routine that is due waits, one of each, and runs when mains power is back.
       const heavyRoutine = async (r: Routine, payload?: unknown): Promise<void> => {
-        const run = () => void runRoutine(r, false, payload).catch((e: Error) => log(`routine ${r.name} did not start: ${e.message}`))
+        const run = () =>
+          void runRoutine(r, false, payload).catch((e: Error) => {
+            log(`routine ${r.name} did not start: ${e.message}`)
+            void routineFailed(r, e.message)
+          })
         if (power.heavy(`routine ${r.id}`, run) === "deferred") log(`routine ${r.name} waits for mains power`)
       }
       // E-096: no routines, and none started by triggers, in safe mode.
-      if (plan.routines) new RoutineScheduler({ store: routines, log, start: heavyRoutine }).start()
+      if (plan.routines)
+        new RoutineScheduler({
+          store: routines,
+          log,
+          start: heavyRoutine,
+        }).start()
       // And those started by a new commit or by files changing, never by their own session's work.
       routineTriggers = new TriggerWatcher({
         list: () => routines.list(),

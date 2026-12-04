@@ -108,6 +108,8 @@ export interface CompanionDeps {
   about?: SessionReadClient
   /** T-121: starting and waiting for sessions. Absent: start_session and wait_for_session are not offered. */
   orchestrate?: OrchestrateClient
+  /** Owner, 4 Dec: your routines, read and changed by Claude, each change on a card for you first. Absent: not offered. */
+  routines?: RoutineClient
   /** T-122: routine drafts. Absent: draft_routine is not offered. */
   routineDrafts?: RoutineDraftClient
   /** T-049: sessions named as context. Absent: read_linked_session is not offered. */
@@ -137,6 +139,27 @@ export interface CompanionDeps {
 /** Where a name is defined and used, and what is wrong in a file, from the Host's language services. */
 export interface CodeIntelClient {
   ask(op: "definition" | "references" | "diagnostics" | "info", file: string, line?: number, column?: number): Promise<ToolText>
+}
+
+/** A routine as Claude may set it: no Max approval, phone start or program trigger, which stay yours in Settings. */
+export interface RoutineSpec {
+  id?: string
+  name?: string
+  prompt?: string
+  folder?: string
+  time?: string
+  days?: string[]
+  once?: string
+  enabled?: boolean
+  worktree?: boolean
+  into?: "new" | "continue"
+}
+
+/** The Host's routines, for Claude: listed freely, saved and removed only once you allowed the call. */
+export interface RoutineClient {
+  list(): Promise<ToolText>
+  save(spec: RoutineSpec): Promise<ToolText>
+  remove(id: string): Promise<ToolText>
 }
 
 /** G37: the debugger, run by the Host; each call is audited there as Claude's. */
@@ -384,6 +407,24 @@ export class CompanionHandlers {
     return await this.#deps.orchestrate.wait(id.trim(), Number.isFinite(minutes) ? minutes : 5)
   }
 
+  async listRoutines(): Promise<ToolText> {
+    if (!this.#deps.routines) return { text: "Routines are not available in this session.", isError: true }
+    return await this.#deps.routines.list()
+  }
+
+  async saveRoutine(spec: RoutineSpec): Promise<ToolText> {
+    if (!this.#deps.routines) return { text: "Routines are not available in this session.", isError: true }
+    if (!spec.id && (!spec.name?.trim() || !spec.prompt?.trim()))
+      return { text: "A new routine needs a name and a prompt, and a time with days, or a date and time (once).", isError: true }
+    return await this.#deps.routines.save(spec)
+  }
+
+  async removeRoutine(id: string): Promise<ToolText> {
+    if (!this.#deps.routines) return { text: "Routines are not available in this session.", isError: true }
+    if (!id.trim()) return { text: "Say which routine, by its id from list_routines.", isError: true }
+    return await this.#deps.routines.remove(id.trim())
+  }
+
   async draftRoutine(d: { name: string; prompt: string; time?: string; days?: string[] }): Promise<ToolText> {
     if (!this.#deps.routineDrafts) return { text: "Routines cannot be drafted from here.", isError: true }
     if (!d.name.trim() || !d.prompt.trim()) return { text: "Not drafted: a routine needs a name and a prompt.", isError: true }
@@ -437,6 +478,9 @@ export interface CompanionToolDef {
     | "offer_to_session"
     | "read_linked_session"
     | "draft_routine"
+    | "list_routines"
+    | "save_routine"
+    | "remove_routine"
     | "start_session"
     | "wait_for_session"
     | "declare_assumption"
@@ -679,6 +723,49 @@ export const ORCHESTRATE_TOOLS: readonly CompanionToolDef[] = [
 /**
  * T-122: offered to a coding session. It drafts a routine for the person; it never saves, changes or starts one.
  */
+/**
+ * Owner, 4 Dec: "add the ability for you to setup routines for me, and check and edit any active/scheduled routines".
+ * Listing is read only; saving and removing ask the person on a card first (rule routine-change), showing the whole
+ * routine. A routine Claude saves runs on this session's account; Max approval, phone starts and program triggers are
+ * not Claude's to set.
+ */
+export const ROUTINE_TOOLS: readonly CompanionToolDef[] = [
+  {
+    name: "list_routines",
+    description:
+      "List the person's routines: sessions Codehouse starts by itself on a schedule, once at a date and time, or on a trigger. Each with its id, name, when it runs, folder, whether it is on, when it last ran, and why it last failed to start if it did.",
+    shape: {},
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: (h) => h.listRoutines(),
+  },
+  {
+    name: "save_routine",
+    description:
+      "Create a routine, or change one by its id from list_routines (give only what changes). The person sees it on a card and allows it before it is saved. A routine starts a session in its folder (this session's by default) and sends it the prompt: at a time (HH:MM, local) on days (sun, mon, tue, wed, thu, fri, sat), or once at a local date and time (YYYY-MM-DDTHH:MM). worktree: each run in a new git worktree. into: continue carries on the last run's conversation. Max approval, phone starts and triggers are the person's to set in Settings, Routines.",
+    shape: {
+      id: z.string().min(1).max(100).optional(),
+      name: z.string().min(1).max(60).optional(),
+      prompt: z.string().min(1).max(8000).optional(),
+      folder: z.string().min(1).max(4096).optional(),
+      time: z.string().max(5).optional(),
+      days: z.array(z.enum(["sun", "mon", "tue", "wed", "thu", "fri", "sat"])).max(7).optional(),
+      once: z.string().max(16).optional(),
+      enabled: z.boolean().optional(),
+      worktree: z.boolean().optional(),
+      into: z.enum(["new", "continue"]).optional(),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: (h, a) => h.saveRoutine(a as RoutineSpec),
+  },
+  {
+    name: "remove_routine",
+    description: "Remove a routine by its id from list_routines. The person sees it on a card and allows it first.",
+    shape: { id: z.string().min(1).max(100) },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    run: (h, a) => h.removeRoutine(String(a.id ?? "")),
+  },
+]
+
 export const ROUTINE_DRAFT_TOOLS: readonly CompanionToolDef[] = [
   {
     name: "draft_routine",

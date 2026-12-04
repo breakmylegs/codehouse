@@ -95,8 +95,18 @@ describe("routines in Settings", () => {
         worktree: false,
         phone: false,
         enabled: true,
+        // Owner, 4 Dec: it runs on the account you are using as you save it.
+        account: "main",
       }),
     )
+  })
+
+  it("says when one did not start and why, and which account it runs on", async () => {
+    routines = [{ id: "r1", name: "Proxmox upgrade", folder: "/dev/infra", prompt: "Upgrade", time: "23:00", days: ["wed"], enabled: true, account: "33ad44be", lastError: { at: "2026-12-03T23:00:27Z", message: "You are not signed in." } }]
+    render(<RoutinesPanel />)
+    const list = await screen.findByRole("list", { name: "Your routines" })
+    expect(within(list).getByRole("note").textContent).toMatch(/^Did not start .+: You are not signed in\.$/)
+    expect(within(list).getByText(/on an added account/)).toBeTruthy()
   })
 })
 

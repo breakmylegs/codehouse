@@ -40,6 +40,13 @@ export interface Routine {
   once?: string
   /** T-119: where each run goes: a new conversation (the default), or the last run's, carried on while it is open. */
   into?: "new" | "continue"
+  /**
+   * The account its sessions run on (owner, 4 Dec: a routine saved while you worked on an added account started on the
+   * main one, which was not signed in, and failed). Absent: the account your most recent session used.
+   */
+  account?: string
+  /** Why its last start failed, and when, until it next starts; shown in Settings, Routines. */
+  lastError?: { at: string; message: string }
 }
 
 /** G23: one time a routine ran, for the review inbox in Settings. */
@@ -60,7 +67,15 @@ const MAX_ROUTINES = 50
 export class RoutineError extends Error {}
 
 /** A routine as given, checked: anything wrong is refused with a reason in words. */
-export function checkRoutine(r: Partial<Routine>): Omit<Routine, "id" | "lastRun"> {
+const ACCOUNT = /^[\w-]{1,20}$/
+
+/** A routine as it may be saved, with the account it runs on when one is named. */
+export function checkRoutine(r: Partial<Routine>): Omit<Routine, "id" | "lastRun" | "lastError"> {
+  const ok = checkSchedule(r)
+  return typeof r.account === "string" && ACCOUNT.test(r.account) ? { ...ok, account: r.account } : ok
+}
+
+function checkSchedule(r: Partial<Routine>): Omit<Routine, "id" | "lastRun" | "lastError" | "account"> {
   const name = String(r.name ?? "").trim()
   const folder = String(r.folder ?? "").trim()
   const prompt = String(r.prompt ?? "").trim()
@@ -145,16 +160,22 @@ export function checkRoutine(r: Partial<Routine>): Omit<Routine, "id" | "lastRun
   }
 }
 
-/** How a routine's session starts: in its folder, in Manual mode, with Extreme approval and a new worktree if set. */
-export function routineSessionOptions(r: Routine): {
+/**
+ * How a routine's session starts: in its folder, in Manual mode, on its account (or, for one saved before routines kept
+ * an account, the one your most recent session used), with Extreme approval and a new worktree if set.
+ */
+export function routineSessionOptions(r: Routine, fallbackAccount?: string): {
   cwd: string
   mode: "default"
+  account?: string
   extreme?: true
   worktree?: Record<string, never>
 } {
+  const account = r.account ?? fallbackAccount
   return {
     cwd: r.folder,
     mode: "default",
+    ...(account && account !== "main" ? { account } : {}),
     ...(r.extreme ? { extreme: true as const } : {}),
     // G23: a run in a worktree of its own never touches your checkout.
     ...(r.worktree ? { worktree: {} } : {}),
@@ -217,6 +238,9 @@ export class RoutineStore {
                 id: x.id,
                 ...ok,
                 ...(typeof x.lastRun === "string" ? { lastRun: x.lastRun } : {}),
+                ...(x.lastError && typeof x.lastError.at === "string" && typeof x.lastError.message === "string"
+                  ? { lastError: { at: x.lastError.at, message: x.lastError.message.slice(0, 500) } }
+                  : {}),
               })
           } catch {
             // one a newer version wrote, or a broken one: left out, not lost on the next save
@@ -300,6 +324,22 @@ export class RoutineStore {
     await this.#save()
   }
 
+  /** Why it did not start, kept on the routine until it next starts, so Settings can say. */
+  async failed(id: string, message: string, now: Date = new Date()): Promise<void> {
+    const r = this.#all.find((x) => x.id === id)
+    if (!r) return
+    r.lastError = { at: now.toISOString(), message: message.slice(0, 500) }
+    await this.#save()
+  }
+
+  /** It started: an earlier failure no longer stands. */
+  async started(id: string): Promise<void> {
+    const r = this.#all.find((x) => x.id === id)
+    if (!r?.lastError) return
+    delete r.lastError
+    await this.#save()
+  }
+
   async ran(id: string, now: Date): Promise<void> {
     const r = this.#all.find((x) => x.id === id)
     if (!r) return
@@ -349,6 +389,7 @@ export class RoutineScheduler {
           await this.#d.start(r)
         } catch (e) {
           this.#d.log(`routine ${r.name} did not start: ${(e as Error).message}`)
+          await this.#d.store.failed(r.id, (e as Error).message, now).catch(() => undefined)
         }
       }
     } finally {

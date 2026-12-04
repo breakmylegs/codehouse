@@ -31,7 +31,7 @@ deny:
   # outside Routines (saved by you) and /loop (typed by you, with a limit).
   - id: schedule-is-yours
     tools: [CronCreate, CronDelete, CronList, ScheduleWakeup, RemoteTrigger]
-    message: "In Codehouse a session does not schedule itself. Instead, for recurring work call the Companion's draft_routine: the person reads the draft under Settings, Routines and saves it. To repeat a prompt in this session, tell the person they can type /loop and an interval, such as /loop 10m check the build."
+    message: "In Codehouse a session does not schedule itself. Instead, for recurring work call the Companion's save_routine, which asks the person on a card before it is saved (list_routines shows the routines there are). To repeat a prompt in this session, tell the person they can type /loop and an interval, such as /loop 10m check the build."
   - id: outside-workspace-write
     tools: [Edit, Write, MultiEdit, NotebookEdit]
     pathOutside: workspaceRoots
@@ -60,6 +60,9 @@ escalate:
   - { id: session-handoff, tools: ["mcp__companion__offer_to_session"], risk: 85 }
   # G37: starting a program under the debugger runs it, so it asks you (only the Host's own Companion offers it).
   - { id: debug-start, tools: ["mcp__companion__debug_start"], risk: 60 }
+  # Owner, 4 Dec: Claude sets up or changes your routines, sessions that then start by themselves, so each change asks
+  # you on its card, showing the whole routine (only the Host's own Companion offers these).
+  - { id: routine-change, tools: ["mcp__companion__save_routine", "mcp__companion__remove_routine"], risk: 50 }
   # O60 (owner, 27 Nov): a session asks you to raise its own resource level for a heavy run (a release); the card is
   # the request. Low risk: it gives the session more of this computer, not more permission.
   - { id: resource-raise, tools: ["mcp__companion__raise_resources"], risk: 30 }
@@ -103,6 +106,8 @@ allow:
   - { id: linked-session-tools, tools: ["mcp__companion__read_linked_session"], mcpSource: [sdk] }
   # T-122: a coding session drafts a routine for you to save on the desktop; it saves and starts nothing.
   - { id: routine-draft-tools, tools: ["mcp__companion__draft_routine"], mcpSource: [sdk], sessionKinds: [code] }
+  # Owner, 4 Dec: the list of your routines, read only.
+  - { id: routine-list-tools, tools: ["mcp__companion__list_routines"], mcpSource: [sdk], sessionKinds: [code] }
   # T-121: waiting for a session this one started or was given; it reads, redacted and as untrusted.
   - { id: session-wait-tools, tools: ["mcp__companion__wait_for_session"], mcpSource: [sdk], sessionKinds: [code] }
   # Browser tools (Settings, off unless turned on): a coding session looks at a page on this computer. The Host takes

@@ -17,6 +17,10 @@ interface Routine {
   phone?: boolean
   enabled: boolean
   lastRun?: string
+  /** The account its sessions run on; absent: the one your most recent session used. */
+  account?: string
+  /** Why its last start failed, until it next starts. */
+  lastError?: { at: string; message: string }
   /** Absent: on a schedule. */
   trigger?: { kind: "commit" | "files" } | { kind: "webhook"; hasToken?: boolean; filters?: Array<{ field: string; equals: string }> }
   /** T-119: once, at this local time, instead of on days. */
@@ -205,6 +209,8 @@ export function RoutinesPanel() {
     const r = await api<{ routine: Routine; token?: string }>("PUT", "/api/routines", {
       ...rest,
       enabled: true,
+      // Owner, 4 Dec: it runs on the account you are using now, which is signed in.
+      account: useStore.getState().activeAccount,
       ...(starts === "commit" || starts === "files" ? { trigger: { kind: starts } } : {}),
       ...(starts === "webhook"
         ? { trigger: { kind: "webhook", ...(filterField.trim() ? { filters: [{ field: filterField.trim(), equals: filterEquals }] } : {}) } }
@@ -295,7 +301,13 @@ export function RoutinesPanel() {
                   {x.worktree ? ", in a new worktree" : ""}
                   {x.phone ? ", can be started from the phone" : ""}
                   {x.lastRun ? `, last ran ${x.lastRun}` : ""}
+                  {x.account && x.account !== "main" ? ", on an added account" : ""}
                 </span>
+                {x.lastError ? (
+                  <span role="note" className="text-[13px] text-sev">
+                    Did not start {clock(x.lastError.at)}: {x.lastError.message}
+                  </span>
+                ) : null}
               </span>
               <label className="flex items-center gap-1 text-sm">
                 <input type="checkbox" checked={x.enabled} onChange={() => void toggle(x)} />

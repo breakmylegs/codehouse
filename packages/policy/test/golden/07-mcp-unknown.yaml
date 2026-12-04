@@ -82,3 +82,7 @@
 - { t: ScheduleWakeup, in: { delaySeconds: 600, prompt: "again" }, o: deny, r: schedule-is-yours }
 - { t: CronList, in: {}, o: deny, r: schedule-is-yours }
 - { t: RemoteTrigger, in: {}, sk: chat, o: deny, r: schedule-is-yours }
+- { t: mcp__companion__list_routines, in: {}, src: sdk, sk: code, o: allow, r: routine-list-tools }
+- { t: mcp__companion__list_routines, in: {}, src: sdk, sk: chat, o: escalate, r: no-rule, note: "a chat has no routines" }
+- { t: mcp__companion__save_routine, in: { name: "Nightly", prompt: "Run the tests", time: "23:00", days: [mon] }, src: sdk, sk: code, o: escalate, r: routine-change, note: "owner, 4 Dec: a routine Claude saves asks you first" }
+- { t: mcp__companion__remove_routine, in: { id: "r1" }, src: sdk, sk: code, o: escalate, r: routine-change }

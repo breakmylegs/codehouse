@@ -2367,6 +2367,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### R1 Routines start on your account, and Claude sets them up for you (fix/routine-account)
+
+- Owner, 4 Dec: "I setup a routine and it failed to start, can you investigate and fix, also add the ability for you to setup routines for me, and check and edit any active/scheduled routines."
+- **The failure**: the Host's log said `routine Proxmox upgrade 7.3 → 9 (one night only, 3 Dec) did not start: You are not signed in.` Routines always started on the main account (`routineSessionOptions` named none), and the owner works on an added account, so the main one was not signed in. The reason was only in the log.
+- **Fixed**: a routine keeps the account it runs on (`account`, set from the desktop to the account you are using when you save it; an edit keeps it). One saved before that runs on the account your most recent session used. A start that fails is kept on the routine (`lastError`, read back after a restart, cleared at its next start), shown in Settings, Routines as Did not start with the reason, and sent to the paired phone.
+- **Claude and your routines**: the Companion's `list_routines` (read only, rule `routine-list-tools`, coding sessions), and `save_routine` and `remove_routine` (rule `routine-change`, risk 50: each asks you on its card with the whole routine; Max approval answers it, as every rule escalation). A new routine runs in the session's folder unless another is named, on its account; an edit changes only what it names, and a schedule given replaces the other kind. Max approval, phone starts and triggers are never set by Claude: a new routine has none, an edit keeps the ones it had. Each change is recorded as the session's (`routine_saved`, `routine_removed`, `by: session`). `schedule-is-yours` now points Claude at save_routine. **For the owner to confirm:** routines Claude saves cannot use Max approval, phone starts or triggers.
+- Threat model T195. Tests: `apps/host/test/routines-account.test.ts`, `routine-tools.test.ts`, the policy golden cases. Breaks: the routine's own account ignored, caught.
+
 ### D4 Every live session a tab, and the sections beside the window's buttons (feat/soft-tabs)
 
 - Owner, 1 Dec, with screenshots of Chunk and of Codehouse: "the pill at the top has 2 more and it isn't clickable, so i can't see the others, can you make them all visible as tabs to click on to open the relevant session, the left side doesn't have all the buttons, just switch between code and chat? Codehouse powered by claude is taking up too much space, can you move it below the buttons?"
