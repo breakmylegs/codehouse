@@ -2559,6 +2559,11 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### dompurify 3.5.1 for a high npm audit finding (4 Dec)
+
+- `npm audit` (high, GHSA-hrxw-jjj6-2g2j: a SAFE_FOR_TEMPLATES bypass through nested forms) on dompurify 3.4.18, which mermaid brings into the desktop interface. Owner chose the lockfile-only update: dompurify 3.5.1, within mermaid's range; no package.json changed, no new dependency. ws was already fixed on main (8.23.1, David).
+- `npm audit` after it: 0 findings.
+
 ### E-050 Reading comfort settings (feat/e33-run-compare)
 
 - Enhancements rank 50, the last. ADR 0085. No dependency added; no font downloaded.
