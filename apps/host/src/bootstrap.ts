@@ -173,7 +173,8 @@ import { readAbout, readLinked, type AboutDeps } from "./about-session.js"
 import { noteFor } from "./carry-on.js"
 import { denyOutput } from "./hooks.js"
 import { HostAudit } from "./hostaudit.js"
-import { computeDigest } from "./analytics.js"
+import { computeAnalytics, computeDigest } from "./analytics.js"
+import { retrospective, weekKey, type Week } from "./retrospective.js"
 import { recordsSince } from "./api.js"
 import { DigestScheduler } from "./digest.js"
 import { HostKillSwitch } from "./kill.js"
@@ -1697,6 +1698,31 @@ export function createHost(opts: HostOptions = {}): Host {
       return true
     },
   })
+  // E-049: the weekly retrospective, at digest time on the first day of a week it can go out (off with the digest):
+  // in full in Notices, and as counts only to ntfy (invariant 9).
+  const retro = new DigestScheduler({
+    time: () => (config.digestTime === null ? null : (config.digestTime ?? "08:00")),
+    stateFile: path.join(gatehouseDataDir(env), "retrospective.json"),
+    log,
+    key: weekKey,
+    send: async () => {
+      const to = Date.now()
+      const DAY = 86_400_000
+      const week = (end: number): Week => {
+        const from = end - 7 * DAY
+        const records = recordsSince(dir, end - 14 * DAY).filter((r) => {
+          const t = Date.parse(r.ts)
+          return t > from && t <= end
+        })
+        const report = applyPricing(usage.report(localDay(new Date(from + DAY)), localDay(new Date(end))), config.modelPricing)
+        return { analytics: computeAnalytics(records, from, end), outcomes: outcomes(report, records) }
+      }
+      const r = retrospective(week(to), week(to - 7 * DAY))
+      notices.add({ kind: "info", title: "Codehouse week", body: r.text, project: "Codehouse" })
+      void ntfy.note("weekly retrospective", r.counts, "Codehouse")
+      return true
+    },
+  })
   // B36: each decision as an OpenTelemetry span, to a file or a collector on this computer, when Settings say so.
   const telemetry = new Telemetry({
     dir: path.join(gatehouseDataDir(env), "telemetry"),
@@ -2593,6 +2619,7 @@ export function createHost(opts: HostOptions = {}): Host {
         phoneStore.load()
         phone.start()
         digest.start()
+        retro.start()
       } catch (e) {
         log(`phone settings did not load (${(e as Error).message}), the phone channel is off`)
       }
@@ -2867,6 +2894,7 @@ export function createHost(opts: HostOptions = {}): Host {
       slack.stop()
       await localRelay.stop()
       digest.stop()
+      retro.stop()
       // D-087: what is held goes before Codehouse closes.
       notices.stop()
       await notices.flush(true).catch(() => undefined)

@@ -9,6 +9,7 @@ Built in rank order; each with tests, break checks and an ADR, and a threat-mode
 - Rank 1, deferred-execution guard: built (ADR 0036, T181).
 - Rank 3, settings kept in step between the PC and the Mac: your rules built, through CNW, end to end encrypted (ADR 0040, T183); remembered choices, prompts, launch profiles and appearance not yet.
 - Rank 5, plan notes and revision diff: built (ADR 0039).
+- Rank 49, weekly retrospective: built (ADR 0084), counts only on push channels.
 - Rank 48, tell me when this one finishes: built (ADR 0083); set from the desktop, the phone's bell waits for a Relay update.
 - Rank 47, phone's last view offline: built (ADR 0081), kept as ciphertext, read only.
 - Rank 46, plain requests in the palette: built (ADR 0080), plain matching, nothing that allows.

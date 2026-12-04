@@ -2559,6 +2559,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Also seen: the installed Host ran many identical git commands at once (checkpoint and change-list reads of a busy session's folder); left for a follow-up.
 - Tests: `apps/host/test/git-bounded.test.ts`. Two breaks, both caught.
 
+### E-049 The weekly retrospective (feat/e33-run-compare)
+
+- Enhancements rank 49. ADR 0084. No dependency added.
+- `apps/host/src/retrospective.ts` (`retrospective`, `weekKey`), a second `DigestScheduler` with a weekly key (`digest.ts`, the `key` option added), wired in `bootstrap.ts`: Notices in full, ntfy counts only. Loosening only pointed to Suggested rules (D-024).
+- **For the owner to confirm**: thresholds 3 and 5; follows the digest's time and switch.
+- Test: `apps/host/test/retrospective.test.ts`.
+
 ### E-048 Tell me when this one finishes (feat/e33-run-compare)
 
 - Enhancements rank 48. ADR 0083. No dependency added.

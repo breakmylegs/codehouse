@@ -19,6 +19,8 @@ export class DigestScheduler {
       stateFile: string
       now?: () => Date
       log?: (line: string) => void
+      /** E-049: which period a send belongs to (a day unless set; the weekly retrospective gives its Monday). */
+      key?: (now: Date) => string
     },
   ) {}
 
@@ -35,7 +37,7 @@ export class DigestScheduler {
     const time = this.deps.time()
     if (!time || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return false
     const now = (this.deps.now ?? (() => new Date()))()
-    const today = localDay(now)
+    const today = (this.deps.key ?? localDay)(now)
     if (this.#last() === today) return false
     const [h, m] = time.split(":").map(Number) as [number, number]
     if (now.getHours() * 60 + now.getMinutes() < h * 60 + m) return false
