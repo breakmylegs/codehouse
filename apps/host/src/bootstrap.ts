@@ -117,6 +117,7 @@ import { claudeVersion } from "./doctor.js"
 import { Worktrees } from "./worktrees.js"
 import { Pairing } from "./pairing.js"
 import { watchedResult } from "./watch-session.js"
+import { SecretExceptionsService } from "./secret-exceptions-service.js"
 import { canaryProblem, runCanaries, type CanaryRun } from "./canaries.js"
 import { REASON_TEXT, SafeMode, safeModePlan, type SafeModeReason } from "./safe-mode.js"
 import { RedactionLists, withTeamTerms } from "./redaction-lists.js"
@@ -316,6 +317,8 @@ export function createHost(opts: HostOptions = {}): Host {
     rulesPath,
     overlayDir: env.GATEHOUSE_OVERLAY_DIR ?? path.join(rulesDir, "projects"),
     localPath: localRules,
+    // ADR 0086: secret exceptions, kept in Codehouse's data folder, which no session can write (D-060).
+    secretExceptionsPath: path.join(gatehouseDataDir(env), "secret-exceptions.json"),
     libraryDir: env.GATEHOUSE_LIBRARY_DIR ?? path.join(rulesDir, "library"),
     userRulesPath: env.GATEHOUSE_USER_RULES ?? path.join(rulesDir, "rules.user.yaml"),
     // B37: IT's signed policy, when there is one.
@@ -745,6 +748,8 @@ export function createHost(opts: HostOptions = {}): Host {
   const scratchpad = new Scratchpad({ dataDir: gatehouseDataDir(env), redact: (t) => redactString(t, { terms: config.redactTerms }) })
   // E-018: the decoy credentials planted in projects, kept in the data folder, never the repository.
   const honeytokens = new Honeytokens({ file: path.join(gatehouseDataDir(env), "honeytokens.json"), log })
+  // ADR 0086 (owner, 6 Dec): secret exceptions, written only from the desktop's Policy page into the data folder.
+  const secretExceptions = new SecretExceptionsService({ dataDir: gatehouseDataDir(env), audit, log })
   const deps: SessionDeps = {
     egress: egressProxy,
     secretHolds,
@@ -828,6 +833,7 @@ export function createHost(opts: HostOptions = {}): Host {
     // C-015: each project's cap, from its record.
     autonomy,
     secrets: secretRequests,
+    secretExceptions,
     account,
     // Owner, 9 Nov: a bypass that ran out pauses its session at once, not at the next look.
     limitCheck: () => limitPauser.check(),
@@ -1877,6 +1883,10 @@ export function createHost(opts: HostOptions = {}): Host {
   manager.on("session", () => phoneSessions.poke())
   // T-135: a session that has ended keeps none of the secrets you gave it, and its requests go.
   manager.on("session", (info) => info.state === "ended" && secretRequests.forget(info.id))
+  // ADR 0086: an exception the session claimed ends with it (unless it was made not to).
+  manager.on("session", (info) => {
+    if (info.state === "ended") void secretExceptions.sessionEnded(info.id).catch((e: Error) => log(`secret exceptions: ${e.message}`))
+  })
   // E-051: worktree branches that would conflict, tried every five minutes while sessions work in worktrees. Each
   // session working there is told once, when a conflict first appears.
   const sameFolder = (a: string, b: string) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
@@ -2364,6 +2374,7 @@ export function createHost(opts: HostOptions = {}): Host {
       scratchpad,
       pairing,
       testLocks: locks,
+      secretExceptions,
       // E-024: a worktree's branch brought up to date, each command a Codehouse action at the session's own level.
       ...(deps.codehouseAction ? { branchAction: deps.codehouseAction } : {}),
       worktreeTeardown: async (rec) => {

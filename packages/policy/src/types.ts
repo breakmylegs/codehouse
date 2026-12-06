@@ -171,6 +171,8 @@ export interface Policy {
   managedLicences?: string[]
   /** T-067: the organisation's settings, from the managed policy. */
   managedSettings?: ManagedSettings
+  /** Owner, 6 Dec (ADR 0086): scoped, approved exceptions to secrets-files, from Codehouse's data folder. */
+  secretExceptions?: import("./secret-exceptions.js").SecretException[]
   hash: string
   /** Real, lower-case, forward-slash keys of the workspace roots. */
   workspaceRootKeys: string[]
@@ -199,6 +201,8 @@ export interface EvalContext {
   extraRoots?: string[]
   /** The moment the call is decided at, for grant expiry (C-013). Absent: now. */
   now?: number
+  /** Owner, 6 Dec (ADR 0086): the session deciding, for a secret exception that ends with the session using it. */
+  sessionId?: string
 }
 
 /**

@@ -1120,7 +1120,12 @@ function announce(v: PendingView, s: State): void {
         : "An action"
   // O34: a chat's offer to its code session says who offers it, to whom, its first line and why (redacted copy).
   const offer = readOffer(v.request.toolName, v.request.input)
-  const offered = offer ? offerSummary(offer, offerNames(v.request.sessionId, s.sessions)) : undefined
+  const offered = offer
+    ? offerSummary(offer, offerNames(v.request.sessionId, s.sessions))
+    : v.request.verdict.ruleId === "secret-exception"
+      ? // ADR 0086: the exception and the files, to decide here on the desktop.
+        v.request.verdict.reason
+      : undefined
   toast(offered ?? `${what} in ${project} needs you`, {
     action: { label: "Open", onClick: () => useStore.getState().selectRequest(v.request.id) },
   })

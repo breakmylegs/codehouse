@@ -1,4 +1,5 @@
 import { changeSize, reviewMinutes } from "@gatehouse/shared/contracts"
+import { registerSecretExceptionRoutes } from "./secret-exceptions-routes.js"
 import { readLaunch } from "./launch-config.js"
 import { remoteOf } from "./remote-context.js"
 import { RememberFor } from "@gatehouse/shared/ws-protocol"
@@ -238,6 +239,8 @@ export interface AdminContext {
   worktreeTeardown?: (rec: import("./worktrees.js").WorktreeRecord) => Promise<string | undefined>
   /** E-042: the locked tests, for the agent-readiness score (read only). */
   testLocks?: TestLocks
+  /** ADR 0086: secret exceptions, made and revoked on the Policy page. */
+  secretExceptions?: import("./secret-exceptions-service.js").SecretExceptionsService
   /** E-039: pairing your checkout with a worktree. */
   pairing?: import("./pairing.js").Pairing
   /** E-034: the projects' shared notes. */
@@ -1582,6 +1585,8 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
       }),
   })
   registerWorktreeRoutes(app, { ...ctx, ...(ctx.worktreeTeardown ? { teardown: ctx.worktreeTeardown } : {}) })
+  // ADR 0086: secret exceptions, on the Policy page.
+  if (ctx.secretExceptions) registerSecretExceptionRoutes(app, { service: ctx.secretExceptions, audit: ctx.audit, records: (since) => recordsSince(ctx.auditDir, since) })
   if (ctx.safeMode) registerSafeModeRoutes(app, ctx.safeMode)
   if (ctx.redactionLists)
     registerRedactionListRoutes(app, {

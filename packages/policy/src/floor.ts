@@ -5,6 +5,9 @@ import fs from "node:fs"
 import { configTamperFile, configTamperShell } from "./config-tamper.js"
 import { macCriticalWrite } from "./critical-paths-mac.js" // Mac fork: O-MAC-1
 import type { EvalContext, Rule, ToolCall } from "./types.js"
+import { findProjectRoot } from "./paths.js"
+import { classifyUses, type UseFound } from "./secret-use.js"
+import { inactive, pathMatches, sameProject, SECRET_EXCEPTION_RULE, SECRETS_FILES_RULE, viaHost, type SecretException } from "./secret-exceptions.js"
 
 /**
  * A floor hit can only be a denial. There is deliberately no "allow" member, so the floor
@@ -14,6 +17,18 @@ export interface FloorHit {
   readonly outcome: "deny"
   readonly ruleId: string
   readonly reason: string
+}
+
+/**
+ * Owner, 6 Dec (ADR 0086): a secrets-files hit that an active exception covers in full. Not an allow: the call goes to a
+ * person on the desktop, every time, in every mode. Invariant 2 still holds: the floor never grants anything.
+ */
+export interface FloorAsk {
+  readonly outcome: "ask"
+  readonly ruleId: typeof SECRET_EXCEPTION_RULE
+  readonly reason: string
+  readonly exceptionIds: string[]
+  readonly uses: UseFound[]
 }
 
 /**
@@ -85,6 +100,53 @@ export function checkCallFloor(call: ToolCall, f: Features, ctx: EvalContext, ru
       : null) ??
     macCriticalWrite(call, f.isShell ? f.segments : [], ctx.cwd) // Mac fork: O-MAC-1, the Mac's system folders
   )
+}
+
+/**
+ * Owner, 6 Dec (ADR 0086): the floor with secret exceptions, the one function the Approver's engine and the Host's
+ * PreToolUse hook both use, so the two always agree. A secrets-files deny becomes an ask only when no other floor rule
+ * stops the call, an active exception for this project lists every secrets file it names, and each use (reference, pipe
+ * or read-out), judged on the real command, is one that exception allows, in a command form it lists. Anything else is
+ * the deny, exactly as before.
+ */
+export async function floorForCall(call: ToolCall, f: Features, ctx: EvalContext, policy: { rules: { floor: readonly Rule[] }; secretExceptions?: readonly SecretException[] }): Promise<FloorHit | FloorAsk | null> {
+  const hit = checkCallFloor(call, f, ctx, policy.rules.floor)
+  if (!hit || hit.ruleId !== SECRETS_FILES_RULE || !policy.secretExceptions?.length) return hit
+  const secrets = policy.rules.floor.find((r) => r.id === SECRETS_FILES_RULE)
+  if (!secrets?.pathGlobs || !toolApplies(secrets, f.tool)) return hit
+  // Any other floor rule still denies.
+  const other = checkCallFloor(call, f, ctx, policy.rules.floor.filter((r) => r.id !== SECRETS_FILES_RULE))
+  if (other) return other
+  const now = ctx.now ?? Date.now()
+  const roots = [ctx.projectRoot, findProjectRoot(ctx.cwd)].filter((r): r is string => !!r)
+  const active = policy.secretExceptions.filter((e) => roots.some((r) => sameProject(e.project, r)) && !inactive(e, now, ctx.sessionId))
+  if (!active.length) return hit
+  const found = await classifyUses(call, ctx.cwd, secrets.pathGlobs, active.flatMap((e) => e.paths)).catch(() => ({ ok: false as const, why: "it could not be judged" }))
+  if (!found.ok) return { ...hit, reason: `${hit.reason} No secret exception covers this: ${found.why}.` }
+  const ids = new Set<string>()
+  for (const u of found.uses) {
+    const via = u.where === "local" ? "local" : `ssh ${u.where}`
+    const e = active.find((x) => x.paths.some((p) => pathMatches(p, u.path)) && x.allow.includes(u.use) && x.via.some((v) => viaHost(v) === viaHost(via)))
+    if (!e) {
+      const listing = active.find((x) => x.paths.some((p) => pathMatches(p, u.path)))
+      const why = !listing
+        ? "no exception lists the file"
+        : !listing.allow.includes(u.use)
+          ? `exception ${listing.id} does not allow ${u.use}`
+          : `exception ${listing.id} does not allow it ${u.where === "local" ? "on this computer" : `through ssh ${u.where}`}`
+      return { ...hit, reason: `${hit.reason} No secret exception covers this: ${u.path} (${u.use}): ${why}.` }
+    }
+    ids.add(e.id)
+  }
+  const exceptionIds = [...ids]
+  const what = found.uses.map((u) => `${u.path} (${u.use}${u.where === "local" ? "" : `, through ssh ${u.where}`})`)
+  return {
+    outcome: "ask",
+    ruleId: SECRET_EXCEPTION_RULE,
+    exceptionIds,
+    uses: found.uses,
+    reason: `Secret exception ${exceptionIds.join(", ")}: ${[...new Set(what)].join("; ")}. Only you, on the desktop, can approve it, each time.`,
+  }
 }
 
 export function checkFloor(f: Features, ctx: EvalContext, rules: readonly Rule[]): FloorHit | null {

@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { SECRET_EXCEPTION_RULE } from "./secret-exceptions.js"
 import type { Verdict } from "@gatehouse/shared"
 import type { Policy } from "./types.js"
 
@@ -67,6 +68,8 @@ export async function applyJudge(opts: {
   // Only an escalation can be reconsidered. A deny, a floor and an allow are never touched.
   if (verdict.outcome !== "escalate") return same
   if (!(policy.rules.judgeEligible ?? []).includes(verdict.ruleId)) return same
+  // ADR 0086: a secret exception is a person's decision, whatever a rules file lists.
+  if (verdict.ruleId === SECRET_EXCEPTION_RULE) return same
 
   const segments = judgeSegments(verdict, opts.call.input)
   if (segments.length === 0) return same

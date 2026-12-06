@@ -13,6 +13,7 @@ import {
 import type { RememberFor } from "@gatehouse/shared/ws-protocol"
 import { msUntilPhoneAllowed, phoneHeld, type QuietHours } from "./quiet-hours.js"
 import { HANDOFF_RULE } from "./about-session.js"
+import { SECRET_EXCEPTION_RULE } from "@gatehouse/policy"
 import { AUTONOMY_RAISE_RULE } from "./autonomy.js"
 
 /** `push` is an outbound notification channel such as ntfy: it answers with a one-time code. */
@@ -436,6 +437,14 @@ export class Broker extends EventEmitter<BrokerEvents> {
           reason: "not-allowed-on-channel",
           detail: "Only you, on the desktop, can send a chat's prompt to a session",
         }
+    }
+    // ADR 0086 (owner, 6 Dec): a use of a secrets file under a secret exception is allowed only by you, on this computer's
+    // desktop, each time: never remembered, never from the phone, a push channel or Neighbourhood Watch. Deny works anywhere.
+    if (entry.view.request.verdict.ruleId === SECRET_EXCEPTION_RULE && answer.kind !== "answers") {
+      if (answer.remember || answer.rememberFor)
+        return { ok: false, reason: "invalid-answer", detail: "A secret exception is approved each time; it cannot be remembered" }
+      if (answer.decision === "allow" && channel !== "desktop")
+        return { ok: false, reason: "not-allowed-on-channel", detail: "Only you, on the desktop, can approve a use of a secrets file" }
     }
     // D-019: raising a cap you accepted on the desktop is confirmed by the paired phone's passkey alone, never remembered.
     if (entry.view.request.verdict.ruleId === AUTONOMY_RAISE_RULE && answer.kind !== "answers") {

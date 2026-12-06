@@ -5,7 +5,7 @@
  *   - permissions or hooks in .claude/settings*.json,
  *   - keys with autoApprove or chat.tools in .vscode/settings.json,
  *   - Cursor's and Codex's configuration (.cursor, .codex),
- *   - Codehouse's own data folder and the managed policy folder,
+ *   - Codehouse's own data folder (on Windows and, since ADR 0086, the Mac) and the managed policy folder,
  *   - E-001 (30 Nov): git's hooks folder, and pointing git at another (core.hooksPath), which run code on the next
  *     commit or push with no rule seeing it.
  * The owner edits these by hand.
@@ -26,6 +26,8 @@ const WHOLE = [
   /(^|\/)\.cursor(\/|$)/,
   /(^|\/)\.codex(\/|$)/,
   /(^|\/)appdata\/local\/gatehouse(\/|$)/,
+  // ADR 0086: the Mac's data folder too (it holds the secret exceptions, the audit log and the settings).
+  /(^|\/)library\/application support\/gatehouse(\/|$)/,
   /(^|\/)programdata\/(codehouse|gatehouse)(\/|$)/,
   /(^|\/)\.git\/hooks(\/|$)/,
 ]

@@ -88,6 +88,8 @@ export async function evaluateAndAudit(
         cwd: ctx.cwd,
         ...(ctx.projectRoot !== undefined ? { projectRoot: ctx.projectRoot } : {}),
         ...(ctx.extraRoots?.length ? { extraRoots: ctx.extraRoots } : {}),
+        // ADR 0086: for a secret exception that ends with the session using it.
+        sessionId: ctx.sessionId,
         ...(ctx.mcpSource !== undefined ? { mcpSource: ctx.mcpSource } : {}),
         ...(ctx.sessionKind !== undefined ? { sessionKind: ctx.sessionKind } : {}),
       })

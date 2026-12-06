@@ -2585,6 +2585,18 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **For the owner to confirm**: desktop sets it; the phone's own bell waits for a Relay update (a new signed command type).
 - Tests: `apps/host/test/watch-session.test.ts`, `apps/web/test/watch-session.test.ts`, `apps/web/test/watch-menu.test.tsx`.
 
+### O69 Scoped, approved exceptions to secrets-files (feat/secret-exceptions, 6 Dec)
+
+- Owner request, 6 Dec (Home Ops host migration blocked). ADR 0086, which states the change to invariant 2. No dependency added.
+- `packages/policy/src/secret-exceptions.ts` (format, narrow patterns, expiry), `secret-use.ts` (reference, pipe, read-out on the real command, inside ssh and bash -c), `floorForCall` in `floor.ts` (the engine, the Host's hook and canUseTool's re-checks all use it), loader `secretExceptionsPath`; Bash segments gain `inputs`, `outputs` and `pipesOut` (additions only).
+- Host: `secret-exceptions-service.ts` (file, claim, session end, hashes over ssh, masking, use records), `secret-exceptions-routes.ts`, broker and canUseTool desktop-only, `EXTREME_ASKS` and `NEVER_AUTO_APPROVED`, judge refusal, push channels with no Allow; PostToolUse masks with `updatedToolOutput`; an approved Bash call ends with `echo "[exit status $?]"`.
+- Policy page, Secret exceptions tab (`SecretExceptions.tsx`): make, list, revoke, uses.
+- D-060 now covers the Mac's data folder (`~/Library/Application Support/Gatehouse`), a gap found while checking self-granting.
+- **Found, not changed (defaults unchanged, as asked)**: the floor misses a secrets path inside an `ssh host "..."` string unless the path ends the string. Proposed to the owner as a separate, stricter change.
+- **Trap found**: `npm ci` in a worktree whose `node_modules` is a junction empties the shared folder it points to. gh-o58's `npm ci` emptied `C:\dev\gh-c008\node_modules`, which gh-e3, gh-o54, gh-o55 and gh-o57 still point at; gh-o56 now points at gh-o58's copy. Replace a junction with `cmd /c rmdir` before an install.
+- **For the owner to confirm**: desktop only (not the phone); the classes of commands in ADR 0086; the 7-day ceiling; masking thresholds (20 characters, 3.5 bits).
+- Tests: `packages/policy/test/secret-exceptions.test.ts`, `packages/policy/test/secret-use.test.ts`, `apps/host/test/secret-exceptions-flow.test.ts`, `apps/host/test/secret-exceptions-service.test.ts`, `apps/host/test/secret-exceptions-notify.test.ts`, `apps/host/test/broker.test.ts`, `apps/host/test/extreme.test.ts`, `apps/web/test/secret-exceptions.test.tsx`.
+
 ### O68 MCP servers recover by themselves; changed tools accepted (feat/e33-run-compare)
 
 - Owner, 4 Dec: servers that stop by themselves start again, those running before a crash or close start with Codehouse, and changed tools are accepted without asking. ADR 0082 (amends 0038).

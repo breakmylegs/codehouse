@@ -5,7 +5,7 @@ import path from "node:path"
 import type { Outcome, Verdict } from "@gatehouse/shared"
 import { counterfactual, type Explanation, type TraceStep } from "./explain.js"
 import { analyse, BUILTIN_KNOWN_TOOLS, type Features } from "./analyse.js"
-import { checkCallFloor, current } from "./floor.js"
+import { current, floorForCall } from "./floor.js"
 import { DEFAULT_LICENCES, licenceFindings } from "./licences.js"
 import { admit, dependencyKey, fromCommand, fromManifestEdit, knownDependencies, type AddedDependency, type DependencyFinding } from "./dependencies.js"
 import { expandEffects } from "./expand.js"
@@ -332,7 +332,12 @@ export class PolicyEngine {
     const f = await analyse(call, ctx, { pwsh: this.#pwsh })
     const hash = policy.hash
 
-    const floor = checkCallFloor(call, f, ctx, policy.rules.floor)
+    const floor = await floorForCall(call, f, ctx, policy)
+    if (floor?.outcome === "ask") {
+      // ADR 0086: a secret exception covers it, so a person decides, every time; risk Severe, so nothing else answers.
+      step("Floor", `secrets-files, covered by secret exception ${floor.exceptionIds.join(", ")}: asks you`, [floor.ruleId])
+      return this.#verdict("escalate", { ruleId: floor.ruleId, reason: floor.reason, risk: 95 }, hash, "rules")
+    }
     step("Floor", floor ? `denied by ${floor.ruleId}` : "passed", floor ? [floor.ruleId] : undefined)
     if (floor) return this.#verdict("deny", { ...floor, risk: 100 }, hash, "floor")
     // After the floor, before any rule: no rule of yours can send a listed term out to the web.

@@ -109,13 +109,24 @@ describe("Extreme approval mode", () => {
       expect(t.notified, id).toEqual([])
       // The card says why Max approval did not approve it.
       expect(t.request.mock.calls[0]?.[0], id).toMatchObject({
-        verdict: { ruleId: id, reason: id === HANDOFF_RULE ? `because ${HANDOFF_ASKS}` : `because ${EXTREME_CANNOT_APPROVE}` },
+        verdict: {
+          ruleId: id,
+          reason:
+            id === HANDOFF_RULE
+              ? `because ${HANDOFF_ASKS}`
+              : id === "secret-exception"
+                ? "because Max approval never answers a secret exception (owner, 6 Dec)."
+                : `because ${EXTREME_CANNOT_APPROVE}`,
+        },
       })
     }
     expect(EXTREME_ASKS.has("evaluator-unavailable")).toBe(true)
     expect(EXTREME_ASKS.has("audit-failure")).toBe(true)
     // O34 (owner, 14 Nov): a chat's prompt for a code session is always your own approval.
     expect(EXTREME_ASKS.has(HANDOFF_RULE)).toBe(true)
+    // ADR 0086 (owner, 6 Dec): and a use of a secrets file under a secret exception, in every mode.
+    expect(EXTREME_ASKS.has("secret-exception")).toBe(true)
+    expect(NEVER_AUTO_APPROVED.has("secret-exception")).toBe(true)
   })
 
   it("sends a chat's prompt for its code session to you whatever the rules said, in Extreme approval too (O34)", async () => {

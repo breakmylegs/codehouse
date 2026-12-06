@@ -4,7 +4,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml"
 import { isFullFolder, writeFileAtomic } from "@gatehouse/shared/node" // Mac fork: isFullFolder
 import { analyse, FILE_TOOLS, SHELL_TOOLS } from "./analyse.js"
 import type { PolicyEngine } from "./engine.js"
-import { checkCallFloor, type FloorHit } from "./floor.js"
+import { checkCallFloor, floorForCall, type FloorAsk, type FloorHit } from "./floor.js"
 import { checkRememberFile } from "./schema.js"
 import type { PwshWorker } from "./pwsh.js"
 import { findProjectRoot } from "./paths.js"
@@ -25,6 +25,21 @@ export async function evaluateFloor(
   if (!policy) return null
   const features = await analyse(call, ctx, { pwsh })
   return checkCallFloor(call, features, ctx, policy.rules.floor)
+}
+
+/**
+ * Owner, 6 Dec (ADR 0086): the floor with secret exceptions, for the Host's PreToolUse hook and the re-check of an
+ * edited input. The same function as the engine's (floorForCall), so the two agree. A deny, an ask, or null.
+ */
+export async function evaluateFloorWithExceptions(
+  policy: Policy | undefined,
+  call: ToolCall,
+  ctx: EvalContext,
+  pwsh?: PwshWorker,
+): Promise<FloorHit | FloorAsk | null> {
+  if (!policy) return null
+  const features = await analyse(call, ctx, { pwsh })
+  return floorForCall(call, features, ctx, policy)
 }
 
 /**

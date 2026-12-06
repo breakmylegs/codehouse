@@ -55,7 +55,8 @@ export class PushCodes {
   /** Codes for one request. Allow only when it is a permission or plan at or under the limit. */
   issue(view: PendingView, maxRisk: number): IssuedCodes {
     const r = view.request
-    const allow = r.kind !== "question" && r.verdict.risk <= maxRisk ? newCode() : undefined
+    // ADR 0086: a secret exception's use is allowed on the desktop alone, so a channel never offers Allow for it.
+    const allow = r.kind !== "question" && r.verdict.risk <= maxRisk && r.verdict.ruleId !== "secret-exception" ? newCode() : undefined
     const deny = newCode()
     this.#codes.set(r.id, {
       ...(allow ? { allow: sha(allow) } : {}),
@@ -102,11 +103,15 @@ export class PushCodes {
   }
 }
 
+const short = (s: string) => (s.length > 300 ? `${s.slice(0, 297)}...` : s)
+
 /** One line about the request, redacted and short. */
 export function summarise(view: PendingView, redact: (t: string) => string): string {
   const r = view.request
   if (r.kind === "question") return "Claude has a question for you."
   if (r.kind === "plan") return "Claude has a plan for you to approve."
+  // ADR 0086: a secret exception's use names the exception and the files (the reason says so), to decide on the desktop.
+  if (r.verdict?.ruleId === "secret-exception") return short(redact(r.verdict.reason))
   // O34: a chat's offer: who offers it, its first line and why.
   const offered = offerNotice(r.toolName, r.input)
   if (offered) return redact(offered)

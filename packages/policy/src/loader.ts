@@ -1,4 +1,5 @@
 import type { RegistryOverlay } from "./registry-policy.js"
+import { readSecretExceptions } from "./secret-exceptions.js"
 import crypto from "node:crypto"
 import fs from "node:fs"
 import os from "node:os"
@@ -24,6 +25,8 @@ export interface LoadOptions {
   overlayDir?: string
   /** `rules.local.yaml`, written by the desktop UI. Optional. */
   localPath?: string
+  /** Owner, 6 Dec (ADR 0086): secret-exceptions.json in Codehouse's data folder, written only by the desktop. Optional. */
+  secretExceptionsPath?: string
   /** Folder of shipped rule packs. Optional. */
   libraryDir?: string
   /** `rules.user.yaml`: packs switched on, rules switched off, your own rules. Optional. */
@@ -319,14 +322,17 @@ export function loadPolicy(opts: LoadOptions): Policy {
     }
   }
 
+  // ADR 0086: each exception checked again as it is read; a broad one written by hand is left out, never widened.
+  const secretExceptions = readSecretExceptions(opts.secretExceptionsPath).exceptions
   const workspaceRootKeys = roots.map((r) => resolvePath(r, process.cwd()).key)
-  const hash = sha256Hex(canonicalize({ rules, overlays, remember, ...(approvedDependencies.length ? { approvedDependencies } : {}), ...(managed?.licences ? { managedLicences: managed.licences } : {}), ...(managed?.settings ? { managedSettings: managed.settings } : {}) }))
+  const hash = sha256Hex(canonicalize({ rules, overlays, remember, ...(secretExceptions.length ? { secretExceptions } : {}), ...(approvedDependencies.length ? { approvedDependencies } : {}), ...(managed?.licences ? { managedLicences: managed.licences } : {}), ...(managed?.settings ? { managedSettings: managed.settings } : {}) }))
   return {
     rules,
     sources: sources as typeof merged.sources,
     ...(managed ? { managed: true } : {}),
     overlays,
     remember,
+    ...(secretExceptions.length ? { secretExceptions } : {}),
     ...(approvedDependencies.length ? { approvedDependencies } : {}),
     ...(managed?.licences ? { managedLicences: managed.licences } : {}),
     ...(managed?.settings ? { managedSettings: managed.settings } : {}),
@@ -392,12 +398,13 @@ export class PolicyStore {
     if (this.#opts.localPath) dirs.add(path.dirname(this.#opts.localPath))
     if (this.#opts.managedDir) dirs.add(this.#opts.managedDir)
     if (this.#opts.sharedPacksDir) dirs.add(this.#opts.sharedPacksDir)
+    if (this.#opts.secretExceptionsPath) dirs.add(path.dirname(this.#opts.secretExceptionsPath))
     for (const dir of dirs) {
       if (!fs.existsSync(dir)) continue
       const watcher = fs.watch(dir, { persistent: false }, (_event, filename) => {
         // Only rules files matter (and IT's signature and key, B37). Unrelated activity in the folder (audit files,
         // temp files) must not keep pushing the reload back.
-        if (filename && !/\.(ya?ml|sig|pem)$/i.test(String(filename))) return
+        if (filename && !/\.(ya?ml|sig|pem)$/i.test(String(filename)) && String(filename) !== "secret-exceptions.json") return
         clearTimeout(this.#timer)
         this.#timer = setTimeout(() => {
           this.load()

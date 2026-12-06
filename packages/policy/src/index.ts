@@ -8,6 +8,10 @@ export { PwshWorker, PwshUnavailableError, inlineScriptArgs, powerShellExe, type
 export { analyse } from "./analyse.js"
 export { hiddenCharacters } from "./hidden.js"
 export * from "./host-helpers.js"
+// Owner, 6 Dec (ADR 0086): secret exceptions and how a call uses the files it names.
+export * from "./secret-exceptions.js"
+export { classifyUses, type UseFound } from "./secret-use.js"
+export type { FloorAsk, FloorHit } from "./floor.js"
 export { findProjectRoot, resolvePath } from "./paths.js"
 export * from "./judge.js"
 export { loadLibrary, mergeRules, readUserRules, type RuleSource } from "./library.js"

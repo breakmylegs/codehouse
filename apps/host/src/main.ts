@@ -50,7 +50,9 @@ const mac = process.platform === "darwin"
 host.app.broker.on("created", (view) => {
   const chat = host.app.manager.get(view.request.sessionId)
   const offered = offerNotice(view.request.toolName, view.request.input, chat ? { title: chat.info().title, about: chat.restartOptions().about } : undefined)
-  const summary = offered ? redact(offered, { terms: host.config.redactTerms }) : undefined
+  // ADR 0086: so is a use of a secrets file under a secret exception: the exception and the files, redacted.
+  const secretLine = view.request.verdict.ruleId === "secret-exception" ? view.request.verdict.reason.slice(0, 190) : undefined
+  const summary = offered || secretLine ? redact((offered ?? secretLine)!, { terms: host.config.redactTerms }) : undefined
   process.stdout.write(JSON.stringify({ event: "attention", ...(mac ? attentionDetail(view) : {}), ...(summary ? { summary } : {}) }) + "\n")
 })
 if (mac) host.app.broker.on("resolved", ({ id }) => process.stdout.write(JSON.stringify({ event: "settled", id }) + "\n"))

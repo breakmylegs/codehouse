@@ -6,7 +6,7 @@
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { PwshWorker } from "@gatehouse/policy"
-import { auditDir, loadConfig, managedPolicyDir } from "@gatehouse/shared/node"
+import { auditDir, gatehouseDataDir, loadConfig, managedPolicyDir } from "@gatehouse/shared/node"
 import { assertUsableToken } from "./guard.js"
 import { ApproverServer } from "./server.js"
 import { createSdkJudge } from "./sdk-judge.js"
@@ -29,6 +29,8 @@ try {
       rulesPath,
       overlayDir: env.GATEHOUSE_OVERLAY_DIR ?? path.join(rulesDir, "projects"),
       localPath: env.GATEHOUSE_LOCAL_RULES ?? path.join(rulesDir, "rules.local.yaml"),
+      // ADR 0086: the same secret exceptions as the Host, so the two always decide alike.
+      secretExceptionsPath: path.join(gatehouseDataDir(env), "secret-exceptions.json"),
       // The same library and rules of yours as the Host, so the two always decide alike.
       libraryDir: env.GATEHOUSE_LIBRARY_DIR ?? path.join(rulesDir, "library"),
       userRulesPath: env.GATEHOUSE_USER_RULES ?? path.join(rulesDir, "rules.user.yaml"),

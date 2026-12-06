@@ -551,6 +551,8 @@ export const START_TIMEOUT_MS = 300_000
 
 
 export interface SessionDeps {
+  /** ADR 0086: secret exceptions: claimed and hashed when you approve a use, the output masked, each use recorded. */
+  secretExceptions?: import("./secret-exceptions-service.js").SecretExceptionsService
   queryFn: QueryFn
   /** G37: the debugger; a closed session's program is stopped. */
   debugger?: { release(sessionId: string): void }
@@ -1528,6 +1530,7 @@ export class Session extends EventEmitter<SessionEvents> {
     this.#provenance.holdsNetwork = () => d.config().holdNetworkAfterInjection === true
     const hookDeps: SessionHookDeps = {
       sessionId: this.id,
+      ...(d.secretExceptions ? { secretExceptions: d.secretExceptions } : {}),
       cwd: this.cwd,
       // /add-dir: the folders you added, inside for this session's calls.
       extraRoots: () => this.#extraDirs,
@@ -1683,6 +1686,7 @@ export class Session extends EventEmitter<SessionEvents> {
     // One permission path for tool calls and for a server's request to open a page (B06).
     const canUseDeps: CanUseDeps = {
       extraRoots: () => this.#extraDirs,
+      ...(d.secretExceptions ? { secretExceptions: d.secretExceptions } : {}),
       // D-005: while a task writes a test for a surviving mutant, edits outside test files ask.
       mutantTask: () => this.#mutantTask,
       // D-036: and while it writes its tests first.

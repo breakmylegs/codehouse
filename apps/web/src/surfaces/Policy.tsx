@@ -1,4 +1,5 @@
 import clsx from "clsx"
+import { SecretExceptions } from "../components/SecretExceptions"
 import { Library } from "./Library"
 import { diffLines } from "diff"
 import { useCallback, useEffect, useMemo, useState } from "react"
@@ -89,7 +90,7 @@ function select(r: RuleLike): string {
  * remembered rules, figures), for people who want the mechanics.
  */
 export function Policy() {
-  const [view, setView] = useState<"choices" | "advanced">("choices")
+  const [view, setView] = useState<"choices" | "advanced" | "secrets">("choices")
   return (
     <div className="mx-auto grid max-w-[1100px] gap-5 p-6">
       <header className="grid gap-3">
@@ -99,6 +100,8 @@ export function Policy() {
             [
               ["choices", "Your choices"],
               ["advanced", "Advanced"],
+              // ADR 0086: scoped exceptions to the secrets-files floor rule.
+              ["secrets", "Secret exceptions"],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -112,7 +115,9 @@ export function Policy() {
               onClick={() => setView(id)}
               onKeyDown={(e) => {
                 if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-                  const next = view === "choices" ? "advanced" : "choices"
+                  const order = ["choices", "advanced", "secrets"] as const
+                  const at = order.indexOf(view)
+                  const next = order[(at + (e.key === "ArrowRight" ? 1 : order.length - 1)) % order.length]!
                   setView(next)
                   document.getElementById(`view-${next}`)?.focus()
                 }
@@ -124,7 +129,7 @@ export function Policy() {
         </div>
       </header>
       <div role="tabpanel" id={`view-panel-${view}`} aria-labelledby={`view-${view}`}>
-        {view === "choices" ? <PolicyChoices onAdvanced={() => setView("advanced")} /> : <Studio />}
+        {view === "choices" ? <PolicyChoices onAdvanced={() => setView("advanced")} /> : view === "secrets" ? <SecretExceptions /> : <Studio />}
       </div>
     </div>
   )

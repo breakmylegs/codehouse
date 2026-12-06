@@ -123,6 +123,24 @@ const TOKEN_TYPES = new Set([
 ])
 
 const OUTPUT_REDIRECT = /^\d*(>>|>\||&>>|&>|>&|>|<>)/
+/** Owner, 6 Dec: `< file`, not a here-document, a descriptor copy or read-write. */
+const INPUT_REDIRECT = /^\d*<(?![<&>])/
+
+/** Owner, 6 Dec: the files a list of redirects reads from and writes to, static values only. */
+function redirectFiles(redirects: Node[]): { inputs: string[]; outputs: string[] } {
+  const inputs: string[] = []
+  const outputs: string[] = []
+  for (const r of redirects) {
+    if (r.type !== "file_redirect") continue
+    const dest = r.childForFieldName("destination")
+    if (!dest) continue
+    const v = staticValue(dest)
+    if (v.expansion) continue
+    if (INPUT_REDIRECT.test(r.text)) inputs.push(v.value)
+    else if (OUTPUT_REDIRECT.test(r.text) && !(FD_DUP.test(r.text) && /^(\d+|-)$/.test(v.value)) && !isNullDevice(v.value)) outputs.push(v.value)
+  }
+  return { inputs, outputs }
+}
 const FD_DUP = /^\d*(>&|<&)/
 
 function isNullDevice(value: string): boolean {
@@ -185,6 +203,10 @@ function buildSegment(
     argsDynamic.push(v.expansion)
   }
   const writes = inheritedWrites || ownRedirects.some(redirectWrites)
+  const own = redirectFiles(ownRedirects)
+  const outer = out.redirectsFor.get(node.id)
+  const inputs = [...own.inputs, ...(outer?.inputs ?? [])]
+  const outputs = [...own.outputs, ...(outer?.outputs ?? [])]
   const coreText = [name, ...args].filter((s) => s.length > 0).join(" ")
   const text = [...assignText, coreText].filter((s) => s.length > 0).join(" ")
   const segment: Segment = {
@@ -196,6 +218,9 @@ function buildSegment(
     dynamic,
     writes,
     piped: out.pipedIds.has(node.id),
+    ...(out.pipesOutIds.has(node.id) ? { pipesOut: true } : {}),
+    ...(inputs.length ? { inputs } : {}),
+    ...(outputs.length ? { outputs } : {}),
   }
   out.segments.push(segment)
 
@@ -227,6 +252,9 @@ function buildSegment(
 interface InternalAnalysis extends ShellAnalysis {
   pendingPayloads: { text: string; depth: number }[]
   pipedIds: Set<number>
+  /** Owner, 6 Dec: commands whose output goes into a pipe, and the redirects a statement puts on its command. */
+  pipesOutIds: Set<number>
+  redirectsFor: Map<number, { inputs: string[]; outputs: string[] }>
 }
 
 function visit(node: Node, out: InternalAnalysis, depth: number, inheritedWrites: boolean): void {
@@ -241,6 +269,8 @@ function visit(node: Node, out: InternalAnalysis, depth: number, inheritedWrites
       const writes = inheritedWrites || redirects.some(redirectWrites)
       if (redirects.some((r) => r.type === "heredoc_redirect")) out.flags.heredoc = true
       const redirectIds = new Set(redirects.map((r) => r.id))
+      const body = node.childForFieldName("body")
+      if (body?.type === "command") out.redirectsFor.set(body.id, redirectFiles(redirects))
       for (const child of node.namedChildren) {
         if (redirectIds.has(child.id)) visitRedirectInner(child, out, depth)
         else visit(child, out, depth, writes)
@@ -257,6 +287,12 @@ function visit(node: Node, out: InternalAnalysis, depth: number, inheritedWrites
         if (!part) continue
         const cmd = part.type === "redirected_statement" ? part.childForFieldName("body") : part
         if (cmd) out.pipedIds.add(cmd.id)
+      }
+      for (let i = 0; i < parts.length - 1; i++) {
+        const part = parts[i]
+        if (!part) continue
+        const cmd = part.type === "redirected_statement" ? part.childForFieldName("body") : part
+        if (cmd) out.pipesOutIds.add(cmd.id)
       }
       break
     }
@@ -277,6 +313,8 @@ export async function analyseBash(source: string, depth = 0): Promise<ShellAnaly
   const result = emptyAnalysis() as InternalAnalysis
   result.pendingPayloads = []
   result.pipedIds = new Set<number>()
+  result.pipesOutIds = new Set<number>()
+  result.redirectsFor = new Map()
   if (!tree) {
     result.parseError = true
     return stripInternal(result)

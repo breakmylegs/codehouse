@@ -14,6 +14,12 @@ export interface Segment {
   writes: boolean
   /** True when the segment receives a pipe (it is not first in its pipeline). */
   piped?: boolean
+  /** Owner, 6 Dec (secret exceptions): its output goes into a pipe (it is not last in its pipeline). */
+  pipesOut?: boolean
+  /** Owner, 6 Dec: files read as its input (`< file`), static values only; one with an expansion is not listed. */
+  inputs?: string[]
+  /** Owner, 6 Dec: where its output is redirected (`> file`, `>> file`), static values only. */
+  outputs?: string[]
 }
 
 /** A word that may name a path. `value` has expansions replaced by a placeholder. */

@@ -200,6 +200,22 @@ describe("answer validation (invariant 11: the phone cannot edit or create rules
     expect(broker.resolve(firstId(broker), { kind: "decision", decision: "deny" }, "phone")).toMatchObject({ ok: true })
   })
 
+  // ADR 0086 (owner, 6 Dec): a use of a secrets file under a secret exception is allowed by you on the desktop alone,
+  // each time: not the phone, a push channel or Neighbourhood Watch, and never remembered. Deny works anywhere.
+  it("lets only you, on the desktop, allow a secret exception's use, never remembered", async () => {
+    const { broker } = make()
+    const secret = { ...verdict, ruleId: "secret-exception", risk: 95, reason: "Secret exception home-ops-keys: /root/homarr/api.key (pipe, through ssh pve)." }
+    const p = broker.request(spec({ input: { command: 'ssh pve "bao kv put x v=- < /root/homarr/api.key"' }, verdict: secret }))
+    const id = firstId(broker)
+    for (const ch of ["phone", "push", "cnw"] as const)
+      expect(broker.resolve(id, { kind: "decision", decision: "allow" }, ch), ch).toMatchObject({ ok: false, reason: "not-allowed-on-channel" })
+    expect(broker.resolve(id, { kind: "decision", decision: "allow", remember: true }, "desktop")).toMatchObject({ ok: false, reason: "invalid-answer" })
+    expect(broker.resolve(id, { kind: "decision", decision: "allow" }, "desktop")).toMatchObject({ ok: true })
+    expect((await p).outcome).toBe("allow")
+    void broker.request(spec({ toolUseId: "tu3", verdict: secret }))
+    expect(broker.resolve(firstId(broker), { kind: "decision", decision: "deny" }, "push")).toMatchObject({ ok: true })
+  })
+
   it("lets the desktop edit the input and ask to remember, and the phone do neither", () => {
     const { broker } = make()
     void broker.request(spec())

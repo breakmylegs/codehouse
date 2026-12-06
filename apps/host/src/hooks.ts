@@ -28,7 +28,7 @@ import {
 import type { SecretHolds } from "./secret-holds.js"
 import { HONEYTOKEN_RULE } from "./honeytokens.js"
 import type { HookCallback, HookJSONOutput } from "@anthropic-ai/claude-agent-sdk"
-import { evaluateFloor, type Policy, type PwshWorker } from "@gatehouse/policy"
+import { evaluateFloorWithExceptions, type Policy, type PwshWorker } from "@gatehouse/policy"
 import type { Verdict } from "@gatehouse/shared"
 import type { ApproverClient } from "./approver-client.js"
 import type { CheckpointManager } from "./checkpoints.js"
@@ -139,6 +139,8 @@ export interface SessionHookDeps {
   /** The Approver, for the modes in which Claude Code would otherwise decide alone. */
   approver?: Pick<ApproverClient, "evaluate">
   projectRoot?: string
+  /** ADR 0086: secret exceptions: an approved use's output is masked and the use recorded. */
+  secretExceptions?: import("./secret-exceptions-service.js").SecretExceptionsService
   /** /add-dir: the folders you added to this session, inside for its calls (the floor is the same in them). */
   extraRoots?: () => string[]
   /** A chat or a coding session, for rules scoped to one (CH-03, ADR 0012). */
@@ -240,12 +242,17 @@ export function createFloorHook(deps: SessionHookDeps): HookCallback {
         deps.onTripwire?.(input.tool_name, tripped)
         return denyOutput(`${tripped} The session is paused until the person looks at it. (rule ${HONEYTOKEN_RULE})`)
       }
-      const hit = await evaluateFloor(
+      // ADR 0086: the same floor as the engine's, secret exceptions included, so the two agree.
+      const hit = await evaluateFloorWithExceptions(
         policy,
         { toolName: input.tool_name, input: toolInput },
-        { cwd },
+        { cwd, sessionId: deps.sessionId, ...(deps.projectRoot !== undefined ? { projectRoot: deps.projectRoot } : {}) },
         deps.pwsh,
       )
+      if (hit?.outcome === "ask") {
+        // A secret exception covers it: it goes to canUseTool and so to a person, whatever the mode. Never an allow.
+        return askOutput(`${hit.reason} (rule ${hit.ruleId})`)
+      }
       if (hit) {
         const verdict: Verdict = {
           outcome: "deny",
@@ -541,6 +548,18 @@ export function createPostToolHook(deps: SessionHookDeps): HookCallback {
     if (input.hook_event_name !== "PostToolUse" && input.hook_event_name !== "PostToolUseFailure")
       return NO_DECISION
     try {
+      // ADR 0086: an approved use of a secrets file: its output masked before Claude or the transcript sees it, and recorded.
+      if (deps.secretExceptions?.has(String(input.tool_use_id))) {
+        const masked = await deps.secretExceptions.output({
+          sessionId: deps.sessionId,
+          toolUseId: String(input.tool_use_id),
+          tool: input.tool_name,
+          input: input.tool_input,
+          response: input.hook_event_name === "PostToolUse" ? input.tool_response : String(input.error ?? ""),
+          cwd: typeof input.cwd === "string" && input.cwd !== "" ? input.cwd : deps.cwd,
+        })
+        if (masked !== undefined && input.hook_event_name === "PostToolUse") replacements.set(String(input.tool_use_id), masked)
+      }
       // G19: the loop guard hears how each call ended.
       const note = deps.onToolOutcome?.(
         input.tool_name,

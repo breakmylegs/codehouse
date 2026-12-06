@@ -23,7 +23,8 @@ import {
   appendRemember,
   DEFAULT_GRANT_DAYS,
   type GrantLimits,
-  evaluateFloor,
+  evaluateFloorWithExceptions,
+  SECRET_EXCEPTION_RULE,
   type Policy,
   type PolicyEngine,
   type PwshWorker,
@@ -40,6 +41,8 @@ import type { ApproverClient } from "./approver-client.js"
 import type { HostAudit } from "./hostaudit.js"
 
 export interface CanUseDeps {
+  /** ADR 0086: secret exceptions: claimed and hashed when you approve a use. */
+  secretExceptions?: import("./secret-exceptions-service.js").SecretExceptionsService
   /** B32: what the session read from outside, to catch a command copied from it. */
   provenance?: Provenance
   /** Verdicts the PreToolUse hook already got from the Approver (Auto and Accept edits), used instead of asking again. */
@@ -566,7 +569,12 @@ export function createCanUseTool(deps: CanUseDeps): CanUseTool {
           options,
           {
             ...verdict,
-            reason: verdict.ruleId === HANDOFF_RULE ? `${verdict.reason} ${HANDOFF_ASKS}` : `${verdict.reason} ${EXTREME_CANNOT_APPROVE}`,
+            reason:
+              verdict.ruleId === HANDOFF_RULE
+                ? `${verdict.reason} ${HANDOFF_ASKS}`
+                : verdict.ruleId === SECRET_EXCEPTION_RULE
+                  ? `${verdict.reason} Max approval never answers a secret exception (owner, 6 Dec).`
+                  : `${verdict.reason} ${EXTREME_CANNOT_APPROVE}`,
           },
           effects,
         )
@@ -625,6 +633,8 @@ export const NEVER_AUTO_APPROVED: ReadonlySet<string> = new Set([
   API_RULE,
   // O34: a chat's prompt for a code session goes there only with you.
   HANDOFF_RULE,
+  // ADR 0086: a use of a secrets file under a secret exception, each time.
+  SECRET_EXCEPTION_RULE,
   "evaluator-unavailable",
   "audit-failure",
   "policy-unavailable",
@@ -654,7 +664,7 @@ export const FAILURE_ESCALATIONS: ReadonlySet<string> = new Set([
  * locked or strict test too, is approved and audited. A floor deny is a deny in every mode. Everything in
  * NEVER_AUTO_APPROVED still asks in Manual and is never answered by a grant or the judge.
  */
-export const EXTREME_ASKS: ReadonlySet<string> = new Set([...FAILURE_ESCALATIONS, HANDOFF_RULE])
+export const EXTREME_ASKS: ReadonlySet<string> = new Set([...FAILURE_ESCALATIONS, HANDOFF_RULE, SECRET_EXCEPTION_RULE])
 
 /** The name Extreme max approval's list had; the same list (O45). */
 export const MAX_ASKS = EXTREME_ASKS
@@ -855,6 +865,28 @@ async function escalate(
       }
     }
     result = allow(finalInput, toolUseID)
+    // ADR 0086: a use of a secrets file you approved on the desktop. Checked again as it is now (it may have expired or
+    // been revoked while it waited); claimed and hashed for masking. A Bash command reports its exit status as text, so
+    // it always ends through PostToolUse, where its output can be masked (a failure's output cannot be).
+    if (verdict.ruleId === SECRET_EXCEPTION_RULE) {
+      const policy = deps.policy()
+      const still = await evaluateFloorWithExceptions(
+        policy,
+        { toolName, input: finalInput },
+        { cwd: deps.cwd, sessionId: deps.sessionId, ...(deps.projectRoot !== undefined ? { projectRoot: deps.projectRoot } : {}) },
+        deps.pwsh,
+      )
+      if (still?.outcome !== "ask" || resolution.channel !== "desktop") {
+        result = deny(still?.outcome === "deny" ? `${still.reason} (rule ${still.ruleId})` : "The secret exception no longer covers this, so it was not run.", toolUseID)
+        recorded = { ...recorded, outcome: "deny", reason: "The secret exception no longer covered the call when it was approved." }
+      } else {
+        await deps.secretExceptions?.approved({ sessionId: deps.sessionId, toolUseId: toolUseID, exceptionIds: still.exceptionIds, uses: still.uses, channel: resolution.channel, cwd: deps.cwd })
+        if (toolName === "Bash" && typeof finalInput.command === "string") {
+          finalInput = { ...finalInput, command: `${finalInput.command}\necho "[exit status $?]"` }
+          result = allow(finalInput, toolUseID)
+        }
+      }
+    }
   } else if (resolution.outcome === "deny") {
     result = deny(
       resolution.message ? `Denied by the user: ${resolution.message}` : "Denied by the user.",
@@ -906,8 +938,9 @@ export async function recheckEdited(
     ...(deps.extraRoots?.().length ? { extraRoots: deps.extraRoots() } : {}),
     ...(deps.sessionKind ? { sessionKind: deps.sessionKind } : {}),
   }
-  const floor = await evaluateFloor(policy, { toolName, input: edited }, ctx, deps.pwsh)
-  if (floor) {
+  // ADR 0086: the floor with secret exceptions: an edited call they still cover goes on to your decision; a deny blocks it.
+  const floor = await evaluateFloorWithExceptions(policy, { toolName, input: edited }, { ...ctx, sessionId: deps.sessionId }, deps.pwsh)
+  if (floor && floor.outcome === "deny") {
     return {
       outcome: "deny",
       ruleId: floor.ruleId,
