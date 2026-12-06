@@ -45,7 +45,7 @@ export function LooseningList({ refresh = 0 }: { refresh?: number }) {
   const [pending, setPending] = useState<Pending[]>([])
   const load = async () => {
     const r = await api<{ pending: Pending[] }>("GET", "/api/loosening")
-    if (r.ok && r.data) setPending(r.data.pending)
+    if (r.ok && r.data) setPending(r.data.pending ?? [])
   }
   useEffect(() => {
     void load()
@@ -55,7 +55,7 @@ export function LooseningList({ refresh = 0 }: { refresh?: number }) {
   async function cancel(id: string) {
     const r = await api<{ pending: Pending[] }>("POST", `/api/loosening/${encodeURIComponent(id)}/cancel`)
     if (!r.ok || !r.data) return toast.error(r.error ?? "It could not be cancelled", { id: "loosening" })
-    setPending(r.data.pending)
+    setPending(r.data.pending ?? [])
     toast("Cancelled", { id: "loosening" })
   }
   if (!pending.length) return null

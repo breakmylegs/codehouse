@@ -234,7 +234,9 @@ export function App() {
               <RailResizer width={railWidth} onChange={setRailWidth} />
             </>
           )}
-          <div className={soft ? "grid min-h-0 min-w-0 grid-rows-[auto_auto_1fr]" : "grid min-h-0 min-w-0 grid-rows-[auto_1fr]"}>
+          {/* One column that may shrink to nothing (owner, 6 Dec): an implicit column took the top bar's width with every tab
+              side by side as its least, so many sessions pushed the page off the window. */}
+          <div className={soft ? "grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_1fr]" : "grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr]"}>
             {soft ? <CommandDeck soft /> : null}
             {conn !== "open" ? (
               <div

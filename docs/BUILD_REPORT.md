@@ -2585,6 +2585,15 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **For the owner to confirm**: desktop sets it; the phone's own bell waits for a Relay update (a new signed command type).
 - Tests: `apps/host/test/watch-session.test.ts`, `apps/web/test/watch-session.test.ts`, `apps/web/test/watch-menu.test.tsx`.
 
+### O71 Pages stay inside the window with many session tabs (fix/layout-overflow, 6 Dec, top priority)
+
+- Owner, 6 Dec: in 2.0.776, Soft look, a wide window, about eight session tabs: MCP servers, Marketplace and the chat pane pushed right and off the window, with a sideways scrollbar, and the tabs running off too.
+- Cause, confirmed in a real browser: since the Soft look's top bar moved into the content column (David, 1 Dec, "every live session a tab"), that column was a grid with rows but no column, so its one implicit column was sized auto and took the top bar's min-content width, every tab side by side, as its least. The tab strip's own `min-width: 0` lets it shrink but does not stop its content counting. With ten sessions the canvas measured 3390 px in a 1280 px window. Not E-048, the jump list, the offer card, E-050's reading CSS or the styles.css merge.
+- Fix: that grid gets an explicit `minmax(0, 1fr)` column (App.tsx, one class), so the canvas is never wider than the window, the tab strip scrolls inside its own area, and centred pages centre in what you see.
+- Test: `apps/web/test/layout-browser.test.ts` opens the demo screens in headless Edge with ten extra sessions with long titles (new demo parameters `look=` and `tabs=`), at 1280 and 1920 px in the Soft and Apple looks, plus the workspace and Policy at 1280: no sideways overflow, the canvas, top bar and tab strip inside the window, the MCP page centred in the canvas. Break-checked by removing the fix. A top-bar `min-width: 0` was tried as well and left out: either alone fixed it, so only the root cause is kept, and proven.
+- Also: Settings' waiting-to-loosen list crashed on an answer without its list (the demo's), now read as empty. The demo's Settings and Sessions pages still crash on other empty answers, so the layout test leaves them out.
+- **Untested on the owner's device**: checked in headless Edge only.
+
 ### O70 The floor reads inside ssh commands (fix/ssh-floor-scan, 6 Dec)
 
 - Found while building O69: a secrets path inside `ssh host "..."` was caught by `secrets-files` only when it ended the string, so `ssh pve "cat /root/homarr/api.key | bao kv put x v=-"` reached the ordinary rules (and Max approval could answer it). Stricter by default; listed for the owner to confirm (ADR 0086, Consequences).

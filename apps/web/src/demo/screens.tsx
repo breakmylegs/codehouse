@@ -20,9 +20,18 @@ import { startConnection, useStore } from "../store"
 
 // The look the app has (O51), so the demo screens are what the app shows, the phone check included (O55). On a Mac it
 // is marked as one, as main.tsx marks it, so a picture taken there shows what the app shows there.
+const params = new URLSearchParams(location.search)
+// The layout check (layout-browser.test.ts): ?look=soft or apple chooses the look before it is applied.
+const askedLook = params.get("look")
+if (askedLook === "soft" || askedLook === "apple") {
+  try {
+    localStorage.setItem("codeh:look", askedLook)
+  } catch {
+    // no storage: the usual look
+  }
+}
 markPlatform()
 watchLook()
-const params = new URLSearchParams(location.search)
 const view = params.get("view") ?? "approvals"
 const theme = params.get("theme") === "dark" ? "dark" : "light"
 const now = Date.now()
@@ -351,7 +360,20 @@ const pending: PendingView[] = [
     risk: 24,
     ago: 12_000,
   }),
-]
+]// The layout check: ?tabs=N adds N live sessions with long titles, each a tab in the Soft look's top bar.
+for (let i = 0; i < Math.min(40, Number(params.get("tabs") ?? 0) || 0); i++)
+  sessions.push({
+    id: `t${i}`,
+    cwd: `C:/dev/a-project-with-a-rather-long-folder-name-${i}`,
+    project: `a-project-with-a-rather-long-folder-name-${i}`,
+    title: `Refactor the invoice export pipeline and its retry handling, part ${i + 1}`,
+    model: "claude-sonnet-5-5",
+    mode: "default",
+    state: i % 3 === 0 ? "running" : "idle",
+    pendingApprovals: 0,
+    createdAt: iso(-(i + 1) * 60_000),
+  } as SessionInfo)
+
 
 function transcript() {
   const h = useStore.getState().handleEvent
