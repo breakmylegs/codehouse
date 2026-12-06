@@ -113,10 +113,12 @@ command is parsed as its own command) and `bash -c "..."` strings:
 
 ## Consequences
 
-- A gap found, not changed here (the owner asked for defaults unchanged): the floor matches each word of a call, so a
-  secrets path inside an `ssh host "..."` string is caught only when it ends the string. `ssh pve "cat /root/x/api.key |
-  bao kv put x v=-"` or `ssh pve "grep -rl api.key /opt"` escapes `secrets-files` today and goes to the ordinary rules.
-  Proposed as a separate, stricter change for the owner: parse ssh remote commands in the floor's word scan.
+- A gap found: the floor matched each word of a call, so a secrets path inside an `ssh host "..."` string was caught
+  only when it ended the string; `ssh pve "cat /root/x/api.key | bao kv put x v=-"` or `ssh pve "grep -rl api.key /opt"`
+  escaped `secrets-files` and went to the ordinary rules. Closed in a separate, stricter change (O70, owner's standing
+  rule to choose the recommended option, listed for the owner to confirm): the floor's word scan (`scanTokens`, read by
+  the floor alone) also takes the words of the command an ssh call runs, parsed as its own command. Other rules are
+  unchanged, and a quoted string that is not an ssh remote command (a commit message) is not split.
 - Tests: `packages/policy/test/secret-exceptions.test.ts`, `packages/policy/test/secret-use.test.ts`,
   `apps/host/test/secret-exceptions-flow.test.ts`, `apps/host/test/secret-exceptions-service.test.ts`,
   `apps/host/test/secret-exceptions-notify.test.ts`, `apps/host/test/broker.test.ts`, `apps/host/test/extreme.test.ts`,

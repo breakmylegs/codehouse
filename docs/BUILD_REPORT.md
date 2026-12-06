@@ -2585,6 +2585,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **For the owner to confirm**: desktop sets it; the phone's own bell waits for a Relay update (a new signed command type).
 - Tests: `apps/host/test/watch-session.test.ts`, `apps/web/test/watch-session.test.ts`, `apps/web/test/watch-menu.test.tsx`.
 
+### O70 The floor reads inside ssh commands (fix/ssh-floor-scan, 6 Dec)
+
+- Found while building O69: a secrets path inside `ssh host "..."` was caught by `secrets-files` only when it ended the string, so `ssh pve "cat /root/homarr/api.key | bao kv put x v=-"` reached the ordinary rules (and Max approval could answer it). Stricter by default; listed for the owner to confirm (ADR 0086, Consequences).
+- `analyse.ts` adds the tokens of each ssh remote command (parsed with the Bash parser; rough tokens if it does not parse) to `scanTokens`, which only the floor reads. `sshRemote` moved to `segments.ts`, shared with `secret-use.ts`.
+- Whole policy package: 1176 tests pass (golden unchanged); coverage 95.68% of lines.
+- Tests: `packages/policy/test/secret-exceptions.test.ts` ("catches a secrets file anywhere inside an ssh command, and leaves other ssh commands alone").
+
 ### O69 Scoped, approved exceptions to secrets-files (feat/secret-exceptions, 6 Dec)
 
 - Owner request, 6 Dec (Home Ops host migration blocked). ADR 0086, which states the change to invariant 2. No dependency added.

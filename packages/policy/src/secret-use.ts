@@ -10,7 +10,7 @@
 import { analyseBash } from "./bash.js"
 import { compileGlobs } from "./match.js"
 import { lexicalResolve } from "./paths.js"
-import { baseCommandName, type Segment, type ShellAnalysis } from "./segments.js"
+import { baseCommandName, sshRemote, type Segment, type ShellAnalysis } from "./segments.js"
 import { pathMatches, type SecretUse } from "./secret-exceptions.js"
 import type { ToolCall } from "./types.js"
 
@@ -52,7 +52,6 @@ const WRAPPER_VALUES: Record<string, string[]> = {
   ionice: ["-c", "-n", "-p"],
   stdbuf: ["-i", "-o", "-e"],
 }
-const SSH_VALUES = new Set(["-b", "-c", "-D", "-E", "-e", "-F", "-I", "-i", "-J", "-L", "-l", "-m", "-O", "-o", "-p", "-Q", "-R", "-S", "-W", "-w", "-B"])
 
 /** The command a wrapper runs: its name and arguments with the wrapper's own taken off. */
 function unwrap(name: string, args: string[]): { base: string; args: string[] } {
@@ -92,24 +91,7 @@ function variants(word: string): string[] {
   return out
 }
 
-/** One ssh segment's host and remote command, or undefined when it has none. */
-function sshTarget(seg: Segment): { host: string; remote: string; remoteArgs: string[] } | undefined {
-  if (baseCommandName(seg.name) !== "ssh") return undefined
-  let i = 0
-  while (i < seg.args.length) {
-    const a = seg.args[i] ?? ""
-    if (SSH_VALUES.has(a)) i += 2
-    else if (a.startsWith("-")) i++
-    else break
-  }
-  const dest = seg.args[i]
-  if (!dest) return undefined
-  const remoteArgs = seg.args.slice(i + 1)
-  const remote = remoteArgs.join(" ")
-  if (!remote) return undefined
-  const host = dest.replace(/^ssh:\/\//, "").replace(/^[^@]*@/, "").replace(/:\d+$/, "").toLowerCase()
-  return { host, remote, remoteArgs }
-}
+const sshTarget = sshRemote
 
 interface Context {
   where: string

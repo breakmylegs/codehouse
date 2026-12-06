@@ -168,3 +168,28 @@ export function unwrapVariants(seg: Segment): string[] {
   }
   return out
 }
+
+/** ssh's options that take a value, so the value is not taken for the host. */
+const SSH_VALUES = new Set(["-b", "-c", "-D", "-E", "-e", "-F", "-I", "-i", "-J", "-L", "-l", "-m", "-O", "-o", "-p", "-Q", "-R", "-S", "-W", "-w", "-B"])
+
+/**
+ * An ssh command's host (lower case, without the user or port) and the command it runs there (ssh joins its remaining
+ * words with spaces). Undefined for any other command, or an ssh with no remote command.
+ */
+export function sshRemote(seg: Pick<Segment, "name" | "args">): { host: string; remote: string; remoteArgs: string[] } | undefined {
+  if (baseCommandName(seg.name) !== "ssh") return undefined
+  let i = 0
+  while (i < seg.args.length) {
+    const a = seg.args[i] ?? ""
+    if (SSH_VALUES.has(a)) i += 2
+    else if (a.startsWith("-")) i++
+    else break
+  }
+  const dest = seg.args[i]
+  if (!dest) return undefined
+  const remoteArgs = seg.args.slice(i + 1)
+  const remote = remoteArgs.join(" ")
+  if (!remote) return undefined
+  const host = dest.replace(/^ssh:\/\//, "").replace(/^[^@]*@/, "").replace(/:\d+$/, "").toLowerCase()
+  return { host, remote, remoteArgs }
+}

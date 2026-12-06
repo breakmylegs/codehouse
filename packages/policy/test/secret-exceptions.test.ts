@@ -79,6 +79,21 @@ describe("secret exceptions: patterns", () => {
 })
 
 describe("secret exceptions: the floor, in the engine and the Host's hook", () => {
+  // Owner, 6 Dec: the command ssh runs elsewhere was one word to the floor, so a secrets file in it was caught only when it
+  // ended the string. Its words are scanned now, wherever the path is; an ordinary ssh command is untouched.
+  it("catches a secrets file anywhere inside an ssh command, and leaves other ssh commands alone", async () => {
+    const p = policyWith(undefined)
+    for (const command of [
+      'ssh pve "cat /root/homarr/api.key | bao kv put secret/homarr api_key=-"',
+      'ssh pve "grep -rl api.key /opt/scripts"',
+      "ssh -p 2222 root@pve 'head -c 4 /root/homarr/api.key; echo done'",
+      'ssh pve "cat ~/.aws/credentials | wc -l"',
+    ]) expect(await decide(p, command), command).toMatchObject({ engine: "deny:secrets-files", host: "deny:secrets-files" })
+    const plain = await decide(p, 'ssh pve "ls -l /etc/nginx && systemctl status nginx"')
+    expect(plain.engine).not.toMatch(/^deny:secrets-files/)
+    expect(plain.host).toBe("none")
+  })
+
   it("blocks secrets files as before when there is no exception", async () => {
     for (const p of [policyWith(undefined), policyWith([])]) {
       const d = await decide(p, 'ssh pve "sha256sum /root/homarr/api.key"')
@@ -93,6 +108,9 @@ describe("secret exceptions: the floor, in the engine and the Host's hook", () =
       'ssh pve "sha256sum /root/homarr/api.key /root/gameyfin/api.key"',
       'ssh pve "bao kv put -mount=secret questarr api_key=- < /root/questarr/api.key"',
       'ssh pve "grep -rl /opt/scripts -e /root/homarr/api.key"',
+      // The floor now reads inside the ssh string (it once missed a path that did not end it).
+      'ssh pve "cat /root/questarr/api.key | bao kv put -mount=secret questarr api_key=-"',
+      'ssh pve "grep -rl api.key /opt/scripts"',
     ]) {
       const d = await decide(p, command, { sessionId: "s1" })
       expect(d, command).toMatchObject({ engine: "escalate:secret-exception", host: "ask:secret-exception" })

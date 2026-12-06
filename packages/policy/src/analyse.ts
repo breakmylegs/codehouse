@@ -12,6 +12,7 @@ import {
   type ShellAnalysis,
   type ShellFlags,
   type Token,
+  sshRemote,
 } from "./segments.js"
 import type { EvalContext, ToolCall } from "./types.js"
 import { shellCommand, wslCommand } from "./wsl.js"
@@ -241,6 +242,15 @@ export async function analyse(
     features.unavailable = state.unavailable
     features.scanTokens = analysis.tokens
     if (analysis.parseError) features.scanTokens.push(...roughTokens(command))
+    // Owner, 6 Dec (ADR 0086): the command an ssh call runs on another computer is one word here, so a secrets file in it
+    // was seen only when it ended the string. Its own words are scanned too (the floor alone reads these).
+    for (const seg of analysis.segments) {
+      const r = sshRemote(seg)
+      if (!r) continue
+      const inner = await analyseBash(r.remote).catch(() => undefined)
+      features.scanTokens.push(...(inner?.tokens ?? []))
+      if (!inner || inner.parseError) features.scanTokens.push(...roughTokens(r.remote))
+    }
     for (const token of analysis.tokens) {
       for (const candidate of pathCandidates(token.value)) {
         if (!looksLikePath(candidate)) continue
