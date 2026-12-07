@@ -131,8 +131,13 @@ function releaseKey(): string {
 export const RELEASE_NEEDS_MB = 3072
 /** The memory options a release's test processes run with, as every other test run here does. */
 export const TEST_NODE_OPTIONS = "--max-old-space-size=3072 --max-semi-space-size=4"
-/** O60: what the computer needs free before a release's tests start (they crashed with about 2.1 GB free, passed with 2.4). */
-export const TEST_NEEDS_FREE_MB = 2560
+/**
+ * What the computer needs free before a release's tests start. O60 measured 2.5 GB when a release ran the gate over
+ * everything since the last one. Since 13 Nov it runs only the four security invariant test files, one to a process:
+ * on 7 Dec they passed with 650 to 770 MB free, while waiting for 2.5 GB held a release for 20 minutes and then
+ * stopped it, on a laptop that seldom has more than 1.2 GB free.
+ */
+export const TEST_NEEDS_FREE_MB = 512
 
 /**
  * Waits until the computer has `mb` free, saying so once a minute, for up to 20 minutes; then stops the release with
