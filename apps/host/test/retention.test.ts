@@ -6,7 +6,7 @@ import path from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { EvidenceService, EvidenceStore, type EvidenceDeps } from "../src/evidence.js"
 import { LogStore } from "../src/log-capture.js"
-import { DEFAULT_RETENTION, LegalHolds, retentionDays } from "../src/retention.js"
+import { DEFAULT_RETENTION, LegalHolds, minRetentionDays, retentionDays } from "../src/retention.js"
 
 const dirs: string[] = []
 afterEach(() => {
@@ -88,6 +88,29 @@ describe("retention and legal hold", () => {
     expect(retentionDays({ evidence: { retentionDays: 365 }, dataClassification: { projects: { vault: "restricted" } } }, "evidence", "vault")).toBe(DEFAULT_RETENTION.restricted.evidence)
     expect(retentionDays({ evidence: { retentionDays: 365 } }, "evidence", "shop")).toBe(365)
     expect(retentionDays({ retention: { internal: { logs: 30 } } }, "logs", "shop")).toBe(30)
+  })
+
+  it("reads only packs old enough to be past some retention, so a start does not read them all (owner, 7 Dec)", async () => {
+    const config = { dataClassification: { default: "internal" as const, projects: { vault: "restricted" as const } } }
+    const min = minRetentionDays(config, "evidence")
+    expect(min).toBe(Math.min(...Object.values(DEFAULT_RETENTION).map((r) => r.evidence)))
+    expect(minRetentionDays({ retention: { public: { evidence: 7 } } }, "evidence")).toBe(7)
+    const root = tmp()
+    const dir = path.join(root, "evidence")
+    fs.mkdirSync(dir)
+    const young = packIn(dir, "a", "vault", min - 1)
+    const due = packIn(dir, "b", "vault", min + 1)
+    const keep = packIn(dir, "c", "shop", min + 1)
+    const read = vi.spyOn(fs, "readFileSync")
+    const store = new EvidenceStore({ dir, redact: (t) => t })
+    expect(store.prune((p) => retentionDays(config, "evidence", p), Date.now(), { minDays: min })).toBe(1)
+    const readPaths = read.mock.calls.map((c) => String(c[0]))
+    read.mockRestore()
+    expect(readPaths).not.toContain(young)
+    expect(readPaths).toContain(due)
+    expect(fs.existsSync(young)).toBe(true)
+    expect(fs.existsSync(due)).toBe(false)
+    expect(fs.existsSync(keep)).toBe(true)
   })
 
   it("never deletes through a junction, and a hold on every project covers each", async () => {
