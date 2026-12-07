@@ -4017,7 +4017,7 @@ function UserMessage({
           </span>
         </form>
       ) : words ? (
-        <div dir="auto" className="msg-you whitespace-pre-wrap rounded-md border border-line bg-s2 px-3 py-2 [overflow-wrap:anywhere]">
+        <div dir="auto" className="msg-you whitespace-pre-wrap [overflow-wrap:anywhere]">
           <span className="sr-only">You: </span>
           {words}
         </div>

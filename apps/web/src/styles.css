@@ -22,6 +22,9 @@
   --c-sign: #f59e0b;
   --c-sign-tx: #1c1100;
   --c-lit: #fff7e0;
+  /* Your own messages: a blue bubble with white text (4.8:1). */
+  --c-you: #0a6fe0;
+  --c-you-tx: #ffffff;
   /* The command deck and the navigation. */
   --c-shell: #eef2f7;
   --c-shell-2: #e2e8f0;
@@ -2590,6 +2593,8 @@ li[data-resuming] {
     --c-sign: Highlight;
     --c-sign-tx: HighlightText;
     --c-lit: Canvas;
+    --c-you: Canvas;
+    --c-you-tx: CanvasText;
     --c-shell: Canvas;
     --c-shell-2: Canvas;
     --c-shell-line: CanvasText;
@@ -3242,4 +3247,48 @@ html.screenshare [data-screen-secret] {
 }
 :root[data-spacing="wcag"] .reply :where(p, ul, ol, blockquote) {
   margin-bottom: 2em;
+}
+
+/* Your own messages as blue bubbles with white text and a tail at the foot, as a phone's messages app shows what you
+   sent (owner, 7 Dec: "I find this hard to spot when I am scrolling back through, can you colour them blue"). The blue
+   is the nearest to that app's that keeps white text at 4.5:1 (4.8). The tail's cut-out is the conversation's own
+   ground, so it sits on any look and theme. Its colours are with the others at the top. */
+.msg-you {
+  position: relative;
+  margin-right: 8px;
+  padding: 8px 14px;
+  border-radius: 18px;
+  background: var(--c-you);
+  color: var(--c-you-tx);
+}
+.msg-you :where(a, code, strong, em) {
+  color: inherit;
+}
+.msg-you::before,
+.msg-you::after {
+  position: absolute;
+  bottom: 0;
+  content: "";
+  height: 20px;
+}
+.msg-you::before {
+  right: -7px;
+  width: 20px;
+  border-bottom-left-radius: 16px 14px;
+  background: var(--c-you);
+}
+.msg-you::after {
+  right: -26px;
+  width: 26px;
+  border-bottom-left-radius: 10px;
+  background: var(--c-bg);
+}
+@media (forced-colors: active) {
+  .msg-you {
+    border: 1px solid CanvasText;
+  }
+  .msg-you::before,
+  .msg-you::after {
+    display: none;
+  }
 }

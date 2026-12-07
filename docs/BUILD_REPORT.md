@@ -2367,6 +2367,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### S2 Your messages are blue bubbles (feat/blue-bubbles)
+
+- Owner, 7 Dec: "I find this hard to spot when I am scrolling back through, can you colour them blue in the style attached?" (a phone messages app's blue bubble). Your messages are now blue bubbles with white text, rounded, with a tail at the bottom right, in every look and theme.
+- The blue is #0a6fe0, not the messages app's own #007aff: white on that is 4.0:1, under the 4.5:1 every other text here keeps; #0a6fe0 gives 4.8:1. The tail's cut-out is drawn in the conversation's ground colour. With Windows high contrast the bubble is the system's colours with a border and no tail.
+- Tests: `apps/web/test/you-bubble.test.ts` (contrast, the bubble's colours, the message drawn in it).
+
 ### S1 The conversation no longer jumps back up from its end (fix/scroll-jump)
 
 - Owner, 4 Dec: "The scrolling to the bottom and then it jumping back up issue has returned." Not reproduced in Edge: a probe (headless Edge through the DevTools protocol, the 10,000-message demo with output streamed in, scrolled up and then back to the end with wheel events) stayed at the end and never moved up. Codehouse.app draws in Safari's engine (WKWebView), whose trackpad scrolling bounces past the end of a scrolling area and whose smooth scrolls behave differently, and that engine cannot be driven here (Safari's automation needs a setting only the owner can switch on).
