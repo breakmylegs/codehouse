@@ -7,7 +7,8 @@ import path from "node:path"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js"
 import { afterAll, describe, expect, it, vi } from "vitest"
-import { bridgeFor, bridgeName } from "../src/mcp-builder/bridge.js"
+import { ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js"
+import { bridgeFor, bridgeName, toolsChanged } from "../src/mcp-builder/bridge.js"
 import Fastify from "fastify"
 import { registerMcpBuilderRoutes } from "../src/mcp-builder/routes.js"
 import { commandFor, McpRunner, toolsFingerprint } from "../src/mcp-builder/runner.js"
@@ -123,6 +124,49 @@ server.connect(new StdioServerTransport())
       release()
       await done
       expect(call).toMatchObject({ executed: false })
+      await session.close()
+    } finally {
+      await s.stop()
+    }
+  }, 90_000)
+
+  // Owner, 7 Dec: "Sessions should be able to use any running MCP server that is built in Codehouse. And if the MCP
+  // isn't running the session is allowed to start it and then use it".
+  it("tells a session holding a stopped server when it starts, so its tools appear", async () => {
+    const store = new BuiltServers(path.join(dir, "d7"))
+    await store.create("lamp")
+    const runner = new McpRunner({ store, log: () => undefined, onChange: (st) => void (st.state !== "starting" && toolsChanged(st.name)) })
+    runners.push(runner)
+    const b = bridgeFor(runner, "lamp")
+    const [a, c] = InMemoryTransport.createLinkedPair()
+    await b.instance.connect(a)
+    let changed = 0
+    const session = new Client({ name: "session", version: "1" })
+    session.setNotificationHandler(ToolListChangedNotificationSchema, async () => void changed++)
+    await session.connect(c)
+    expect((await session.listTools()).tools).toEqual([])
+    expect(await runner.start("lamp")).toMatchObject({ state: "running" })
+    await vi.waitFor(() => expect(changed).toBeGreaterThan(0))
+    expect((await session.listTools()).tools.map((t) => t.name)).toEqual(["hello"])
+    await runner.stop("lamp")
+    await session.close()
+  }, 60_000)
+
+  it("gives every session every built server, and one built later once it starts", async () => {
+    const s = await buildStack({ hardTimeoutMs: 20_000, phoneExpiryMs: 10_000 })
+    try {
+      const names = ["greeter"]
+      s.deps.builtBridge = (name) => ({ type: "sdk", name: `built-${name}`, instance: {} })
+      s.deps.builtNames = () => names
+      const session = await s.manager.start({ cwd: s.repo })
+      expect(session.builtServers()).toEqual(["greeter"])
+      const q = s.sdk.queries.at(-1) as unknown as { options: { mcpServers: Record<string, unknown> }; mcpSets: Record<string, unknown>[] }
+      expect(Object.keys(q.options.mcpServers)).toContain("built-greeter")
+      // Held already: its bridge tells it of a change, so it is not given its servers again.
+      expect(await session.refreshBuilt("greeter")).toBe(false)
+      names.push("lamp")
+      expect(await session.refreshBuilt("lamp")).toBe(true)
+      expect(Object.keys(q.mcpSets.at(-1)!).sort()).toEqual(["built-greeter", "built-lamp", "companion"])
       await session.close()
     } finally {
       await s.stop()
