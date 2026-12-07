@@ -189,6 +189,27 @@ server.connect(new StdioServerTransport())
     await runner.stop("slow")
   }, 60_000)
 
+  // Owner, 7 Dec: ha, at 1.5 minutes to start, failed each time with "MCP error -32001: Request timed out", the MCP
+  // client's own 60 s limit. The client is now given the server's time too.
+  it("gives the MCP client the server's own time to start, not its 60 s", async () => {
+    const store = new BuiltServers(path.join(dir, "d8"))
+    await store.create("patient")
+    await store.update("patient", { startSec: 90 })
+    const runner = new McpRunner({ store, log: () => undefined })
+    runners.push(runner)
+    const connect = vi.spyOn(Client.prototype, "connect")
+    const list = vi.spyOn(Client.prototype, "listTools")
+    try {
+      expect((await runner.start("patient")).state).toBe("running")
+      expect(connect.mock.calls.at(-1)?.[1]).toMatchObject({ timeout: 90_000 })
+      expect(list.mock.calls.at(-1)?.[1]).toMatchObject({ timeout: 90_000 })
+    } finally {
+      connect.mockRestore()
+      list.mockRestore()
+      await runner.stop("patient")
+    }
+  }, 60_000)
+
   // E-004 (30 Nov; ADR 0038), changed by the owner on 4 Dec ("I shouldnt be asked to trust new changes to the MCP. Just
   // accept all new changes"): a server's tools are pinned on its first start; a later change is accepted by itself
   // once it is recorded, and held only when it cannot be recorded or saved (fail closed).

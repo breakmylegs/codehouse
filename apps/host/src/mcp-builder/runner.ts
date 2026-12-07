@@ -220,8 +220,10 @@ export class McpRunner {
     // Its own start time when set (29 Nov: a server reached over ssh that commits a config first takes about 40 s).
     const timeout = this.#d.startTimeoutMs ?? s.startSec * 1000
     try {
-      await withTimeout(client.connect(transport), timeout, "It did not answer as an MCP server in time.")
-      const listed = await withTimeout(client.listTools(), timeout, "It did not list its tools in time.")
+      // Owner, 7 Dec (ha "keeps failing", MCP error -32001): the MCP client gives up on a request after 60 s of its own,
+      // whatever the server's time to start, so it is given that time too.
+      await withTimeout(client.connect(transport, { timeout }), timeout, "It did not answer as an MCP server in time.")
+      const listed = await withTimeout(client.listTools(undefined, { timeout }), timeout, "It did not list its tools in time.")
       const fingerprint = toolsFingerprint(listed.tools)
       // The first start pins what it offers. Owner, 4 Dec: a later change is accepted by itself once it is recorded and
       // pinned; one that cannot be recorded or pinned is held (fail closed).
