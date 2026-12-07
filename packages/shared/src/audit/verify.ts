@@ -2,6 +2,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { AuditRecord, GENESIS_HASH, hashRecord, type AuditHead } from "./record.js"
 import { headPath, listAuditFiles } from "./writer.js"
+import { forEachLine } from "./lines.js"
 import { verifyAnchors } from "./anchors.js"
 
 export interface AuditProblem {
@@ -36,21 +37,34 @@ export function verifyAudit(dir: string, o: { anchorsDir?: string } = {}): Audit
   let records = 0
 
   for (const file of files) {
-    const text = fs.readFileSync(path.join(dir, file), "utf8")
-    const lines = text.split("\n")
-    const endsWithNewline = text.endsWith("\n")
-    if (!endsWithNewline && text.length > 0) {
+    // A line at a time (7 Dec: a month of the log is hundreds of megabytes; read whole, it ran the Host out of memory).
+    const p = path.join(dir, file)
+    let size = 0
+    try {
+      size = fs.statSync(p).size
+    } catch {
+      // unreadable: no lines
+    }
+    let lineNo = 0
+    const end = forEachLine(
+      p,
+      (raw) => {
+        lineNo++
+        check(raw, lineNo)
+      },
+      { blank: true },
+    )
+    if (end < size) {
       problems.push({
         file,
-        line: lines.length,
+        line: lineNo,
         reason: "the file does not end with a newline (a torn final line)",
       })
     }
-    lines.forEach((raw, idx) => {
-      const lineNo = idx + 1
-      const isFinalFragment = idx === lines.length - 1
+
+    function check(raw: string, lineNo: number): void {
       if (raw === "") {
-        if (!isFinalFragment) problems.push({ file, line: lineNo, reason: "blank line" })
+        problems.push({ file, line: lineNo, reason: "blank line" })
         return
       }
       let json: unknown
@@ -106,7 +120,7 @@ export function verifyAudit(dir: string, o: { anchorsDir?: string } = {}): Audit
       }
       prev = { seq: rec.seq, hash: rec.hash }
       hashes.set(rec.seq, rec.hash)
-    })
+    }
   }
 
   const headFile = headPath(dir)

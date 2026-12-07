@@ -10,7 +10,7 @@ import { execFile } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
 import { convertCOSEtoPKCS } from "@simplewebauthn/server/helpers"
-import { anchorFile, anchorMessage, listAuditFiles, readAnchors, type Anchor, type AuditHead, type PhoneAnchor } from "@gatehouse/shared/audit"
+import { anchorFile, anchorMessage, forEachLine, listAuditFiles, readAnchors, type Anchor, type AuditHead, type PhoneAnchor } from "@gatehouse/shared/audit"
 import { writeFileAtomic } from "@gatehouse/shared/node"
 import type { HostAudit } from "./hostaudit.js"
 import type { TimelineSigner } from "./timeline-export.js"
@@ -224,22 +224,22 @@ export class AnchorService {
 
 /** A record's hash, read from the log by its seq. */
 function recordHash(auditDir: string, seq: number): string | undefined {
+  let hash: string | undefined
   for (const file of listAuditFiles(auditDir).reverse()) {
-    let text: string
-    try {
-      text = fs.readFileSync(path.join(auditDir, file), "utf8")
-    } catch {
-      continue
-    }
-    for (const line of text.split("\n")) {
-      if (!line.includes(`"seq":${seq},`)) continue
+    // A line at a time (7 Dec: a month read whole ran the Host out of memory).
+    forEachLine(path.join(auditDir, file), (line) => {
+      if (!line.includes(`"seq":${seq},`)) return
       try {
         const r = JSON.parse(line) as { seq?: number; hash?: string }
-        if (r.seq === seq) return r.hash
+        if (r.seq === seq) {
+          hash = r.hash
+          return false
+        }
       } catch {
         // a damaged line
       }
-    }
+    })
+    if (hash !== undefined) return hash
   }
   return undefined
 }

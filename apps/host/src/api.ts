@@ -15,6 +15,7 @@ import { findProjectRoot, lintPolicy } from "@gatehouse/policy"
 import { complianceIndex, gatherSources, indexMarkdown } from "./compliance-map.js"
 import { sessionNotes as commitNotes } from "./slsa.js"
 import { execFileSync as runGit } from "node:child_process"
+import { Readable } from "node:stream"
 import { deadCode } from "./dead-code.js"
 import { measuredTime, outcomes } from "./outcomes.js"
 import { stakeholderSummary } from "./stakeholder-summary.js"
@@ -118,7 +119,7 @@ import {
   type PwshWorker,
   type ReplayRecord,
 } from "@gatehouse/policy"
-import { anchorsDirFor, AuditRecord, listAuditFiles, verifyAudit } from "@gatehouse/shared/audit"
+import { anchorsDirFor, AuditRecord, forEachLineBackward, listAuditFiles, verifyAudit } from "@gatehouse/shared/audit"
 import type { AnchorService } from "./anchors.js"
 import type { EvidenceStore } from "./evidence.js"
 import { AuditIndex, TEMPLATES, type QueryTemplate } from "./audit-index.js"
@@ -425,41 +426,41 @@ export function queryAudit(
   const out: AuditRecord[] = []
   const needle = q.text?.toLowerCase()
   const files = listAuditFiles(dir).reverse()
+  let nextBefore: number | undefined
   for (const file of files) {
-    const lines = fs.readFileSync(path.join(dir, file), "utf8").split("\n")
-    for (let i = lines.length - 1; i >= 0; i--) {
-      const raw = lines[i]
-      if (!raw) continue
+    // A line at a time, newest first (7 Dec: a month read whole ran the Host out of memory).
+    forEachLineBackward(path.join(dir, file), (raw) => {
       let rec: AuditRecord
       try {
         const parsed = AuditRecord.safeParse(JSON.parse(raw))
-        if (!parsed.success) continue
+        if (!parsed.success) return
         rec = parsed.data
       } catch {
-        continue
+        return
       }
-      if (q.before !== undefined && rec.seq >= q.before) continue
-      if (q.decision && rec.verdict.outcome !== q.decision) continue
-      if (q.channel && rec.channel !== q.channel) continue
-      if (q.rule && !rec.verdict.ruleId.toLowerCase().includes(q.rule.toLowerCase())) continue
-      if (q.project && rec.project !== q.project) continue
-      if (q.session && rec.session !== q.session) continue
-      if (q.from && rec.ts < q.from) continue
-      if (q.to && rec.ts >= q.to) continue
-      if (q.minRisk !== undefined && rec.verdict.risk < q.minRisk) continue
+      if (q.before !== undefined && rec.seq >= q.before) return
+      if (q.decision && rec.verdict.outcome !== q.decision) return
+      if (q.channel && rec.channel !== q.channel) return
+      if (q.rule && !rec.verdict.ruleId.toLowerCase().includes(q.rule.toLowerCase())) return
+      if (q.project && rec.project !== q.project) return
+      if (q.session && rec.session !== q.session) return
+      if (q.from && rec.ts < q.from) return
+      if (q.to && rec.ts >= q.to) return
+      if (q.minRisk !== undefined && rec.verdict.risk < q.minRisk) return
       if (
         needle &&
         !`${rec.tool}\n${rec.inputJson}\n${rec.verdict.reason}\n${rec.verdict.ruleId}\n${rec.cwd ?? ""}`
           .toLowerCase()
           .includes(needle)
       )
-        continue
+        return
       out.push(rec)
       if (out.length > q.limit) {
-        const last = out.pop() as AuditRecord
-        return { records: out, nextBefore: last.seq + 1 }
+        nextBefore = (out.pop() as AuditRecord).seq + 1
+        return false
       }
-    }
+    })
+    if (nextBefore !== undefined) return { records: out, nextBefore }
   }
   return { records: out }
 }
@@ -472,21 +473,19 @@ export function replayRecords(dir: string, opts: { since?: number } = {}): Repla
   let old = false
   for (const file of listAuditFiles(dir).reverse()) {
     if (old) break
-    const lines = fs.readFileSync(path.join(dir, file), "utf8").split("\n")
-    for (let i = lines.length - 1; i >= 0 && records.length < MAX_REPLAY; i--) {
-      const raw = lines[i]
-      if (!raw) continue
+    forEachLineBackward(path.join(dir, file), (raw) => {
+      if (records.length >= MAX_REPLAY) return false
       try {
         const parsed = AuditRecord.safeParse(JSON.parse(raw))
-        if (!parsed.success) continue
+        if (!parsed.success) return
         const r = parsed.data
         if (opts.since !== undefined && Date.parse(r.ts) < opts.since) {
           old = true
-          break
+          return false
         }
-        if (!r.cwd || r.event === "policy_activated" || r.event === "settings_changed") continue
+        if (!r.cwd || r.event === "policy_activated" || r.event === "settings_changed") return
         const input: unknown = JSON.parse(r.inputJson)
-        if (!input || typeof input !== "object" || Array.isArray(input)) continue
+        if (!input || typeof input !== "object" || Array.isArray(input)) return
         records.push({
           line: r.seq,
           toolName: r.tool,
@@ -495,9 +494,9 @@ export function replayRecords(dir: string, opts: { since?: number } = {}): Repla
           before: { outcome: r.verdict.outcome, ruleId: r.verdict.ruleId },
         })
       } catch {
-        continue
+        return
       }
-    }
+    })
     if (records.length >= MAX_REPLAY) break
   }
   return records
@@ -1297,9 +1296,13 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
   })
 
   app.get("/api/audit/export", async (_req, reply) => {
-    const text = listAuditFiles(ctx.auditDir)
-      .map((f) => fs.readFileSync(path.join(ctx.auditDir, f), "utf8"))
-      .join("")
+    // Sent a file at a time as it is read, never the whole log in memory at once (7 Dec).
+    const files = listAuditFiles(ctx.auditDir).map((f) => path.join(ctx.auditDir, f))
+    const text = Readable.from(
+      (async function* () {
+        for (const f of files) for await (const piece of fs.createReadStream(f)) yield piece as Buffer
+      })(),
+    )
     return reply
       .header("content-type", "application/x-ndjson; charset=utf-8")
       .header("content-disposition", 'attachment; filename="gatehouse-audit.jsonl"')
@@ -2719,20 +2722,22 @@ function registerRelayRoutes(app: FastifyInstance, ctx: AdminContext): void {
 /** Every record newer than `fromMs`, oldest first. Reads newest files first and stops at the first old record. */
 export function recordsSince(dir: string, fromMs: number): AuditRecord[] {
   const out: AuditRecord[] = []
-  outer: for (const file of listAuditFiles(dir).reverse()) {
-    const lines = fs.readFileSync(path.join(dir, file), "utf8").split("\n")
-    for (let i = lines.length - 1; i >= 0; i--) {
-      const raw = lines[i]
-      if (!raw) continue
+  let old = false
+  for (const file of listAuditFiles(dir).reverse()) {
+    forEachLineBackward(path.join(dir, file), (raw) => {
       try {
         const parsed = AuditRecord.safeParse(JSON.parse(raw))
-        if (!parsed.success) continue
-        if (Date.parse(parsed.data.ts) < fromMs) break outer
+        if (!parsed.success) return
+        if (Date.parse(parsed.data.ts) < fromMs) {
+          old = true
+          return false
+        }
         out.push(parsed.data)
       } catch {
-        continue
+        return
       }
-    }
+    })
+    if (old) break
   }
   return out.reverse()
 }

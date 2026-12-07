@@ -7,7 +7,7 @@
  */
 import fs from "node:fs"
 import path from "node:path"
-import { AuditRecord, listAuditFiles } from "@gatehouse/shared/audit"
+import { AuditRecord, forEachLine, forEachLineBackward, listAuditFiles } from "@gatehouse/shared/audit"
 import { writeFileAtomic } from "@gatehouse/shared/node"
 
 export interface IndexEntry {
@@ -134,30 +134,29 @@ export class AuditIndex {
         fs.rmSync(out, { force: true })
       }
       if (size === from) continue
-      const fd = fs.openSync(p, "r")
-      let text: string
-      try {
-        const buf = Buffer.alloc(size - from)
-        fs.readSync(fd, buf, 0, buf.length, from)
-        text = buf.toString("utf8")
-      } finally {
-        fs.closeSync(fd)
+      // A piece at a time, written out in batches (7 Dec: a first index of November read 207 MB at once and the
+      // Host ran out of memory). Only whole lines: a record being written is read next time.
+      let lines: string[] = []
+      const flush = () => {
+        if (lines.length) fs.appendFileSync(out, `${lines.join("\n")}\n`)
+        lines = []
       }
-      // Only whole lines: a record being written is read next time.
-      const end = text.lastIndexOf("\n")
-      if (end < 0) continue
-      const lines: string[] = []
-      for (const raw of text.slice(0, end).split("\n")) {
-        if (!raw) continue
-        try {
-          const r = AuditRecord.safeParse(JSON.parse(raw))
-          if (r.success) lines.push(JSON.stringify(entryOf(r.data)))
-        } catch {
-          // a damaged line: the verifier reports it
-        }
-      }
-      if (lines.length) fs.appendFileSync(out, `${lines.join("\n")}\n`)
-      state.read[file] = from + Buffer.byteLength(text.slice(0, end + 1), "utf8")
+      const end = forEachLine(
+        p,
+        (raw) => {
+          try {
+            const r = AuditRecord.safeParse(JSON.parse(raw))
+            if (r.success) lines.push(JSON.stringify(entryOf(r.data)))
+          } catch {
+            // a damaged line: the verifier reports it
+          }
+          if (lines.length >= 2000) flush()
+        },
+        { start: from, partial: false },
+      )
+      flush()
+      if (end === from) continue
+      state.read[file] = end
       changed = true
     }
     if (changed) await writeFileAtomic(this.#stateFile(), JSON.stringify(state))
@@ -172,15 +171,14 @@ export class AuditIndex {
     const files = fs.existsSync(this.#dir) ? fs.readdirSync(this.#dir).filter((f) => /^audit-\d{4}-\d{2}\.jsonl$/.test(f) && f >= first).sort() : []
     const out: IndexEntry[] = []
     for (const f of files)
-      for (const raw of fs.readFileSync(path.join(this.#dir, f), "utf8").split("\n")) {
-        if (!raw) continue
+      forEachLine(path.join(this.#dir, f), (raw) => {
         try {
           const e = JSON.parse(raw) as IndexEntry
           if (Date.parse(e.ts) >= fromMs) out.push(e)
         } catch {
           // a damaged line
         }
-      }
+      })
     return out
   }
 
@@ -193,25 +191,22 @@ export class AuditIndex {
     let total = 0
     const files = fs.existsSync(this.#dir) ? fs.readdirSync(this.#dir).filter((f) => /^audit-\d{4}-\d{2}\.jsonl$/.test(f)).sort().reverse() : []
     for (const f of files) {
-      const lines = fs.readFileSync(path.join(this.#dir, f), "utf8").split("\n")
-      for (let i = lines.length - 1; i >= 0; i--) {
-        const raw = lines[i]
-        if (!raw) continue
+      forEachLineBackward(path.join(this.#dir, f), (raw) => {
         // A quick look before parsing: most lines are not answers.
-        if (template === "network" && !raw.includes('"net":true')) continue
-        if (template === "extreme" && !raw.includes('"extreme-mode"')) continue
-        if (template === "denies" && !raw.includes('"outcome":"deny"')) continue
-        if (template === "who-approved" && !raw.includes('"human-')) continue
+        if (template === "network" && !raw.includes('"net":true')) return
+        if (template === "extreme" && !raw.includes('"extreme-mode"')) return
+        if (template === "denies" && !raw.includes('"outcome":"deny"')) return
+        if (template === "who-approved" && !raw.includes('"human-')) return
         let e: IndexEntry
         try {
           e = JSON.parse(raw) as IndexEntry
         } catch {
-          continue
+          return
         }
-        if (!t.match(e, o.project)) continue
+        if (!t.match(e, o.project)) return
         total++
         if (results.length < limit) results.push({ ...e, summary: o.redact(e.summary) })
-      }
+      })
     }
     return { results, total }
   }

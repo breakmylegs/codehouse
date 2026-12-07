@@ -4,9 +4,8 @@
  * its session and its (redacted) input, so nothing new is kept. Cost and tokens by model are in UsageStore; Claude
  * Code does not say what each tool cost, so these are counts, not money.
  */
-import fs from "node:fs"
 import path from "node:path"
-import { AuditRecord, listAuditFiles } from "@gatehouse/shared/audit"
+import { AuditRecord, forEachLine, listAuditFiles } from "@gatehouse/shared/audit"
 
 /** The events a tool call leaves: decided by the rules or you, refused by the floor, or approved by Claude Code. */
 const CALL_EVENTS = new Set([
@@ -70,23 +69,22 @@ export function usageDrivers(
   for (; d <= last; d.setDate(d.getDate() + 1)) months.add(dayOf(d.toISOString()).slice(0, 7))
   for (const file of listAuditFiles(auditDir)) {
     if (![...months].some((m) => file.includes(m))) continue
-    for (const raw of fs.readFileSync(path.join(auditDir, file), "utf8").split("\n")) {
-      if (!raw) continue
+    forEachLine(path.join(auditDir, file), (raw) => {
       let rec: AuditRecord
       try {
         const parsed = AuditRecord.safeParse(JSON.parse(raw))
-        if (!parsed.success) continue
+        if (!parsed.success) return
         rec = parsed.data
       } catch {
-        continue
+        return
       }
-      if (!CALL_EVENTS.has(rec.event)) continue
+      if (!CALL_EVENTS.has(rec.event)) return
       const day = dayOf(rec.ts)
-      if (day < from || day > to) continue
-      if (session && rec.session !== session) continue
+      if (day < from || day > to) return
+      if (session && rec.session !== session) return
       // One call can leave more than one record (the floor's and the decision's): count it once.
       const key = rec.toolUseId ? `${rec.session}:${rec.toolUseId}` : `seq:${rec.seq}`
-      if (seen.has(key)) continue
+      if (seen.has(key)) return
       seen.add(key)
       const s = (out.bySession[rec.session] ??= {
         ...empty(),
@@ -101,7 +99,7 @@ export function usageDrivers(
           if (skill) bump(d.skills, skill)
         }
       }
-    }
+    })
   }
   return out
 }

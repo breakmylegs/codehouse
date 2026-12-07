@@ -13,7 +13,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
-import { listAuditFiles, verifyAudit } from "@gatehouse/shared/audit"
+import { forEachLine, listAuditFiles, verifyAudit } from "@gatehouse/shared/audit"
 
 export type FactorState = "ok" | "warn" | "fail" | "none"
 export type FactorId = "canaries" | "crashes" | "memory" | "flaky" | "gate" | "updates" | "audit"
@@ -61,16 +61,10 @@ export function recentRecords(dir: string, events: ReadonlySet<string>, now: num
   }
   // Each file is a month: two are enough for thirty days.
   for (const file of files.slice(-2)) {
-    let text = ""
-    try {
-      text = fs.readFileSync(path.join(dir, file), "utf8")
-    } catch {
-      continue
-    }
-    for (const line of text.split("\n")) {
-      if (!line) continue
+    // A line at a time (7 Dec: a month read whole ran the Host out of memory).
+    forEachLine(path.join(dir, file), (line) => {
       // Cheap first: most records are something else.
-      if (![...events].some((e) => line.includes(`"${e}"`))) continue
+      if (![...events].some((e) => line.includes(`"${e}"`))) return
       try {
         const r = JSON.parse(line) as { ts?: string; event?: string; input?: Record<string, unknown> }
         const ts = Date.parse(r.ts ?? "")
@@ -78,7 +72,7 @@ export function recentRecords(dir: string, events: ReadonlySet<string>, now: num
       } catch {
         // a torn line: left out
       }
-    }
+    })
   }
   return out
 }
