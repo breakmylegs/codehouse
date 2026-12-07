@@ -13,6 +13,7 @@ import { generateToken } from "./approver-process.js"
 import { gatehouseDataDir } from "@gatehouse/shared/node"
 import { createHost, REPO_ROOT } from "./bootstrap.js"
 import { fileLog } from "./host-log.js"
+import { waitForPort } from "./port-wait.js"
 import { HostServer } from "./server.js"
 
 const env = process.env
@@ -115,6 +116,10 @@ process.on("uncaughtException", (e) => {
 })
 
 try {
+  // Owner, 7 Dec: the port first, so a Host that cannot have it never brings sessions back only to stop them again.
+  const wanted = Number(env.GATEHOUSE_HOST_PORT ?? 47820)
+  if (wanted !== 0 && !(await waitForPort(wanted, 30_000)))
+    throw new Error(`port 127.0.0.1:${wanted} is still in use after 30 s (an earlier Codehouse that has not closed?), so no session was started`)
   await host.start()
   progress("Opening the window")
   const port = await server.start()
