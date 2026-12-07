@@ -35,7 +35,18 @@ export interface RetentionConfig {
 
 /** How many days a kind is kept for a project. */
 export function retentionDays(c: RetentionConfig, kind: RetentionKind, project: string | undefined): number {
-  const cls = classificationOf(c.dataClassification, project)
+  return daysFor(c, kind, classificationOf(c.dataClassification, project))
+}
+
+/**
+ * Owner, 7 Dec (a start of over two minutes): the fewest days any project can keep a kind, whatever its classification.
+ * A file younger than this cannot be past its retention, so pruning need not read it to learn its project.
+ */
+export function minRetentionDays(c: RetentionConfig, kind: RetentionKind): number {
+  return Math.min(...(Object.keys(DEFAULT_RETENTION) as Classification[]).map((cls) => daysFor(c, kind, cls)))
+}
+
+function daysFor(c: RetentionConfig, kind: RetentionKind, cls: Classification): number {
   const own = c.retention?.[cls]?.[kind]
   if (typeof own === "number" && own > 0) return own
   const earlier = kind === "evidence" ? c.evidence?.retentionDays : c.logRetentionDays

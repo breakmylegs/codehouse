@@ -253,7 +253,13 @@ export class EvidenceStore {
     days: number | ((project: string | undefined) => number),
     now = Date.now(),
     // E-066: a legal hold keeps a pack past its retention; each removal is told, for the audit.
-    o: { held?: (project: string | undefined) => boolean; onRemoved?: (file: string, project: string | undefined, ageDays: number) => void; onHeld?: (file: string, project: string | undefined) => void } = {},
+    o: {
+      held?: (project: string | undefined) => boolean
+      onRemoved?: (file: string, project: string | undefined, ageDays: number) => void
+      onHeld?: (file: string, project: string | undefined) => void
+      /** The fewest days any project keeps evidence: a file younger than this is not read (owner, 7 Dec). */
+      minDays?: number
+    } = {},
   ): number {
     if (!fs.existsSync(this.#dir) || fs.lstatSync(this.#dir).isSymbolicLink()) return 0
     let removed = 0
@@ -262,6 +268,10 @@ export class EvidenceStore {
       const p = path.join(this.#dir, f)
       const st = fs.lstatSync(p)
       if (!st.isFile() || st.isSymbolicLink()) continue
+      // Owner, 7 Dec: reading every pack to learn its project took 25 s of each start (1,300 files, 2 GB). Only a file
+      // old enough to be past some retention is read: younger than the shortest, or than a fixed one, it stays.
+      const ageMs = now - st.mtimeMs
+      if (typeof days === "number" ? ageMs <= days * 86_400_000 : o.minDays !== undefined && ageMs <= o.minDays * 86_400_000) continue
       let project: string | undefined
       if (typeof days === "function" || o.held) {
         try {
@@ -306,6 +316,8 @@ export interface EvidenceDeps {
   retentionDays: () => number
   /** E-066: the retention by the pack's project's classification, and whether a legal hold keeps it. */
   retentionFor?: (project: string | undefined) => number
+  /** The fewest days any project keeps evidence, so pruning reads only files old enough to be due (owner, 7 Dec). */
+  minRetention?: () => number
   held?: (project: string | undefined) => boolean
   log: (line: string) => void
   /** D-049: runs the project's benchmarks for a session, as a Codehouse action (the rules, a job, the kill switch). */
@@ -461,6 +473,7 @@ export class EvidenceService {
     try {
       const n = this.store.prune(this.#o.retentionFor ?? this.#o.retentionDays(), now, {
         ...(this.#o.held ? { held: this.#o.held } : {}),
+        ...(this.#o.minRetention ? { minDays: this.#o.minRetention() } : {}),
         onRemoved: (file, project, ageDays) => removed.push({ file, project, ageDays }),
         onHeld: () => held++,
       })

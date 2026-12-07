@@ -191,7 +191,7 @@ import { localDay, UsageStore } from "./usage.js"
 import { EffortLog } from "./effort-log.js"
 import { AiRegister } from "./ai-register.js"
 import { ResidencyLog } from "./residency.js"
-import { LegalHolds, retentionDays, type RetentionConfig } from "./retention.js"
+import { LegalHolds, minRetentionDays, retentionDays, type RetentionConfig } from "./retention.js"
 import { SkillLog } from "./skills.js"
 import { OnboardingProgress } from "./onboarding.js"
 import { EnergyLog } from "./energy.js"
@@ -1842,12 +1842,14 @@ export function createHost(opts: HostOptions = {}): Host {
     version: () => updates.status().current,
     retentionDays: () => config.evidence?.retentionDays ?? 90,
     retentionFor: (project) => retentionDays(config as RetentionConfig, "evidence", project),
+    minRetention: () => minRetentionDays(config as RetentionConfig, "evidence"),
     held: (project) => legalHolds.held(project, "evidence"),
     log,
     // D-049: the project's benchmarks, as a Codehouse action, for the performance budgets a change touches.
     benchExec: (id) => actionFor(id, "this project's performance budgets"),
   })
-  void evidence.prune()
+  // Owner, 7 Dec: not while Codehouse starts (it read every pack, 25 s of a start): two minutes after, then daily.
+  setTimeout(() => void evidence.prune(), 120_000).unref()
   // E-066: and once a day while Codehouse runs, so a pack goes when its retention passes, unless a hold keeps it.
   setInterval(() => void evidence.prune(), 86_400_000).unref()
   deps.evidence = evidence
