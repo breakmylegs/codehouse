@@ -85,6 +85,11 @@ allow:
   - { id: secret-request-tools, tools: ["mcp__companion__request_secret"], mcpSource: [sdk], sessionKinds: [code] }
   # O60: putting a raised resource level back only lowers it; only the Host's own in-process Companion offers it.
   - { id: resource-restore, tools: ["mcp__companion__restore_resources"], mcpSource: [sdk], sessionKinds: [code] }
+  # Owner, 7 Dec: "Sessions should be able to use any running MCP server that is built in Codehouse. And if the MCP
+  # isn't running the session is allowed to start it and then use it". Listing them, and starting one you built inside
+  # its caps; only the Host's own in-process Companion offers these. Each of the server's own tools is still decided
+  # by the rules as mcp__built-<name>__<tool>.
+  - { id: built-mcp-tools, tools: ["mcp__companion__list_mcp_servers", "mcp__companion__start_mcp_server"], mcpSource: [sdk] }
   # D-065: the tests a change affects; reads files and git log, runs nothing.
   - { id: test-impact-tools, tools: ["mcp__companion__affected_tests"], mcpSource: [sdk], sessionKinds: [code] }
   # Code intelligence: definitions, uses, types and errors from the Host's language services; reads files in the

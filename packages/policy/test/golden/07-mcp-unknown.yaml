@@ -78,6 +78,11 @@
 - { t: mcp__companion__raise_resources, in: { level: "high", reason: "x" }, src: user, o: escalate, r: resource-raise, note: "from any source" }
 - { t: mcp__companion__restore_resources, in: {}, src: sdk, sk: code, o: allow, r: resource-restore }
 - { t: mcp__companion__restore_resources, in: {}, src: user, sk: code, o: escalate, r: no-rule, note: "a server of the same name from your settings is not the Companion" }
+- { t: mcp__companion__start_mcp_server, in: { name: "ha" }, src: sdk, sk: code, o: allow, r: built-mcp-tools, note: "owner, 7 Dec: a session may start a server built in Codehouse" }
+- { t: mcp__companion__start_mcp_server, in: { name: "ha" }, src: sdk, sk: chat, o: allow, r: built-mcp-tools, note: "any kind of session" }
+- { t: mcp__companion__list_mcp_servers, in: {}, src: sdk, sk: code, o: allow, r: built-mcp-tools }
+- { t: mcp__companion__start_mcp_server, in: { name: "ha" }, src: user, sk: code, o: escalate, r: no-rule, note: "only the Host's own Companion" }
+- { t: mcp__built-ha__call_service, in: { service: "light.turn_on" }, src: sdk, sk: code, o: escalate, note: "the server's own tools are still decided by the rules" }
 - { t: CronCreate, in: { cron: "*/5 * * * *", prompt: "check the build" }, o: deny, r: schedule-is-yours, note: "owner, 30 Nov: a session does not schedule itself; Routines and /loop are yours" }
 - { t: ScheduleWakeup, in: { delaySeconds: 600, prompt: "again" }, o: deny, r: schedule-is-yours }
 - { t: CronList, in: {}, o: deny, r: schedule-is-yours }

@@ -13,9 +13,37 @@ import type { McpRunner } from "./runner.js"
 /** The name a session knows a built server by: never the Companion's, never another source's. */
 export const bridgeName = (name: string) => `built-${name}`
 
+/** The bridges sessions hold now, by server, so each can say when its tools change. */
+const live = new Map<string, Set<McpServer>>()
+const made = new WeakMap<McpServer, number>()
+
+/**
+ * Owner, 7 Dec: a server that started, or whose tools changed, tells each session holding it (tools/list_changed), so
+ * Claude Code lists its tools again: one that was stopped when the session began shows its tools once it runs.
+ */
+export function toolsChanged(name: string): number {
+  let told = 0
+  for (const mcp of live.get(name) ?? []) {
+    if (!mcp.isConnected()) {
+      // One the SDK kept no use for (it keeps the instance it has by that name) never connects: let it go.
+      if (Date.now() - (made.get(mcp) ?? 0) > 60_000) live.get(name)?.delete(mcp)
+      continue
+    }
+    void mcp.server.sendToolListChanged().catch(() => undefined)
+    told++
+  }
+  return told
+}
+
 /** A fresh in-process server for one session (an instance connects once). */
 export function bridgeFor(runner: Pick<McpRunner, "client">, name: string): McpSdkServerConfigWithInstance {
-  const mcp = new McpServer({ name: bridgeName(name), version: "1" }, { capabilities: { tools: {} } })
+  const mcp = new McpServer({ name: bridgeName(name), version: "1" }, { capabilities: { tools: { listChanged: true } } })
+  const set = live.get(name) ?? new Set<McpServer>()
+  live.set(name, set)
+  for (const old of set) if (!old.isConnected() && Date.now() - (made.get(old) ?? 0) > 60_000) set.delete(old)
+  set.add(mcp)
+  made.set(mcp, Date.now())
+  mcp.server.onclose = () => set.delete(mcp)
   // E-004 (ADR 0038): while its tools differ from the ones you trusted, Claude is shown none of them (a changed
   // description never reaches it) and every call is refused, saying why.
   mcp.server.setRequestHandler(ListToolsRequestSchema, async () => {
@@ -27,7 +55,7 @@ export function bridgeFor(runner: Pick<McpRunner, "client">, name: string): McpS
     if (!live)
       return {
         isError: true,
-        content: [{ type: "text" as const, text: `The MCP server ${name} is not running. Start it in Codehouse, MCP.` }],
+        content: [{ type: "text" as const, text: `The MCP server ${name} is not running. Start it with mcp__companion__start_mcp_server, or in Codehouse, MCP.` }],
       }
     if (live.held)
       return {

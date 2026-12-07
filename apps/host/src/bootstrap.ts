@@ -103,7 +103,7 @@ import { chatFolderOf } from "./triage.js"
 import { CnwService } from "./cnw/service.js"
 import { SyncService } from "./sync/service.js"
 import { checkWorktreeSetup } from "./worktree-setup.js"
-import { bridgeFor } from "./mcp-builder/bridge.js"
+import { bridgeFor, toolsChanged } from "./mcp-builder/bridge.js"
 import { McpRunner } from "./mcp-builder/runner.js"
 import { BuiltServers } from "./mcp-builder/store.js"
 import { cleanUp } from "./worktree-cleanup.js"
@@ -926,6 +926,25 @@ export function createHost(opts: HostOptions = {}): Host {
                     },
                   }
                 : {}),
+              // Owner, 7 Dec: the servers built in Codehouse, and starting one that is stopped (rule built-mcp-tools).
+              builtMcp: {
+                list: async () => {
+                  const all = mcpRunner.all()
+                  if (all.length === 0) return { text: "No MCP servers are built in Codehouse yet." }
+                  return {
+                    text: all
+                      .map((st) => `${st.name}: ${st.state}${st.state === "running" ? `, tools ${st.tools.map((t) => `mcp__built-${st.name}__${t.name}`).join(", ") || "none"}${st.changed ? " (held: its tools changed and could not be recorded)" : ""}` : ""}`)
+                      .join("\n"),
+                  }
+                },
+                start: async (name: string) => {
+                  if (!builtServers.get(name)) return { text: `There is no MCP server called ${name} built in Codehouse.`, isError: true }
+                  const st = await mcpRunner.start(name)
+                  if (st.state !== "running") return { text: `${name} did not start: ${st.error ?? st.state}`, isError: true }
+                  await manager.get(sessionId)?.refreshBuilt(name)
+                  return { text: `${name} is running. Its tools: ${st.tools.map((t) => `mcp__built-${name}__${t.name}`).join(", ") || "none"}.` }
+                },
+              },
               // E-034: the project's notes, shared by its sessions, with a note's taint carried to its readers.
               scratchpad: {
                 read: async () => manager.get(sessionId)?.scratchpadRead() ?? { text: "This session is not running.", isError: true },
@@ -1173,6 +1192,15 @@ export function createHost(opts: HostOptions = {}): Host {
     limitsExe: () => limitsExe,
     env,
     log,
+    // Owner, 7 Dec: each session holding a server is told its tools changed as it starts or stops, so a server that was
+    // stopped when a session began shows its tools once it runs; a session that has not got it yet (built since) is given it.
+    onChange: (st) => {
+      if (st.state === "starting") return
+      toolsChanged(st.name)
+      if (st.state !== "running") return
+      for (const s of manager.liveSessions())
+        void s.refreshBuilt(st.name).catch((e: Error) => log(`mcp builder: ${st.name} not given to ${s.id}: ${e.message}`))
+    },
     // Owner, 4 Dec: "Just accept all new changes". A server's changed tools are accepted by themselves, each recorded
     // first; one that cannot be recorded is held (fail closed).
     onToolsChanged: (name, c) =>
@@ -1195,6 +1223,8 @@ export function createHost(opts: HostOptions = {}): Host {
       }),
   })
   deps.builtBridge = (name) => bridgeFor(mcpRunner, name)
+  // Owner, 7 Dec: every built server is given to every session; a stopped one shows its tools once it starts.
+  deps.builtNames = () => builtServers.list().map((s) => s.name)
   // E-038: what Codehouse's own commands print, kept per project (redacted) for the log viewer.
   const logs = new LogStore(
     path.join(gatehouseDataDir(env), "logs"),

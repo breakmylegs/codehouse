@@ -698,6 +698,8 @@ export interface SessionDeps {
   }) => Record<string, unknown>
   /** O39: a fresh in-process bridge to a server you built, by its name. Absent where there are none (tests). */
   builtBridge?: (name: string) => unknown
+  /** Owner, 7 Dec: every server built in Codehouse, given to each session (running or not; a stopped one shows no tools). */
+  builtNames?: () => string[]
   /** Ask about code: how the linked session stands and the latest of what was said in it, redacted. */
   aboutSaid?: (about: SessionLink) => Promise<string>
   managedDetected: () => Promise<boolean | undefined>
@@ -2690,12 +2692,31 @@ export class Session extends EventEmitter<SessionEvents> {
   #builtNow(): Record<string, unknown> {
     const make = this.#deps.builtBridge
     if (!make) return {}
-    return Object.fromEntries([...this.#built.keys()].map((n) => [n, make(n.replace(/^built-/, ""))]))
+    const names = this.builtServers()
+    this.#builtGiven = new Set(names)
+    return Object.fromEntries(names.map((n) => [`built-${n}`, make(n)]))
   }
 
-  /** O39: the built servers this session uses, by the names you know them by. */
+  /** The built servers this session was last given. One built since is new to it, so it is given its servers again. */
+  #builtGiven = new Set<string>()
+
+  /** O39: the built servers this session uses, by the names you know them by: every one built (owner, 7 Dec), and any given by name. */
   builtServers(): string[] {
-    return [...this.#built.keys()].map((n) => n.replace(/^built-/, ""))
+    const all = new Set(this.#deps.builtNames?.() ?? [])
+    for (const n of this.#built.keys()) all.add(n.replace(/^built-/, ""))
+    return [...all]
+  }
+
+  /**
+   * Owner, 7 Dec: a server built after this session began is given to it when it first starts. One it already holds
+   * needs nothing: its bridge says when its tools change (tools/list_changed, bridge.ts).
+   */
+  async refreshBuilt(started?: string): Promise<boolean> {
+    if (started !== undefined && this.#builtGiven.has(started)) return false
+    const q = this.#q as unknown as { setMcpServers?: (s: Record<string, unknown>) => Promise<unknown> } | undefined
+    if (!q?.setMcpServers || !this.#deps.builtBridge) return false
+    await q.setMcpServers({ ...this.#companionServers, ...this.#builtNow() })
+    return true
   }
 
   /**

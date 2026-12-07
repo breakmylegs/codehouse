@@ -19,6 +19,7 @@ import {
   CODE_INTEL_TOOLS,
   SECRET_TOOLS,
   RESOURCE_TOOLS,
+  BUILT_MCP_TOOLS,
   DEBUG_TOOLS,
   type CompanionDeps,
 } from "@gatehouse/companion"
@@ -53,6 +54,7 @@ export function createCompanionSdkServer(deps: CompanionDeps) {
       ...(deps.codeIntel ? CODE_INTEL_TOOLS : []),
       ...(deps.secrets ? SECRET_TOOLS : []),
       ...(deps.resources ? RESOURCE_TOOLS : []),
+      ...(deps.builtMcp ? BUILT_MCP_TOOLS : []),
       ...(deps.debug ? DEBUG_TOOLS : []),
     ].map((def) =>
       tool(

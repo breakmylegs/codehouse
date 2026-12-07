@@ -126,6 +126,8 @@ export interface CompanionDeps {
   secrets?: SecretClient
   /** O60: raising the session's own resource level for a heavy run. Absent: the resource tools are not offered. */
   resources?: ResourceClient
+  /** Owner, 7 Dec: the MCP servers built in Codehouse. Absent: list_mcp_servers and start_mcp_server are not offered. */
+  builtMcp?: BuiltMcpClient
   /** D-065: a coding session's test impact analysis. Absent: affected_tests is not offered. */
   testImpact?: boolean
   /** Code intelligence for a coding session, read only, run by the Host. Absent: code_intel is not offered. */
@@ -175,6 +177,12 @@ export interface DebugClient {
 export interface ResourceClient {
   raise(level: "medium" | "higher" | "high", reason: string): Promise<ToolText>
   restore(): Promise<ToolText>
+}
+
+/** Owner, 7 Dec: the MCP servers built in Codehouse, for any session to see and, when one is stopped, to start. */
+export interface BuiltMcpClient {
+  list(): Promise<ToolText>
+  start(name: string): Promise<ToolText>
 }
 
 export interface SecretClient {
@@ -315,6 +323,18 @@ export class CompanionHandlers {
   async restoreResources(): Promise<ToolText> {
     if (!this.#deps.resources) return { text: "This session's resources cannot be changed from here.", isError: true }
     return this.#deps.resources.restore()
+  }
+
+  async listMcpServers(): Promise<ToolText> {
+    if (!this.#deps.builtMcp) return { text: "MCP servers built in Codehouse are not available in this session.", isError: true }
+    return this.#deps.builtMcp.list()
+  }
+
+  async startMcpServer(name: string): Promise<ToolText> {
+    if (!this.#deps.builtMcp) return { text: "MCP servers built in Codehouse are not available in this session.", isError: true }
+    const n = name.trim()
+    if (!/^[a-z][a-z0-9-]{1,30}$/.test(n)) return { text: "name is a server's name as list_mcp_servers gives it.", isError: true }
+    return this.#deps.builtMcp.start(n)
   }
 
   /** D-037: an assumption Claude is working on, kept and shown until the person says it holds. */
@@ -493,6 +513,8 @@ export interface CompanionToolDef {
     | "request_secret"
     | "raise_resources"
     | "restore_resources"
+    | "list_mcp_servers"
+    | "start_mcp_server"
     | "debug_start"
     | "debug_set_breakpoints"
     | "debug_step"
@@ -1004,5 +1026,29 @@ export const RESOURCE_TOOLS: readonly CompanionToolDef[] = [
     shape: {},
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     run: (h) => h.restoreResources(),
+  },
+]
+
+/**
+ * Owner, 7 Dec: "Sessions should be able to use any running MCP server that is built in Codehouse. And if the MCP
+ * isn't running the session is allowed to start it and then use it". Each built server is given to every session as
+ * mcp__built-<name>__<tool>; these say which there are and start one that is stopped.
+ */
+export const BUILT_MCP_TOOLS: readonly CompanionToolDef[] = [
+  {
+    name: "list_mcp_servers",
+    description:
+      "List the MCP servers built in Codehouse, whether each is running, and its tools. Their tools are yours as mcp__built-<name>__<tool> while the server runs; start a stopped one with start_mcp_server.",
+    shape: {},
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: (h) => h.listMcpServers(),
+  },
+  {
+    name: "start_mcp_server",
+    description:
+      "Start an MCP server built in Codehouse that is not running, by its name from list_mcp_servers. Once it runs, its tools are given to this session as mcp__built-<name>__<tool>. Its calls are decided like any other tool's.",
+    shape: { name: z.string().min(2).max(31) },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: (h, a) => h.startMcpServer(String(a.name ?? "")),
   },
 ]
