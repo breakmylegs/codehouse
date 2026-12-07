@@ -2367,6 +2367,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### S3 Claude's last message of each run stands out (feat/final-reply)
+
+- Owner, 7 Dec: "is there anyway to also highlight just your final message of a run/response so i can pick it out quickly from all the working stuff?" Claude's last message of each run now sits on a pale blue ground (dark blue in dark) with a blue bar at its left, matching your blue messages. A run ends at its result line or your next message; its last message is the last thing Claude itself wrote (a subagent's words do not count), so a run still going shows none until it ends.
+- Text, muted text and links keep 4.5:1 on the highlight in the Standard, Apple and Soft looks, light and dark. Windows high contrast draws it in system colours.
+- Tests: `apps/web/test/final-reply.test.ts` (which message, contrast in every look, the class drawn).
+- The owner said the speech-bubble tail of S2 was not what they meant but they are happy with it, so it stays.
+
 ### S2 Your messages are blue bubbles (feat/blue-bubbles)
 
 - Owner, 7 Dec: "I find this hard to spot when I am scrolling back through, can you colour them blue in the style attached?" (a phone messages app's blue bubble). Your messages are now blue bubbles with white text, rounded, with a tail at the bottom right, in every look and theme.

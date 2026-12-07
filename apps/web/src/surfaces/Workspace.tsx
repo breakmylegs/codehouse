@@ -1,3 +1,4 @@
+import { finalReplies } from "../lib/final-reply"
 import { MemoryGiven, useMemoryGiven } from "../components/MemoryGiven"
 import { sessionInWorktree, clearSession } from "../lib/fork"
 import { stashDraft } from "../lib/stash"
@@ -684,6 +685,7 @@ function SessionPane({
     [finding, shownItems, findQuery],
   )
   const hitSet = useMemo(() => new Set(hits), [hits])
+  const finals = useMemo(() => finalReplies(shownItems), [shownItems])
   const current = hits.length ? hits[Math.min(findAt, hits.length - 1)] : undefined
   useEffect(() => {
     if (current === undefined) return
@@ -1578,6 +1580,7 @@ function SessionPane({
                         "pane-item mx-auto max-w-[var(--transcript-width,860px)]",
                         hitSet.has(index) && "find-hit",
                         index === current && "find-current",
+                        finals.has(index) && "final-reply",
                       )}
                     >
                       {it.kind === "group" ? (

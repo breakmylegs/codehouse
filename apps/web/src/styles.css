@@ -25,6 +25,9 @@
   /* Your own messages: a blue bubble with white text (4.8:1). */
   --c-you: #0a6fe0;
   --c-you-tx: #ffffff;
+  /* Claude's last message of a run (owner, 7 Dec). */
+  --c-final: #eef5fe;
+  --c-final-line: #0a6fe0;
   /* The command deck and the navigation. */
   --c-shell: #eef2f7;
   --c-shell-2: #e2e8f0;
@@ -34,6 +37,8 @@
 }
 :root[data-theme="dark"] {
   --c-bg: #0e1217;
+  --c-final: #142339;
+  --c-final-line: #5b9cf0;
   --c-s1: #161c24;
   --c-s2: #1e2631;
   --c-line: #2a3647;
@@ -2595,6 +2600,8 @@ li[data-resuming] {
     --c-lit: Canvas;
     --c-you: Canvas;
     --c-you-tx: CanvasText;
+    --c-final: Canvas;
+    --c-final-line: CanvasText;
     --c-shell: Canvas;
     --c-shell-2: Canvas;
     --c-shell-line: CanvasText;
@@ -3291,4 +3298,13 @@ html.screenshare [data-screen-secret] {
   .msg-you::after {
     display: none;
   }
+}
+
+/* Claude's last message of each run, its answer, on a pale blue ground with a blue bar at its left, so it stands out
+   from the working steps when you scroll back (owner, 7 Dec: "highlight just your final message of a run"). */
+.final-reply > .reply {
+  padding: 10px 14px;
+  border-left: 3px solid var(--c-final-line);
+  border-radius: 10px;
+  background: var(--c-final);
 }
