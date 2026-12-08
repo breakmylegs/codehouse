@@ -2367,11 +2367,17 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### S5 The phone's demo builds again (fix/phone-demo)
+
+- Owner, 8 Dec: "Fix the demo app." The demo build swaps the phone's `core` for `src/demo/core.ts`, which had fallen behind: `checkHere`, `readLastView`, `deferToDesk`, `pauseProject` and `renewNotifications` were missing, so the build failed. Each now has a stand-in that does nothing (no earlier view is kept, so the demo opens on its live data).
+- The paused "Release notes" session in the demo has a finished run, so the demo shows your blue messages and Claude's highlighted answer. Checked by driving the demo in headless Edge, light and dark: unlock, Sessions, both sessions open and draw.
+- `apps/phone/test/demo-swap.test.ts` fails when the app takes a value from `./core` or `./storage` that the demo's stand-in lacks, so it cannot fall behind unnoticed again. Proved: with the old stand-in it lists the five.
+
 ### S4 The phone shows the same blues (feat/phone-colours)
 
 - Owner, 8 Dec: "Can you add this colour codings to the relay app also that runs on my phone?" On the phone's session page your messages are now blue with white text (rounded, no tail), and Claude's last message of each run sits on the pale blue ground with the blue bar, as on the desktop (S2, S3). The phone's steps carry no result line, so a run ends at your next message, and the latest run once the session is no longer working or waiting.
 - Readable (4.5:1) in the plain and glass looks, light and dark. The logic is in `apps/phone/src/steps.ts`, apart from `core.ts`, which the demo build swaps out.
-- Found, not fixed: the phone's demo build (`vite.demo.config.ts`) fails, because `src/demo/core.ts` lacks `checkHere`, `readLastView`, `deferToDesk` and `pauseProject`. Older than this change; the real build is fine.
+- Found: the phone's demo build (`vite.demo.config.ts`) failed, because `src/demo/core.ts` lacked five of the app's functions. Older than this change; fixed in S5.
 - Tests: `apps/phone/test/steps.test.ts`.
 - The phone gets it once the Relay is updated: pull, `npm run relay:build-phone`, restart the Relay (`docs/relay-local.md`).
 

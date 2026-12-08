@@ -146,7 +146,23 @@ export const loadSessions = async () => ({
       ],
     },
     { id: "s3", project: "x", state: "idle", waiting: 0, latest: "" },
-    { id: "s4", project: "shop", title: "Release notes", state: "paused", mode: "plan", waiting: 0, latest: "" },
+    {
+      id: "s4",
+      project: "shop",
+      title: "Release notes",
+      state: "paused",
+      mode: "plan",
+      waiting: 0,
+      latest: "",
+      // A finished run, so the demo shows Claude's last message of a run highlighted.
+      recent: [
+        { who: "you", text: "Draft the release notes for 2.4 from the merged pull requests." },
+        { who: "tool", text: "Bash: gh pr list --state merged --base main" },
+        { who: "claude", text: "Twelve pull requests went in since 2.3. Grouping them by area." },
+        { who: "tool", text: "Write: docs/release-notes/2.4.md" },
+        { who: "claude", text: "The notes are in docs/release-notes/2.4.md: three features, seven fixes and two security updates. Nothing is published yet." },
+      ],
+    },
   ],
   templates: [{ id: "t1", name: "Nightly triage" }, { id: "t2", name: "Dependency check" }],
   auditHead: { seq: 48213, hash: "h" },
@@ -156,4 +172,10 @@ export const startTemplate = async () => void (await sleep(600))
 export const signAnchor = async () => void (await sleep(600))
 export const stillHere = async () => void (await sleep(600))
 export const call = async () => undefined
+export const checkHere = async () => void (await sleep(300))
+export const deferToDesk = async () => void (await sleep(600))
+export const pauseProject = async () => void (await sleep(600))
+export const renewNotifications = async () => void (await sleep(300))
+/** No earlier view kept: the demo always opens on its live data. */
+export const readLastView = async () => undefined
 export class RelayError extends Error {}
