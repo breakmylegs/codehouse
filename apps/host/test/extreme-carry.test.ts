@@ -82,6 +82,32 @@ describe("Extreme approval", () => {
     ).toHaveLength(2)
   })
 
+  // Owner, 8 Dec: "We need to do something about max approval when the session is waiting for something to happen
+  // otherwise it just keeps repeating". While a background task runs, carrying on waits until the tasks end.
+  it("waits for the session's background tasks before carrying on, and not for Claude Code's own watchers", async () => {
+    const tasks = (list: { task_id: string; ambient?: boolean }[]) =>
+      s.sdk.queries.at(-1)?.emit({ type: "system", subtype: "background_tasks_changed", tasks: list.map((t) => ({ task_type: "local_bash", description: "x", ...t })) })
+    s.sdk.turn = async (api, text) => {
+      await api.callTool("Glob", { pattern: "*.md" })
+      if (text !== CARRY_ON_PROMPT) {
+        tasks([{ task_id: "gate" }, { task_id: "watch", ambient: true }])
+        return api.say("The gate is running in the background.")
+      }
+      api.say("Gate passed, pushed.\nQUEUE EMPTY")
+    }
+    const session = await s.manager.start({ cwd: s.repo, extreme: true })
+    const told: string[] = []
+    session.on("event", (e) => told.push(e.type))
+    session.prompt("gate it")
+    await vi.waitFor(() => expect(told).toContain("carry_on_waiting"))
+    await new Promise((r) => setTimeout(r, 300))
+    expect(s.sdk.queries.at(-1)?.prompts).toEqual(["gate it"])
+    // Only the watcher is left: the session's own task has ended, so it carries on.
+    tasks([{ task_id: "watch", ambient: true }])
+    await vi.waitFor(() => expect(session.info().carryOn?.ended).toBe("done"), { timeout: 15_000 })
+    expect(s.sdk.queries.at(-1)?.prompts).toEqual(["gate it", CARRY_ON_PROMPT])
+  })
+
   it("says when a reply ends the build queue, in Manual too, and not for any other reply", async () => {
     s.sdk.turn = async (api, text) =>
       api.say(text === "last one" ? "Finished.\nQUEUE EMPTY" : "Done that.")

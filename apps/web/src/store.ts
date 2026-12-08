@@ -940,6 +940,9 @@ export function describeEvent(event: string, data: Record<string, unknown>): str
       return data.restart === true
         ? "Codehouse restarted while this session was working, so it carries on where it was."
         : `Max approval: carrying on by itself, turn ${String(data.turn)}${typeof data.of === "number" ? ` of ${data.of}` : ""}.`
+    case "carry_on_waiting":
+      // Owner, 8 Dec: a session waiting on a background task is not told to carry on again and again.
+      return `Max approval: waiting for ${Number(data.tasks) === 1 ? "a background task" : `${String(data.tasks)} background tasks`} to finish before carrying on (at most 30 minutes).`
     case "paused":
       if (data.reason === "spend")
         return "Paused: today's extra spending beyond your plan reached the most Settings allows a day. It starts again by itself tomorrow."

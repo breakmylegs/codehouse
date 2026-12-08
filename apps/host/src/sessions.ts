@@ -100,7 +100,7 @@ import { readAgentsMd } from "./agents-md.js"
 import { Provenance } from "./provenance.js"
 import { MAIN_ACCOUNT, type Accounts } from "./accounts.js"
 import {
-  CARRY_ON_PROMPT,
+  CARRY_ON_HOLD_MS, CARRY_ON_PROMPT, liveTasks,
   CarryOn,
   carryOnLimits,
   LIMIT_RESUME_PROMPT,
@@ -499,6 +499,7 @@ export interface SessionEvents {
         | "resumed"
         | "carry_on"
         | "carry_on_end"
+        | "carry_on_waiting"
         | "repeat_run"
         | "repeat_end"
         | "load"
@@ -2039,6 +2040,7 @@ export class Session extends EventEmitter<SessionEvents> {
       this.#running = true
       this.#turnStartedAt = Date.now()
       this.#stuck.start()
+      this.#dropCarry()
       this.#setState(this.#deps.broker.countFor(this.id) > 0 ? "waiting" : "running")
     }
     if (typeof m.session_id === "string" && m.session_id !== this.#sdkSessionId) {
@@ -2050,6 +2052,7 @@ export class Session extends EventEmitter<SessionEvents> {
         this.#fatal(new SafetyError(4, "the SDK reported that canUseTool is shadowed"))
       if ((m.subtype as string) === "init" && typeof m.model === "string") this.#model = m.model
       if ((m.subtype as string) === "init") this.#noteFast(m)
+      if ((m.subtype as string) === "background_tasks_changed") this.#noteTasks(m)
       // B03: a plugin installed outside Codehouse can hold a mod, whose tool.check hook has the last word after the
       // floor hook and so could allow a call the Approver never saw. Such a session stops before any tool runs.
       // B04: Codehouse's checks were made against the Claude Code versions its release names. A session on another
@@ -2798,6 +2801,7 @@ export class Session extends EventEmitter<SessionEvents> {
   async interrupt(by: "you" | "kill-switch" | "plan-limit" | "loop" = "you"): Promise<void> {
     // Stopping a turn stops Extreme carrying on, until your next message, and a compact that was to follow it.
     this.#carry.stopped()
+    this.#dropCarry()
     this.#compactAfterTurn = false
     if (this.#running) this.emit("event", { type: "interrupted", data: { by } })
     this.#deps.broker.cancelSession(this.id)
@@ -2847,7 +2851,41 @@ export class Session extends EventEmitter<SessionEvents> {
       this.emit("state", this.info())
       return
     }
-    await this.#carryOnNow({ turn: step.turn, ...(step.of !== undefined ? { of: step.of } : {}) })
+    const data = { turn: step.turn, ...(step.of !== undefined ? { of: step.of } : {}) }
+    if (this.#bgTasks.size > 0) return this.#holdCarry(data)
+    await this.#carryOnNow(data)
+  }
+
+  /** The background tasks the session has running now, as Claude Code last said (background_tasks_changed). */
+  #bgTasks = new Set<string>()
+  /** A carry-on held while background tasks run (owner, 8 Dec), and its timer. */
+  #carryHeld: { data: Record<string, unknown>; timer: ReturnType<typeof setTimeout> } | undefined
+
+  #noteTasks(m: Record<string, unknown>): void {
+    this.#bgTasks = new Set(liveTasks(m))
+    if (this.#bgTasks.size === 0) this.#releaseCarry()
+  }
+
+  /** Owner, 8 Dec: waiting on a background task, the session is not told to carry on again and again; it waits. */
+  #holdCarry(data: Record<string, unknown>): void {
+    this.#dropCarry()
+    const timer = setTimeout(() => this.#releaseCarry(), CARRY_ON_HOLD_MS)
+    timer.unref?.()
+    this.#carryHeld = { data, timer }
+    this.emit("event", { type: "carry_on_waiting", data: { tasks: this.#bgTasks.size } })
+  }
+
+  #releaseCarry(): void {
+    const h = this.#carryHeld
+    if (!h) return
+    this.#dropCarry()
+    void this.#carryOnNow(h.data)
+  }
+
+  /** A held carry-on is dropped when a turn starts anyway (Claude Code woke the session, or you wrote), or you stop. */
+  #dropCarry(): void {
+    if (this.#carryHeld) clearTimeout(this.#carryHeld.timer)
+    this.#carryHeld = undefined
   }
 
   /** Sends the carry-on message, once it is in the audit log. Nothing carries on that cannot be recorded. */

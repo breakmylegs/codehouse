@@ -89,6 +89,20 @@ export function noteFor(
   }
 }
 
+/**
+ * Owner, 8 Dec ("when the session is waiting for something to happen otherwise it just keeps repeating"): while the
+ * session has a background task running (a command, a monitor, a subagent), carrying on is held until the tasks end, and
+ * Claude Code wakes the session itself when one finishes. Held no longer than this, so a server left running cannot
+ * stop the run for good.
+ */
+export const CARRY_ON_HOLD_MS = 30 * 60_000
+
+/** The background tasks a `background_tasks_changed` message says are live, leaving out Claude Code's own watchers. */
+export function liveTasks(m: Record<string, unknown>): string[] {
+  const tasks = Array.isArray(m.tasks) ? (m.tasks as { task_id?: unknown; ambient?: unknown }[]) : []
+  return tasks.filter((t) => t && typeof t.task_id === "string" && t.ambient !== true).map((t) => t.task_id as string)
+}
+
 /** Claude ended a reply saying its build queue is empty, in any mode (owner, 3 Nov: tell me when it is). */
 export const saysQueueEmpty = (text: string): boolean => QUEUE_EMPTY.test(text)
 

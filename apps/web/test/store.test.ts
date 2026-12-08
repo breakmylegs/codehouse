@@ -189,6 +189,8 @@ describe("store events", () => {
       "Max approval: carrying on by itself, turn 7.",
     )
     expect(describeEvent("carry_on_end", { why: "stalled" })).toMatch(/did no work/)
+    expect(describeEvent("carry_on_waiting", { tasks: 1 })).toMatch(/waiting for a background task to finish/)
+    expect(describeEvent("carry_on_waiting", { tasks: 2 })).toMatch(/waiting for 2 background tasks/)
   })
 
   it("reads the result after Interrupt as stopped by you, not as an error", () => {
