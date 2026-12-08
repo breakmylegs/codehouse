@@ -15,6 +15,11 @@
   --c-sev: #b91c1c;
   --c-ok: #15803d;
   --c-warn: #a14a07;
+  /* Your messages, and Claude's last message of a run, in the desktop's blues (owner, 8 Dec). */
+  --c-you: #0a6fe0;
+  --c-you-tx: #ffffff;
+  --c-final: #eef5fe;
+  --c-final-line: #0a6fe0;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -31,6 +36,8 @@
     --c-sev: #ff9a8f;
     --c-ok: #5eead4;
     --c-warn: #fbbf24;
+    --c-final: #142339;
+    --c-final-line: #5b9cf0;
   }
 }
 
@@ -261,4 +268,25 @@ mark.diff-word[data-kind="removed"] {
   border-color: var(--c-sev);
   outline: 2px solid var(--c-sev);
   outline-offset: 1px;
+}
+
+/* Your messages in blue with white text, and Claude's last message of each run on a pale blue ground with a blue bar,
+   as on the desktop, so you can find your words and its answer when you scroll back (owner, 8 Dec). */
+.step-you {
+  padding: 8px 12px;
+  border-radius: 18px;
+  background: var(--c-you);
+  color: var(--c-you-tx);
+}
+.step-final {
+  padding: 10px 12px;
+  border-left: 3px solid var(--c-final-line);
+  border-radius: 10px;
+  background: var(--c-final);
+}
+@media (forced-colors: active) {
+  .step-you,
+  .step-final {
+    border: 1px solid CanvasText;
+  }
 }

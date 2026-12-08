@@ -2367,6 +2367,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### S4 The phone shows the same blues (feat/phone-colours)
+
+- Owner, 8 Dec: "Can you add this colour codings to the relay app also that runs on my phone?" On the phone's session page your messages are now blue with white text (rounded, no tail), and Claude's last message of each run sits on the pale blue ground with the blue bar, as on the desktop (S2, S3). The phone's steps carry no result line, so a run ends at your next message, and the latest run once the session is no longer working or waiting.
+- Readable (4.5:1) in the plain and glass looks, light and dark. The logic is in `apps/phone/src/steps.ts`, apart from `core.ts`, which the demo build swaps out.
+- Found, not fixed: the phone's demo build (`vite.demo.config.ts`) fails, because `src/demo/core.ts` lacks `checkHere`, `readLastView`, `deferToDesk` and `pauseProject`. Older than this change; the real build is fine.
+- Tests: `apps/phone/test/steps.test.ts`.
+- The phone gets it once the Relay is updated: pull, `npm run relay:build-phone`, restart the Relay (`docs/relay-local.md`).
+
 ### S3 Claude's last message of each run stands out (feat/final-reply)
 
 - Owner, 7 Dec: "is there anyway to also highlight just your final message of a run/response so i can pick it out quickly from all the working stuff?" Claude's last message of each run now sits on a pale blue ground (dark blue in dark) with a blue bar at its left, matching your blue messages. A run ends at its result line or your next message; its last message is the last thing Claude itself wrote (a subagent's words do not count), so a run still going shows none until it ends.

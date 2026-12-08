@@ -28,6 +28,7 @@ import {
   type PendingItem,
   type Session,
 } from "./core"
+import { finalSteps } from "./steps"
 import { describeActivity, type Activity } from "@gatehouse/shared/activity"
 import type { PhoneActivity, PhoneSessions } from "@gatehouse/shared/phone-protocol"
 import { storage, type DeviceInfo, type KeyMaterial, type Settings } from "./storage"
@@ -1210,6 +1211,7 @@ function SessionView({
   const end = useRef<HTMLDivElement>(null)
   const steps = s.recent ?? []
   const last = steps.at(-1)
+  const finals = finalSteps(steps, s.state === "running" || s.state === "waiting")
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: "end" })
   }, [steps.length, last?.text])
@@ -1233,7 +1235,8 @@ function SessionView({
                 dir="auto"
                 className={clsx(
                   "[overflow-wrap:anywhere] whitespace-pre-wrap",
-                  e.who === "you" && "ml-8 justify-self-end rounded-lg bg-s2 px-3 py-2",
+                  e.who === "you" && "step-you ml-8 justify-self-end",
+                  finals.has(i) && "step-final",
                   e.who === "tool" && "font-code text-[14px] text-mut",
                 )}
               >
