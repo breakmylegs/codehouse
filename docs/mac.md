@@ -1,6 +1,6 @@
 # Codehouse on a Mac
 
-This fork carries the Mac port. Upstream (`breakmylegs/gatehouse`) is built and released for Windows; its `docs/forks.md` says which parts are Windows only. The Mac code lives in files of its own (`*-mac.ts`) wherever it can, and joins upstream's code with small hooks, each marked `Mac fork`, so upstream's features merge in with few conflicts.
+This fork carries the Mac port. Upstream (`breakmylegs/codehouse`, called `breakmylegs/gatehouse` before 8 Dec) is built and released for Windows; its `docs/forks.md` says which parts are Windows only. The Mac code lives in files of its own (`*-mac.ts`) wherever it can, and joins upstream's code with small hooks, each marked `Mac fork`, so upstream's features merge in with few conflicts.
 
 ## The Mac app
 

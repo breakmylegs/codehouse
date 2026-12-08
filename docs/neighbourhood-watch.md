@@ -11,7 +11,7 @@ needs a port opened. The design and its security are in `docs/design/neighbourho
   or Docker Desktop. The first build needs about 2 GB of memory and 4 GB of disk; CNW itself then runs in about 200 MB.
 - An address your devices can reach: an IP address, a name on your home network, or a public name. Each is covered
   below.
-- A clone of this repository on that machine: `git clone https://github.com/breakmylegs/gatehouse`.
+- A clone of this repository on that machine: `git clone https://github.com/breakmylegs/codehouse`.
 
 Everything a machine needs differently goes in `docker/cnw/.env`, which git ignores. Never edit a tracked file to set
 CNW up: the updater checks out signed commits in the clone, and a local edit would be in its way.

@@ -15,7 +15,7 @@ For Windows 10 and 11, and macOS. Powered by Claude.
 - **Answer from anywhere.** Approve on the desktop, on your iPhone with a passkey, through ntfy or Slack, or from any browser through Neighbourhood Watch, your own server that sees every computer's sessions.
 - **Fail closed.** If anything goes wrong while deciding, the request waits for you. It is never allowed by mistake.
 - **Everything on the record.** A hash-chained audit log, git checkpoints before risky steps, and a report of what was decided and what it cost.
-- **Build your own tools.** Make MCP servers with Claude in Codehouse, run them inside the limits you set, and give them to a session with `/mcp`.
+- **Build your own tools.** Make MCP servers with Claude in Codehouse and run them inside the limits you set. Every session can use them, and can start one that is stopped.
 
 ## Download
 
@@ -23,8 +23,8 @@ For Windows 10 and 11, and macOS. Powered by Claude.
 
 For Windows 10 and 11 (64-bit). Download one:
 
-- **[Codehouse-Setup-exe.zip](https://github.com/breakmylegs/gatehouse/releases/latest/download/Codehouse-Setup-exe.zip)**: the installer in a zip. Use this one if your browser will not keep a .exe download.
-- **[Codehouse-Setup.exe](https://github.com/breakmylegs/gatehouse/releases/latest/download/Codehouse-Setup.exe)**: the installer on its own.
+- **[Codehouse-Setup-exe.zip](https://github.com/breakmylegs/codehouse/releases/latest/download/Codehouse-Setup-exe.zip)**: the installer in a zip. Use this one if your browser will not keep a .exe download.
+- **[Codehouse-Setup.exe](https://github.com/breakmylegs/codehouse/releases/latest/download/Codehouse-Setup.exe)**: the installer on its own.
 
 Then:
 
@@ -45,8 +45,8 @@ The Mac app is built from this repository with `npm run package:mac` (it is sign
 If you have this repository and Node, you can skip the installer: this builds what is in your copy and installs it in the same place as the installer, with a Start menu shortcut.
 
 ```
-git clone https://github.com/breakmylegs/gatehouse.git
-cd gatehouse
+git clone https://github.com/breakmylegs/codehouse.git
+cd codehouse
 npm ci
 npm run install:local
 ```
@@ -78,7 +78,7 @@ You need Node 24 and Git. Quit Codehouse from its tray icon before running it ov
 
 Every permission request goes to the **Approver**, which answers in this order:
 
-1. **The floor.** Things that are never allowed, whatever any rule says: reading secrets and credentials, destructive commands, writing outside your folders.
+1. **The floor.** Things that are never allowed, whatever any rule says: reading secrets and credentials, destructive commands, writing outside your folders (except the session's own Claude Code memory folder, which it may read and write).
 2. **Deny rules**, then **decisions you asked it to remember**.
 3. **Allow rules** for what is safe and routine: reading code, running the tests, `git status`.
 4. **You**, for everything else.
@@ -108,6 +108,7 @@ Turn on Max approval for a session and it does not wait on you: questions get th
 
 - It approves every escalation a rule makes, whatever its risk.
 - Floor denies stay denies, failures and a chat's hand-off still wait for you, and every automatic answer is in the audit log.
+- While a session waits for something it started in the background, such as a test run, Max approval waits with it rather than telling it to carry on again and again. It carries on when the task ends, or after 30 minutes at most.
 - Your organisation can turn it off. It is never kept as a new session's mode: you choose it each time.
 
 ### Codehouse Neighbourhood Watch
@@ -128,7 +129,9 @@ A small server you run yourself, with Docker on a mini server at home, that show
 - **Make a server** by name. It starts with a small example tool, so it runs straight away.
 - **Build it in a session**: a code session in its folder, told how Codehouse runs it. Servers that are already running are given to that session, so it can call them while it works.
 - **Start, stop and restart** it, choose whether it **starts with Codehouse**, and set the most **processor and memory** it may use. Windows applies the limits to it and everything it starts.
-- In any code session, type **/mcp** and the start of a name: Tab completes it, and the session can use that server's tools. Each call is checked by your rules like any other server's, and the server never sees your Claude sign-in.
+- **Every session can use every server you built.** A server that is stopped shows no tools until it starts, and a session may start it itself; its tools then appear without a restart. `/mcp` and the start of a name still gives one to a session by hand.
+- Each call is checked by your rules like any other server's, and the server never sees your Claude sign-in.
+- A server that drops is started again by itself. A call made while it comes back waits for it; a call cut off half way is never sent again by itself, since it may already have run. The MCP page shows when each server last dropped.
 
 ### Everything on the record
 
