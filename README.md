@@ -6,7 +6,9 @@ Claude asks permission before it runs a command, edits a file or uses a tool. Co
 
 For Windows 10 and 11, and macOS. Powered by Claude.
 
-![Codehouse with two sessions side by side: one waits for you to allow a git push, the other a package install](docs/images/workspace.png)
+![A session in Codehouse: what Claude did, the git push it is waiting on, its progress and the prompt box](docs/images/workspace-one.png)
+
+![The front door: a roadhouse at night with Chat, Code and Projects](docs/images/home.png)
 
 ## Why Codehouse
 
@@ -64,14 +66,22 @@ You need Node 24 and Git. Quit Codehouse from its tray icon before running it ov
 
 ### Sessions you can watch
 
-![One session: the request it is waiting on, its progress, and the prompt box with the model, effort and mode](docs/images/workspace-one.png)
+![Two sessions side by side in the dark theme: one waits for you to allow a git push, the other a package install](docs/images/workspace.png)
 
 - Your sessions sit in a sidebar, grouped by folder, with those that need you first, and in a strip across the top, most recently active first.
 - **Start a new project from what you want to build.** Choose where new projects go in Settings, then say what you want: Codehouse names a folder from it, makes it a git repository and sends your words as the first prompt. Or start a session on a folder you choose.
 - Pick the model, the effort and the mode under the prompt box: **Manual** (asks before edits and commands), **Plan**, **Accept edits**, **Auto**, or Max approval (below). Codehouse never uses the modes that skip permission checks.
 - Watch up to four sessions side by side, each with its own transcript, plan, files, changes, git, terminal and browser panels, and prompt box. A line under the transcript says what Claude is doing and how long it has taken, and says so if a turn looks stuck.
 - Runs of tool calls fold into one readable line ("Ran 2 commands, read schema.ts") that opens to each call.
+
+![A session at work: a folded line of tool calls, the plan's progress and a line saying it has been running the tests for 17 seconds](docs/images/working.png)
+
+![The sessions page: start a session or a new project, every open session with its state, model and mode, and earlier sessions to resume](docs/images/sessions.png)
+
 - **Ask about code** opens a chat beside a session that reads its work and answers questions without changing anything. If it thinks the code session should do something, it offers the prompt, and you approve it by hand every time.
+
+![Ask about a code session: choose the session, ask your question, and choose a model or compare several](docs/images/chat.png)
+
 - Slash commands for the everyday: `/plan`, `/side` (a side question in Plan mode), `/clone`, `/publish`, `/mcp` and more, and the session's own commands and skills from the **+** menu.
 
 ### An Approver that decides by your rules
@@ -101,6 +111,8 @@ Shell commands are parsed properly (Bash with tree-sitter, PowerShell with its o
 - The **kill switch** denies everything and stops new sessions at once.
 
 ![The dashboard: what needs you now, the oldest request in full and the rest one line each](docs/images/dashboard.png)
+
+![The queue in the dark theme](docs/images/approvals-dark.png)
 
 ### Max approval, for long unattended runs
 
@@ -133,14 +145,35 @@ A small server you run yourself, with Docker on a mini server at home, that show
 - Each call is checked by your rules like any other server's, and the server never sees your Claude sign-in.
 - A server that drops is started again by itself. A call made while it comes back waits for it; a call cut off half way is never sent again by itself, since it may already have run. The MCP page shows when each server last dropped.
 
+### Plugins, read before they are installed
+
+![The Marketplace: plugins with what each holds, one installed, and one Codehouse refuses because it runs permission hooks](docs/images/marketplace.png)
+
+- The **Marketplace** lists the plugins of the marketplaces Claude Code knows, with what each one holds: skills, commands, agents, hooks or servers.
+- Codehouse installs only a plugin it can read first, and never one with permission hooks or servers that run outside the session, since those could get round the Approver. It says why when it refuses.
+- Every install and removal goes into the audit log.
+
 ### Everything on the record
 
-![The sessions page: start a session or a new project, and every session with its state, model and mode](docs/images/sessions.png)
+![The audit log: each decision with its risk, outcome, channel, rule and command, and the chain shown intact](docs/images/audit.png)
 
 - Each decision is written to an audit log in which every record carries the hash of the one before, so an edited or deleted record shows. Check it any time, with Codehouse or with a plain PowerShell script.
 - Checkpoints: Codehouse snapshots your folder in git before risky steps, so you can look back and restore.
-- Insights and usage: what was decided automatically, what waited for you, and what sessions cost.
+- Insights and usage: what was decided automatically, what waited for you, and what sessions cost, by day, project, model and session.
+
+![Usage: the cost, tokens and turns for the last week, a chart of cost by day, and the split by project and by model](docs/images/usage.png)
+
 - **Doctor** checks what Codehouse needs to work safely on this computer, each with what to do, and makes a report you can share that names no email address, token or file path of yours.
+
+![Doctor: each check fine or needing a look, with what to do, and buttons to copy the report or start in safe mode](docs/images/doctor.png)
+
+### Make it yours
+
+![Settings: the theme, the look, the transcript text size, reading spacing and font, and presets for a lighter load](docs/images/settings.png)
+
+- Light, dark or following the system, in the Soft look or the Apple style one.
+- The transcript's text size, width, letter and line spacing, and a reading font, for long sessions and tired eyes.
+- **Lighter load** presets put less in front of you at once: plans shown a step at a time, no movement, fewer panels.
 
 ## Updates
 

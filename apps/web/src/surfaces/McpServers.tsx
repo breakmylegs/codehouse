@@ -76,8 +76,8 @@ export function McpServers() {
           MCP servers
         </h1>
         <p className="m-0 mt-1 text-mut">
-          Servers you build with Claude. Codehouse runs them while it is open, inside the limits you set here, and a code
-          session uses one when you type /mcp and its name. Each call a session makes to one is checked like any other.
+          Servers you build with Claude. Codehouse runs them while it is open, inside the limits you set here, and every
+          session can use them, and start one that is stopped. Each call a session makes to one is checked like any other.
         </p>
       </div>
 

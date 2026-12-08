@@ -16,7 +16,7 @@ import "../phone.css"
 import { watchLook } from "../lib/look"
 import { markPlatform } from "../lib/platform-mac"
 import type { UpdateStatus } from "../lib/update"
-import { startConnection, useStore } from "../store"
+import { startConnection, useStore, type Route } from "../store"
 
 // The look the app has (O51), so the demo screens are what the app shows, the phone check included (O55). On a Mac it
 // is marked as one, as main.tsx marks it, so a picture taken there shows what the app shows there.
@@ -33,15 +33,17 @@ if (askedLook === "soft" || askedLook === "apple") {
 markPlatform()
 watchLook()
 const view = params.get("view") ?? "approvals"
+/** Owner, 8 Dec (more README pictures): any of these pages by its own name, with the sample data. */
+const SCREEN_ROUTES: readonly Route[] = ["home", "audit", "doctor", "marketplace", "board", "memory", "projects", "chat", "prompts", "guide", "devices", "approver"]
 const theme = params.get("theme") === "dark" ? "dark" : "light"
 const now = Date.now()
 const iso = (ms: number) => new Date(now + ms).toISOString()
 
 const UPDATE: UpdateStatus = {
-  current: "2.0.395",
+  current: "2.0.799",
   kind: "release",
   canInstall: true,
-  previous: "1.0.71",
+  previous: "2.0.796",
   settings: { checkEveryMinutes: 30, downloadInBackground: true, skipped: [] },
   where: "https://github.com/breakmylegs/gatehouse/releases",
   tokenSet: false,
@@ -50,15 +52,15 @@ const UPDATE: UpdateStatus = {
   nextCheck: iso(26 * 60_000),
   available: true,
   latest: {
-    version: "2.0.396",
+    version: "2.0.800",
     notes: [
-      "- Build MCP servers with Claude, and give them to a session with /mcp",
-      "- Watch and approve every computer's sessions from Neighbourhood Watch",
-      "- Two Max approval modes, with a risk limit you set",
+      "- Every session can use the MCP servers you built, and start one that is stopped",
+      "- Max approval waits while a session waits for something it started",
+      "- Sessions can keep their Claude Code memory",
     ].join("\n"),
   },
   phase: "ready",
-  ready: "2.0.396",
+  ready: "2.0.800",
 }
 
 const SETTINGS = {
@@ -184,6 +186,59 @@ const USAGE_REPORT = (() => {
   return { from: day(29), to: day(0), splitSince: day(13), days, daysWithoutCells: {} }
 })()
 
+const DOCTOR = {
+  version: "2.0.799",
+  at: new Date().toISOString(),
+  report: "",
+  checks: [
+    { id: "signin", label: "Signed in to Claude", state: "ok", detail: "alex@example.com, Example Ltd, the organisation Settings expects." },
+    { id: "approver", label: "The Approver answers", state: "ok", detail: "It decided a test call in 4 ms." },
+    { id: "audit", label: "The audit log's chain is whole", state: "ok", detail: "18,204 records in 3 files, anchored 3 hours ago." },
+    { id: "pwsh", label: "PowerShell command checker", state: "ok", detail: "PowerShell 7.5 is installed, so commands are parsed by PowerShell itself." },
+    { id: "updates", label: "Updates", state: "ok", detail: "2.0.799 is the newest. Checked 12 minutes ago." },
+    { id: "disk", label: "Free disk space", state: "warn", detail: "4.1 GB free on C:. An update needs about 500 MB.", fix: "Free some space, or move the projects folder in Settings." },
+    { id: "phone", label: "Phone app", state: "ok", detail: "One iPhone paired, last seen 2 minutes ago." },
+  ],
+}
+
+const AUDIT_ROWS = (() => {
+  const rows: Array<[string, string, string, string, string, number, string]> = [
+    ["billing-service", "Bash", "git push origin feature/csv-export", "escalate", "git-push", 55, "desktop"],
+    ["billing-service", "Bash", "npm test", "allow", "build-test", 5, "approver"],
+    ["docs-site", "Bash", "npm install remark-gfm@4.0.1", "escalate", "package-install", 42, "desktop"],
+    ["billing-service", "Edit", "src/invoices/export.ts", "allow", "edit-workspace-source", 12, "approver"],
+    ["docs-site", "Read", "docs/guide.md", "allow", "read-workspace", 0, "approver"],
+    ["billing-service", "Read", ".env", "deny", "secrets-files", 100, "approver"],
+    ["docs-site", "WebFetch", "https://github.github.com/gfm/", "escalate", "network", 60, "phone"],
+    ["billing-service", "Bash", "git status", "allow", "git-read", 0, "approver"],
+  ]
+  return rows.map(([project, tool, what, outcome, ruleId, risk, channel], i) => ({
+    seq: 18_204 - i,
+    ts: new Date(Date.now() - i * 95_000).toISOString(),
+    session: project === "docs-site" ? "s2" : "s1",
+    event: "decision",
+    channel,
+    tool,
+    project,
+    cwd: `C:/dev/${project}`,
+    inputJson: JSON.stringify(tool === "Bash" ? { command: what } : tool === "WebFetch" ? { url: what } : { file_path: what }),
+    verdict: { outcome, ruleId, reason: "", risk, decidedBy: channel === "approver" ? "rules" : `human-${channel}` },
+    latencyMs: channel === "approver" ? 3 : 41_000,
+  }))
+})()
+
+const MARKETPLACE = {
+  marketplaces: ["claude-plugins-official"],
+  plugins: [
+    { id: "pr-review@claude-plugins-official", name: "pr-review", marketplace: "claude-plugins-official", description: "Reviews a pull request: correctness, tests and style, with a summary to post.", version: "1.4.0", category: "Development", contents: { commands: 2, agents: 1, skills: 1, hooks: false, mcpServers: false, lspServers: false, dependencies: 0 }, installed: { version: "1.4.0", enabled: true } },
+    { id: "frontend-design@claude-plugins-official", name: "frontend-design", marketplace: "claude-plugins-official", description: "Builds polished interfaces from a description, with your design system.", version: "2.1.0", category: "Design", contents: { commands: 0, agents: 0, skills: 3, hooks: false, mcpServers: false, lspServers: false, dependencies: 0 } },
+    { id: "sql-helper@claude-plugins-official", name: "sql-helper", marketplace: "claude-plugins-official", description: "Explains and tunes SQL queries against a schema you give it.", version: "0.9.2", category: "Data", contents: { commands: 1, agents: 0, skills: 1, hooks: false, mcpServers: false, lspServers: false, dependencies: 0 } },
+    { id: "auto-format@claude-plugins-official", name: "auto-format", marketplace: "claude-plugins-official", description: "Formats every file Claude changes.", version: "1.0.3", category: "Development", contents: { commands: 0, agents: 0, skills: 0, hooks: true, mcpServers: false, lspServers: false, dependencies: 0 }, refusal: "It runs permission hooks, which could let a call past the Approver, so Codehouse does not install it." },
+  ],
+}
+
+let levelTries = 0
+
 // The stand-in for the Host's admin API.
 const realFetch = window.fetch.bind(window)
 window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -224,7 +279,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     return json({
       servers: [
         { name: "jira-lookup", autostart: true, cpu: 20, memoryMb: 512, entry: "server.cjs", state: "running", limited: true, tools: [{ name: "find_issue" }, { name: "my_open_issues" }, { name: "sprint_summary" }] },
-        { name: "release-notes", autostart: false, cpu: 10, memoryMb: 256, entry: "server.cjs", state: "running", limited: true, tools: [{ name: "draft_notes" }] },
+        { name: "release-notes", autostart: false, cpu: 10, memoryMb: 256, entry: "server.cjs", state: "running", limited: true, tools: [{ name: "draft_notes" }], lastDroppedAt: new Date(Date.now() - 40 * 60_000).toISOString(), drops: 2 },
         { name: "weather-lookup", autostart: false, cpu: 20, memoryMb: 512, entry: "server.cjs", state: "stopped", limited: true, tools: [] },
       ],
     })
@@ -237,6 +292,28 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       reason: "Installs packages from the network.",
       risk: 70,
     })
+  // Owner, 8 Dec (more README pictures): the pages that read these drew nothing on an empty answer.
+  // The three levels' examples, asked in the order Careful, Balanced, Hands-off: each lets a few more through.
+  if (p === "/api/library/try") {
+    const asks = (JSON.parse(String(init?.body ?? "{}")) as { asks?: unknown[] }).asks ?? []
+    const allowed = [3, 6, 8][levelTries++ % 3]!
+    return json({ verdicts: asks.map((_, i) => ({ outcome: i < allowed ? "allow" : "escalate", ruleId: "demo", reason: "", risk: 0 })) })
+  }
+  if (p === "/api/policy/remember/usage") return json({ rules: [] })
+  if (p === "/api/wsl/distros") return json({ distros: [] })
+  if (p === "/api/usage/drivers")
+    return json({
+      tools: { Read: 412, Edit: 187, Bash: 164, Grep: 96, Write: 41, Glob: 38, WebFetch: 9 },
+      subagents: { "general-purpose": 6, Explore: 4 },
+      skills: { "frontend-design": 3, simplify: 2 },
+      bySession: {},
+    })
+  if (p === "/api/doctor") return json(DOCTOR)
+  if (p === "/api/audit/verify") return json({ ok: true, files: 3, records: 18_204, problems: [], moreProblems: 0, anchors: 2 })
+  if (p === "/api/audit/anchors") return json({ anchors: [{ seq: 18_150, ts: new Date(Date.now() - 3 * 3_600_000).toISOString(), strength: "signed", fingerprint: "9f3c 41a2 77de 0b19" }] })
+  if (p === "/api/audit") return json({ records: AUDIT_ROWS })
+  if (p === "/api/marketplace") return json(MARKETPLACE)
+  if (p === "/api/chat/conversations") return json({ conversations: [] })
   if (p.startsWith("/api/")) return json({})
   return realFetch(input, init)
 }
@@ -684,7 +761,8 @@ else if (view === "perf") {
           : [...t.items, { id: `live${t.items.length}`, kind: "text" as const, at: Date.now(), text }]
       return { transcripts: { ...st.transcripts, s1: { ...t, items } } }
     })
-} else useStore.setState({ route: "approvals", selectedRequest: "r1" })
+} else if (SCREEN_ROUTES.includes(view as Route)) useStore.setState({ route: view as Route })
+else useStore.setState({ route: "approvals", selectedRequest: "r1" })
 for (const r of ["r1", "r2", "r3"]) useStore.getState().markSeen?.(r)
 
 createRoot(document.getElementById("root") as HTMLElement).render(

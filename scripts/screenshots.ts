@@ -17,16 +17,25 @@ const edge = ["ProgramFiles(x86)", "ProgramFiles"]
   .find((p) => fs.existsSync(p))
 if (!edge) throw new Error("Microsoft Edge was not found.")
 
+// The chat pages last: the sidebar keeps the mode of the page before it.
 const SHOTS = [
-  { file: "workspace-one.png", view: "workspace-one", theme: "dark" },
+  { file: "workspace-one.png", view: "workspace-one", theme: "light" },
   { file: "workspace.png", view: "workspace", theme: "dark" },
+  { file: "working.png", view: "working", theme: "light" },
+  { file: "home.png", view: "home", theme: "light" },
   { file: "approvals.png", view: "approvals", theme: "light" },
   { file: "approvals-dark.png", view: "approvals", theme: "dark" },
+  { file: "dashboard.png", view: "dashboard", theme: "light" },
+  { file: "sessions.png", view: "sessions", theme: "light" },
   { file: "policy.png", view: "policy", theme: "light" },
-  { file: "sessions.png", view: "sessions", theme: "dark" },
-  { file: "dashboard.png", view: "dashboard", theme: "dark" },
-  { file: "mcp.png", view: "mcp", theme: "dark" },
+  { file: "usage.png", view: "usage", theme: "light" },
+  { file: "audit.png", view: "audit", theme: "light" },
+  { file: "doctor.png", view: "doctor", theme: "light" },
+  { file: "mcp.png", view: "mcp", theme: "light" },
+  { file: "marketplace.png", view: "marketplace", theme: "light" },
+  { file: "settings.png", view: "settings", theme: "light" },
   { file: "update.png", view: "update", theme: "light" },
+  { file: "chat.png", view: "chat", theme: "light" },
 ]
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -124,7 +133,16 @@ try {
       }
     }
     if (!ready) throw new Error(`${s.view} did not finish loading`)
-    // Let the pictures and the fonts settle, and any opening animation finish.
+    // A page loaded on its own (the workspace, say) first says Loading...: wait until it is drawn and the fonts are in.
+    for (let i = 0; i < 80; i++) {
+      const r = await send<{ result: { value?: boolean } }>("Runtime.evaluate", {
+        expression: "!/Loading\\.\\.\\.|Loading…|Working it out|Reading the/.test(document.body.innerText) && document.fonts.status === 'loaded'",
+        returnByValue: true,
+      })
+      if (r.result.value) break
+      await sleep(250)
+    }
+    // Let the pictures settle, and any opening animation finish.
     await sleep(900)
     const shot = await send<{ data: string }>("Page.captureScreenshot", { format: "png" })
     fs.writeFileSync(path.join(out, s.file), Buffer.from(shot.data, "base64"))
