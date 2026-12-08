@@ -20,6 +20,9 @@ export interface BuiltServerView {
   toolsAcceptedAt?: string
   /** Owner, 4 Dec: it stopped by itself and starts again at this time. */
   retryAt?: string
+  /** Owner, 8 Dec: when it last stopped by itself while running, and how many times since Codehouse started. */
+  lastDroppedAt?: string
+  drops?: number
 }
 
 export const listServers = () => api<{ servers: BuiltServerView[] }>("GET", "/api/mcp-servers")

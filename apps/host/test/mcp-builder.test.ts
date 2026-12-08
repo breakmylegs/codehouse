@@ -133,7 +133,7 @@ server.connect(new StdioServerTransport())
   // Owner, 7 Dec: "Sessions should be able to use any running MCP server that is built in Codehouse. And if the MCP
   // isn't running the session is allowed to start it and then use it".
   it("tells a session holding a stopped server when it starts, so its tools appear", async () => {
-    const store = new BuiltServers(path.join(dir, "d7"))
+    const store = new BuiltServers(path.join(dir, "d20"))
     await store.create("lamp")
     const runner = new McpRunner({ store, log: () => undefined, onChange: (st) => void (st.state !== "starting" && toolsChanged(st.name)) })
     runners.push(runner)
@@ -192,7 +192,7 @@ server.connect(new StdioServerTransport())
   // Owner, 7 Dec: ha, at 1.5 minutes to start, failed each time with "MCP error -32001: Request timed out", the MCP
   // client's own 60 s limit. The client is now given the server's time too.
   it("gives the MCP client the server's own time to start, not its 60 s", async () => {
-    const store = new BuiltServers(path.join(dir, "d8"))
+    const store = new BuiltServers(path.join(dir, "d21"))
     await store.create("patient")
     await store.update("patient", { startSec: 90 })
     const runner = new McpRunner({ store, log: () => undefined })
@@ -311,6 +311,30 @@ server.connect(new StdioServerTransport())
     await new Promise((r) => setTimeout(r, 1000))
     expect(runner.status("hangs")).not.toHaveProperty("retryAt")
     expect(runner.status("hangs").state).not.toBe("running")
+  }, 60_000)
+
+  // Owner, 8 Dec (Home Services: ha "drops often in the middle of a task"): each drop is kept and shown, and a call that
+  // comes while it is starting again waits for it rather than failing at once.
+  it("keeps when a server last dropped, and a call waits for it to come back", async () => {
+    const store = new BuiltServers(path.join(dir, "d22"))
+    await store.create("drops")
+    const file = path.join(store.folder("drops"), "server.cjs")
+    // It stops by itself two seconds after it starts, each time.
+    fs.writeFileSync(file, fs.readFileSync(file, "utf8") + "\nsetTimeout(() => process.exit(1), 2000)\n")
+    const runner = new McpRunner({ store, log: () => undefined, retryDelaysMs: [500] })
+    runners.push(runner)
+    expect((await runner.start("drops")).state).toBe("running")
+    expect(runner.status("drops")).not.toHaveProperty("lastDroppedAt")
+    const session = await sessionSide(runner, "drops")
+    await vi.waitFor(() => expect(runner.status("drops")).toMatchObject({ state: "failed", drops: 1, lastDroppedAt: expect.any(String) }), { timeout: 15_000 })
+    // Called while it is down: the call waits for the restart and goes through.
+    const r = await session.callTool({ name: "hello", arguments: { name: "Ana" } })
+    expect(r.content).toEqual([{ type: "text", text: "Hello, Ana." }])
+    await runner.stop("drops")
+    // Stopped by you: a call does not wait, and says it is not running.
+    const after = await session.callTool({ name: "hello", arguments: { name: "Ana" } })
+    expect(after).toMatchObject({ isError: true, content: [{ text: expect.stringMatching(/not running/) }] })
+    await session.close()
   }, 60_000)
 
   // Owner, 4 Dec: "Where the app has crashed and restarts the MCP servers should start."

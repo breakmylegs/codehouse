@@ -159,6 +159,13 @@ function ServerRow({
           It stopped by itself. Codehouse starts it again at {new Date(s.retryAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}.
         </p>
       ) : null}
+      {/* Owner, 8 Dec: when it last dropped while running, so a server that keeps dropping shows it. */}
+      {s.lastDroppedAt ? (
+        <p className="m-0 text-sm text-mut">
+          Last dropped at {new Date(s.lastDroppedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+          {s.drops && s.drops > 1 ? `, ${s.drops} times since Codehouse started` : ""}.
+        </p>
+      ) : null}
       {running && s.toolsAcceptedAt && !s.changed ? (
         <p className="m-0 text-sm text-mut">
           Its tools changed at {new Date(s.toolsAcceptedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} and were accepted. The change is

@@ -933,7 +933,7 @@ export function createHost(opts: HostOptions = {}): Host {
                   if (all.length === 0) return { text: "No MCP servers are built in Codehouse yet." }
                   return {
                     text: all
-                      .map((st) => `${st.name}: ${st.state}${st.state === "running" ? `, tools ${st.tools.map((t) => `mcp__built-${st.name}__${t.name}`).join(", ") || "none"}${st.changed ? " (held: its tools changed and could not be recorded)" : ""}` : ""}`)
+                      .map((st) => `${st.name}: ${st.state}${st.lastDroppedAt ? `, last dropped ${st.lastDroppedAt} (${st.drops ?? 1} since Codehouse started)` : ", no drops since Codehouse started"}${st.state === "running" ? `, tools ${st.tools.map((t) => `mcp__built-${st.name}__${t.name}`).join(", ") || "none"}${st.changed ? " (held: its tools changed and could not be recorded)" : ""}` : ""}`)
                       .join("\n"),
                   }
                 },

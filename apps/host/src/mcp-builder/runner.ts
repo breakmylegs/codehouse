@@ -33,6 +33,13 @@ export interface RunStatus {
   toolsAcceptedAt?: string
   /** Owner, 4 Dec: it stopped by itself and starts again at this time. */
   retryAt?: string
+  /**
+   * Owner, 8 Dec (Home Services: ha "drops often in the middle of a task"): when it last stopped by itself while
+   * running, how many times since Codehouse started, and what it said as it went.
+   */
+  lastDroppedAt?: string
+  drops?: number
+  lastDropError?: string
 }
 
 /** Owner, 4 Dec: how long to wait before starting a server again that stopped by itself: 2 s, then longer, to a minute. */
@@ -121,6 +128,7 @@ export class McpRunner {
   readonly #retry = new Map<string, { timer: ReturnType<typeof setTimeout>; at: string }>()
   readonly #attempts = new Map<string, number>()
   readonly #accepted = new Map<string, string>()
+  readonly #drops = new Map<string, { at: string; count: number; error: string }>()
   #closing = false
 
   constructor(d: RunnerDeps) {
@@ -140,6 +148,7 @@ export class McpRunner {
       ...(r?.held ? { changed: true as const } : {}),
       ...(this.#accepted.has(name) ? { toolsAcceptedAt: this.#accepted.get(name)! } : {}),
       ...(this.#retry.has(name) ? { retryAt: this.#retry.get(name)!.at } : {}),
+      ...(this.#drops.has(name) ? { lastDroppedAt: this.#drops.get(name)!.at, drops: this.#drops.get(name)!.count, lastDropError: this.#drops.get(name)!.error } : {}),
     }
   }
 
@@ -151,6 +160,19 @@ export class McpRunner {
   client(name: string): { client: Client; tools: Tool[]; held: boolean } | undefined {
     const r = this.#running.get(name)
     return r ? { client: r.client, tools: r.tools, held: r.held } : undefined
+  }
+
+  /**
+   * Owner, 8 Dec: a call that comes while a server you want running is starting again waits for it, up to `ms`,
+   * instead of failing at once. False when it is not wanted (you stopped it) or did not come back in time.
+   */
+  async waitForRunning(name: string, ms: number, everyMs = 250): Promise<boolean> {
+    const until = Date.now() + ms
+    for (;;) {
+      if (this.#running.has(name)) return true
+      if (!this.#wanted.has(name) || this.#closing || Date.now() >= until) return false
+      await new Promise((r) => setTimeout(r, everyMs))
+    }
   }
 
   /** E-004: you trust the tools it has now, so its calls go through again. False when it is not running. */
@@ -245,7 +267,11 @@ export class McpRunner {
         this.#running.delete(name)
         // Ran long enough to count as a good start: the next wait is the shortest again.
         if (Date.now() - Date.parse(r.startedAt) >= STEADY_MS) this.#attempts.delete(name)
-        this.#set(name, "failed", lastErr.trim().split("\n").slice(-3).join("\n") || "It stopped.")
+        const why = lastErr.trim().split("\n").slice(-3).join("\n") || "It stopped."
+        // Owner, 8 Dec: each drop is kept, so you and a session can see when it last went and how often.
+        this.#drops.set(name, { at: new Date().toISOString(), count: (this.#drops.get(name)?.count ?? 0) + 1, error: why })
+        this.#d.log(`mcp builder: ${name} dropped while running (${this.#drops.get(name)!.count} since Codehouse started)`)
+        this.#set(name, "failed", why)
         this.#again(name)
       }
       this.#set(name, "running")
