@@ -3317,6 +3317,9 @@ export class Session extends EventEmitter<SessionEvents> {
     if (!recorded) throw new Error("It could not be recorded, so fast mode was not changed.")
     await this.#q?.applyFlagSettings({ fastMode: on })
     this.#fast = on
+    // Owner, 8 Dec ("it says I need SDK opt in"): a session that starts with fast mode off is told it needs the SDK's
+    // opt-in, which is the fastMode flag setting just given. That reason is stale now, until Claude Code next says.
+    if (on && this.#fastUnavailable === "sdk_opt_in_required") this.#fastUnavailable = undefined
     this.emit("state", this.info())
   }
 

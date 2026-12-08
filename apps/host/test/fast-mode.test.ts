@@ -52,4 +52,21 @@ describe("fast mode", () => {
       expect(again.info()).toMatchObject({ fastState: "off", fastUnavailable: "extra_usage_disabled" }),
     )
   })
+
+  // Owner, 8 Dec: switching fast mode on is the SDK's opt-in, so "sdk opt in required" no longer shows once it is on;
+  // any other reason stays until Claude Code says otherwise.
+  it("drops the SDK opt-in reason once you switch it on, and keeps any other", async () => {
+    const session = await s.manager.start({ cwd: s.repo })
+    const init = (reason: string) =>
+      s.sdk.queries.at(-1)?.emit({ type: "system", subtype: "init", claude_code_version: CLAUDE_CODE_RANGE.from, fast_mode_state: "off", fast_mode_disabled_reason: reason })
+    init("sdk_opt_in_required")
+    await vi.waitFor(() => expect(session.info().fastUnavailable).toBe("sdk_opt_in_required"))
+    await session.setFast(true)
+    expect(session.info().fastUnavailable).toBeUndefined()
+    await session.setFast(false)
+    init("extra_usage_disabled")
+    await vi.waitFor(() => expect(session.info().fastUnavailable).toBe("extra_usage_disabled"))
+    await session.setFast(true)
+    expect(session.info().fastUnavailable).toBe("extra_usage_disabled")
+  })
 })
