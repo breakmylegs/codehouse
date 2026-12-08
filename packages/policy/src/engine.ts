@@ -4,7 +4,7 @@ import { nugetSignatureFindings } from "./nuget-signature.js"
 import path from "node:path"
 import type { Outcome, Verdict } from "@gatehouse/shared"
 import { counterfactual, type Explanation, type TraceStep } from "./explain.js"
-import { analyse, BUILTIN_KNOWN_TOOLS, type Features } from "./analyse.js"
+import { analyse, BUILTIN_KNOWN_TOOLS, FILE_TOOLS, type Features } from "./analyse.js"
 import { current, floorForCall } from "./floor.js"
 import { DEFAULT_LICENCES, licenceFindings } from "./licences.js"
 import { admit, dependencyKey, fromCommand, fromManifestEdit, knownDependencies, type AddedDependency, type DependencyFinding } from "./dependencies.js"
@@ -360,9 +360,12 @@ export class PolicyEngine {
       sessionKind: ctx.sessionKind ?? "code",
       projectName,
       ...(call.toolName === "WebFetch" && typeof input.url === "string" ? { url: input.url } : {}),
-      rootKeys: ctx.extraRoots?.length
-        ? [...policy.workspaceRootKeys, ...ctx.extraRoots.filter((r) => typeof r === "string" && r.trim()).map((r) => toKey(resolvePath(r, ctx.cwd).key))]
-        : policy.workspaceRootKeys,
+      rootKeys: [
+        ...(ctx.extraRoots?.length
+          ? [...policy.workspaceRootKeys, ...ctx.extraRoots.filter((r) => typeof r === "string" && r.trim()).map((r) => toKey(resolvePath(r, ctx.cwd).key))]
+          : policy.workspaceRootKeys),
+        ...(FILE_TOOLS.has(call.toolName) ? memoryRootKeys(ctx) : []),
+      ],
       cwdKey: realKey(ctx.cwd),
       now: ctx.now ?? Date.now(),
     }
@@ -666,6 +669,30 @@ interface MatchEnv {
   /** C-013: the folder the call is made in (a real-path key), and the moment it is decided. */
   cwdKey: string
   now: number
+}
+
+/**
+ * Owner, 8 Dec: the session's own memory folders, as keys, for the file tools. Each must end <slug>/memory under a
+ * folder called projects, and neither its memory folder nor its slug folder may be a link (a junction or symlink there
+ * could point anywhere): it counts only when each resolves to itself under its real parent. Paths inside it are then
+ * resolved as every path is (8.3 names, "..", links, case), so a link inside the folder that points out stays outside.
+ */
+export function memoryRootKeys(ctx: Pick<EvalContext, "memoryDirs" | "cwd">): string[] {
+  const out: string[] = []
+  for (const d of ctx.memoryDirs ?? []) {
+    if (typeof d !== "string" || !path.isAbsolute(d)) continue
+    const slugDir = path.dirname(d)
+    const projects = path.dirname(slugDir)
+    if (path.basename(d).toLowerCase() !== "memory" || path.basename(projects).toLowerCase() !== "projects") continue
+    const real = (p: string) => resolvePath(p, ctx.cwd).key
+    const realProjects = real(projects)
+    const realSlug = real(slugDir)
+    const realMemory = real(d)
+    if (realSlug !== `${realProjects}/${path.basename(slugDir).toLowerCase()}`) continue
+    if (realMemory !== `${realSlug}/memory`) continue
+    out.push(realMemory)
+  }
+  return out
 }
 
 /**

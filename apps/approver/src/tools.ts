@@ -46,6 +46,8 @@ export const EvaluateContext = z.object({
   projectRoot: z.string().min(1).max(4096).optional(),
   /** /add-dir: the folders you added to this session on the desktop. */
   extraRoots: z.array(z.string().min(1).max(4096)).max(5).optional(),
+  /** Owner, 8 Dec: the session's own Claude Code memory folders, inside for the file tools only. */
+  memoryDirs: z.array(z.string().min(1).max(4096)).max(2).optional(),
   sessionId: z.string().min(1).max(200),
   toolUseId: z.string().max(200).optional(),
   /** `options.mcpServer.source` from the SDK, for mcp__ tools. */
@@ -88,6 +90,7 @@ export async function evaluateAndAudit(
         cwd: ctx.cwd,
         ...(ctx.projectRoot !== undefined ? { projectRoot: ctx.projectRoot } : {}),
         ...(ctx.extraRoots?.length ? { extraRoots: ctx.extraRoots } : {}),
+        ...(ctx.memoryDirs?.length ? { memoryDirs: ctx.memoryDirs } : {}),
         // ADR 0086: for a secret exception that ends with the session using it.
         sessionId: ctx.sessionId,
         ...(ctx.mcpSource !== undefined ? { mcpSource: ctx.mcpSource } : {}),

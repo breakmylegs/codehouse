@@ -28,6 +28,8 @@ export interface EvaluateCtx {
   projectRoot?: string
   /** /add-dir: the folders you added to this session, inside for its calls. */
   extraRoots?: string[]
+  /** Owner, 8 Dec: the session's own Claude Code memory folders, inside for the file tools only. */
+  memoryDirs?: string[]
   toolUseId?: string
   /** `options.mcpServer.source` from the SDK for mcp__ tools. */
   mcpSource?: string

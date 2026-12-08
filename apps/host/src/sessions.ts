@@ -1,4 +1,5 @@
 import { breakerFindings } from "./adversary.js"
+import { ensureMemoryDirs, memoryDirsFor } from "./memory-dir.js"
 import { lockdownHint } from "./lockdown.js"
 import { outputText } from "./iac-plans.js"
 import { lockReason } from "./locks.js"
@@ -1215,6 +1216,8 @@ export class Session extends EventEmitter<SessionEvents> {
   #effort: Effort | undefined
   #fast = false
   readonly #extraDirs: string[]
+  /** Owner, 8 Dec: this session's own Claude Code memory folders, worked out once (memory-dir.ts). */
+  #memoryDirs: string[] | undefined
   /** /loop: a prompt you set to repeat in this session, how often and how many times. */
   #repeat: { prompt: string; everyMs: number; max: number; done: number; nextAt: number; timer?: NodeJS.Timeout } | undefined
   #fastState: "off" | "cooldown" | "on" | undefined
@@ -1537,6 +1540,8 @@ export class Session extends EventEmitter<SessionEvents> {
       cwd: this.cwd,
       // /add-dir: the folders you added, inside for this session's calls.
       extraRoots: () => this.#extraDirs,
+      // Owner, 8 Dec: its own memory folder, inside for the file tools only.
+      memoryDirs: () => this.#ownMemoryDirs(),
       // O67: an Ask about code chat reads its code session's folder on purpose: those are its own files too.
       ...(this.#opts.kind === "chat" && this.#opts.about?.cwd ? { ownFolders: [this.#opts.about.cwd] } : {}),
       sessionKind: this.#opts.kind === "chat" ? "chat" : "code",
@@ -1689,6 +1694,7 @@ export class Session extends EventEmitter<SessionEvents> {
     // One permission path for tool calls and for a server's request to open a page (B06).
     const canUseDeps: CanUseDeps = {
       extraRoots: () => this.#extraDirs,
+      memoryDirs: () => this.#ownMemoryDirs(),
       ...(d.secretExceptions ? { secretExceptions: d.secretExceptions } : {}),
       // D-005: while a task writes a test for a surviving mutant, edits outside test files ask.
       mutantTask: () => this.#mutantTask,
@@ -2702,6 +2708,19 @@ export class Session extends EventEmitter<SessionEvents> {
 
   /** The built servers this session was last given. One built since is new to it, so it is given its servers again. */
   #builtGiven = new Set<string>()
+
+  /**
+   * Owner, 8 Dec: the session's own Claude Code memory folders, under its account's Claude folder, made on first use so
+   * the first write works. A model on this computer runs no Claude Code, so it has none.
+   */
+  #ownMemoryDirs(): string[] {
+    if (this.#memoryDirs) return this.#memoryDirs
+    if (this.#opts.localModel !== undefined) return (this.#memoryDirs = [])
+    const configDir = this.#deps.accounts?.env(this.#account).CLAUDE_CONFIG_DIR ?? process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude")
+    this.#memoryDirs = memoryDirsFor(this.cwd, configDir)
+    ensureMemoryDirs(this.#memoryDirs)
+    return this.#memoryDirs
+  }
 
   /** O39: the built servers this session uses, by the names you know them by: every one built (owner, 7 Dec), and any given by name. */
   builtServers(): string[] {

@@ -52,6 +52,8 @@ export interface CanUseDeps {
   projectRoot?: string
   /** /add-dir: the folders you added to this session, inside for its calls (the floor is the same in them). */
   extraRoots?: () => string[]
+  /** Owner, 8 Dec: the session's own Claude Code memory folders, inside for the file tools only. */
+  memoryDirs?: () => string[]
   /** A chat or a coding session, for rules scoped to one (CH-03, ADR 0012). */
   sessionKind?: "code" | "chat"
   project: string
@@ -268,7 +270,7 @@ export function createCanUseTool(deps: CanUseDeps): CanUseTool {
             sessionId: deps.sessionId,
             toolUseId: toolUseID,
             ...(deps.projectRoot !== undefined ? { projectRoot: deps.projectRoot } : {}),
-            ...(deps.extraRoots?.().length ? { extraRoots: deps.extraRoots() } : {}),
+            ...(deps.extraRoots?.().length ? { extraRoots: deps.extraRoots() } : {}), ...(deps.memoryDirs?.().length ? { memoryDirs: deps.memoryDirs() } : {}),
             ...(deps.sessionKind ? { sessionKind: deps.sessionKind } : {}),
             ...(options.mcpServer?.source !== undefined
               ? { mcpSource: options.mcpServer.source }
@@ -935,7 +937,7 @@ export async function recheckEdited(
   const ctx = {
     cwd: deps.cwd,
     ...(deps.projectRoot !== undefined ? { projectRoot: deps.projectRoot } : {}),
-    ...(deps.extraRoots?.().length ? { extraRoots: deps.extraRoots() } : {}),
+    ...(deps.extraRoots?.().length ? { extraRoots: deps.extraRoots() } : {}), ...(deps.memoryDirs?.().length ? { memoryDirs: deps.memoryDirs() } : {}),
     ...(deps.sessionKind ? { sessionKind: deps.sessionKind } : {}),
   }
   // ADR 0086: the floor with secret exceptions: an edited call they still cover goes on to your decision; a deny blocks it.
@@ -957,7 +959,7 @@ export async function recheckEdited(
       sessionId: deps.sessionId,
       toolUseId: options.toolUseID,
       ...(deps.projectRoot !== undefined ? { projectRoot: deps.projectRoot } : {}),
-      ...(deps.extraRoots?.().length ? { extraRoots: deps.extraRoots() } : {}),
+      ...(deps.extraRoots?.().length ? { extraRoots: deps.extraRoots() } : {}), ...(deps.memoryDirs?.().length ? { memoryDirs: deps.memoryDirs() } : {}),
       ...(deps.sessionKind ? { sessionKind: deps.sessionKind } : {}),
       ...(options.mcpServer?.source !== undefined ? { mcpSource: options.mcpServer.source } : {}),
     },
@@ -993,7 +995,7 @@ async function rememberRule(
     const ctx = {
       cwd: deps.cwd,
       ...(deps.projectRoot !== undefined ? { projectRoot: deps.projectRoot } : {}),
-      ...(deps.extraRoots?.().length ? { extraRoots: deps.extraRoots() } : {}),
+      ...(deps.extraRoots?.().length ? { extraRoots: deps.extraRoots() } : {}), ...(deps.memoryDirs?.().length ? { memoryDirs: deps.memoryDirs() } : {}),
       ...(deps.sessionKind ? { sessionKind: deps.sessionKind } : {}),
     }
     const check = await checkRemember(

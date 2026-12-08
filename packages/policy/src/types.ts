@@ -199,6 +199,11 @@ export interface EvalContext {
    * the floor is the same in them.
    */
   extraRoots?: string[]
+  /**
+   * Owner, 8 Dec: the session's own Claude Code memory folders (<config>/projects/<slug>/memory), worked out by the
+   * Host. Inside for the file tools only, and only when the folder is not itself a link to somewhere else.
+   */
+  memoryDirs?: string[]
   /** The moment the call is decided at, for grant expiry (C-013). Absent: now. */
   now?: number
   /** Owner, 6 Dec (ADR 0086): the session deciding, for a secret exception that ends with the session using it. */
