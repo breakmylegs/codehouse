@@ -617,6 +617,8 @@ export type ClientMessage = z.infer<typeof ClientMessage>
 export const SessionInfo = z.object({
   /** E-048: you asked to be told once when its turn next ends. */
   watched: z.boolean().optional(),
+  /** ADR 0088: how many sessions it is linked to, and the messages on those links you have not seen. */
+  linked: z.object({ links: z.number(), unread: z.number() }).optional(),
   id: z.string(),
   cwd: z.string(),
   project: z.string(),

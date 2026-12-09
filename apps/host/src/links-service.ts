@@ -37,6 +37,7 @@ export interface LinkSession {
   linkConsent(name: string): boolean
   useLinkConsent(): void
   emit(event: "event", e: { type: string; data: Record<string, unknown> }): boolean
+  emit(event: "state", info: unknown): boolean
 }
 
 export interface LinkServiceDeps {
@@ -281,6 +282,8 @@ export class LinkService {
     const how = s.receiveLinked(note)
     this.#d.store.markDelivered(pending.map((m) => m.seq))
     s.emit("event", { type: "linked_message", data: { link: link.id, from: fromName, refs: pending.map((m) => m.ref), kinds: pending.map((m) => m.kind), held: how === "held" } })
+    // The Linked badge's unread count changed on both ends.
+    for (const x of this.#d.sessions()) if (endpointKey(endpointOf(x)) === endpointKey(link.a) || endpointKey(endpointOf(x)) === endpointKey(link.b)) x.emit("state", x.info())
     return how
   }
 
@@ -303,6 +306,14 @@ export class LinkService {
   /** Records a change you made (the routes). */
   record(e: { session: string; event: string; ruleId: string; reason: string; input: Record<string, unknown> }): Promise<boolean> {
     return this.#d.record(e)
+  }
+
+  /** The Linked badge: how many links, and the messages on them you have not seen. Cheap: read on every info(). */
+  summary(sessionId: string): { links: number; unread: number } | undefined {
+    const s = this.#session(sessionId)
+    if (!s) return undefined
+    const mine = this.#d.store.forEndpoint(endpointOf(s))
+    return { links: mine.length, unread: mine.reduce((n, m) => n + this.#d.store.unread(m.link.id), 0) }
   }
 
   /** For the screen: a session's links, each with its unread count and thread. */

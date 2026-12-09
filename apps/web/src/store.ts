@@ -13,6 +13,7 @@ import type {
   SessionInfo,
 } from "@gatehouse/shared/ws-protocol"
 import { toast } from "sonner"
+import { api } from "./lib/api"
 import { useMemo } from "react"
 import { create } from "zustand"
 import { tellShell } from "./lib/shell"
@@ -622,6 +623,14 @@ export const useStore = create<State>((set, get) => ({
           queueEmpty(e.sessionId, get())
           return
         }
+        // ADR 0088: a session made a link (your yes, or the standing setting) or you said Link: told at once, with Unlink.
+        if (e.event === "link_created" && e.data.origin !== "you" && typeof e.data.link === "string") {
+          const linkId = e.data.link
+          const name = get().sessions[e.sessionId]
+          toast(`${name ? (name.title ?? name.project) : "A session"} is now linked to ${String(e.data.other ?? "another session")}: ${String(e.data.purpose || "no purpose given")}`, {
+            action: { label: "Unlink", onClick: () => void api("DELETE", `/api/links/${encodeURIComponent(linkId)}?session=${encodeURIComponent(e.sessionId)}`) },
+          })
+        }
         if (e.event === "decision") {
           const d = decisionOf(e.data)
           if (d) get().addDecisions([d])
@@ -940,6 +949,15 @@ export function describeEvent(event: string, data: Record<string, unknown>): str
       return data.restart === true
         ? "Codehouse restarted while this session was working, so it carries on where it was."
         : `Max approval: carrying on by itself, turn ${String(data.turn)}${typeof data.of === "number" ? ` of ${data.of}` : ""}.`
+    // ADR 0088: linked sessions.
+    case "link_created":
+      return `Linked to ${str(data.other) ?? "another session"}${str(data.purpose) ? `: ${str(data.purpose)}` : ""}${data.origin === "consent" ? " (you said yes)" : data.origin === "standing" ? " (sessions may link themselves)" : data.origin === "suggestion" ? " (you said Link)" : ""}.`
+    case "linked_message": {
+      const refs = Array.isArray(data.refs) ? data.refs.filter((x): x is string => typeof x === "string") : []
+      return `From linked session ${str(data.from) ?? ""}: ${refs.join(", ")}${data.held ? ", held until this turn ended" : ""}.`
+    }
+    case "link_waiting":
+      return `${str(data.other) ?? "The linked session"} is closed: ${String(data.count ?? 1)} message(s) wait on the link until it opens.`
     case "carry_on_waiting":
       // Owner, 8 Dec: a session waiting on a background task is not told to carry on again and again.
       return `Max approval: waiting for ${Number(data.tasks) === 1 ? "a background task" : `${String(data.tasks)} background tasks`} to finish before carrying on (at most 30 minutes).`

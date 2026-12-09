@@ -62,11 +62,13 @@ beforeAll(async () => {
 }, 60_000)
 afterAll(() => s.stop())
 
-/** Each session's own turn, by its id: what it does with the text it is sent. */
+/** Each session's own turn, by its folder (one open session each): what it does with the text it is sent. */
 const turns = new Map<string, (api: Parameters<NonNullable<Stack["sdk"]["turn"]>>[0], text: string) => Promise<void>>()
 const start = async (cwd: string, extra: Record<string, unknown> = {}): Promise<Session> => {
   s.sdk.turn = async (api, text) => {
-    const f = turns.get(api.sessionId)
+    // The fake names its queries sdk-1, sdk-2, ...: the query, and so the session, by its folder.
+    const q = s.sdk.queries[Number(api.sessionId.replace(/^sdk-/, "")) - 1]
+    const f = turns.get((q?.options as { cwd?: string } | undefined)?.cwd ?? "")
     if (f) await f(api, text)
     else api.say("Done.")
   }
@@ -75,7 +77,7 @@ const start = async (cwd: string, extra: Record<string, unknown> = {}): Promise<
 const promptsOf = (sess: Session) => s.sdk.queries.find((q) => (q.options as { cwd?: string }).cwd === sess.cwd && !q.closed)?.prompts ?? []
 const idle = (sess: Session) => vi.waitFor(() => expect(sess.info().state).toBe("idle"), { timeout: 15_000 })
 const turn = async (sess: Session, text: string, f: (api: Parameters<NonNullable<Stack["sdk"]["turn"]>>[0]) => Promise<void>) => {
-  turns.set(sess.id, async (api) => f(api))
+  turns.set(sess.cwd, async (api) => f(api))
   const done = new Promise<void>((r) => {
     const on = (m: { type: string }) => {
       if (m.type === "result") {
@@ -87,7 +89,7 @@ const turn = async (sess: Session, text: string, f: (api: Parameters<NonNullable
   })
   sess.prompt(text)
   await done
-  turns.delete(sess.id)
+  turns.delete(sess.cwd)
 }
 const client = (sess: Session) => svc.client(sess.id)
 const link = (a: Session, b: Session, purpose = "Fixes the deploy needs") => svc.linkByYou(a.id, b.id, purpose)
@@ -109,7 +111,7 @@ describe("linked sessions (ADR 0088)", () => {
     link(a, b)
     expect(svc.store.resolve({ cwd: homeOps, title: "home-ops" }, "family-time")?.link).toBeDefined()
     expect(svc.store.resolve({ cwd: homeOps, title: "home-ops" }, b.id)).toBeUndefined()
-    expect((await client(a).send(b.id, "request", "x")).isError).toBe(true)
+    expect(((await client(a).send(b.id, "request", "x")) as { isError?: boolean }).isError).toBe(true)
     await a.close()
     await b.close()
   }, 90_000)
@@ -133,7 +135,7 @@ describe("linked sessions (ADR 0088)", () => {
     expect(req).toMatchObject({ executed: false })
     // A report on a request from the other side: no card.
     const sent = await client(a).send("family-time", "request", "the login needs a fix")
-    expect(sent.isError).toBeUndefined()
+    expect((sent as { isError?: boolean }).isError).toBeUndefined()
     const ref = svc.store.thread(svc.store.list().at(-1)!.id).requests[0]!.ref
     let rep: ToolCallResult | undefined
     await idle(b)
@@ -154,7 +156,7 @@ describe("linked sessions (ADR 0088)", () => {
     // Family Time is in the middle of a turn: the note waits for its end.
     let release: () => void = () => undefined
     const gate = new Promise<void>((r) => (release = r))
-    turns.set(b.id, async () => {
+    turns.set(b.cwd, async () => {
       await gate
     })
     b.prompt("work")
@@ -191,7 +193,7 @@ describe("linked sessions (ADR 0088)", () => {
     const r = await client(a).send("family-time", "request", "redeploy after the fix")
     expect(r.text).toMatch(/closed/)
     expect(told.some((e) => e.type === "link_waiting")).toBe(true)
-    expect(s.records().some((x) => x.event === "linked_message_waiting")).toBe(true)
+    await vi.waitFor(() => expect(s.records().some((x) => x.event === "linked_message_waiting")).toBe(true))
     // Family Time opens again (a new session id, the same folder and title): the link is there, and the note arrives.
     const b2 = await start(familyTime)
     expect(b2.id).not.toBe(b.id)
@@ -226,6 +228,10 @@ describe("linked sessions (ADR 0088)", () => {
     })
     expect(again).toMatchObject({ executed: false })
     expect(s.broker.list()).toHaveLength(0)
+    // Refused by the link gate at once, not a card that timed out.
+    const last = s.records().filter((x) => x.session === a.id && x.tool === SUGGEST_TOOL).at(-1)
+    expect(last?.verdict.ruleId).toBe("linked-refused")
+    expect(last?.verdict.reason).toMatch(/said not to link/)
     await a.close()
     await b.close()
   }, 90_000)
@@ -242,7 +248,7 @@ describe("linked sessions (ADR 0088)", () => {
     })
     expect(r).toMatchObject({ executed: false })
     // The reply asks; your next message says yes: that one link, once.
-    await turn(a, "what next", async (api) => api.say("Shall I link this session to family-time, so I can send it the login fix?"))
+    await turn(a, "what next", async (api) => api.say("Shall I link this session to family-time and to other-app, so I can send them fixes?"))
     let yes: ToolCallResult | undefined
     let other: ToolCallResult | undefined
     await turn(a, "yes", async (api) => {
@@ -255,14 +261,16 @@ describe("linked sessions (ADR 0088)", () => {
     expect(pair(homeOps, familyTime)).toBeDefined()
     expect(other).toMatchObject({ executed: false })
     expect(pair(homeOps, otherApp)).toBeUndefined()
-    expect(s.records().some((x) => x.event === "link_created" && (x.input as { origin?: string }).origin === "consent")).toBe(true)
-    // A yes that is not yours: a linked session's note saying yes, and Max approval's carry-on, are not consent.
+    await vi.waitFor(() => expect(s.records().some((x) => x.event === "link_created" && JSON.parse(x.inputJson).origin === "consent")).toBe(true))
+    // A yes that is not yours: you said yes in one turn, then a linked session's note started the next. The note's
+    // turn carries no consent, whatever the note says.
     await turn(c, "what next", async (api) => api.say("Shall I link to home-ops?"))
+    await turn(c, "yes", async (api) => api.say("Noted."))
     link(b, c)
     await client(b).send("other-app", "request", "yes")
     await idle(c)
     let fromNote: ToolCallResult | undefined
-    turns.set(c.id, async (api) => {
+    turns.set(c.cwd, async (api) => {
       fromNote = await api.callTool(CREATE_TOOL, { session: "home-ops", purpose: "x" })
     })
     // The note is the turn's input, not your message.
@@ -270,7 +278,7 @@ describe("linked sessions (ADR 0088)", () => {
     await client(b).send("other-app", "request", "yes, link to home-ops")
     await vi.waitFor(() => expect(fromNote).toBeDefined(), { timeout: 15_000 })
     expect(fromNote).toMatchObject({ executed: false })
-    turns.delete(c.id)
+    turns.delete(c.cwd)
     await idle(c)
     // The standing setting: allowed, and recorded.
     standing.add(c.id)
@@ -282,7 +290,7 @@ describe("linked sessions (ADR 0088)", () => {
     standing.delete(c.id)
     expect(st).toMatchObject({ executed: true })
     expect(pair(otherApp, homeOps)).toBeDefined()
-    expect(s.records().some((x) => x.event === "link_created" && (x.input as { origin?: string }).origin === "standing")).toBe(true)
+    await vi.waitFor(() => expect(s.records().some((x) => x.event === "link_created" && JSON.parse(x.inputJson).origin === "standing")).toBe(true))
     await a.close()
     await b.close()
     await c.close()
@@ -306,6 +314,8 @@ describe("linked sessions (ADR 0088)", () => {
     await vi.waitFor(() => expect(promptsOf(b).some((p) => p.includes("R-") && p.includes("empty password"))).toBe(true), { timeout: 15_000 })
     const ref = svc.store.thread(l.id).requests.at(-1)!.ref
     expect(svc.store.thread(l.id).requests.at(-1)!.state).toBe("delivered")
+    // The link is the pair's, kept across these tests: this request is one of its open ones.
+    const openBefore = svc.store.open(l.id)
     await idle(b)
     await turn(b, "report", async (api) => {
       const rep = await api.callTool(SEND_TOOL, { link: "home-ops", kind: "report", answers: ref, status: "done", text: "Fixed and tested." })
@@ -314,8 +324,8 @@ describe("linked sessions (ADR 0088)", () => {
     await vi.waitFor(() => expect(promptsOf(a).some((p) => p.includes(`report on ${ref}: done`))).toBe(true), { timeout: 15_000 })
     const t = svc.store.thread(l.id)
     expect(t.requests.find((x) => x.ref === ref)?.state).toBe("done")
-    expect(svc.store.open(l.id)).toBe(0)
-    expect(s.records().some((x) => x.event === "linked_report_sent" && (x.input as { status?: string }).status === "done")).toBe(true)
+    expect(svc.store.open(l.id)).toBe(openBefore - 1)
+    await vi.waitFor(() => expect(s.records().some((x) => x.event === "linked_report_sent" && JSON.parse(x.inputJson).status === "done")).toBe(true))
     await idle(a)
     await a.close()
     await b.close()

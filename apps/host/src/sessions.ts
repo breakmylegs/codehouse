@@ -1,6 +1,6 @@
 import { breakerFindings } from "./adversary.js"
 import { ensureMemoryDirs, memoryDirsFor } from "./memory-dir.js"
-import { saysYes } from "./links.js"
+import { LINK_HABIT, saysYes } from "./links.js"
 import { lockdownHint } from "./lockdown.js"
 import { outputText } from "./iac-plans.js"
 import { lockReason } from "./locks.js"
@@ -502,6 +502,9 @@ export interface SessionEvents {
         | "carry_on"
         | "carry_on_end"
         | "carry_on_waiting"
+        | "link_created"
+        | "linked_message"
+        | "link_waiting"
         | "repeat_run"
         | "repeat_end"
         | "load"
@@ -699,6 +702,8 @@ export interface SessionDeps {
     /** Ask about code: the code session this chat is about. */
     about?: SessionLink
   }) => Record<string, unknown>
+  /** ADR 0088: this session's links and unread messages, for its Linked badge. */
+  linkSummary?: (sessionId: string) => { links: number; unread: number } | undefined
   /** O39: a fresh in-process bridge to a server you built, by its name. Absent where there are none (tests). */
   builtBridge?: (name: string) => unknown
   /** Owner, 7 Dec: every server built in Codehouse, given to each session (running or not; a stopped one shows no tools). */
@@ -1296,6 +1301,10 @@ export class Session extends EventEmitter<SessionEvents> {
     return {
       ...(cap !== "extreme" ? { autonomyCap: cap } : {}),
       ...(this.#watched ? { watched: true } : {}),
+      ...((): { linked?: { links: number; unread: number } } => {
+        const l = this.#deps.linkSummary?.(this.id)
+        return l && l.links > 0 ? { linked: l } : {}
+      })(),
       id: this.id,
       cwd: this.cwd,
       project: this.project,
@@ -1499,6 +1508,8 @@ export class Session extends EventEmitter<SessionEvents> {
         // E-055: the last session's handover note, for a new session only (not one brought back after a restart).
         this.#opts.kind !== "chat" && !this.#opts.restore ? (this.#deps.handoverFor?.(this.cwd, this.id) ?? "") : "",
         this.#opts.kind !== "chat" && this.#deps.handoverFor ? HANDOVER_HABIT : "",
+        // ADR 0088: that linking exists, and to suggest it when another session would plainly help.
+        this.#opts.kind !== "chat" && this.#deps.linkGate ? LINK_HABIT : "",
       ]
         .filter((x) => x?.trim())
         .join("\n\n") || undefined,

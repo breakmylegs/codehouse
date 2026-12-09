@@ -11,6 +11,7 @@ import { type Route, usePendingCount, useSessionList, useStore } from "../store"
 import { Sessions } from "../surfaces/Sessions"
 import { Icon, type IconName } from "./Icon"
 import { PhoneSheet } from "./PhoneSheet"
+import { LinkedBadge } from "./LinkedBadge"
 
 /**
  * O55: the phone screens (`docs/design/phone-layout.md`). A bottom tab bar in place of the sidebar; the sessions as a
@@ -216,7 +217,10 @@ export function PhoneSessions() {
                   }}
                 >
                   <span className="phone-row-main">
-                    <span className="phone-row-name">{s.title ?? s.project}</span>
+                    <span className="phone-row-name">
+                      {s.title ?? s.project}
+                      <LinkedBadge session={s} />
+                    </span>
                     <span className="phone-row-sub">
                       {s.title ? `${s.project}, ` : ""}
                       {age(s.activeAt ?? s.createdAt, now)} ago

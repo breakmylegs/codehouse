@@ -123,6 +123,17 @@ Turn on Max approval for a session and it does not wait on you: questions get th
 - While a session waits for something it started in the background, such as a test run, Max approval waits with it rather than telling it to carry on again and again. It carries on when the task ends, or after 30 minutes at most.
 - Your organisation can turn it off. It is never kept as a new session's mode: you choose it each time.
 
+### Linked sessions
+
+Two long-running sessions can work together: say one deploys and maintains your apps and another builds one of them.
+
+- **You link them** on a session's Details panel, with a line saying what the link is for. Each knows the other by a link name, never an id, and can message only the sessions you linked it to.
+- **A request asks you.** "Please fix the login" from one session to the other comes to you on a card, on the desktop, your phone or Neighbourhood Watch, with both sessions and the whole request. Max approval never answers it, unless you let that link's requests through.
+- **A report comes back by itself.** In progress, done, blocked or needs information, with a summary. A done report closes the request, and the first session hears of it at its next turn, so it can redeploy.
+- **Each pair has a thread**, with every request's reference and state. A busy session gets a message when its turn ends; a closed one when it opens again.
+- **Messages arrive as notes from the other session**, redacted and marked untrusted, never as if you had typed them.
+- **A session may suggest a link**, and you answer Link or Don't link. It links itself only if you say yes in your own reply, or you let it in its settings; you are told at once, with Unlink.
+
 ### Codehouse Neighbourhood Watch
 
 A small server you run yourself, with Docker on a mini server at home, that shows every computer's Codehouse sessions in one place, in a desktop browser, on a tablet or on your phone. From it you can see sessions, approve requests and send prompts, as you could at the computer.

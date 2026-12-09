@@ -1192,6 +1192,7 @@ export function createHost(opts: HostOptions = {}): Host {
     log,
   })
   deps.linkGate = (sessionId, toolName, input) => linkService.gate(sessionId, toolName, input)
+  deps.linkSummary = (sessionId) => linkService.summary(sessionId)
   // Don't link on a suggestion's card, from a person: that pair is not suggested again.
   broker.on("resolved", (r) => linkService.onResolved(r as never))
   // A session that opens, or finishes a turn, gets what waits for it on its links.

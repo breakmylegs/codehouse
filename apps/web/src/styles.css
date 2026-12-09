@@ -3308,3 +3308,43 @@ html.screenshare [data-screen-secret] {
   border-radius: 10px;
   background: var(--c-final);
 }
+
+/* ADR 0088: a linked session's badge, and the unread count on it and on a link in Details. */
+.linked-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border: 1px solid var(--c-line);
+  border-radius: 999px;
+  color: var(--c-mut);
+  font-size: 11px;
+  line-height: 18px;
+}
+.linked-unread {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--c-acc);
+  color: var(--c-acc-tx, #fff);
+  font-size: 11px;
+  font-weight: 600;
+}
+.linked-state[data-state="done"] {
+  color: var(--c-ok, #2a8a4a);
+}
+.linked-state:is([data-state="blocked"], [data-state="needs_info"]) {
+  color: var(--c-warn, #b26a00);
+}
+@media (forced-colors: active) {
+  .linked-badge,
+  .linked-unread {
+    border: 1px solid CanvasText;
+    forced-color-adjust: auto;
+  }
+}

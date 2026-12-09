@@ -24,6 +24,7 @@ import { openExport } from "./ExportDialog"
 import { Icon, type IconName } from "./Icon"
 import { NAV_SECTIONS, openingPage, sectionOf } from "../lib/sections"
 import { Menu } from "./Menu"
+import { LinkedBadge } from "./LinkedBadge"
 import { SessionCode } from "./SessionCode"
 import { RenameDialog } from "./RenameDialog"
 import { ProjectDialog } from "./ProjectDialog"
@@ -500,6 +501,7 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
                         <span className="flex min-w-0 items-center gap-2">
                           <SessionCode session={s} className="!text-[12.5px]" />
                           <span className="truncate">{titleOf(s)}</span>
+                          <LinkedBadge session={s} />
                         </span>
                         {/* The state as a small icon alone, the working one turning (owner, 3 Nov); its word is the
                             tooltip and what a screen reader says. */}

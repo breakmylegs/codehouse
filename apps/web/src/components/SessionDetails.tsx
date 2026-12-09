@@ -5,6 +5,7 @@ import { toast } from "sonner"
 import { sidesOf } from "../lib/side"
 import { MAIN_ACCOUNT, send, useStore } from "../store"
 import { HeldOutPanel } from "./HeldOutPanel"
+import { LinkedSessions } from "./LinkedSessions"
 import { LocksPanel } from "./LocksPanel"
 import { PlanMeter } from "./PlanMeter"
 import { DevicePanel } from "./DevicePanel"
@@ -425,6 +426,8 @@ export function SessionDetails({
         </section>
       )}
 
+      {/* ADR 0088: the sessions this one is linked to, their threads, and how they may link. */}
+      {chat ? null : <LinkedSessions session={session} />}
       {chat || !shows("checks") ? null : <HeldOutPanel session={session} />}
 
       {chat || !shows("checks") ? null : <LocksPanel session={session} />}
