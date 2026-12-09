@@ -72,8 +72,9 @@ const PROBE = String.raw`(() => {
   // The desktop's sidebar, its resizer, the help column and side panels: never on a phone.
   for (const sel of [".rail", ".rail-resizer", ".show-rail", ".section-pills", "aside.help-pane"])
     for (const el of document.querySelectorAll(sel)) if (shown(el)) out.push("desktop part shown: " + sel)
+  // A side panel is drawn only in its sheet, on top of the page (ADR 0087), never as a column in the pane.
   for (const el of document.querySelectorAll(".pane-rail"))
-    if (shown(el) && getComputedStyle(el).position !== "fixed") out.push("a side column is drawn: " + name(el))
+    if (shown(el) && !el.closest("dialog:modal")) out.push("a side column is drawn: " + name(el))
   const panes = [...document.querySelectorAll(".pane-slot")].filter(shown)
   if (panes.length > 1) out.push(panes.length + " panes side by side")
   // Buttons a thumb can hit: 44 px each way (inline links in prose are not buttons).
@@ -86,6 +87,15 @@ const PROBE = String.raw`(() => {
     const lh = parseFloat(getComputedStyle(el).lineHeight) || 20
     if ((el.textContent || "").trim().length > 2 && r.height > lh * 3.2 && r.width < 80) out.push("label squashed (" + Math.round(r.width) + "x" + Math.round(r.height) + "): " + name(el))
   }
+  // Owner, 9 Dec (ADR 0087): a text box under 16 px makes iOS Safari zoom in when it is tapped.
+  for (const el of document.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=hidden]), textarea, select, [contenteditable=true]")) {
+    if (!shown(el)) continue
+    const fs = parseFloat(getComputedStyle(el).fontSize)
+    if (fs < 15.9) out.push("a text box under 16 px (" + fs + "): " + name(el))
+  }
+  // Everything that opens is in the top layer, placed against the screen, never inside the page.
+  for (const el of document.querySelectorAll(".phone-sheet-dialog[open]"))
+    if (!el.matches(":modal")) out.push("a sheet not in the top layer: " + name(el))
   // The safe areas: the tab bar clear of the home indicator, the page clear of the notch.
   const tabs = document.querySelector(".phone-tabs")
   const inset = Number(getComputedStyle(root).getPropertyValue("--test-inset") || 0)
@@ -255,10 +265,10 @@ describe.skipIf(!browserPath)("the phone layout in a browser (O55)", () => {
       label: "a session with Changes open",
       then: async () => {
         await click(".phone-panels-btn")
-        await click(".phone-sheet .pane-tool", "Changes")
+        await click("dialog .pane-tool", "Changes")
       },
-      // Changes is a sheet up from the foot, over the transcript, the full width of the screen.
-      holds: `(() => { const r = document.querySelector(".pane-rail"); if (!r) return false; const b = r.getBoundingClientRect(); return getComputedStyle(r).position === "fixed" && Math.abs(b.bottom - innerHeight) < 2 && b.width >= innerWidth - 2 && b.height > innerHeight * 0.5 })()`,
+      // Changes is a sheet up from the foot, in the top layer, over the transcript, the full width of the screen.
+      holds: `(() => { const r = document.querySelector("dialog:modal .pane-rail"); if (!r) return false; const d = r.closest("dialog").getBoundingClientRect(); return Math.abs(d.bottom - innerHeight) < 2 && d.width >= innerWidth - 2 && d.height > 100 })()`,
     },
     { view: "more", label: "More" },
     { view: "policy", label: "a page for a computer" },
@@ -280,6 +290,84 @@ describe.skipIf(!browserPath)("the phone layout in a browser (O55)", () => {
         }
         expect(found).toEqual([])
       }, 120_000)
+
+  /**
+   * Owner, 9 Dec (ADR 0087): "on a phone, nothing that opens changes the layout underneath". The transcript's box as it
+   * is, so opening something can be checked against it.
+   */
+  const transcriptBox = `(() => { const t = document.querySelector(".pane-transcript"); if (!t) return null; const r = t.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)].join(",") })()`
+  /** What is wrong with the sheet that is open: not in the top layer, or not placed against the screen. */
+  const SHEET = String.raw`(() => {
+    const out = []
+    const open = [...document.querySelectorAll("dialog[open]")]
+    if (!open.length) return ["nothing opened as a sheet"]
+    const d = open.at(-1)
+    if (!d.matches(":modal")) out.push("the sheet is not in the top layer")
+    const r = d.getBoundingClientRect()
+    const W = innerWidth, H = innerHeight
+    if (r.left < -1 || r.right > W + 1) out.push("the sheet runs off the side: " + Math.round(r.left) + " to " + Math.round(r.right))
+    if (Math.abs(r.width - W) > 2) out.push("the sheet is not the screen's width: " + Math.round(r.width) + " of " + W)
+    if (Math.abs(r.bottom - H) > 2) out.push("the sheet does not sit on the foot of the screen: its bottom is " + Math.round(r.bottom) + " of " + H)
+    if (d.classList.contains("phone-sheet-full") && Math.abs(r.top) > 2) out.push("the full sheet does not start at the top: " + Math.round(r.top))
+    if (r.height < 40) out.push("the sheet is " + Math.round(r.height) + " px tall")
+    return out
+  })()`
+  const OPENERS: { label: string; open: () => Promise<void> }[] = [
+    { label: "Panels", open: () => click(".phone-panels-btn") },
+    {
+      label: "a side panel (Changes)",
+      open: async () => {
+        await click(".phone-panels-btn")
+        await click("dialog .pane-tool", "Changes")
+      },
+    },
+    {
+      label: "a file opened in the viewer",
+      open: async () => {
+        await click(".phone-panels-btn")
+        await click("dialog .pane-tool", "Files")
+        await click("dialog [role=treeitem] button", "README.md")
+      },
+    },
+    { label: "the session's menu", open: () => click(".pane-title") },
+    { label: "the + menu", open: () => click("button[aria-label^='Add files, a folder']") },
+    {
+      label: "prompt search (Ctrl+R)",
+      open: async () => {
+        await value(`(() => { const t = document.querySelector("textarea.composer-input"); t.focus(); t.dispatchEvent(new KeyboardEvent("keydown", { key: "r", ctrlKey: true, bubbles: true })); return true })()`)
+        await sleep(500)
+      },
+    },
+    { label: "the kill switch's confirmation", open: () => click(".kill-switch") },
+  ]
+  for (const theme of ["light", "dark"] as const)
+    for (const o of OPENERS)
+      it(`${o.label}, ${theme}: opens on top of the page, against the screen, and leaves the transcript as it was`, async () => {
+        const found: string[] = []
+        for (const [w, h] of SIZES)
+          for (const [x, y] of [
+            [w, h],
+            [h, w],
+          ] as const) {
+            await open("workspace-one", theme, x, y)
+            const before = await value<string | null>(transcriptBox)
+            await o.open()
+            await sleep(400)
+            const at = `${x}x${y}`
+            const after = await value<string | null>(transcriptBox)
+            if (before !== after) found.push(`${at}: the transcript changed from ${before} to ${after}`)
+            for (const p of await value<string[]>(SHEET)) found.push(`${at}: ${p}`)
+            for (const p of await value<string[]>(PROBE)) found.push(`${at}: ${p}`)
+            if (theme === "light" && x === 390) {
+              await cdp("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }] })
+              for (const p of await value<string[]>(SHEET)) found.push(`forced colours, ${at}: ${p}`)
+              for (const p of await value<string[]>(PROBE)) found.push(`forced colours, ${at}: ${p}`)
+              await cdp("Emulation.setEmulatedMedia", { features: [] })
+            }
+            if (x === 390 && y === 844) await shoot(`open-${o.label.replace(/[^a-z0-9]+/gi, "-")}-${theme}`)
+          }
+        expect(found).toEqual([])
+      }, 300_000)
 
   it("keeps the tab bar off the home indicator", async () => {
     await open("approvals", "light", 390, 844)

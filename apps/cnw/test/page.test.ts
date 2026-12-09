@@ -87,4 +87,27 @@ describe("CNW's page", () => {
     expect(sent.some((x) => x.method === "DELETE")).toBe(false)
     expect(document.querySelector("dialog")).toBeNull()
   })
+  // Owner, 9 Dec (ADR 0087): CNW on a phone. Board, Inbox and Sessions on the tab bar, the rest under More, which lists
+  // them; the page keys a phone needs: no zoom on a box (16 px), a tap is a tap, the keyboard shrinks the page.
+  it("puts Usage, Activity, Server and You under More on a phone, and lists them there", async () => {
+    const shown = [...document.querySelectorAll<HTMLAnchorElement>("#tabs a:not(.tab-extra)")].map((a) => a.textContent?.replace(/\d+$/, "").trim())
+    expect(shown).toEqual(["Board", "Inbox", "Sessions", "More"])
+    expect([...document.querySelectorAll("#tabs a.tab-extra")].map((a) => a.getAttribute("data-tab"))).toEqual(["usage", "activity", "server", "you"])
+    location.hash = "#more"
+    window.dispatchEvent(new HashChangeEvent("hashchange"))
+    await vi.waitFor(() => expect(document.querySelector("main h1")?.textContent).toBe("More"))
+    expect([...document.querySelectorAll(".more-list a")].map((a) => a.getAttribute("href"))).toEqual(["#usage", "#activity", "#server", "#you"])
+    expect(document.querySelector("#tabs a[data-tab=more]")?.getAttribute("aria-current")).toBe("page")
+    location.hash = "#board"
+    window.dispatchEvent(new HashChangeEvent("hashchange"))
+  })
+
+  it("sets the page up for a phone: the viewport, 16 px boxes and touch-action", () => {
+    const html = fs.readFileSync(path.join(here, "../public/index.html"), "utf8")
+    const css = fs.readFileSync(path.join(here, "../public/cnw.css"), "utf8")
+    expect(html).toMatch(/name="viewport" content="[^"]*viewport-fit=cover[^"]*interactive-widget=resizes-content/)
+    expect(html).not.toMatch(/user-scalable=no|maximum-scale=1/)
+    expect(css).toMatch(/textarea\) \{\s*font-size: 16px !important;/)
+    expect(css).toMatch(/html \{\s*touch-action: manipulation;/)
+  })
 })

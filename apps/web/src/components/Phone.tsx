@@ -10,6 +10,7 @@ import type { SessionInfo } from "@gatehouse/shared/ws-protocol"
 import { type Route, usePendingCount, useSessionList, useStore } from "../store"
 import { Sessions } from "../surfaces/Sessions"
 import { Icon, type IconName } from "./Icon"
+import { PhoneSheet } from "./PhoneSheet"
 
 /**
  * O55: the phone screens (`docs/design/phone-layout.md`). A bottom tab bar in place of the sidebar; the sessions as a
@@ -129,14 +130,9 @@ export function PhonePanels({ children }: { children: ReactNode }) {
       <button type="button" className="btn phone-panels-btn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <Icon name="files" /> Panels
       </button>
+      {/* Owner, 9 Dec (ADR 0087): a sheet in the top layer, over the session, never inside its pane. */}
       {open ? (
-        <div className="phone-sheet" role="dialog" aria-modal="true" aria-label="Panels">
-          <div className="phone-sheet-head">
-            <h2 className="m-0 text-[17px]">Panels</h2>
-            <button type="button" className="btn" onClick={() => setOpen(false)}>
-              Close
-            </button>
-          </div>
+        <PhoneSheet label="Panels" title="Panels" onClose={() => setOpen(false)}>
           <div
             className="phone-panel-list"
             onClickCapture={(e) => {
@@ -145,7 +141,7 @@ export function PhonePanels({ children }: { children: ReactNode }) {
           >
             {children}
           </div>
-        </div>
+        </PhoneSheet>
       ) : null}
     </>
   )

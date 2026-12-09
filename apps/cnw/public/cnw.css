@@ -130,7 +130,28 @@ p {
   border-color: var(--shell-line);
 }
 
-/* Board, Inbox, Server, You: a bottom tab bar on a phone, a rail from 760px. */
+/*
+ * Owner, 9 Dec (ADR 0087): CNW on a phone is an app. A tap is a tap (no double-tap zoom, no 300 ms wait; pinch-zoom
+ * stays), no box is under 16 px (under that, iOS Safari zooms in when it is tapped), and the page does not bounce.
+ */
+html {
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+}
+html,
+body {
+  overscroll-behavior: none;
+}
+:is(a, button, input, select, textarea, label, summary, [role="button"]) {
+  touch-action: manipulation;
+}
+@media (max-width: 759px), (pointer: coarse) {
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
+    font-size: 16px !important;
+  }
+}
+
+/* Board, Inbox, Sessions and More: a bottom tab bar on a phone (More holds the rest); every tab in a rail from 760px. */
 .tabs {
   position: fixed;
   inset: auto 0 0 0;
@@ -170,7 +191,38 @@ main {
   display: grid;
   gap: 20px;
 }
+.tabs .tab-extra {
+  display: none;
+}
+.more-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.more-list > li + li {
+  border-top: 1px solid var(--line);
+}
+.more-row {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 0 16px;
+  color: inherit;
+  text-decoration: none;
+  font-size: 16px;
+}
 @media (min-width: 760px) {
+  .tabs .tab-extra {
+    display: flex;
+  }
+  .tabs .tab-more {
+    display: none;
+  }
   .tabs {
     inset: 57px auto 0 0;
     width: 160px;
@@ -225,7 +277,8 @@ label > span:first-child {
   font: 500 13px var(--sans);
 }
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: inherit;
   background: var(--surface);

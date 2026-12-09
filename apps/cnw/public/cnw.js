@@ -348,13 +348,23 @@ async function refresh(tell) {
 
 const current = () => (location.hash || "#board").slice(1)
 
+/** Owner, 9 Dec (ADR 0087): on a phone the tab bar shows Board, Inbox and Sessions; these four are under More. */
+const MORE_TABS = [
+  ["usage", "Usage"],
+  ["activity", "Activity"],
+  ["server", "Server"],
+  ["you", "You"],
+]
+
 function show() {
   const tab = current()
+  const underMore = MORE_TABS.some(([t]) => t === tab)
   for (const a of tabs.querySelectorAll("a")) {
-    if (a.dataset.tab === tab) a.setAttribute("aria-current", "page")
+    if (a.dataset.tab === tab || (underMore && a.dataset.tab === "more")) a.setAttribute("aria-current", "page")
     else a.removeAttribute("aria-current")
   }
   main.replaceChildren()
+  if (tab === "more") return moreView()
   if (tab === "inbox") return inboxView()
   if (tab === "fleet") return fleetView()
   if (tab === "usage") return void usageView()
@@ -493,6 +503,18 @@ const ACTIVITY_WORDS = {
   offline: "went offline",
   outdated: "fell out of date",
 }
+/** More, on a phone: the places that are not on the tab bar, one wide row each. */
+function moreView() {
+  main.append(
+    el("h1", { text: "More" }),
+    el(
+      "ul",
+      { class: "more-list", "aria-label": "More places" },
+      ...MORE_TABS.map(([t, label]) => el("li", {}, el("a", { href: "#" + t, class: "more-row", text: label }))),
+    ),
+  )
+}
+
 async function activityView() {
   main.append(el("h1", { text: "Activity" }))
   const days = Number(sessionStorage.getItem("cnw-activity-days")) || 7

@@ -14,6 +14,8 @@ import { SectionPills } from "./SectionPills"
 import { useNow } from "../lib/useNow"
 import type { SessionInfo } from "@gatehouse/shared/ws-protocol"
 import { SessionCode } from "./SessionCode"
+import { PhoneSheet } from "./PhoneSheet"
+import { usePhone } from "../lib/phone"
 import { Icon, type IconName } from "./Icon"
 import { keyLabel, systemName } from "../lib/platform-mac" // Mac fork
 import { Disclosure } from "./DisclosureMac" // Mac fork
@@ -125,6 +127,8 @@ export function CommandDeck({ soft = false }: { soft?: boolean } = {}) {
   const live = byActivity(useSessionList().filter((s) => s.state !== "ended"))
   const killed = health?.killSwitch.engaged ?? false
   const [confirmKill, setConfirmKill] = useState(false)
+  // Owner, 9 Dec (ADR 0087): on a phone the confirmation is a sheet on top of the page.
+  const onPhone = usePhone()
   const killButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     const ask = () => setConfirmKill(true)
@@ -237,6 +241,7 @@ export function CommandDeck({ soft = false }: { soft?: boolean } = {}) {
               <kbd aria-hidden="true">{keyLabel("Ctrl Shift K")}</kbd>
             </button>
             {confirmKill ? (
+              <PhoneKillWrap onPhone={onPhone} onClose={() => setConfirmKill(false)}>
               <div
                 role="group"
                 aria-label="Confirm the kill switch"
@@ -293,6 +298,7 @@ export function CommandDeck({ soft = false }: { soft?: boolean } = {}) {
                   </button>
                 </span>
               </div>
+              </PhoneKillWrap>
             ) : null}
           </span>
         )}
@@ -381,5 +387,16 @@ function ProfileMenu() {
         ]}
       />
     </>
+  )
+}
+
+/** The kill switch's confirmation: in a sheet on a phone, under its button on a computer. */
+function PhoneKillWrap({ onPhone, onClose, children }: { onPhone: boolean; onClose: () => void; children: React.ReactNode }) {
+  return onPhone ? (
+    <PhoneSheet label="Confirm the kill switch" onClose={onClose} className="phone-sheet-kill">
+      {children}
+    </PhoneSheet>
+  ) : (
+    <>{children}</>
   )
 }

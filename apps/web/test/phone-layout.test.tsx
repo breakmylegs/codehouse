@@ -139,6 +139,36 @@ describe("at phone width (O55)", () => {
     expect(document.querySelector("main h1")?.textContent).toBe("Open this on a computer")
   })
 
+  // Owner, 9 Dec (ADR 0087): on a phone, nothing that opens changes the layout underneath. Each sheet is a <dialog>
+  // opened with showModal(), so it is in the top layer, against the screen; the pane never gains a column.
+  it("opens Panels, a side panel and a menu as sheets in the top layer, and never splits the pane", async () => {
+    const opened: HTMLDialogElement[] = []
+    const showModal = vi.fn(function (this: HTMLDialogElement) {
+      opened.push(this)
+      this.setAttribute("open", "")
+    })
+    const real = HTMLDialogElement.prototype.showModal
+    HTMLDialogElement.prototype.showModal = showModal
+    try {
+      start("workspace", { selectedSession: "s1", panes: ["s1"] })
+      fireEvent.click(await screen.findByRole("button", { name: "Panels" }, { timeout: 15_000 }))
+      expect(opened.at(-1)?.getAttribute("aria-label")).toBe("Panels")
+      fireEvent.click(within(opened.at(-1)!).getByRole("button", { name: /Details/ }))
+      await vi.waitFor(() => expect(opened.at(-1)?.getAttribute("aria-label")).toBe("Details"))
+      // The side panel is in its sheet, and the pane is still one column with no side open.
+      expect(opened.at(-1)!.querySelector(".pane-rail")).not.toBeNull()
+      const pane = document.querySelector<HTMLElement>(".pane")!
+      expect(pane.dataset.rail).toBeUndefined()
+      expect(pane.dataset.viewer).toBeUndefined()
+      // A menu is an action sheet too.
+      fireEvent.click(document.querySelector(".pane-title")!)
+      await vi.waitFor(() => expect(opened.at(-1)?.classList.contains("phone-sheet-action")).toBe(true))
+      expect(showModal).toHaveBeenCalledTimes(3)
+    } finally {
+      HTMLDialogElement.prototype.showModal = real
+    }
+  })
+
   it("follows the window: narrowed to a phone, then widened again", () => {
     media(false)
     const { container, rerender } = start("approvals")
@@ -160,5 +190,22 @@ describe("at a computer's width", () => {
     expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull()
     expect(screen.queryByRole("button", { name: /^Back to/ })).toBeNull()
     expect(document.documentElement.dataset.layout).toBeUndefined()
+  })
+
+  it("opens a menu as a floating list and a side panel as a column, as before: no sheet, no dialog", async () => {
+    const showModal = vi.fn()
+    const real = HTMLDialogElement.prototype.showModal
+    HTMLDialogElement.prototype.showModal = showModal
+    try {
+      const { container } = start("workspace", { selectedSession: "s1", panes: ["s1"] })
+      await vi.waitFor(() => expect(container.querySelector(".pane-title")).not.toBeNull(), { timeout: 15_000 })
+      fireEvent.click(container.querySelector(".pane-title")!)
+      expect(document.querySelector(".menu[role=menu]")).not.toBeNull()
+      expect(document.querySelector("dialog")).toBeNull()
+      expect(container.querySelector(".pane-body > .pane-rail")).not.toBeNull()
+      expect(showModal).not.toHaveBeenCalled()
+    } finally {
+      HTMLDialogElement.prototype.showModal = real
+    }
   })
 })

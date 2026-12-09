@@ -26,9 +26,68 @@ export const usePhone = (): boolean => useSyncExternalStore(subscribe, isPhone, 
 export function usePhoneMark(phone: boolean): void {
   useEffect(() => {
     const root = document.documentElement
-    if (phone) root.dataset.layout = "phone"
-    else delete root.dataset.layout
+    if (!phone) {
+      delete root.dataset.layout
+      return
+    }
+    root.dataset.layout = "phone"
+    return startPhoneFrame()
   }, [phone])
+}
+
+/** The frame's measures, as CSS variables on the root element. */
+export const FRAME_VARS = ["--frame-h", "--frame-top", "--frame-bottom"] as const
+/** Taller than this, the part of the window the visual viewport leaves out is a keyboard, not a toolbar settling. */
+const KEYBOARD_PX = 80
+
+/**
+ * Owner, 9 Dec (ADR 0087): the phone's app frame. The page is pinned to the screen and only its lists scroll; the frame
+ * is sized from the visual viewport, so with the keyboard up the prompt box sits just above it. Safari ignores
+ * interactive-widget=resizes-content, so the keyboard shifts the visual viewport instead of shrinking the page: the
+ * frame follows its height and offset. With the keyboard gone the frame goes back to the top, whatever offsetTop says:
+ * iOS 26 is reported to leave it above 0 after the keyboard closes. Returns the way to stop.
+ */
+export function startPhoneFrame(win: Window = window): () => void {
+  const root = win.document.documentElement
+  const vv = win.visualViewport
+  let raf = 0
+  const apply = () => {
+    raf = 0
+    const full = win.innerHeight
+    const h = vv ? Math.min(vv.height, full) : full
+    const keyboard = full - h > KEYBOARD_PX
+    const top = keyboard && vv ? Math.max(0, Math.min(vv.offsetTop, full - h)) : 0
+    root.style.setProperty("--frame-h", `${Math.round(h)}px`)
+    root.style.setProperty("--frame-top", `${Math.round(top)}px`)
+    root.style.setProperty("--frame-bottom", `${Math.max(0, Math.round(full - h - top))}px`)
+    // Pinned: a page that scrolled when a box took focus goes back once the keyboard is down.
+    if (!keyboard && (win.scrollY || win.scrollX)) win.scrollTo(0, 0)
+  }
+  const soon = () => {
+    if (!raf) raf = win.requestAnimationFrame(apply)
+  }
+  // The keyboard animates away after a box loses focus: measured again once it has.
+  let settle: ReturnType<typeof setTimeout> | undefined
+  const afterBlur = () => {
+    clearTimeout(settle)
+    settle = setTimeout(apply, 350)
+  }
+  apply()
+  vv?.addEventListener("resize", soon)
+  vv?.addEventListener("scroll", soon)
+  win.addEventListener("resize", soon)
+  win.addEventListener("orientationchange", soon)
+  win.document.addEventListener("focusout", afterBlur)
+  return () => {
+    vv?.removeEventListener("resize", soon)
+    vv?.removeEventListener("scroll", soon)
+    win.removeEventListener("resize", soon)
+    win.removeEventListener("orientationchange", soon)
+    win.document.removeEventListener("focusout", afterBlur)
+    if (raf) win.cancelAnimationFrame(raf)
+    clearTimeout(settle)
+    for (const v of FRAME_VARS) root.style.removeProperty(v)
+  }
 }
 
 /** The list the Sessions screen shows on a phone: coding sessions, or your Ask about code questions. */

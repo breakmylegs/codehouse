@@ -11,19 +11,38 @@
   --safe-right: env(safe-area-inset-right, 0px);
   -webkit-text-size-adjust: 100%;
 }
+/*
+ * Owner, 9 Dec (ADR 0087): a fixed app frame. The page is pinned to the screen and only the transcript and the lists
+ * scroll inside it, with no bounce at the ends. The frame is the visual viewport (lib/phone.ts startPhoneFrame sets
+ * --frame-h and --frame-top from it), so with the keyboard up the prompt box sits just above it: Safari ignores
+ * interactive-widget=resizes-content and moves the visual viewport instead of shrinking the page.
+ */
 :root[data-layout="phone"],
 :root[data-layout="phone"] body {
-  overflow-x: clip;
+  height: 100%;
+  overflow: hidden;
   overscroll-behavior: none;
+  touch-action: manipulation; /* no double-tap zoom; pinch-zoom stays for those who need it */
 }
-/* The visible part of the window, which shrinks when the keyboard comes up, so the prompt box rides above it. */
-:root[data-layout="phone"] body,
+:root[data-layout="phone"] body {
+  position: fixed;
+  inset: 0;
+}
 :root[data-layout="phone"] #root {
-  height: 100dvh;
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: var(--frame-top, 0px);
+  height: var(--frame-h, 100dvh);
+  overflow: hidden;
 }
 :root[data-layout="phone"] #root > .h-full,
 :root[data-layout="phone"] #root > div > .h-full {
-  height: 100dvh;
+  height: 100%;
+}
+/* What scrolls, scrolls within itself: it never pulls the page or bounces at its ends. */
+:root[data-layout="phone"] * {
+  overscroll-behavior: none;
 }
 :root[data-layout="phone"] .flex.h-full.flex-col {
   padding-top: var(--safe-top);
@@ -71,12 +90,14 @@
   min-width: 0;
   margin-left: auto;
 }
-:root[data-layout="phone"] .kill-confirm {
-  position: fixed;
-  left: 12px;
-  right: 12px;
+:root[data-layout="phone"] .phone-sheet-dialog .kill-confirm {
+  position: static;
   width: auto;
   max-width: none;
+  box-shadow: none;
+  border: 0;
+  background: none;
+  color: var(--c-tx);
 }
 /* Anything wide keeps to its own box: long lines wrap, code and tables scroll inside themselves. */
 :root[data-layout="phone"] main :where(p, li, h1, h2, h3, dd, dt, span, label) {
@@ -316,48 +337,47 @@
 :root[data-layout="phone"] footer {
   padding-bottom: calc(8px + var(--safe-bottom));
 }
-/* Changes, Terminal, Details and the rest: a sheet that slides up, never a side column. */
-:root[data-layout="phone"] .pane-rail,
-:root[data-layout="phone"] .pane[data-rail="open"] .pane-rail {
-  display: none;
+/*
+ * Owner, 9 Dec (ADR 0087): on a phone nothing that opens changes the layout underneath. The session body is always one
+ * column; the viewer and the side panels (Changes, Terminal, Details and the rest) are top-layer sheets, so the pane's
+ * own grid never gains a column, whatever the desktop's rules for a wide pane say.
+ */
+:root[data-layout="phone"] .pane .pane-body,
+:root[data-layout="phone"] .pane[data-viewer] .pane-body,
+:root[data-layout="phone"] .pane[data-side] .pane-body {
+  grid-template-columns: minmax(0, 1fr) !important;
 }
-:root[data-layout="phone"] .pane[data-rail="open"]:not([data-side="none"]) .pane-rail {
-  display: grid;
-  position: fixed;
-  inset: auto 0 0 0;
-  top: auto;
-  z-index: 40;
+:root[data-layout="phone"] .pane-body > .pane-rail {
+  display: none !important;
+}
+/*
+ * The session's foot (a waiting request's card, the plan's progress, the prompt box) is held to half the frame and
+ * scrolls within itself, so the transcript always keeps room, upright or on its side; a waiting card was 652 of 844 px,
+ * and on its side taller than the screen, leaving the transcript nothing.
+ */
+:root[data-layout="phone"] .pane > footer {
+  max-height: calc(var(--frame-h, 100dvh) * 0.5);
+  overflow-y: auto;
+}
+/* Pinned, not just hidden: focusing the prompt box cannot scroll the frame or the pane (clip allows no scrolling at all). */
+:root[data-layout="phone"] .app-shell,
+:root[data-layout="phone"] .pane {
+  overflow: clip;
+}
+/* In its sheet the side panel is drawn whole, whatever the pane's container query hides. */
+:root[data-layout="phone"] .phone-sheet-dialog .pane-rail {
+  display: grid !important;
+  position: static;
   width: auto;
-  max-height: calc(88dvh - var(--safe-top));
-  height: calc(88dvh - var(--safe-top));
+  min-height: 0;
+  max-height: none;
   border: 0;
-  border-radius: 14px 14px 0 0;
-  padding-bottom: var(--safe-bottom);
-  box-shadow:
-    0 0 0 100vmax color-mix(in srgb, #000 38%, transparent),
-    0 -8px 30px color-mix(in srgb, #000 25%, transparent);
-  animation: phone-sheet-up 280ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  background: none;
+  box-shadow: none;
+  animation: none;
 }
-:root[data-layout="phone"] .pane[data-rail="open"] .pane-rail::before {
-  content: "";
-  justify-self: center;
-  width: 36px;
-  height: 5px;
-  margin-top: 6px;
-  border-radius: 3px;
-  background: var(--c-line);
-  position: absolute;
-  left: calc(50% - 18px);
-}
-@keyframes phone-sheet-up {
-  from {
-    transform: translateY(100%);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  :root[data-layout="phone"] .pane[data-rail="open"] .pane-rail {
-    animation: none;
-  }
+:root[data-layout="phone"] .phone-sheet-dialog .pane-rail > div:first-child {
+  display: none; /* its own Close: the sheet has one */
 }
 
 /* --------------------------------------------------------------------- touch: big targets, nothing on hover only */
@@ -367,13 +387,24 @@
  * that layer and wins there by being more specific.
  */
 @layer utilities {
-  :root[data-layout="phone"] :is(main, .phone-tabs, .deck, [role="dialog"], [role="menu"]) :is(button, .btn, a.btn, select, [role="button"], [role="menuitem"], [role="tab"], summary) {
+  :root[data-layout="phone"] :is(main, .phone-tabs, .deck, dialog, [role="dialog"], [role="menu"]) :is(button, .btn, a.btn, select, [role="button"], [role="menuitem"], [role="tab"], summary) {
     min-height: 44px !important;
     min-width: 44px !important;
   }
 }
-:root[data-layout="phone"] :where(input:not([type="checkbox"], [type="radio"]), textarea, select) {
-  font-size: 16px; /* under 16 px, iOS zooms the page when you type */
+/*
+ * Under 16 px, iOS Safari zooms the page when a box is tapped. Set firmly (owner, 9 Dec, ADR 0087): in the utilities
+ * layer with !important, as the 44 px rule above, so no box's own smaller size (Tailwind's text-[13px], !text-sm)
+ * can win.
+ */
+@layer utilities {
+  :root[data-layout="phone"] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), textarea, select, [contenteditable="true"], [contenteditable=""]) {
+    font-size: 16px !important;
+  }
+}
+/* A tap is a tap: no 300 ms wait for a second one, no double-tap zoom on a control. */
+:root[data-layout="phone"] :is(button, a, input, select, textarea, label, summary, [role="button"], [role="menuitem"], [role="tab"], [role="option"]) {
+  touch-action: manipulation;
 }
 :root[data-layout="phone"] .rail-session-menu,
 :root[data-layout="phone"] [data-hover-only] {
@@ -399,33 +430,165 @@
     background: Highlight;
     color: HighlightText;
   }
-  :root[data-layout="phone"] .pane[data-rail="open"] .pane-rail {
-    border-top: 2px solid CanvasText;
-  }
 }
 
 /* ------------------------------------------------------------------- Panels: one button, a sheet of choices */
-.phone-sheet {
+/*
+ * Owner, 9 Dec (ADR 0087): the phone sheet (components/PhoneSheet.tsx), a <dialog> in the top layer: placed against the
+ * screen, above everything, the page behind it inert. Up from the foot, clear of the keyboard (--frame-bottom) and the
+ * safe areas; "full" fills the frame; "action" is a short list of choices with Cancel.
+ */
+.phone-sheet-dialog {
   position: fixed;
-  inset: auto 0 0 0;
-  z-index: 45;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  max-height: calc(80dvh - var(--safe-top, 0px));
+  inset: auto 0 var(--frame-bottom, 0px) 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: calc(var(--frame-h, 100dvh) - var(--safe-top, 0px) - 12px);
+  overflow: visible;
+  background: transparent;
+  color: var(--c-tx);
+}
+.phone-sheet-dialog::backdrop {
+  background: color-mix(in srgb, #000 38%, transparent);
+}
+@keyframes phone-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+.phone-sheet-box {
+  /* A column: the body takes what is left and scrolls, so a long list never pushes Cancel off the screen. */
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+  box-sizing: border-box;
   border-radius: 14px 14px 0 0;
-  padding: 6px 12px calc(12px + var(--safe-bottom, 0px));
+  padding: 0 max(12px, var(--safe-right, 0px)) calc(12px + var(--safe-bottom, 0px)) max(12px, var(--safe-left, 0px));
   background: var(--c-bg);
-  box-shadow:
-    0 0 0 100vmax color-mix(in srgb, #000 38%, transparent),
-    0 -8px 30px color-mix(in srgb, #000 25%, transparent);
+  box-shadow: 0 -8px 30px color-mix(in srgb, #000 25%, transparent);
+  transition: transform 220ms cubic-bezier(0.32, 0.72, 0, 1);
   animation: phone-sheet-up 280ms cubic-bezier(0.32, 0.72, 0, 1) both;
 }
-.phone-sheet-head {
+.phone-sheet-full {
+  inset: var(--frame-top, 0px) 0 var(--frame-bottom, 0px) 0;
+  height: var(--frame-h, 100dvh);
+  max-height: var(--frame-h, 100dvh);
+}
+.phone-sheet-full .phone-sheet-box {
+  height: 100%;
+  border-radius: 0;
+  padding-top: var(--safe-top, 0px);
+}
+.phone-sheet-grab {
+  display: grid;
+  place-items: center;
+  height: 22px;
+  touch-action: none;
+  cursor: grab;
+}
+.phone-sheet-grab::before {
+  content: "";
+  width: 36px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--c-line);
+}
+.phone-sheet-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 4px 4px 8px;
+  padding: 2px 2px 8px;
+}
+.phone-sheet-title {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 17px;
+}
+.phone-sheet-grab,
+.phone-sheet-top,
+.phone-sheet-cancel {
+  flex: none;
+}
+.phone-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.phone-sheet-cancel {
+  margin-top: 8px;
+  justify-content: center;
+  font-size: 16px;
+}
+/* A box in a sheet shows where to type, whatever the bar it was made for (the prompt search's is borderless). */
+.phone-sheet-dialog :is(input:not([type="checkbox"], [type="radio"]), textarea) {
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--c-line) !important;
+  border-radius: 8px;
+  background: var(--c-s1) !important;
+}
+/* A menu's choices, as an iOS action sheet: one wide row each. */
+.phone-actions {
+  display: grid;
+  gap: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--c-s1);
+}
+.phone-actions > :is(button, a, [role="menuitem"]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-size: 16px;
+  text-align: left;
+}
+.phone-actions > :is(button, a, [role="menuitem"]) + :is(button, a, [role="menuitem"]) {
+  border-top: 1px solid var(--c-line);
+}
+.phone-actions .menu-danger {
+  color: var(--c-sev, #d33);
+}
+.phone-actions .menu-heading {
+  padding: 10px 14px 4px;
+  font-size: 13px;
+  color: var(--c-mut);
+}
+.phone-actions .menu-sep {
+  margin: 0;
+  border: 0;
+  border-top: 6px solid var(--c-bg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .phone-sheet-box {
+    animation: none;
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .phone-sheet-box {
+    border: 2px solid CanvasText;
+    border-bottom: 0;
+  }
+  .phone-sheet-dialog::backdrop {
+    background: Canvas;
+    opacity: 0.6;
+  }
 }
 .phone-panel-list {
   overflow-y: auto;
@@ -454,16 +617,6 @@
 .phone-panel-list .pane-tool svg {
   width: 18px;
   height: 18px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .phone-sheet {
-    animation: none;
-  }
-}
-@media (forced-colors: active) {
-  .phone-sheet {
-    border-top: 2px solid CanvasText;
-  }
 }
 :root[data-layout="phone"] .phone-panels-btn {
   flex: none;

@@ -62,11 +62,14 @@ A session opens full-screen with a back button and its name. One pane only: spli
 phone the session you chose fills the screen, and the panes you set on a computer are kept for when you are back
 there. The tab bar steps aside while a session is open, so the transcript has the height.
 
-The prompt box sits at the foot, above the keyboard: the page uses the visual viewport (`interactive-widget=
-resizes-content`), so when the keyboard comes up the transcript shrinks and the box rides on top of it.
+The page is a fixed app frame: pinned to the screen, with only the transcript and the lists scrolling inside it, and no
+bounce at their ends. The frame is sized from the visual viewport (`startPhoneFrame` in `lib/phone.ts`), so when the
+keyboard comes up the prompt box sits just above it. Safari ignores `interactive-widget=resizes-content`, which is why
+the frame follows the visual viewport itself (ADR 0087).
 
-Changes, Terminal, Details, Files and the other panels open as sheets that slide up from the bottom, with a handle, a
-Close button and the transcript dimmed behind, never as side columns.
+Changes, Terminal, Details, Files and the other panels open as sheets that slide up from the bottom, with a grab handle,
+a Close button and the transcript dimmed behind, never as side columns. A file opens in a sheet that fills the screen.
+A menu opens as an action sheet: its choices one wide row each, with Cancel.
 
 ### More
 
@@ -76,6 +79,14 @@ Settings) open a short page that says "Open this on a computer", with the addres
 
 ## Rules every phone screen keeps
 
+- **On a phone, nothing that opens changes the layout underneath** (owner, 9 Dec; ADR 0087). Panels, side panels, the
+  file viewer, menus, the + menu, prompt search, the pull request list and the kill switch's confirmation all open in
+  `PhoneSheet` (`components/PhoneSheet.tsx`): a `<dialog>` opened with `showModal()`, in the browser's top layer,
+  placed against the screen, with a backdrop that blocks taps, a grab handle, swipe down and Esc to close, the rest of
+  the page inert, and the safe areas kept. The session body is always one column; nothing is wider than the screen.
+  Anything new that opens on a phone uses it.
+- No zoom you did not ask for: every text box, select and the prompt box is at least 16 px (under that, iOS Safari
+  zooms in when it is tapped), and `touch-action: manipulation` stops double-tap zoom. Pinch-zoom stays.
 - One column, and nothing scrolls sideways. Long lines (commands, paths, code) wrap or scroll inside their own box.
 - No control that only shows on hover: what a mouse reveals on hover is always shown.
 - Every button and tab at least 44 by 44 px.
@@ -88,8 +99,15 @@ Settings) open a short page that says "Open this on a computer", with the addres
 ## How it is tested
 
 - `apps/web/test/phone-layout.test.tsx`: at phone width the sidebar, its resizer and the help column are not drawn, the
-  tab bar is; a session opens alone with a back button; a panel opens as a sheet. At desktop width none of that
-  happens.
+  tab bar is; a session opens alone with a back button; Panels, a side panel and a menu open as sheets in the top layer
+  and the pane never splits. At desktop width none of that happens, and nothing opens a dialog.
 - `apps/web/test/phone-browser.test.ts`: the demo screens in Edge without a window at 360x800, 390x844 and 430x932,
   portrait and landscape, light, dark and forced colours: no sideways scrolling, no sidebar or side column on screen,
-  every visible button at least 44 px, nothing under the safe areas. It skips where Edge is not installed.
+  every visible button at least 44 px, no visible text box under 16 px, nothing under the safe areas. For every menu,
+  sheet and the viewer it opens, the transcript keeps its size, the sheet is in the top layer against the screen, and
+  nothing is wider than the screen. It skips where Edge is not installed.
+
+## Neighbourhood Watch's own pages
+
+The same viewport (still zoomable), 16 px boxes and `touch-action`. On a phone the tab bar shows Board, Inbox,
+Sessions and More; More lists Usage, Activity, Server and You. From 760 px a rail shows all seven.

@@ -5,6 +5,8 @@ import { fillPrompt, variablesOf, type SavedPrompt } from "../lib/prompts"
 import type { SessionMeta } from "../lib/sessionMeta"
 import { dropStashed, stashed, stashLabel, takeStashed, type StashedDraft } from "../lib/stash"
 import { Icon } from "./Icon"
+import { PhoneSheet } from "./PhoneSheet"
+import { usePhone } from "../lib/phone"
 import { mentionOf } from "../lib/linkSessions"
 import { useStore } from "../store"
 import { addDir } from "../lib/addDir"
@@ -39,6 +41,7 @@ export function PlusMenu({
   disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
+  const phone = usePhone()
   const [panel, setPanel] = useState<Panel>("none")
   const [busy, setBusy] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -132,11 +135,16 @@ export function PlusMenu({
         <Icon name="new" />
       </button>
       {open ? (
+        <PhoneWrap phone={phone} onClose={close}>
         <div
           role="menu"
           aria-label="Add to the prompt"
           onKeyDown={(e) => e.key === "Escape" && close()}
-          className="panel absolute bottom-11 left-0 z-20 grid w-[300px] gap-0.5 p-1.5 shadow-[0_8px_24px_rgb(0_0_0/0.18)]"
+          className={
+            phone
+              ? "phone-actions grid gap-0.5"
+              : "panel absolute bottom-11 left-0 z-20 grid w-[300px] gap-0.5 p-1.5 shadow-[0_8px_24px_rgb(0_0_0/0.18)]"
+          }
         >
           {panel === "none" ? (
             <>
@@ -288,8 +296,20 @@ export function PlusMenu({
             </>
           )}
         </div>
+        </PhoneWrap>
       ) : null}
     </div>
+  )
+}
+
+/** Owner, 9 Dec (ADR 0087): on a phone the menu is an action sheet on top of the page, not a box over the prompt. */
+function PhoneWrap({ phone, onClose, children }: { phone: boolean; onClose: () => void; children: React.ReactNode }) {
+  return phone ? (
+    <PhoneSheet label="Add to the prompt" kind="action" onClose={onClose}>
+      {children}
+    </PhoneSheet>
+  ) : (
+    <>{children}</>
   )
 }
 

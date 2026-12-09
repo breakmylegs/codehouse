@@ -153,6 +153,7 @@ import {
 import { useNow } from "../lib/useNow"
 import { usePhone } from "../lib/phone"
 import { PhonePanels, PhoneSessionBack } from "../components/Phone"
+import { PhoneSheet } from "../components/PhoneSheet"
 import { ApprovalCard } from "../components/ApprovalCard"
 import { QuickDecision } from "../components/QuickDecision"
 import { clock, longStamp, money, stamp } from "../lib/format"
@@ -991,6 +992,68 @@ function SessionPane({
     { label: "Archive", danger: true, onSelect: () => void archiveSession(session) },
   ]
 
+  // Owner, 9 Dec (ADR 0087): on a phone this is a sheet on top of the session, never a column beside it.
+  const rail = (
+    <aside
+      id={`rail-${session.id}`}
+      aria-label={side ? SIDE_LABEL[side] : "Files"}
+      className="pane-rail min-h-0 grid-rows-[auto_1fr] border-l border-line bg-s1"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && side) {
+          e.stopPropagation()
+          closeRail()
+        }
+      }}
+    >
+      <div className="flex items-center justify-between border-b border-line px-4 py-2">
+        <h2 className="m-0 text-[15px]">{side ? SIDE_LABEL[side] : "Files"}</h2>
+        <button type="button" className="btn !min-h-7 !text-[13px]" onClick={closeRail}>
+          Close
+        </button>
+      </div>
+      <div
+        className={clsx(
+          "min-h-0 p-4",
+          side === "terminal" ? "overflow-hidden" : "overflow-auto",
+        )}
+      >
+        {side === "details" ? (
+          <SessionDetails
+            session={session}
+            chat={chat}
+            onOpenChanges={chat ? undefined : () => toggleSide("changes")}
+          />
+        ) : side === "artifacts" ? (
+          <ArtifactsPane sessionId={session.id} refresh={artifactSaves} />
+        ) : side === "sources" ? (
+          <SourcesPane items={transcript.items} sessionId={session.id} />
+        ) : side === "memory" ? (
+          <MemoryGiven entries={memoryGiven} />
+        ) : side === "terminal" ? (
+          <TerminalPane sessionId={session.id} cwd={session.cwd} />
+        ) : side === "changes" ? (
+          <ChangesPane sessionId={session.id} cwd={session.cwd} />
+        ) : side === "search" ? (
+          <SearchPane sessionId={session.id} onOpen={setOpened} />
+        ) : side === "git" ? (
+          <GitPane sessionId={session.id} onOpen={setOpened} />
+        ) : side === "files" ? (
+          <FilesPanel
+            sessionId={session.id}
+            cwd={session.cwd}
+            items={transcript.items}
+            onOpen={setOpened}
+          />
+        ) : (
+          <>
+            <TodoPanel todos={transcript.todos} />
+            <SessionFacts sessionId={session.id} />
+          </>
+        )}
+      </div>
+    </aside>
+  )
+
   return (
     <div
       ref={paneRef}
@@ -1005,11 +1068,12 @@ function SessionPane({
       // One column as wide as the pane: an auto column grew to its widest content, so with two panes the request card
       // and the prompt area ran over the next pane (16 Nov).
       className="pane relative grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto]"
-      data-rail={side ? "open" : undefined}
+      // Owner, 9 Dec (ADR 0087): on a phone the side panel and the viewer are sheets on top, so the pane never splits.
+      data-rail={side && !phone ? "open" : undefined}
       data-density={view.density}
       style={{ "--pane-scale": view.size / 100 } as React.CSSProperties}
       data-side={side ?? "none"}
-      data-viewer={opened ? "" : undefined}
+      data-viewer={opened && !phone ? "" : undefined}
       aria-label={`Session ${session.project}`}
     >
       {/* O21: what this session runs on, its context, connectors, changes and background work. */}
@@ -1677,72 +1741,27 @@ function SessionPane({
           </OpenLocalPage.Provider>
         </DetailView.Provider>
         {opened ? (
-          <Viewer
+          phone ? (
+            <PhoneSheet kind="full" label={opened.kind === "file" ? `File ${opened.rel}` : "Browser"} onClose={() => setOpened(undefined)}>
+              <Viewer
             key={opened.kind === "file" ? `${opened.rel}:${opened.line ?? ""}` : "browser"}
             sessionId={session.id}
             opened={opened}
             onClose={() => setOpened(undefined)}
             onNavigate={setOpened}
           />
+            </PhoneSheet>
+          ) : (
+            <Viewer
+            key={opened.kind === "file" ? `${opened.rel}:${opened.line ?? ""}` : "browser"}
+            sessionId={session.id}
+            opened={opened}
+            onClose={() => setOpened(undefined)}
+            onNavigate={setOpened}
+          />
+          )
         ) : null}
-        <aside
-          id={`rail-${session.id}`}
-          aria-label={side ? SIDE_LABEL[side] : "Files"}
-          className="pane-rail min-h-0 grid-rows-[auto_1fr] border-l border-line bg-s1"
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && side) {
-              e.stopPropagation()
-              closeRail()
-            }
-          }}
-        >
-          <div className="flex items-center justify-between border-b border-line px-4 py-2">
-            <h2 className="m-0 text-[15px]">{side ? SIDE_LABEL[side] : "Files"}</h2>
-            <button type="button" className="btn !min-h-7 !text-[13px]" onClick={closeRail}>
-              Close
-            </button>
-          </div>
-          <div
-            className={clsx(
-              "min-h-0 p-4",
-              side === "terminal" ? "overflow-hidden" : "overflow-auto",
-            )}
-          >
-            {side === "details" ? (
-              <SessionDetails
-                session={session}
-                chat={chat}
-                onOpenChanges={chat ? undefined : () => toggleSide("changes")}
-              />
-            ) : side === "artifacts" ? (
-              <ArtifactsPane sessionId={session.id} refresh={artifactSaves} />
-            ) : side === "sources" ? (
-              <SourcesPane items={transcript.items} sessionId={session.id} />
-            ) : side === "memory" ? (
-              <MemoryGiven entries={memoryGiven} />
-            ) : side === "terminal" ? (
-              <TerminalPane sessionId={session.id} cwd={session.cwd} />
-            ) : side === "changes" ? (
-              <ChangesPane sessionId={session.id} cwd={session.cwd} />
-            ) : side === "search" ? (
-              <SearchPane sessionId={session.id} onOpen={setOpened} />
-            ) : side === "git" ? (
-              <GitPane sessionId={session.id} onOpen={setOpened} />
-            ) : side === "files" ? (
-              <FilesPanel
-                sessionId={session.id}
-                cwd={session.cwd}
-                items={transcript.items}
-                onOpen={setOpened}
-              />
-            ) : (
-              <>
-                <TodoPanel todos={transcript.todos} />
-                <SessionFacts sessionId={session.id} />
-              </>
-            )}
-          </div>
-        </aside>
+        {phone ? (side ? <PhoneSheet label={SIDE_LABEL[side]} title={SIDE_LABEL[side]} onClose={closeRail}>{rail}</PhoneSheet> : null) : rail}
       </div>
 
       <CompareBar sessionId={session.id} />

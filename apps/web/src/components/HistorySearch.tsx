@@ -2,6 +2,8 @@ import clsx from "clsx"
 import { useState } from "react"
 import { isMac } from "../lib/platform-mac"
 import { searchPrompts } from "../lib/promptRecall"
+import { usePhone } from "../lib/phone"
+import { PhoneSheet } from "./PhoneSheet"
 
 /**
  * Ctrl+R in the prompt box: search the prompts you sent and said, newest first. Enter puts the one chosen in the box
@@ -21,8 +23,10 @@ export function HistorySearch({
   const [at, setAt] = useState(0)
   const found = searchPrompts(query, older)
   const move = (by: number) => found.length && setAt((a) => (a + by + found.length) % found.length)
-  return (
-    <div className="panel absolute bottom-full left-0 z-10 mb-1 w-[520px] max-w-full p-1">
+  // Owner, 9 Dec (ADR 0087): on a phone a sheet on top of the page, which putting the keyboard away does not close.
+  const phone = usePhone()
+  const body = (
+    <>
       <label className="flex items-center gap-2 px-2 py-1 text-[13px]">
         <span className="text-mut">Search your prompts</span>
         <input
@@ -37,7 +41,7 @@ export function HistorySearch({
             setQuery(e.target.value)
             setAt(0)
           }}
-          onBlur={onClose}
+          onBlur={phone ? undefined : onClose}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
               e.preventDefault()
@@ -81,6 +85,13 @@ export function HistorySearch({
       ) : (
         <p className="m-0 px-2 py-1 text-[13px] text-mut">{query ? "No prompt of yours has those words." : "Nothing sent yet."}</p>
       )}
-    </div>
+    </>
+  )
+  return phone ? (
+    <PhoneSheet label="Search your prompts" title="Search your prompts" onClose={onClose}>
+      {body}
+    </PhoneSheet>
+  ) : (
+    <div className="panel absolute bottom-full left-0 z-10 mb-1 w-[520px] max-w-full p-1">{body}</div>
   )
 }
