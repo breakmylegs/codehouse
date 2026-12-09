@@ -29,6 +29,7 @@ import {
   type Session,
 } from "./core"
 import { finalSteps } from "./steps"
+import { Reply } from "./Reply"
 import { describeActivity, type Activity } from "@gatehouse/shared/activity"
 import type { PhoneActivity, PhoneSessions } from "@gatehouse/shared/phone-protocol"
 import { storage, type DeviceInfo, type KeyMaterial, type Settings } from "./storage"
@@ -1234,14 +1235,15 @@ function SessionView({
                 key={i}
                 dir="auto"
                 className={clsx(
-                  "[overflow-wrap:anywhere] whitespace-pre-wrap",
+                  "[overflow-wrap:anywhere]",
+                  e.who !== "claude" && "whitespace-pre-wrap",
                   e.who === "you" && "step-you ml-8 justify-self-end",
                   finals.has(i) && "step-final",
                   e.who === "tool" && "font-code text-[14px] text-mut",
                 )}
               >
                 <span className="sr-only">{e.who === "you" ? "You: " : e.who === "claude" ? "Claude: " : "Tool: "}</span>
-                {e.text}
+                {e.who === "claude" ? <Reply text={e.text} /> : e.text}
               </li>
             ))}
           </ol>

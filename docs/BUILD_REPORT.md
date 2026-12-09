@@ -2367,6 +2367,15 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### S6 Claude's words are formatted on the phone (feat/phone-markdown)
+
+- Owner, 9 Dec: "it's using MD but not parsing it, so for a title you see the * instead of formatted correctly." Claude's steps on the phone's session page are now drawn from their Markdown: headings, bold and italics, lists, inline code and code blocks, quotes, tables (they scroll sideways) and links. Your messages and the tool lines stay as typed.
+- Not trusted: raw HTML in a reply stays text (react-markdown's default, no rehype-raw), a `javascript:` link is dropped (its default URL check), links open outside the app with `noopener`, and a picture is never fetched, only its description shown, so a reply cannot make the phone contact another server.
+- Dependencies: `react-markdown` 10.1.0 and `remark-gfm` 4.0.1 added to `@gatehouse/phone`, the versions the desktop already uses, so the lockfile gains only the two workspace entries and nothing new is downloaded. Why: the same parsing as the desktop, without writing a Markdown parser. `npm audit`: one low finding in `minimatch`, already on `main` before this change.
+- The demo's "Release notes" answer is in Markdown, to show it. Checked in the demo, light and dark.
+- Tests: `apps/phone/test/reply.test.tsx` (formatting, raw HTML, pictures, script links). Proved: without the picture rule it fails.
+- Gate: the full suite ran (the lockfile changed): 834 of 835 files passed. The one failure is `apps/host/test/locks.test.ts`, "lets a session take a file once, and names who holds it for another": its Windows path (`C:\\DEV\\shop\\SRC…`) is not matched case-insensitively on the Mac. Host code this change does not touch; the test is locked to the owner (test-locks), so a session may not run or change it. Merged with this noted; for the owner to look at.
+
 ### S5 The phone's demo builds again (fix/phone-demo)
 
 - Owner, 8 Dec: "Fix the demo app." The demo build swaps the phone's `core` for `src/demo/core.ts`, which had fallen behind: `checkHere`, `readLastView`, `deferToDesk`, `pauseProject` and `renewNotifications` were missing, so the build failed. Each now has a stand-in that does nothing (no earlier view is kept, so the demo opens on its live data).

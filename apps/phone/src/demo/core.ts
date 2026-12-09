@@ -160,7 +160,10 @@ export const loadSessions = async () => ({
         { who: "tool", text: "Bash: gh pr list --state merged --base main" },
         { who: "claude", text: "Twelve pull requests went in since 2.3. Grouping them by area." },
         { who: "tool", text: "Write: docs/release-notes/2.4.md" },
-        { who: "claude", text: "The notes are in docs/release-notes/2.4.md: three features, seven fixes and two security updates. Nothing is published yet." },
+        {
+          who: "claude",
+          text: "## Release notes 2.4\n\nThe notes are in `docs/release-notes/2.4.md`:\n\n- **3** features\n- **7** fixes\n- **2** security updates\n\nNothing is published yet.",
+        },
       ],
     },
   ],
