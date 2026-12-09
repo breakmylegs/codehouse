@@ -312,7 +312,7 @@ describe.skipIf(!browserPath)("the phone layout in a browser (O55)", () => {
     if (r.height < 40) out.push("the sheet is " + Math.round(r.height) + " px tall")
     return out
   })()`
-  const OPENERS: { label: string; open: () => Promise<void> }[] = [
+  const OPENERS: { label: string; open: () => Promise<unknown> }[] = [
     { label: "Panels", open: () => click(".phone-panels-btn") },
     {
       label: "a side panel (Changes)",
