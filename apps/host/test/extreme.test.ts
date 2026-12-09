@@ -116,7 +116,9 @@ describe("Extreme approval mode", () => {
               ? `because ${HANDOFF_ASKS}`
               : id === "secret-exception"
                 ? "because Max approval never answers a secret exception (owner, 6 Dec)."
-                : `because ${EXTREME_CANNOT_APPROVE}`,
+                : id === "linked-request" || id === "link-suggestion"
+                  ? "because Max approval never answers a linked session's request or a link suggestion (owner, 9 Dec)."
+                  : `because ${EXTREME_CANNOT_APPROVE}`,
         },
       })
     }
@@ -127,6 +129,9 @@ describe("Extreme approval mode", () => {
     // ADR 0086 (owner, 6 Dec): and a use of a secrets file under a secret exception, in every mode.
     expect(EXTREME_ASKS.has("secret-exception")).toBe(true)
     expect(NEVER_AUTO_APPROVED.has("secret-exception")).toBe(true)
+    // ADR 0088 (owner, 9 Dec): and a request to a linked session or a link suggestion.
+    expect(EXTREME_ASKS.has("linked-request")).toBe(true)
+    expect(EXTREME_ASKS.has("link-suggestion")).toBe(true)
   })
 
   it("sends a chat's prompt for its code session to you whatever the rules said, in Extreme approval too (O34)", async () => {
