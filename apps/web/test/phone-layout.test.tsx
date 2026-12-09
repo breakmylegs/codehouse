@@ -169,6 +169,41 @@ describe("at phone width (O55)", () => {
     }
   })
 
+  // Owner, 9 Dec (ADR 0087): a file opens in a sheet that fills the screen, never as a second column in the session.
+  it("opens a file in a full-screen sheet in the top layer, and leaves the session one column", async () => {
+    const opened: HTMLDialogElement[] = []
+    const real = HTMLDialogElement.prototype.showModal
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      opened.push(this)
+      this.setAttribute("open", "")
+    }
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } })
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        String(url).includes("/api/files/list")
+          ? json({ entries: [{ name: "README.md", rel: "README.md", kind: "file", size: 10, mtime: "2026-11-01T09:00:00Z" }], more: 0 })
+          : json({}),
+      ),
+    )
+    try {
+      start("workspace", { selectedSession: "s1", panes: ["s1"] })
+      fireEvent.click(await screen.findByRole("button", { name: "Panels" }, { timeout: 15_000 }))
+      fireEvent.click(within(opened.at(-1)!).getByRole("button", { name: /Files/ }))
+      await vi.waitFor(() => expect(opened.at(-1)?.getAttribute("aria-label")).toBe("Files"))
+      fireEvent.click(await within(opened.at(-1)!).findByRole("button", { name: /README\.md/ }))
+      await vi.waitFor(() => expect(opened.at(-1)?.classList.contains("phone-sheet-full")).toBe(true))
+      expect(opened.at(-1)?.getAttribute("aria-label")).toBe("File README.md")
+      const pane = document.querySelector<HTMLElement>(".pane")!
+      expect(pane.dataset.viewer).toBeUndefined()
+      // The viewer is in its sheet, not in the pane's grid beside the transcript.
+      expect(pane.querySelector(".pane-body > .viewer, .pane-body > [data-viewer-pane]")).toBeNull()
+    } finally {
+      HTMLDialogElement.prototype.showModal = real
+      vi.unstubAllGlobals()
+    }
+  })
+
   it("follows the window: narrowed to a phone, then widened again", () => {
     media(false)
     const { container, rerender } = start("approvals")

@@ -70,8 +70,13 @@ drawn as before, which `phone-layout.test.tsx` and `phone-browser.test.ts` check
   search and the kill switch's confirmation, opening it leaves the transcript the same size, the sheet is in the top
   layer and placed against the screen, nothing is wider than the screen, and no visible box is under 16 px.
 - `apps/web/test/phone-layout.test.tsx`: Panels, a side panel and a menu open with `showModal()` and the pane keeps no
-  split; at a computer's width a menu is a floating list, the side panel a column, and nothing opens a dialog.
+  split; a file opens in a full-screen sheet and the pane gets no viewer column; at a computer's width a menu is a
+  floating list, the side panel a column, and nothing opens a dialog.
 - `apps/cnw/test/page.test.ts`: the phone tab bar is Board, Inbox, Sessions and More; More lists the rest; the viewport,
   16 px boxes and `touch-action` are set.
-- Break checks: undoing the top-layer sheet (a plain fixed box in place of `showModal()`), or giving the viewer its
-  second column back, fails the tests.
+- Break checks (9 Dec):
+  - opening the sheet in place (`setAttribute("open")` rather than `showModal()`) fails the browser tests for Panels,
+    light and dark, and the jsdom test;
+  - the viewer given its second column back (in the pane, with `data-viewer`, and phone.css's one-column rule removed)
+    fails the jsdom viewer test. In the browser that break made the viewer test crawl through its six sizes, each step
+    waiting out its time limits, so it was stopped after 10 minutes rather than left to fail.
