@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { END_REACH } from "../lib/scroll-end"
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso"
 import clsx from "clsx"
 import { ApprovalCard } from "../components/ApprovalCard"
@@ -120,6 +121,8 @@ export function Approvals() {
           <Virtuoso
             ref={list}
             style={{ height: "100%" }}
+            // Mac fork: so the queue's end can be reached in the Mac window (lib/scroll-end).
+            increaseViewportBy={END_REACH}
             data={pending}
             computeItemKey={(_, p) => p.request.id}
             itemContent={(_, p) => (

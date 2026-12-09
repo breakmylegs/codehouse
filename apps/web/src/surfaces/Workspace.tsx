@@ -1,4 +1,5 @@
 import { finalReplies } from "../lib/final-reply"
+import { END_REACH } from "../lib/scroll-end"
 import { MemoryGiven, useMemoryGiven } from "../components/MemoryGiven"
 import { sessionInWorktree, clearSession } from "../lib/fork"
 import { stashDraft } from "../lib/stash"
@@ -4144,13 +4145,6 @@ function TranscriptLink({ href, children, ...rest }: ComponentProps<"a">) {
     </a>
   )
 }
-
-/**
- * How far past the view the conversation draws its messages (owner, 9 Dec). Safari's engine, which the Mac window uses,
- * lets a list scroll only over the messages drawn, so near the end the last ones must already be drawn. Exported for
- * apps/web/test/scroll-end.test.ts.
- */
-export const END_REACH = { top: 600, bottom: 1600 }
 
 /** Exported for apps/web/test/links.test.tsx. */
 // T-052: maths in a reply is drawn with KaTeX; any other code is as before.

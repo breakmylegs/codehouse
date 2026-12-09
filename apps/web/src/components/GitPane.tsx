@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
+import { END_REACH } from "../lib/scroll-end"
 import { Virtuoso } from "react-virtuoso"
 import { toast } from "sonner"
 import { api } from "../lib/api"
@@ -105,6 +106,8 @@ function History({ q }: { q: string }) {
   return (
     <Virtuoso
       style={{ height: "100%", minHeight: 240 }}
+      // Mac fork: so the history's end can be reached in the Mac window (lib/scroll-end).
+      increaseViewportBy={END_REACH}
       data={lines}
       aria-label="History"
       itemContent={(_, l) => (

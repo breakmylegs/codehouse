@@ -2367,6 +2367,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### S8 Every long list's end can be reached in the Mac window (fix/scroll-end-panes)
+
+- Owner, 9 Dec: "On some quick testing this seems fixed, can you add it to the other panes." S7's setting now lives in `apps/web/src/lib/scroll-end.ts` and is on all three react-virtuoso lists: the conversation, the Git pane's history and the Approvals queue.
+- Not measured in WKWebView for the history and the queue: the demo has no list of theirs long enough. The cause and the fix are the same as S7's.
+- Tests: `apps/web/test/scroll-end.test.ts` now finds every `<Virtuoso` in the desktop app and fails for one without the setting, so a new list cannot leave it out. Proved: with it taken off the history and the queue, both fail.
+
 ### S7 The conversation's end can be reached in the Mac window (fix/scroll-bottom)
 
 - Owner, 9 Dec: "Scrolling is still an issue, in fact I think it's worse, in this window in particular, i can't get to the bottom of the pane right now." S1's changes did not touch the cause.
