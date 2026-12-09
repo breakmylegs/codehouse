@@ -2367,6 +2367,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### S7 The conversation's end can be reached in the Mac window (fix/scroll-bottom)
+
+- Owner, 9 Dec: "Scrolling is still an issue, in fact I think it's worse, in this window in particular, i can't get to the bottom of the pane right now." S1's changes did not touch the cause.
+- Reproduced in Safari's engine for the first time: a small Swift program opened the demo's 10,000-message conversation in a WKWebView (the Mac window's engine), posted trackpad-style scroll events to it and read the list from inside the page. Jumping to the end stopped 263 px short, with the last message cut off; scrolling down with the trackpad stopped 359 to 527 px short and went no further. Headless Edge reached the end every time, which is why S1's checks passed.
+- Cause: react-virtuoso draws only the messages near the view and stands in for the rest with padding. WebKit let the list scroll only over what was drawn, not over that padding, so near the end, where the last messages were not drawn yet, it stopped at the last one drawn. Ruled out by the same probe: S1's `overscroll-behavior`, scroll anchoring (`overflow-anchor: none` changed nothing), a stale layout (forcing one changed nothing), and script (nothing in the page set the scroll position when it moved back).
+- Fix: the conversation draws 1600 px past the view below and 600 above (`END_REACH`, `increaseViewportBy`), so the last messages are drawn before you reach them. Measured after: the end reached exactly (gap 0) by a jump and by the trackpad, in the Soft and Apple looks; with output streaming in, scrolled up stays put and scrolled back down follows again. Cost: a few more messages drawn at once.
+- Tests: `apps/web/test/scroll-end.test.ts` keeps the setting on the conversation's list (Edge-based tests cannot see the bug). The WKWebView probe was a throwaway and is not in the repository.
+
 ### S6 Claude's words are formatted on the phone (feat/phone-markdown)
 
 - Owner, 9 Dec: "it's using MD but not parsing it, so for a title you see the * instead of formatted correctly." Claude's steps on the phone's session page are now drawn from their Markdown: headings, bold and italics, lists, inline code and code blocks, quotes, tables (they scroll sideways) and links. Your messages and the tool lines stay as typed.

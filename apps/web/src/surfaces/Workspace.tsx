@@ -1693,6 +1693,11 @@ function SessionPane({
                         if (e.deltaY < 0) following.current = false
                         else if (e.deltaY > 0 && atEnd) following.current = true
                       }}
+                      // Mac fork (owner, 9 Dec: "i can't get to the bottom of the pane"): Safari's engine scrolls only as far
+                      // as the messages drawn, not over the space the list keeps for those not drawn yet, so at the end it
+                      // stopped short. Drawing well past what is in view means the end's messages are drawn before you
+                      // reach them.
+                      increaseViewportBy={END_REACH}
                       atBottomThreshold={80}
                       atBottomStateChange={(b) => {
                         following.current = b
@@ -4139,6 +4144,13 @@ function TranscriptLink({ href, children, ...rest }: ComponentProps<"a">) {
     </a>
   )
 }
+
+/**
+ * How far past the view the conversation draws its messages (owner, 9 Dec). Safari's engine, which the Mac window uses,
+ * lets a list scroll only over the messages drawn, so near the end the last ones must already be drawn. Exported for
+ * apps/web/test/scroll-end.test.ts.
+ */
+export const END_REACH = { top: 600, bottom: 1600 }
 
 /** Exported for apps/web/test/links.test.tsx. */
 // T-052: maths in a reply is drawn with KaTeX; any other code is as before.
