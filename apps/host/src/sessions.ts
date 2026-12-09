@@ -1,5 +1,6 @@
 import { breakerFindings } from "./adversary.js"
 import { ensureMemoryDirs, memoryDirsFor } from "./memory-dir.js"
+import { saysYes } from "./links.js"
 import { lockdownHint } from "./lockdown.js"
 import { outputText } from "./iac-plans.js"
 import { lockReason } from "./locks.js"
@@ -702,6 +703,8 @@ export interface SessionDeps {
   builtBridge?: (name: string) => unknown
   /** Owner, 7 Dec: every server built in Codehouse, given to each session (running or not; a stopped one shows no tools). */
   builtNames?: () => string[]
+  /** ADR 0088: what a linked-session tool call needs, for this session (links-service.ts gate). */
+  linkGate?: (sessionId: string, toolName: string, input: Record<string, unknown>) => import("./links-service.js").LinkGateVerdict | undefined
   /** Ask about code: how the linked session stands and the latest of what was said in it, redacted. */
   aboutSaid?: (about: SessionLink) => Promise<string>
   managedDetected: () => Promise<boolean | undefined>
@@ -1695,6 +1698,7 @@ export class Session extends EventEmitter<SessionEvents> {
     const canUseDeps: CanUseDeps = {
       extraRoots: () => this.#extraDirs,
       memoryDirs: () => this.#ownMemoryDirs(),
+      ...(d.linkGate ? { linkGate: (t: string, i: Record<string, unknown>) => d.linkGate!(this.id, t, i) } : {}),
       ...(d.secretExceptions ? { secretExceptions: d.secretExceptions } : {}),
       // D-005: while a task writes a test for a surviving mutant, edits outside test files ask.
       mutantTask: () => this.#mutantTask,
@@ -2155,6 +2159,17 @@ export class Session extends EventEmitter<SessionEvents> {
           this.emit("state", this.info())
         }
       }
+      // ADR 0088: what a linked session sent while this one worked is delivered now, as its next turn.
+      if (this.#linkInbox.length) {
+        const note = this.#linkInbox.join("\n\n")
+        this.#linkInbox = []
+        try {
+          this.#send(note)
+          return
+        } catch (e) {
+          this.#deps.log(`linked message to ${this.id} not delivered: ${(e as Error).message}`)
+        }
+      }
       if (this.#extreme) void this.#afterTurn(m)
     }
   }
@@ -2464,7 +2479,14 @@ export class Session extends EventEmitter<SessionEvents> {
     // D-018: your own message fills the risk budget again.
     this.#fillBudget()
     this.#syncKnowledge()
-    this.#send(text)
+    // ADR 0088: your own words, and the reply they answer, for a link this turn may make with your consent.
+    this.#ownerTurn = { text, lastReply: this.#lastResult ?? "", used: false }
+    this.#ownerSending = true
+    try {
+      this.#send(text)
+    } finally {
+      this.#ownerSending = false
+    }
     this.emit("prompted", text)
     this.#carry.started(this.#lastCost)
   }
@@ -2616,6 +2638,9 @@ export class Session extends EventEmitter<SessionEvents> {
   }
 
   #send(text: string): void {
+    // ADR 0088: a turn started by anything but your own message (a carry-on, a linked session's note, a compaction)
+    // carries no consent of yours.
+    if (!this.#ownerSending) this.#ownerTurn = undefined
     // E-027: the first message records what the session works at.
     if (!this.#said) queueMicrotask(() => this.#noteSettings())
     this.#said = true
@@ -2720,6 +2745,48 @@ export class Session extends EventEmitter<SessionEvents> {
     this.#memoryDirs = memoryDirsFor(this.cwd, configDir)
     ensureMemoryDirs(this.#memoryDirs)
     return this.#memoryDirs
+  }
+
+  /** ADR 0088: notes from linked sessions that came while this one worked, delivered when its turn ends. */
+  #linkInbox: string[] = []
+  /** ADR 0088: your own message that started this turn, and the reply before it; undefined once anything else did. */
+  #ownerTurn: { text: string; lastReply: string; used: boolean } | undefined
+  #ownerSending = false
+
+  /**
+   * ADR 0088: a note from a linked session, never as if you typed it. Idle, it starts a turn now; working, it is held
+   * and delivered when the turn ends.
+   */
+  receiveLinked(note: string): "now" | "held" {
+    if (this.#running || this.#state === "starting") {
+      this.#linkInbox.push(note)
+      return "held"
+    }
+    try {
+      this.#send(note)
+      return "now"
+    } catch {
+      this.#linkInbox.push(note)
+      return "held"
+    }
+  }
+
+  /**
+   * ADR 0088: whether your own message, the one that started this turn, said yes to a link to this session: the reply
+   * before it named that session and asked about linking, your words agree, and that yes has not made a link already.
+   * Tool output, a file, another session's note or Max approval never count: none of them comes through prompt().
+   */
+  linkConsent(name: string): boolean {
+    const t = this.#ownerTurn
+    if (!t || t.used || !saysYes(t.text)) return false
+    const reply = t.lastReply.toLowerCase()
+    const n = name.trim().toLowerCase()
+    return n.length > 0 && reply.includes(n) && /\blink/.test(reply)
+  }
+
+  /** ADR 0088: one yes makes one link. */
+  useLinkConsent(): void {
+    if (this.#ownerTurn) this.#ownerTurn.used = true
   }
 
   /** O39: the built servers this session uses, by the names you know them by: every one built (owner, 7 Dec), and any given by name. */

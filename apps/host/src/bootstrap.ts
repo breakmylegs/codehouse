@@ -56,7 +56,9 @@ import { ExtraSpendToday, LimitPauser, pausePoint } from "./limit-pause.js"
 import { Telemetry } from "./telemetry.js"
 import { routineSessionOptions, RoutineScheduler, RoutineStore, type Routine } from "./routines.js"
 import { RoutineDrafts } from "./routine-drafts.js"
-import { START_RULE, startChild, waitForSession } from "./orchestrate.js"
+import { agentPrompt, START_RULE, startChild, waitForSession } from "./orchestrate.js"
+import { LinkStore } from "./links.js"
+import { LinkService, type LinkSession } from "./links-service.js"
 import { TriggerWatcher } from "./routine-triggers.js"
 import { fillPrompt } from "./webhooks.js"
 import { CliAccess, cliSession, settledSession } from "./cli-access.js"
@@ -945,6 +947,8 @@ export function createHost(opts: HostOptions = {}): Host {
                   return { text: `${name} is running. Its tools: ${st.tools.map((t) => `mcp__built-${name}__${t.name}`).join(", ") || "none"}.` }
                 },
               },
+              // ADR 0088: the sessions you linked this one to.
+              links: linkService.client(sessionId),
               // E-034: the project's notes, shared by its sessions, with a note's taint carried to its readers.
               scratchpad: {
                 read: async () => manager.get(sessionId)?.scratchpadRead() ?? { text: "This session is not running.", isError: true },
@@ -1162,6 +1166,39 @@ export function createHost(opts: HostOptions = {}): Host {
     if (exe) deps.limiter = limiter(exe)
   }
   manager = new SessionManager(deps)
+  // ADR 0088: linked sessions. Each session reaches only those you linked it to, by link name; a request asks you,
+  // a report is recorded, a link a session makes needs your consent; messages are redacted and delivered as untrusted.
+  const linkStore = new LinkStore(gatehouseDataDir(env))
+  const linkService: LinkService = new LinkService({
+    store: linkStore,
+    sessions: () => manager.liveSessions() as unknown as LinkSession[],
+    record: (e) =>
+      audit.record({
+        session: e.session,
+        event: e.event,
+        channel: "host",
+        tool: "linked-sessions",
+        cwd: "",
+        input: e.input,
+        verdict: { outcome: e.outcome ?? "allow", ruleId: e.ruleId, reason: e.reason, risk: 0, decidedBy: "rules", policyHash: store.current?.hash ?? "" },
+        latencyMs: 0,
+      }),
+    redact: (t) => redactString(t, { terms: config.redactTerms }),
+    strip: agentPrompt,
+    selfLinking: (id): boolean => {
+      const s = manager.get(id)
+      return (config as { linksSelfAllowed?: boolean }).linksSelfAllowed === true || (s ? linkStore.selfLinking({ cwd: s.cwd, title: s.info().title?.trim() || s.info().project }) : false)
+    },
+    log,
+  })
+  deps.linkGate = (sessionId, toolName, input) => linkService.gate(sessionId, toolName, input)
+  // Don't link on a suggestion's card, from a person: that pair is not suggested again.
+  broker.on("resolved", (r) => linkService.onResolved(r as never))
+  // A session that opens, or finishes a turn, gets what waits for it on its links.
+  manager.on("session", (info) => {
+    const s = manager.get(info.id)
+    if (s && (info.state === "idle" || info.state === "running")) linkService.deliverFor(s as unknown as LinkSession)
+  })
   // D-007: the locked tests, their pins sealed by a key DPAPI keeps for this Windows user.
   const locks = new TestLocks({ dir: path.join(gatehouseDataDir(env), "locks"), sealer: () => sealer() })
   deps.locks = locks
@@ -2329,6 +2366,12 @@ export function createHost(opts: HostOptions = {}): Host {
         exists: (id) => manager.get(id) !== undefined,
       },
       // O39: the MCP page. The builder session works in the server's folder, with the other running servers given to it.
+      // ADR 0088: Linked sessions on a session's Details panel.
+      links: {
+        links: linkService,
+        session: (id) => manager.get(id) as unknown as LinkSession | undefined,
+        record: (e) => linkService.record(e),
+      },
       mcp: {
         store: builtServers,
         runner: mcpRunner,

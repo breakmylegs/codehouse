@@ -65,6 +65,7 @@ import { registerCnwRoutes, type CnwService } from "./cnw/service.js"
 import { registerTimelineRoutes } from "./session-timeline.js"
 import { applyPricing } from "./model-pricing.js"
 import { registerMcpBuilderRoutes, type McpRouteDeps } from "./mcp-builder/routes.js"
+import { registerLinkRoutes, type LinkRouteDeps } from "./links-routes.js"
 import { registerForgeRoutes } from "./forge/routes.js"
 import type { PrWatcher } from "./forge/watch.js"
 import { registerBtwRoutes, type BtwDeps } from "./btw.js"
@@ -260,6 +261,8 @@ export interface AdminContext {
   timeline?: Parameters<typeof registerTimelineRoutes>[1]
   /** O39: the MCP servers you build. */
   mcp?: McpRouteDeps
+  /** ADR 0088: linked sessions. */
+  links?: LinkRouteDeps
   /** T-125: the folder of a chat Codehouse made, for triage files. */
   triageFolder?: (sessionId: string) => string | undefined
   /** /btw: a side question about a session, answered without interrupting it (owner, 4 Nov). */
@@ -1641,6 +1644,7 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
   }
   if (ctx.timeline) registerTimelineRoutes(app, ctx.timeline)
   if (ctx.mcp) registerMcpBuilderRoutes(app, ctx.mcp)
+  if (ctx.links) registerLinkRoutes(app, ctx.links)
   if (ctx.triageFolder)
     registerTriageRoutes(app, {
       chatFolder: ctx.triageFolder,

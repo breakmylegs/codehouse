@@ -128,6 +128,8 @@ export interface CompanionDeps {
   resources?: ResourceClient
   /** Owner, 7 Dec: the MCP servers built in Codehouse. Absent: list_mcp_servers and start_mcp_server are not offered. */
   builtMcp?: BuiltMcpClient
+  /** Owner, 9 Dec (ADR 0088): linked sessions. Absent: the link tools are not offered. */
+  links?: LinkClient
   /** D-065: a coding session's test impact analysis. Absent: affected_tests is not offered. */
   testImpact?: boolean
   /** Code intelligence for a coding session, read only, run by the Host. Absent: code_intel is not offered. */
@@ -325,6 +327,30 @@ export class CompanionHandlers {
     return this.#deps.resources.restore()
   }
 
+  async linkList(): Promise<ToolText> {
+    return this.#deps.links ? this.#deps.links.list() : NO_LINKS
+  }
+
+  async linkSend(link: string, kind: string, text: string, answers?: string, status?: string): Promise<ToolText> {
+    if (!this.#deps.links) return NO_LINKS
+    if (kind !== "request" && kind !== "report") return { text: "kind is request or report.", isError: true }
+    if (!text.trim()) return { text: "Not sent: the message is empty.", isError: true }
+    if (kind === "report" && (!answers?.trim() || !status)) return { text: "A report names the request it answers (answers, such as R-12) and its status.", isError: true }
+    return this.#deps.links.send(link, kind, text, answers, status)
+  }
+
+  async linkThread(link: string): Promise<ToolText> {
+    return this.#deps.links ? this.#deps.links.thread(link) : NO_LINKS
+  }
+
+  async linkSuggest(session: string, purpose: string, why: string): Promise<ToolText> {
+    return this.#deps.links ? this.#deps.links.suggest(session, oneLine(purpose).slice(0, 200), oneLine(why).slice(0, 500)) : NO_LINKS
+  }
+
+  async linkCreate(session: string, purpose: string): Promise<ToolText> {
+    return this.#deps.links ? this.#deps.links.create(session, oneLine(purpose).slice(0, 200)) : NO_LINKS
+  }
+
   async listMcpServers(): Promise<ToolText> {
     if (!this.#deps.builtMcp) return { text: "MCP servers built in Codehouse are not available in this session.", isError: true }
     return this.#deps.builtMcp.list()
@@ -515,6 +541,11 @@ export interface CompanionToolDef {
     | "restore_resources"
     | "list_mcp_servers"
     | "start_mcp_server"
+    | "list_linked_sessions"
+    | "send_to_linked_session"
+    | "read_linked_thread"
+    | "suggest_link"
+    | "create_link"
     | "debug_start"
     | "debug_set_breakpoints"
     | "debug_step"
@@ -1050,5 +1081,69 @@ export const BUILT_MCP_TOOLS: readonly CompanionToolDef[] = [
     shape: { name: z.string().min(2).max(31) },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     run: (h, a) => h.startMcpServer(String(a.name ?? "")),
+  },
+]
+
+const NO_LINKS: ToolText = { text: "Linked sessions are not available in this session.", isError: true }
+
+/** Owner, 9 Dec (ADR 0088): linked sessions, through the Host. Every call is decided by its rules first (canuse.ts). */
+export interface LinkClient {
+  list(): Promise<ToolText>
+  send(link: string, kind: string, text: string, answers?: string, status?: string): Promise<ToolText>
+  thread(link: string): Promise<ToolText>
+  suggest(session: string, purpose: string, why: string): Promise<ToolText>
+  create(session: string, purpose: string): Promise<ToolText>
+}
+
+/**
+ * Owner, 9 Dec (ADR 0088): two long-running sessions linked by the person send each other requests and reports. A link
+ * is addressed by its name only. A request asks the person each time unless the link lets requests through; a report
+ * does not ask. A session may suggest a link (the person answers on a card) and create one only with their consent.
+ */
+export const LINK_TOOLS: readonly CompanionToolDef[] = [
+  {
+    name: "list_linked_sessions",
+    description:
+      "List the sessions linked to this one: each link's name (how you address it), its purpose, whether that session is open, and its open requests. Also lists the other open sessions you could suggest a link to.",
+    shape: {},
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: (h) => h.linkList(),
+  },
+  {
+    name: "send_to_linked_session",
+    description:
+      "Send a linked session a request (kind request: something it should do; it gets a reference like R-12, and the person approves it unless the link lets requests through) or a report (kind report: the status of a request it sent you, answering its reference, with status in_progress, done, blocked or needs_info and a short summary). Address the link by its name from list_linked_sessions. The other session gets it as a note from you, never as the person's words.",
+    shape: {
+      link: z.string().min(1).max(80),
+      kind: z.enum(["request", "report"]),
+      text: z.string().min(1).max(4000),
+      answers: z.string().max(20).optional(),
+      status: z.enum(["in_progress", "done", "blocked", "needs_info"]).optional(),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: (h, a) => h.linkSend(String(a.link ?? ""), String(a.kind ?? ""), String(a.text ?? ""), a.answers === undefined ? undefined : String(a.answers), a.status === undefined ? undefined : String(a.status)),
+  },
+  {
+    name: "read_linked_thread",
+    description: "Read the thread with a linked session, by its link name: every request with its reference and latest state, and the reports on them.",
+    shape: { link: z.string().min(1).max(80) },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: (h, a) => h.linkThread(String(a.link ?? "")),
+  },
+  {
+    name: "suggest_link",
+    description:
+      "Suggest to the person that this session be linked to another open session (named as list_linked_sessions shows it), when that session is plainly where a piece of work belongs. The person sees both sessions, the purpose and why, and chooses Link or Don't link. You cannot link by yourself.",
+    shape: { session: z.string().min(1).max(120), purpose: z.string().min(1).max(200), why: z.string().min(1).max(500) },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: (h, a) => h.linkSuggest(String(a.session ?? ""), String(a.purpose ?? ""), String(a.why ?? "")),
+  },
+  {
+    name: "create_link",
+    description:
+      "Link this session to another open session yourself, only when the person has said yes to that link in their own message just now (ask them first in your reply: which session and why), or has let sessions link themselves in Settings. Otherwise use suggest_link. One yes covers one link.",
+    shape: { session: z.string().min(1).max(120), purpose: z.string().min(1).max(200) },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: (h, a) => h.linkCreate(String(a.session ?? ""), String(a.purpose ?? "")),
   },
 ]

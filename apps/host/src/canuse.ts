@@ -17,6 +17,7 @@ import { INSTALL_SCRIPTS_RULE, INSTALLER_RULE, INTEGRITY_PREFIX, LICENCE_NOT_ALL
 import { EGRESS_RULE, GRANTABLE_TOOLS, TAINT_RULE, withProvenance, type Provenance } from "./provenance.js"
 import { recommendedAnswers } from "./carry-on.js"
 import { HANDOFF_RULE, HANDOFF_TOOL } from "./about-session.js"
+import { LINK_REQUEST_RULE, LINK_SUGGEST_RULE } from "./links-service.js"
 import type { CanUseTool, PermissionResult } from "@anthropic-ai/claude-agent-sdk"
 import {
   checkRemember,
@@ -52,6 +53,8 @@ export interface CanUseDeps {
   projectRoot?: string
   /** /add-dir: the folders you added to this session, inside for its calls (the floor is the same in them). */
   extraRoots?: () => string[]
+  /** ADR 0088: what a linked-session tool call needs, for this session (links-service.ts gate). */
+  linkGate?: (toolName: string, input: Record<string, unknown>) => Pick<Verdict, "outcome" | "ruleId" | "reason" | "risk"> | undefined
   /** Owner, 8 Dec: the session's own Claude Code memory folders, inside for the file tools only. */
   memoryDirs?: () => string[]
   /** A chat or a coding session, for rules scoped to one (CH-03, ADR 0012). */
@@ -290,6 +293,13 @@ export function createCanUseTool(deps: CanUseDeps): CanUseTool {
           risk: Math.max(verdict.risk, 85),
           decidedBy: "rules",
         }
+      // ADR 0088: a linked-session call is decided by its link, after the rules (unless they denied it): a request asks
+      // you unless the link lets it through, a report goes, a suggestion asks, a link a session makes needs your consent,
+      // and a session reaches no session it is not linked to.
+      if (deps.linkGate && verdict.outcome !== "deny") {
+        const g = deps.linkGate(toolName, input)
+        if (g) verdict = { ...verdict, ...g, decidedBy: "rules" }
+      }
       // D-007: a call that would change a locked test goes to a person, whatever the rules said, unless they denied it.
       // Locks that cannot be read count as touched (fail closed). Recorded before anything is decided.
       if (deps.locks && verdict.outcome !== "deny") {
@@ -576,6 +586,8 @@ export function createCanUseTool(deps: CanUseDeps): CanUseTool {
                 ? `${verdict.reason} ${HANDOFF_ASKS}`
                 : verdict.ruleId === SECRET_EXCEPTION_RULE
                   ? `${verdict.reason} Max approval never answers a secret exception (owner, 6 Dec).`
+                  : verdict.ruleId === LINK_REQUEST_RULE || verdict.ruleId === LINK_SUGGEST_RULE
+                    ? `${verdict.reason} Max approval never answers a linked session's request or a link suggestion (owner, 9 Dec).`
                   : `${verdict.reason} ${EXTREME_CANNOT_APPROVE}`,
           },
           effects,
@@ -666,7 +678,8 @@ export const FAILURE_ESCALATIONS: ReadonlySet<string> = new Set([
  * locked or strict test too, is approved and audited. A floor deny is a deny in every mode. Everything in
  * NEVER_AUTO_APPROVED still asks in Manual and is never answered by a grant or the judge.
  */
-export const EXTREME_ASKS: ReadonlySet<string> = new Set([...FAILURE_ESCALATIONS, HANDOFF_RULE, SECRET_EXCEPTION_RULE])
+// ADR 0088: a request to a linked session and a link suggestion are yours to answer each time; Max approval never does.
+export const EXTREME_ASKS: ReadonlySet<string> = new Set([...FAILURE_ESCALATIONS, HANDOFF_RULE, SECRET_EXCEPTION_RULE, LINK_REQUEST_RULE, LINK_SUGGEST_RULE])
 
 /** The name Extreme max approval's list had; the same list (O45). */
 export const MAX_ASKS = EXTREME_ASKS

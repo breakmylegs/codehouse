@@ -58,6 +58,12 @@ escalate:
   # every time, on the desktop: Severe, so no push channel offers Allow, and the Host lets no rule, grant or Extreme
   # approval answer it (canuse.ts HANDOFF_RULE).
   - { id: session-handoff, tools: ["mcp__companion__offer_to_session"], risk: 85 }
+  # ADR 0088 (owner, 9 Dec): linked sessions. These ask you when nothing else decides them; the Host's link gate
+  # (links-service.ts) then lets a report through, refuses a session it is not linked to, and lets a request through only
+  # on a link you set so. Max approval never answers a request or a suggestion (canuse.ts EXTREME_ASKS).
+  - { id: linked-request, tools: ["mcp__companion__send_to_linked_session"], risk: 60 }
+  - { id: link-suggestion, tools: ["mcp__companion__suggest_link"], risk: 50 }
+  - { id: link-consent, tools: ["mcp__companion__create_link"], risk: 60 }
   # G37: starting a program under the debugger runs it, so it asks you (only the Host's own Companion offers it).
   - { id: debug-start, tools: ["mcp__companion__debug_start"], risk: 60 }
   # Owner, 4 Dec: Claude sets up or changes your routines, sessions that then start by themselves, so each change asks
@@ -90,6 +96,8 @@ allow:
   # its caps; only the Host's own in-process Companion offers these. Each of the server's own tools is still decided
   # by the rules as mcp__built-<name>__<tool>.
   - { id: built-mcp-tools, tools: ["mcp__companion__list_mcp_servers", "mcp__companion__start_mcp_server"], mcpSource: [sdk] }
+  # ADR 0088: what a session's links are and their threads; reads only; only the Host's own in-process Companion offers them.
+  - { id: linked-read-tools, tools: ["mcp__companion__list_linked_sessions", "mcp__companion__read_linked_thread"], mcpSource: [sdk], sessionKinds: [code] }
   # D-065: the tests a change affects; reads files and git log, runs nothing.
   - { id: test-impact-tools, tools: ["mcp__companion__affected_tests"], mcpSource: [sdk], sessionKinds: [code] }
   # Code intelligence: definitions, uses, types and errors from the Host's language services; reads files in the

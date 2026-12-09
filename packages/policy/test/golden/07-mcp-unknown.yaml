@@ -91,3 +91,9 @@
 - { t: mcp__companion__list_routines, in: {}, src: sdk, sk: chat, o: escalate, r: no-rule, note: "a chat has no routines" }
 - { t: mcp__companion__save_routine, in: { name: "Nightly", prompt: "Run the tests", time: "23:00", days: [mon] }, src: sdk, sk: code, o: escalate, r: routine-change, note: "owner, 4 Dec: a routine Claude saves asks you first" }
 - { t: mcp__companion__remove_routine, in: { id: "r1" }, src: sdk, sk: code, o: escalate, r: routine-change }
+- { t: mcp__companion__list_linked_sessions, in: {}, src: sdk, sk: code, o: allow, r: linked-read-tools, note: "ADR 0088: reading your links asks nothing" }
+- { t: mcp__companion__read_linked_thread, in: { link: "Family Time" }, src: sdk, sk: code, o: allow, r: linked-read-tools }
+- { t: mcp__companion__list_linked_sessions, in: {}, src: user, sk: code, o: escalate, r: no-rule, note: "only the Host's own Companion" }
+- { t: mcp__companion__send_to_linked_session, in: { link: "Family Time", kind: "request", text: "fix the login" }, src: sdk, sk: code, o: escalate, r: linked-request, note: "the Host's link gate decides it further; without it, it asks" }
+- { t: mcp__companion__suggest_link, in: { session: "Family Time", purpose: "fixes", why: "the app is built there" }, src: sdk, sk: code, o: escalate, r: link-suggestion }
+- { t: mcp__companion__create_link, in: { session: "Family Time", purpose: "fixes" }, src: sdk, sk: code, o: escalate, r: link-consent, note: "the gate allows it only with your consent" }

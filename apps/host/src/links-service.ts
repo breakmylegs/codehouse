@@ -1,0 +1,327 @@
+/**
+ * Owner, 9 Dec (ADR 0088): linked sessions on this computer. What each link tool may do (gate, called by canUseTool
+ * after the rules), the tools themselves (client), delivery to the other session, and the answers to link suggestions.
+ *
+ * - A session reaches only sessions it is linked to, by link name; an id, a title it is not linked to, or a mark in the
+ *   text reaches nothing.
+ * - A request asks you each time (rule linked-request) unless that link lets requests through; Max approval never
+ *   answers it. A report needs no approval and is recorded.
+ * - suggest_link always asks you (rule link-suggestion), never answered by Max approval; Don't link stops that pair
+ *   being suggested again. create_link needs your consent: your own yes in this session, this turn, to the session the
+ *   reply asked about, or the standing setting. Anything else is refused.
+ * - A message is redacted, its session marks taken out, and delivered as an untrusted note from the named session:
+ *   now if the other session is idle, at the end of its turn if it is busy, and when it opens if it is closed.
+ */
+import type { Verdict } from "@gatehouse/shared"
+import { cleanName, endpointKey, linkNote, REPORT_STATUSES, STATE_WORDS, type Endpoint, type Link, type LinkStore, type ReportStatus, type Side } from "./links.js"
+
+export const LINK_TOOL_PREFIX = "mcp__companion__"
+export const SEND_TOOL = "mcp__companion__send_to_linked_session"
+export const SUGGEST_TOOL = "mcp__companion__suggest_link"
+export const CREATE_TOOL = "mcp__companion__create_link"
+export const LINK_REQUEST_RULE = "linked-request"
+export const LINK_SUGGEST_RULE = "link-suggestion"
+export const LINK_REFUSED_RULE = "linked-refused"
+export const LINK_REPORT_RULE = "linked-report"
+export const LINK_AUTO_RULE = "linked-request-allowed"
+export const LINK_CONSENT_RULE = "link-consent"
+
+/** What the service needs of a session. */
+export interface LinkSession {
+  readonly id: string
+  readonly cwd: string
+  info(): { title?: string; project: string; state: string; kind?: string }
+  /** Delivers a note: "now" if it started a turn, "held" until its turn ends. */
+  receiveLinked(note: string): "now" | "held"
+  /** Whether your own message starting this turn said yes to linking to this name, after the reply asked about it. */
+  linkConsent(name: string): boolean
+  useLinkConsent(): void
+  emit(event: "event", e: { type: string; data: Record<string, unknown> }): boolean
+}
+
+export interface LinkServiceDeps {
+  store: LinkStore
+  sessions: () => LinkSession[]
+  record: (e: { session: string; event: string; ruleId: string; reason: string; input: Record<string, unknown>; outcome?: "allow" | "deny" | "escalate" }) => Promise<boolean>
+  redact: (t: string) => string
+  /** Takes every [[session:id]] mark out of text a session wrote (orchestrate.ts agentPrompt). */
+  strip: (t: string) => string
+  /** "Sessions may link themselves": for everything, or for this session. */
+  selfLinking: (sessionId: string) => boolean
+  log: (line: string) => void
+}
+
+export type LinkGateVerdict = Pick<Verdict, "outcome" | "ruleId" | "reason" | "risk">
+type Gate = LinkGateVerdict
+
+const titleOf = (s: LinkSession) => s.info().title?.trim() || s.info().project
+export const endpointOf = (s: LinkSession): Endpoint => ({ cwd: s.cwd, title: titleOf(s) })
+const open = (s: LinkSession) => s.info().state !== "ended" && s.info().state !== "error" && s.info().kind !== "chat"
+
+export class LinkService {
+  readonly #d: LinkServiceDeps
+  constructor(d: LinkServiceDeps) {
+    this.#d = d
+  }
+
+  get store(): LinkStore {
+    return this.#d.store
+  }
+
+  #session(id: string): LinkSession | undefined {
+    return this.#d.sessions().find((s) => s.id === id)
+  }
+
+  /** Another open session, as a session names it: by its title (or project), never by an id. */
+  #openByName(self: LinkSession, name: string): LinkSession | undefined {
+    const n = cleanName(name).toLowerCase()
+    if (!n) return undefined
+    const hits = this.#d.sessions().filter((s) => s.id !== self.id && open(s) && cleanName(titleOf(s)).toLowerCase() === n)
+    return hits.length === 1 ? hits[0] : undefined
+  }
+
+  /**
+   * What a link tool call needs, after the rules: undefined for the read-only tools (the rules decide them). Called by
+   * canUseTool with the session's own id, never one the call names.
+   */
+  gate(sessionId: string, toolName: string, input: Record<string, unknown>): Gate | undefined {
+    const self = this.#session(sessionId)
+    const refuse = (reason: string): Gate => ({ outcome: "deny", ruleId: LINK_REFUSED_RULE, reason, risk: 0 })
+    if (toolName === SEND_TOOL) {
+      if (!self) return refuse("This session is not running.")
+      const hit = this.#d.store.resolve(endpointOf(self), String(input.link ?? ""))
+      if (!hit) return refuse(`This session is not linked to "${cleanName(String(input.link ?? ""))}". It can message only the sessions you linked it to, by link name (list_linked_sessions).`)
+      const text = this.#d.redact(this.#d.strip(String(input.text ?? "")))
+      const to = hit.side === "a" ? hit.link.nameForA : hit.link.nameForB
+      if (input.kind === "report") return { outcome: "allow", ruleId: LINK_REPORT_RULE, reason: `A report to the linked session ${to}. Reports need no approval; it is in the thread and the audit log.`, risk: 0 }
+      if (hit.link.autoRequests)
+        return { outcome: "allow", ruleId: LINK_AUTO_RULE, reason: `A request to ${to}. You let requests on this link through without asking.`, risk: 0 }
+      return {
+        outcome: "escalate",
+        ruleId: LINK_REQUEST_RULE,
+        reason: `"${titleOf(self)}" asks its linked session "${to}" (${hit.other.cwd}) to do this, for the link "${hit.link.purpose || "no purpose given"}". The whole request: ${text.slice(0, 1500)}`,
+        risk: 60,
+      }
+    }
+    if (toolName === SUGGEST_TOOL) {
+      if (!self) return refuse("This session is not running.")
+      const target = this.#openByName(self, String(input.session ?? ""))
+      if (!target) return refuse(`There is no one open session called "${cleanName(String(input.session ?? ""))}" to link to (list_linked_sessions lists them).`)
+      if (this.#d.store.linked(endpointOf(self), endpointOf(target))) return refuse(`This session is already linked to "${titleOf(target)}".`)
+      if (this.#d.store.isDeclined(endpointOf(self), endpointOf(target)))
+        return refuse(`The person said not to link these two sessions. Do not suggest it again; they can clear that choice in Details.`)
+      return {
+        outcome: "escalate",
+        ruleId: LINK_SUGGEST_RULE,
+        reason: `"${titleOf(self)}" (${self.cwd}) suggests linking it to "${titleOf(target)}" (${target.cwd}), for: ${this.#d.redact(String(input.purpose ?? ""))}. Why: ${this.#d.redact(String(input.why ?? ""))}. Allow is Link, Deny is Don't link.`,
+        risk: 50,
+      }
+    }
+    if (toolName === CREATE_TOOL) {
+      if (!self) return refuse("This session is not running.")
+      const name = String(input.session ?? "")
+      const target = this.#openByName(self, name)
+      if (!target) return refuse(`There is no one open session called "${cleanName(name)}" to link to.`)
+      if (this.#d.selfLinking(self.id))
+        return { outcome: "allow", ruleId: LINK_CONSENT_RULE, reason: `You let sessions link themselves, so "${titleOf(self)}" may link to "${titleOf(target)}".`, risk: 0 }
+      if (self.linkConsent(titleOf(target)))
+        return { outcome: "allow", ruleId: LINK_CONSENT_RULE, reason: `You said yes, in your own message, to linking "${titleOf(self)}" to "${titleOf(target)}".`, risk: 0 }
+      return refuse(
+        `Not linked: there is no yes from the person for this link. Ask them in your reply which session and why, and create it only if their next message says yes; or use suggest_link, which asks them on a card.`,
+      )
+    }
+    return undefined
+  }
+
+  /** The link tools for one session (the Companion's LinkClient). */
+  client(sessionId: string) {
+    const me = () => this.#session(sessionId)
+    const not = { text: "This session is not running.", isError: true }
+    return {
+      list: async () => {
+        const s = me()
+        if (!s) return not
+        const mine = this.#d.store.forEndpoint(endpointOf(s))
+        const live = this.#d.sessions().filter((x) => x.id !== s.id && open(x))
+        const lines = mine.map(({ link, name, other }) => {
+          const up = live.some((x) => endpointKey(endpointOf(x)) === endpointKey(other))
+          return `- ${name}: ${link.purpose || "no purpose given"}. ${up ? "Open" : "Closed (messages wait for it)"}; ${this.#d.store.open(link.id)} open request(s)${link.autoRequests ? "; requests go through without asking the person" : ""}.`
+        })
+        const unlinked = live.filter((x) => !mine.some((m) => endpointKey(m.other) === endpointKey(endpointOf(x)))).map((x) => `- ${titleOf(x)} (${x.info().project})`)
+        return {
+          text: [
+            mine.length ? "Linked sessions:" : "No linked sessions yet.",
+            ...lines,
+            unlinked.length ? "Other open sessions (suggest_link to propose a link):" : "",
+            ...unlinked,
+          ]
+            .filter(Boolean)
+            .join("\n"),
+        }
+      },
+      send: async (link: string, kind: string, text: string, answers?: string, status?: string) => {
+        const s = me()
+        if (!s) return not
+        const hit = this.#d.store.resolve(endpointOf(s), link)
+        if (!hit) return { text: `Not linked to "${cleanName(link)}".`, isError: true }
+        const clean = this.#d.redact(this.#d.strip(text))
+        let msg
+        try {
+          msg =
+            kind === "report"
+              ? this.#d.store.post(hit.link.id, hit.side, { kind: "report", ref: String(answers ?? ""), status: status as ReportStatus }, clean)
+              : this.#d.store.post(hit.link.id, hit.side, { kind: "request" }, clean)
+        } catch (e) {
+          return { text: (e as Error).message, isError: true }
+        }
+        await this.#d.record({
+          session: s.id,
+          event: kind === "report" ? "linked_report_sent" : "linked_request_sent",
+          ruleId: kind === "report" ? LINK_REPORT_RULE : LINK_REQUEST_RULE,
+          reason: `${kind === "report" ? `A report on ${msg.ref} (${STATE_WORDS[msg.status ?? "in_progress"]})` : `Request ${msg.ref}`} to the linked session ${hit.side === "a" ? hit.link.nameForA : hit.link.nameForB}.`,
+          input: { link: hit.link.id, ref: msg.ref, kind, ...(msg.status ? { status: msg.status } : {}), text: clean },
+        })
+        const where = this.deliver(hit.link, hit.side === "a" ? "b" : "a")
+        const said = kind === "report" ? `Report on ${msg.ref} sent` : `Request ${msg.ref} sent`
+        return {
+          text:
+            where === "closed"
+              ? `${said}. The other session is closed, so it waits on the link and is delivered when that session opens; the person has been told.`
+              : `${said}${where === "held" ? "; the other session is busy, so it gets it when its turn ends" : " and delivered"}.${kind === "request" ? ` It reports back on ${msg.ref}.` : ""}`,
+        }
+      },
+      thread: async (link: string) => {
+        const s = me()
+        if (!s) return not
+        const hit = this.#d.store.resolve(endpointOf(s), link)
+        if (!hit) return { text: `Not linked to "${cleanName(link)}".`, isError: true }
+        const t = this.#d.store.thread(hit.link.id)
+        if (!t.messages.length) return { text: "Nothing on this link yet." }
+        return {
+          text: t.requests
+            .map((r) => `${r.ref} from ${r.from === hit.side ? "you" : "them"}: ${STATE_WORDS[r.state]}. ${r.text.slice(0, 300)}${r.summary ? `\n  Latest report: ${r.summary.slice(0, 300)}` : ""}`)
+            .join("\n"),
+        }
+      },
+      // Runs only once you said Link on the card (the gate asked you).
+      suggest: async (session: string, purpose: string) => {
+        const s = me()
+        if (!s) return not
+        const target = this.#openByName(s, session)
+        if (!target) return { text: `There is no one open session called "${cleanName(session)}".`, isError: true }
+        const link = this.#link(s, target, purpose, "suggestion")
+        return { text: `The person linked this session to "${titleOf(target)}". Address it as "${this.#nameFor(link, s)}".` }
+      },
+      // Runs only with your consent (the gate refused it otherwise).
+      create: async (session: string, purpose: string) => {
+        const s = me()
+        if (!s) return not
+        const target = this.#openByName(s, session)
+        if (!target) return { text: `There is no one open session called "${cleanName(session)}".`, isError: true }
+        const standing = this.#d.selfLinking(s.id)
+        if (!standing) s.useLinkConsent()
+        const link = this.#link(s, target, purpose, standing ? "standing" : "consent")
+        return { text: `Linked to "${titleOf(target)}". Address it as "${this.#nameFor(link, s)}". The person has been told and can unlink it.` }
+      },
+    }
+  }
+
+  #nameFor(link: Link, s: LinkSession): string {
+    return endpointKey(link.a) === endpointKey(endpointOf(s)) ? link.nameForA : link.nameForB
+  }
+
+  /** Makes a link, records it, and tells you at once on both sessions, with Unlink. */
+  #link(s: LinkSession, target: LinkSession, purpose: string, origin: "suggestion" | "consent" | "standing" | "you"): Link {
+    const link = this.#d.store.add(endpointOf(s), endpointOf(target), this.#d.redact(purpose), origin)
+    void this.#d.record({
+      session: s.id,
+      event: "link_created",
+      ruleId: origin === "suggestion" ? LINK_SUGGEST_RULE : origin === "you" ? "link-by-you" : LINK_CONSENT_RULE,
+      reason: `Linked "${titleOf(s)}" and "${titleOf(target)}" (${origin === "you" ? "by you" : origin === "suggestion" ? "you said Link to the session's suggestion" : origin === "standing" ? "sessions may link themselves" : "you said yes in your own message"}), for: ${link.purpose}`,
+      input: { link: link.id, a: link.a, b: link.b, purpose: link.purpose, origin },
+      outcome: "allow",
+    })
+    for (const x of [s, target]) x.emit("event", { type: "link_created", data: { link: link.id, other: titleOf(x === s ? target : s), purpose: link.purpose, origin } })
+    return link
+  }
+
+  /** A link you make on the desktop, between two open sessions. */
+  linkByYou(fromId: string, toId: string, purpose: string): Link {
+    const a = this.#session(fromId)
+    const b = this.#session(toId)
+    if (!a || !b) throw new Error("Both sessions must be open to link them.")
+    if (a.id === b.id) throw new Error("A session cannot be linked to itself.")
+    return this.#link(a, b, purpose, "you")
+  }
+
+  unlink(id: string, by: string): Link | undefined {
+    const l = this.#d.store.remove(id)
+    if (!l) return undefined
+    void this.#d.record({ session: by, event: "link_removed", ruleId: "link-by-you", reason: `You unlinked "${l.a.title}" and "${l.b.title}".`, input: { link: l.id, a: l.a, b: l.b }, outcome: "allow" })
+    return l
+  }
+
+  /**
+   * Delivers what waits on a link for one side: to the session if it is open (now, or when its turn ends), else it
+   * stays on the link and the sending session says so.
+   */
+  deliver(link: Link, to: Side): "now" | "held" | "closed" | "none" {
+    const pending = this.#d.store.pendingFor(link.id, to)
+    if (!pending.length) return "none"
+    const target = to === "a" ? link.a : link.b
+    const s = this.#d.sessions().find((x) => open(x) && endpointKey(endpointOf(x)) === endpointKey(target))
+    const fromName = to === "a" ? link.nameForA : link.nameForB
+    if (!s) {
+      const sender = this.#d.sessions().find((x) => open(x) && endpointKey(endpointOf(x)) === endpointKey(to === "a" ? link.b : link.a))
+      sender?.emit("event", { type: "link_waiting", data: { link: link.id, other: target.title, count: pending.length } })
+      void this.#d.record({ session: sender?.id ?? "host", event: "linked_message_waiting", ruleId: LINK_REQUEST_RULE, reason: `"${target.title}" is closed, so ${pending.length} message(s) wait on the link until it opens.`, input: { link: link.id, refs: pending.map((m) => m.ref) }, outcome: "allow" })
+      return "closed"
+    }
+    const note = pending.map((m) => linkNote(fromName, m, this.#d.strip)).join("\n\n")
+    const how = s.receiveLinked(note)
+    this.#d.store.markDelivered(pending.map((m) => m.seq))
+    s.emit("event", { type: "linked_message", data: { link: link.id, from: fromName, refs: pending.map((m) => m.ref), kinds: pending.map((m) => m.kind), held: how === "held" } })
+    return how
+  }
+
+  /** A session opened or changed: what waits for it on any of its links is delivered. */
+  deliverFor(s: LinkSession): void {
+    if (!open(s)) return
+    for (const { link, side } of this.#d.store.forEndpoint(endpointOf(s))) if (this.#d.store.pendingFor(link.id, side).length) this.deliver(link, side)
+  }
+
+  /** A card answered: Don't link, from a person (not a timeout), stops that pair being suggested again. */
+  onResolved(r: { sessionId: string; request: { toolName: string; input: Record<string, unknown> }; resolution: { outcome: string; channel: string } }): void {
+    if (r.request.toolName !== SUGGEST_TOOL || r.resolution.outcome !== "deny" || r.resolution.channel === "timeout" || r.resolution.channel === "host") return
+    const s = this.#session(r.sessionId)
+    const target = s ? this.#openByName(s, String(r.request.input.session ?? "")) : undefined
+    if (!s || !target) return
+    this.#d.store.decline(endpointOf(s), endpointOf(target))
+    void this.#d.record({ session: s.id, event: "link_declined", ruleId: LINK_SUGGEST_RULE, reason: `You said Don't link "${titleOf(s)}" and "${titleOf(target)}"; it is not suggested again until you clear that.`, input: { a: endpointOf(s), b: endpointOf(target) }, outcome: "deny" })
+  }
+
+  /** Records a change you made (the routes). */
+  record(e: { session: string; event: string; ruleId: string; reason: string; input: Record<string, unknown> }): Promise<boolean> {
+    return this.#d.record(e)
+  }
+
+  /** For the screen: a session's links, each with its unread count and thread. */
+  view(sessionId: string) {
+    const s = this.#session(sessionId)
+    if (!s) return []
+    return this.#d.store.forEndpoint(endpointOf(s)).map(({ link, name, other, side }) => ({
+      id: link.id,
+      name,
+      other,
+      side,
+      purpose: link.purpose,
+      autoRequests: link.autoRequests === true,
+      origin: link.origin,
+      unread: this.#d.store.unread(link.id),
+      open: this.#d.store.open(link.id),
+      thread: this.#d.store.thread(link.id),
+    }))
+  }
+}
+
+export const REPORT_WORDS = REPORT_STATUSES
