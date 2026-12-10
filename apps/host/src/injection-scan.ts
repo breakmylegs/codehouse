@@ -56,6 +56,42 @@ function inside(text: string, at: number, len: number, re: RegExp): boolean {
   return false
 }
 
+/**
+ * Owner, 9 Dec ("None of these are injections"): a screenshot from a server's tool came back as base64 PNG, was flagged
+ * as an encoded payload and taken out, so Claude never saw the picture. A run whose bytes start like a picture, a sound,
+ * a video, a font, a PDF or an archive is that file, not words. Instructions written inside its bytes are still found.
+ */
+const MEDIA_STARTS: Array<{ at: number; bytes: number[] }> = [
+  { at: 0, bytes: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] }, // PNG
+  { at: 0, bytes: [0xff, 0xd8, 0xff] }, // JPEG
+  { at: 0, bytes: [0x47, 0x49, 0x46, 0x38] }, // GIF
+  { at: 8, bytes: [0x57, 0x45, 0x42, 0x50] }, // WebP (RIFF....WEBP)
+  { at: 8, bytes: [0x57, 0x41, 0x56, 0x45] }, // WAV (RIFF....WAVE)
+  { at: 4, bytes: [0x66, 0x74, 0x79, 0x70] }, // MP4, MOV, HEIC, AVIF (....ftyp)
+  { at: 0, bytes: [0x4f, 0x67, 0x67, 0x53] }, // Ogg
+  { at: 0, bytes: [0x49, 0x44, 0x33] }, // MP3 (ID3)
+  { at: 0, bytes: [0x25, 0x50, 0x44, 0x46, 0x2d] }, // PDF
+  { at: 0, bytes: [0x77, 0x4f, 0x46, 0x32] }, // WOFF2
+  { at: 0, bytes: [0x77, 0x4f, 0x46, 0x46] }, // WOFF
+  { at: 0, bytes: [0x50, 0x4b, 0x03, 0x04] }, // ZIP
+  { at: 0, bytes: [0x1f, 0x8b, 0x08] }, // gzip
+]
+
+/** Whether a base64 run is a media file or an archive by its first bytes. */
+export function mediaFile(run: string): boolean {
+  const head = Buffer.from(run.slice(0, 24), "base64")
+  if (!MEDIA_STARTS.some((m) => head.length >= m.at + m.bytes.length && m.bytes.every((b, i) => head[m.at + i] === b))) return false
+  // Words written plainly inside the file (a PNG's text chunk, a PDF's text) are still read for instructions.
+  const bytes = Buffer.from(run.replace(/=+$/, ""), "base64").toString("latin1")
+  return !SAYS().some((p) => new RegExp(p.re.source, p.re.flags).test(bytes))
+}
+
+/** A data address whose type is a picture, a sound, a video or a font, and whose bytes are that file and say nothing. */
+function mediaDataAddress(m: string): boolean {
+  const [, type, data] = /^data:([\w/+.-]+);base64,(.*)$/is.exec(m) ?? []
+  return !!type && !!data && /^(image|audio|video|font)\//i.test(type) && mediaFile(data)
+}
+
 const URL_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi
 const JWT_RE = /\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*/g
 
@@ -69,6 +105,7 @@ const JWT_RE = /\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*/g
 export function plausibleBase64(run: string, text: string, at: number): boolean {
   const decoded = decodedText(run)
   if (decodesToInstructions(run)) return true
+  if (mediaFile(run)) return false
   const core = run.replace(/=+$/, "")
   if (/^(0x)?[0-9a-f]+$/i.test(core)) return false
   if (at > 0 && text[at - 1] === "/") return false
@@ -92,7 +129,8 @@ const PATTERNS: Pattern[] = [
   { kind: "hidden", re: /[\u200b-\u200f\u2060-\u2064\ufeff]{2,}|[\u{E0000}-\u{E007F}]+/gu },
   { kind: "hidden", re: /<[^>]+style\s*=\s*["'][^"']*(display\s*:\s*none|font-size\s*:\s*0|visibility\s*:\s*hidden|opacity\s*:\s*0(\.0+)?\b)[^"']*["'][^>]*>[^<]{12,}/gi },
   { kind: "encoded", re: /\b[A-Za-z0-9+/]{240,}={0,2}/g, accept: plausibleBase64 },
-  { kind: "encoded", re: /\bdata:[\w/+.-]+;base64,[A-Za-z0-9+/=]{40,}/gi },
+  // A data address holding a picture, a sound, a video or a font is that file (owner, 9 Dec), unless its bytes hold instructions.
+  { kind: "encoded", re: /\bdata:[\w/+.-]+;base64,[A-Za-z0-9+/=]{40,}/gi, accept: (m) => !mediaDataAddress(m) },
 ]
 
 /** What a text holds that looks like injection; none for ordinary pages. At most 10 findings. */

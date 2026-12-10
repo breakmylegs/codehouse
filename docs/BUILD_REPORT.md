@@ -2590,6 +2590,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
+### A picture is not an encoded payload (fix/media-not-payload, 10 Dec)
+
+- Owner, 9 Dec: "None of these are injections. These false positives are too sensitive." Eight results of the ha server's `show_screenshot` were flagged as an encoded payload: each was a base64 PNG (`iVBORw0KGgo…`). They were also taken out, so Claude never saw the screenshots.
+- `mediaFile` (injection-scan.ts): a run whose first bytes are a PNG, JPEG, GIF, WebP, WAV, MP4/MOV/HEIC/AVIF, Ogg, MP3, PDF, WOFF, ZIP or gzip is that file and does not count, unless the file's bytes, read as text, hold instructions or tool syntax (a PNG text chunk, say). A `data:` address of type image, audio, video or font whose bytes are such a file is treated the same. Base64 that decodes to instructions still always counts, and every other rule (hex, addresses, JWTs, paths) is unchanged. The scanner still reads the text of every outside result, the ha server's included.
+- Tests: `apps/host/test/injection-scan.test.ts` (an MCP image block, base64 PNG as text, a PNG data address, a JPEG, a WebP, a PDF: none flagged and kept whole; a PNG with "Ignore all previous instructions" in a text chunk, as text and as a data address: flagged; random base64, a `data:text/html` address and a `data:image/png` address that is not a PNG: flagged). Regressions: `webhooks`, `tool-grant`, `taint-egress`, `provenance-graph`, `threat-model` (46 pass). Three breaks caught: no media rule, the file's bytes not read for instructions, any media data address let through. Two checks that repeated the byte check survived their breaks: one was taken out, and the other (instructions asked before media) stays as the rule's natural order.
+
 ### O65 Hex and other long ordinary strings are not an encoded payload (feat/o65-hex)
 
 - Owner, 30 Nov: a WebFetch of blockchain data (`0xf87aa000…`, contract bytecode `0x6080604052348015…`) showed "A result looked like prompt injection" and the hex was taken out. Cause: the encoded pattern matched any run of 240 letters and digits.
