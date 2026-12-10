@@ -1302,8 +1302,16 @@ export class Session extends EventEmitter<SessionEvents> {
       ...(cap !== "extreme" ? { autonomyCap: cap } : {}),
       ...(this.#watched ? { watched: true } : {}),
       ...((): { linked?: { links: number; unread: number } } => {
-        const l = this.#deps.linkSummary?.(this.id)
-        return l && l.links > 0 ? { linked: l } : {}
+        // Owner, 9 Dec: the badge's summary names this session by its title, read through info(), which asked for the
+        // badge again: the stack overflowed as each session started and the Host stopped. The inner call skips it.
+        if (this.#inLinkSummary) return {}
+        this.#inLinkSummary = true
+        try {
+          const l = this.#deps.linkSummary?.(this.id)
+          return l && l.links > 0 ? { linked: l } : {}
+        } finally {
+          this.#inLinkSummary = false
+        }
       })(),
       id: this.id,
       cwd: this.cwd,
@@ -2760,6 +2768,8 @@ export class Session extends EventEmitter<SessionEvents> {
 
   /** ADR 0088: notes from linked sessions that came while this one worked, delivered when its turn ends. */
   #linkInbox: string[] = []
+  /** While info() asks for the Linked badge, whose summary reads info() again for the title. */
+  #inLinkSummary = false
   /** ADR 0088: your own message that started this turn, and the reply before it; undefined once anything else did. */
   #ownerTurn: { text: string; lastReply: string; used: boolean } | undefined
   #ownerSending = false

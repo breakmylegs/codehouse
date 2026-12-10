@@ -54,6 +54,8 @@ beforeAll(async () => {
   })
   // As bootstrap.ts wires it.
   s.deps.linkGate = (id, t, i) => svc.gate(id, t, i)
+  // The Linked badge too (9 Dec: left out here, so a loop through info() that stopped the Host passed every test).
+  s.deps.linkSummary = (id) => svc.summary(id)
   s.broker.on("resolved", (r) => svc.onResolved(r as never))
   s.manager.on("session", (info) => {
     const x = s.manager.get(info.id)
@@ -112,6 +114,8 @@ describe("linked sessions (ADR 0088)", () => {
     expect(svc.store.resolve({ cwd: homeOps, title: "home-ops" }, "family-time")?.link).toBeDefined()
     expect(svc.store.resolve({ cwd: homeOps, title: "home-ops" }, b.id)).toBeUndefined()
     expect(((await client(a).send(b.id, "request", "x")) as { isError?: boolean }).isError).toBe(true)
+    // Its Linked badge, read on every info(), whose summary reads info() again for the title (9 Dec).
+    expect((a.info() as { linked?: unknown }).linked).toEqual({ links: 1, unread: 0 })
     await a.close()
     await b.close()
   }, 90_000)
