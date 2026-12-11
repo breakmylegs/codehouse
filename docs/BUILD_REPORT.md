@@ -2590,6 +2590,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
+### A paste you sent opens to be read again (feat/sent-file, 11 Dec)
+
+- Owner, 11 Dec: a large paste is sent as a text file and shown as its tile, "which is great. But I want to be able to click it to see the text if I want to then re-read what was sent."
+- In what you sent, each file's tile (`FileChip` with `onOpen`) is now a button, **Show** and the file's name, that opens `SentFileViewer`: the file read back from the session's folder through the existing `/api/files/read` route (the same checks as the Files panel), read only, with Copy and Close (Escape too). A paste is titled "Pasted text you sent". A file that is gone, blocked or not text says so. Same on the Mac and Windows (shared code).
+- Tests: `apps/web/test/sent-file.test.tsx` (2: a paste opens read only from the right path and closes; a missing file and a binary file say so). Regression: `drop-files.test.tsx`. Four breaks caught: the tile not clickable, the wrong file read, an error not shown, a binary file shown as empty text.
+
 ### Ask about code is a button on every code session (feat/ask-pane, 11 Dec)
 
 - Owner, 11 Dec: "Instead of ask about the code being a completely separate section it should be an option along the top for every code session. The chat will pop out on the right hand pane just like some of the other buttons on the top bar do."

@@ -213,6 +213,7 @@ const poppedOut = new URLSearchParams(location.search).get("view") === "pane"
 import { attachedName, relInside, splitAttachments, type AttachedFile } from "../lib/attachments"
 import { FileChip } from "../components/FileChip"
 import { PastedCard } from "../components/PastedCard"
+import { SentFileViewer } from "../components/SentFile"
 import { isLargePaste, textToBase64 } from "../lib/paste"
 import { CompareBar } from "../components/CompareBar"
 import { FallbackButton } from "../components/FallbackButton"
@@ -3978,6 +3979,8 @@ function UserMessage({
   point?: { before?: string; first?: boolean }
 }) {
   const [viewing, setViewing] = useState<{ url: string; name: string }>()
+  // Owner, 11 Dec: a file you sent, a large paste among them, opens to be read again.
+  const [reading, setReading] = useState<{ rel: string; name: string }>()
   const [editing, setEditing] = useState<string>()
   const [revertRef, setRevertRef] = useState<string>()
   const canFork = Boolean(sessionId && point && (point.before || point.first))
@@ -3992,7 +3995,7 @@ function UserMessage({
           role="group"
         >
           {files.map((f) => (
-            <FileChip key={f.rel} name={f.name} />
+            <FileChip key={f.rel} name={f.name} onOpen={sessionId ? () => setReading(f) : undefined} />
           ))}
         </div>
       ) : null}
@@ -4098,6 +4101,9 @@ function UserMessage({
           name={viewing.name}
           onClose={() => setViewing(undefined)}
         />
+      ) : null}
+      {reading && sessionId ? (
+        <SentFileViewer sessionId={sessionId} rel={reading.rel} name={reading.name} onClose={() => setReading(undefined)} />
       ) : null}
     </div>
   )
