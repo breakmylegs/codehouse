@@ -1354,7 +1354,7 @@ async function youView() {
     ssoBack.linked = false
     toast("Single sign-on is linked to your account.")
   }
-  main.append(acct, note, pushPanel(), keys, totpPanel(), sso, await devicesPanel(), await tokensPanel(), computersPanel())
+  main.append(acct, passwordPanel(), note, pushPanel(), keys, totpPanel(), sso, await devicesPanel(), await tokensPanel(), computersPanel())
 }
 
 /** Removing a computer: on You, away from the board, with what it means said first. */
@@ -1690,6 +1690,40 @@ function codeStep(ticket) {
       "Open your authenticator app and type the code shown for Neighbourhood Watch. Lost your phone? A recovery code works once.",
     ),
   )
+}
+
+/**
+ * You: change your password (owner, 11 Dec), with the one you have now and, with a second factor, a code from your app.
+ * Every other device is signed out; this one stays signed in.
+ */
+function passwordPanel() {
+  const panel = el("section", { class: "panel" }, el("h2", { text: "Password" }))
+  const say = el("p", { class: "muted", role: "status" })
+  const current = el("input", { type: "password", autocomplete: "current-password", required: true })
+  const next = el("input", { type: "password", autocomplete: "new-password", minlength: "12", required: true })
+  const again = el("input", { type: "password", autocomplete: "new-password", minlength: "12", required: true })
+  const code = me.totp ? el("input", { inputmode: "numeric", autocomplete: "one-time-code", required: true }) : null
+  const f = el(
+    "form",
+    {},
+    el("label", {}, el("span", { text: "Your password now" }), current),
+    el("label", {}, el("span", { text: "New password (12 characters or more)" }), next),
+    el("label", {}, el("span", { text: "New password again" }), again),
+    code ? el("label", {}, el("span", { text: "A code from your app" }), code) : null,
+    el("button", { class: "btn", type: "submit", text: "Change password" }),
+  )
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault()
+    say.textContent = ""
+    if (next.value.length < 12) return void (say.textContent = "A new password of 12 characters or more.")
+    if (next.value !== again.value) return void (say.textContent = "The two new passwords are not the same.")
+    const r = await call("POST", "/api/account/password", { current: current.value, password: next.value, ...(code ? { code: code.value } : {}) })
+    if (!r.ok) return void (say.textContent = r.json.error ?? "Your password was not changed.")
+    for (const i of [current, next, again, code]) if (i) i.value = ""
+    say.textContent = "Changed. Every other device was signed out; this one stays signed in."
+  })
+  panel.append(el("p", { class: "muted", text: "Changing it signs out every other device signed in to your account." }), f, say)
+  return panel
 }
 
 /** You: a second factor, set up from your authenticator app; on, it can be turned off with your password and a code. */

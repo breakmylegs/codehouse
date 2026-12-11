@@ -87,6 +87,12 @@ export class Sessions {
     if (id) this.#byHash.delete(hash(id))
   }
 
+  /** Ends every session of a user but the one given (your own, when you change your password). */
+  endOthers(user: string, keep: string | undefined): void {
+    const mine = keep ? hash(keep) : ""
+    for (const [k, s] of this.#byHash) if (s.user === user && k !== mine) this.#byHash.delete(k)
+  }
+
   /** Ends every session of a user (a password change, a removed user). */
   endUser(user: string): void {
     for (const [k, s] of this.#byHash) if (s.user === user) this.#byHash.delete(k)

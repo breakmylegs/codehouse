@@ -2590,6 +2590,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
+### Change your password in Neighbourhood Watch (feat/cnw-password, 11 Dec)
+
+- Owner, 11 Dec: "I dont see a way to be able to change my password in CNW." There was only Forgotten password, by email.
+- `POST /api/account/password` (apps/cnw/src/server.ts): signed in, with the page's CSRF token, the password you have now and, with a second factor, a code from your app; the new one 12 to 500 characters and not the one you have. Wrong tries are throttled on the same key as signing in (five, then a wait that doubles). On success the password is hashed as at set-up, every other device is signed out (`SessionStore.endOthers`) and this one stays signed in, and it is in the account's activity (`password-changed`) and CNW's log. An account made by single sign-on has no password to give: it sets one with Forgotten password.
+- You (apps/cnw/public/cnw.js) has a **Password** panel after Your email: the password now, the new one twice (checked to match and for length before anything is sent), a code when a second factor is on, with the browser's password hints (current-password, new-password, one-time-code).
+- Tests: `apps/cnw/test/password-change.test.ts` (4: needs the current password, refuses short and unchanged, the old password stops working, this device stays and another is signed out; signed in with the token only; throttled after five wrong tries; a code with a second factor), `apps/cnw/test/password-page.test.ts` (3). Regressions: `totp`, `sso`, `sso-page`, `core`, `page`, `people`, `server`, `tokens` (42 pass). Seven breaks caught: current password not checked, no code asked, other devices left signed in, this device signed out, no throttle, the same password allowed, the page not checking the two new passwords match.
+
 ### A paste you sent opens to be read again (feat/sent-file, 11 Dec)
 
 - Owner, 11 Dec: a large paste is sent as a text file and shown as its tile, "which is great. But I want to be able to click it to see the text if I want to then re-read what was sent."

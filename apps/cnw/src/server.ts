@@ -366,6 +366,35 @@ export async function createCnw(o: CnwOptions) {
     return { ok: true, email: b.data.email }
   })
 
+  // Owner, 11 Dec: "I dont see a way to be able to change my password in CNW." Changed on You, signed in, with the
+  // password you have now (and a code from your app, with a second factor). Every other device is signed out; this one
+  // stays signed in. An account made by single sign-on has no password to give: it sets one from Forgotten password.
+  app.post("/api/account/password", async (req, reply) => {
+    const a = access(req)
+    if (a.kind !== "user") return reply.code(401).send({ error: "Sign in first." })
+    const me = userOf(a.user)
+    if (!me) return reply.code(401).send({ error: "Sign in first." })
+    const b = (req.body ?? {}) as { current?: unknown; password?: unknown; code?: unknown }
+    const current = String(b.current ?? "").slice(0, 500)
+    const password = String(b.password ?? "")
+    if (password.length < 12 || password.length > 500) return reply.code(422).send({ error: "A new password of 12 characters or more." })
+    const key = `name:${me.email ?? a.user}`
+    const wait = throttle.wait(key)
+    if (wait) return reply.code(429).send({ error: `Too many tries. Wait ${Math.ceil(wait / 1000)} seconds.` })
+    if (!(await verifyPassword(current, me.password)) || !secondFactor(me, String(b.code ?? ""))) {
+      throttle.failed(key)
+      return reply.code(403).send({ error: me.totp ? "That is not your password, or the code is not right." : "That is not your password." })
+    }
+    throttle.succeeded(key)
+    if (current === password) return reply.code(422).send({ error: "That is the password you have now. Choose a new one." })
+    const hash = await hashPassword(password)
+    users.update((v) => ({ ...v, users: v.users.map((x) => (x.name === a.user ? { ...x, password: hash } : x)) }))
+    sessions.endOthers(a.user, cookieOf(req))
+    record(a.user, "password-changed", "the password was changed on You; every other device was signed out")
+    log(`Password changed for ${a.user}`)
+    return { ok: true }
+  })
+
   // Passkeys, beside the password.
   registerPasskeyRoutes(app, {
     rpId,
