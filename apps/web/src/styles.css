@@ -3345,15 +3345,15 @@ html.screenshare [data-screen-secret] {
   padding: 0 4px;
   border-radius: 8px;
   background: var(--c-acc);
-  color: var(--c-acc-tx, #fff);
+  color: var(--c-acc-tx);
   font-size: 11px;
   font-weight: 600;
 }
 .linked-state[data-state="done"] {
-  color: var(--c-ok, #2a8a4a);
+  color: var(--c-ok);
 }
 .linked-state:is([data-state="blocked"], [data-state="needs_info"]) {
-  color: var(--c-warn, #b26a00);
+  color: var(--c-warn);
 }
 @media (forced-colors: active) {
   .linked-badge,
