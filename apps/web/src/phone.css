@@ -401,6 +401,12 @@
   :root[data-layout="phone"] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), textarea, select, [contenteditable="true"], [contenteditable=""]) {
     font-size: 16px !important;
   }
+  /* Owner, 11 Dec: "the cursor ends up very far away from the location that the typing is actually happening". The
+     prompt box's text is see-through over the coloured copy behind it (T-037); at 16 px the copy stayed smaller, so the
+     caret ran ahead of the letters you saw. The copy is the same size as the box. */
+  :root[data-layout="phone"] .composer-backdrop {
+    font-size: 16px !important;
+  }
 }
 /* A tap is a tap: no 300 ms wait for a second one, no double-tap zoom on a control. */
 :root[data-layout="phone"] :is(button, a, input, select, textarea, label, summary, [role="button"], [role="menuitem"], [role="tab"], [role="option"]) {

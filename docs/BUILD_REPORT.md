@@ -2590,6 +2590,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
+### The prompt box's caret stays on its letter on a phone (fix/composer-caret-phone, 11 Dec)
+
+- Owner, 11 Dec: "When typing into the prompt field in Codehouse NW the cursor ends up very far away from the location that the typing is actually happening."
+- Cause: the prompt box's text is see-through over a coloured copy (T-037). The phone layout's 16 px rule for boxes (ADR 0087, so iOS does not zoom) made the box's text 16 px but left the copy at the page's size, so the caret followed bigger, invisible letters and drew further ahead of the visible ones with each word. Mine, from 9 Dec.
+- Fix: `phone.css` gives `.composer-backdrop` the same 16 px in the phone layout.
+- Test: `apps/web/test/composer-backdrop.test.ts` reads every style sheet and checks that each rule giving the box (textarea, `.composer-input`, `.composer-md`) a font size gives the copy the same size in the same layout; it fails without the fix. Regressions: `phone-layout`, `theme-tokens`, and the gate's `phone-browser` (a real browser).
+
 ### Change your password in Neighbourhood Watch (feat/cnw-password, 11 Dec)
 
 - Owner, 11 Dec: "I dont see a way to be able to change my password in CNW." There was only Forgotten password, by email.
