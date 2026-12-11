@@ -67,7 +67,8 @@ describe("the pack's interface icons", () => {
     const used = new Set(
       [...container.querySelectorAll("svg[data-icon]")].map((s) => s.getAttribute("data-icon")),
     )
-    for (const name of ["sidebar-hide", "chat", "code", "home", "new", "search", "needs-you"])
+    // The chat and code symbols were the Ask about code or Code switch, gone since 11 Dec.
+    for (const name of ["sidebar-hide", "home", "new", "search", "needs-you"])
       expect(used, name).toContain(name)
   })
 })
@@ -90,11 +91,11 @@ describe("the pack's spot pictures", () => {
     expect(screen.getByText("Nothing is waiting.")).toBeTruthy()
   })
 
-  it("fill an empty sidebar: chats on the Chat side", () => {
+  it("fill an empty sidebar: sessions, even where the old Ask about code side was chosen", () => {
     render(<Rail onHide={() => undefined} />)
-    expect(document.querySelector('.empty-state[data-picture="empty-chats"]')).toBeTruthy()
-    // Ask about code (owner, 6 Nov): the side is for questions about your code sessions, not claude.ai chats.
-    expect(screen.getByText(/No questions yet/)).toBeTruthy()
-    expect(screen.queryByRole("button", { name: /claude\.ai/ })).toBeNull()
+    // Owner, 11 Dec: the sidebar lists code sessions only; questions are on each session's Ask panel.
+    expect(document.querySelector('.empty-state[data-picture="empty-sessions"]')).toBeTruthy()
+    expect(screen.getByText(/No sessions yet/)).toBeTruthy()
+    expect(screen.queryByText(/No questions yet/)).toBeNull()
   })
 })

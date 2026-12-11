@@ -7,7 +7,7 @@ import type { Route } from "../store"
  * along the top of every page in it. One home for each page (docs/design/navigation-review.md).
  */
 export interface NavSection {
-  id: "work" | "ask" | "build" | "safety" | "settings"
+  id: "work" | "build" | "safety" | "settings"
   label: string
   icon: IconName
   pages: ReadonlyArray<{ route: Route; label: string }>
@@ -23,14 +23,7 @@ export const NAV_SECTIONS: readonly NavSection[] = [
       { route: "sessions", label: "All sessions" },
       { route: "board", label: "Board" },
       { route: "usage", label: "Usage" },
-    ],
-  },
-  {
-    id: "ask",
-    label: "Ask about code",
-    icon: "chat",
-    pages: [
-      { route: "chat", label: "New question" },
+      // Owner, 11 Dec: Ask about code is a button on each code session, so its section went; its pages are here.
       { route: "projects", label: "Projects" },
       { route: "memory", label: "Memory" },
       { route: "prompts", label: "Prompts" },

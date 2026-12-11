@@ -12,7 +12,7 @@ import {
   readHideEnded,
   saveHideEnded,
 } from "../lib/rail"
-import { setRailMode, useRailMode, type RailMode } from "../lib/railMode"
+import { useRailMode } from "../lib/railMode"
 import { type Route, send, usePendingCount, useSessionList, useStore } from "../store"
 import { sessionRibbon } from "../lib/codes"
 import { askAbout } from "../lib/askAbout"
@@ -147,17 +147,6 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
   }, [])
   const pending = useStore((s) => s.pending)
   const [snoozeOpen, setSnoozeOpen] = useState(false)
-  // The switch follows what you open: a chat shows the Chat side, a coding session the Code side.
-  const selectedKind = sessions.find((s) => s.id === selected)?.kind
-  useEffect(() => {
-    if (route === "chat" || route === "projects" || route === "memory" || route === "prompts")
-      setRailMode("chat")
-    else if (route === "sessions" || route === "dashboard") setRailMode("code")
-    else if (route === "workspace" && selected)
-      setRailMode(selectedKind === "chat" ? "chat" : "code")
-  }, [route, selected, selectedKind])
-  // O54: each side reopens the session you last had open on it, in its panes; its own page only when there is none.
-  const choose = (m: RailMode) => switchSide(m)
 
   const go = (r: Route) => setRoute(r)
   const open = (id: string) => {
@@ -224,7 +213,7 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
             <ul className="rail-switch rail-switch-icons m-0 list-none" aria-label="Sections">
               {NAV_SECTIONS.map((sec) => {
                 const here =
-                  route === "workspace" || route === "chat" ? (sec.id === "ask" ? mode === "chat" : sec.id === "work" && mode === "code") : sectionOf(route)?.id === sec.id
+                  route === "workspace" || route === "chat" ? sec.id === "work" : sectionOf(route)?.id === sec.id
                 return (
                   <li key={sec.id}>
                     <button
@@ -233,7 +222,7 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
                       aria-current={here ? "page" : undefined}
                       aria-label={sec.label}
                       onClick={() =>
-                        sec.id === "ask" ? switchSide("chat", openingPage(sec)) : sec.id === "work" ? switchSide("code", openingPage(sec)) : go(openingPage(sec))
+                        sec.id === "work" ? switchSide("code", openingPage(sec)) : go(openingPage(sec))
                       }
                     >
                       <Icon name={sec.icon} size={15} />
@@ -272,29 +261,6 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
         >
           <Icon name="sidebar-hide" />
         </button>
-      </div>}
-
-      {soft ? null : <div role="radiogroup" aria-label="Chats or coding" className="rail-switch mx-3 mt-3">
-        {(["chat", "code"] as const).map((m) => (
-          <button
-            key={m}
-            type="button"
-            role="radio"
-            aria-checked={mode === m}
-            className="rail-switch-option"
-            onClick={() => choose(m)}
-            onKeyDown={(e) => {
-              if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-                e.preventDefault()
-                choose(m === "chat" ? "code" : "chat")
-              }
-            }}
-          >
-            <Icon name={m} size={15} />
-            {/* Owner, 6 Nov: not a general Claude chat, but asking about your code sessions from outside them. */}
-            {m === "chat" ? "Ask about code" : "Code"}
-          </button>
-        ))}
       </div>}
 
       {/* O48: the sections, the same whichever sessions the switch lists; each opens on the page last used in it. */}
@@ -344,7 +310,7 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
             <button
               className="rail-item"
               aria-current={sectionOf(route)?.id === sec.id ? "page" : undefined}
-              onClick={() => (sec.id === "ask" ? switchSide("chat", openingPage(sec)) : go(openingPage(sec)))}
+              onClick={() => go(openingPage(sec))}
             >
               <span className="rail-item-label">
                 <Icon name={sec.icon} />
@@ -628,7 +594,8 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
             )}
           </section>
         ))}
-        {mode === "chat" ? <ImportedChats /> : null}
+        {/* Chats imported from claude.ai: nothing when there are none (their Ask about code side went, 11 Dec). */}
+        <ImportedChats />
         {snoozed.length ? (
           <section aria-label="Snoozed sessions" className="grid gap-0.5 px-2">
             <button

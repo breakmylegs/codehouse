@@ -19,7 +19,8 @@ export function ImportedChats() {
         "GET",
         "/api/chat/conversations?kind=imported&limit=200",
       ).then((r) => {
-        if (r.ok && r.data) setList(r.data.conversations)
+        // Read tolerantly: it shows on every sidebar now (11 Dec), so an answer without the list is none.
+        if (r.ok && r.data) setList(Array.isArray(r.data.conversations) ? r.data.conversations : [])
       })
     load()
     window.addEventListener(IMPORTED_EVENT, load)

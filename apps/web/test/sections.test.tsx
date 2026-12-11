@@ -23,7 +23,10 @@ describe("the sections (O48)", () => {
       expect(sectionOf(p.route), `${p.route} has no section`).toBeDefined()
     }
     for (const r of OWN_WAY_IN) expect(sectionOf(r)).toBeUndefined()
-    expect(NAV_SECTIONS.map((s) => s.label)).toEqual(["Work", "Ask about code", "Build", "Safety", "Settings"])
+    // Owner, 11 Dec: Ask about code is a button on each code session, not a section; its pages went to Work.
+    expect(NAV_SECTIONS.map((s) => s.label)).toEqual(["Work", "Build", "Safety", "Settings"])
+    expect(sectionOf("projects")?.label).toBe("Work")
+    expect(sectionOf("chat")).toBeUndefined()
     expect(sectionOf("mcp")?.label).toBe("Build")
     expect(sectionOf("audit")?.label).toBe("Safety")
   })

@@ -117,8 +117,10 @@ describe("handing off a side task", () => {
     )
   })
 
-  it("is not offered in a chat", async () => {
+  it("is not offered in a chat", () => {
     useStore.setState({ route: "chat", sessions: { s1: session({ kind: "chat", mode: "plan" }) } })
-    expect(within(await menu()).queryByRole("menuitem", { name: /Hand off/ })).toBeNull()
+    // Owner, 11 Dec: a chat (an Ask about code question) is not in the sidebar at all, so neither is its menu.
+    render(<Rail onHide={() => undefined} />)
+    expect(screen.queryByRole("button", { name: "Actions for Checkout work" })).toBeNull()
   })
 })

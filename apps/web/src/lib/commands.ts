@@ -45,11 +45,7 @@ export const PAGES: Array<{ route: Route; label: string; keywords?: string }> = 
   { route: "sessions", label: "New session", keywords: "start earlier resume" },
   { route: "sessions", label: "All sessions", keywords: "list earlier resume" },
   { route: "board", label: "Board", keywords: "task board cards kanban columns" },
-  {
-    route: "chat",
-    label: "Ask about code",
-    keywords: "new question chat talk conversation session btw",
-  },
+  // Owner, 11 Dec: Ask about code is the Ask button on a code session, so it is not a page here.
   { route: "workspace", label: "Workspace", keywords: "session conversation panes" },
   { route: "policy", label: "What Claude may do", keywords: "policy rules choices" },
   { route: "audit", label: "Audit log", keywords: "history decisions record" },

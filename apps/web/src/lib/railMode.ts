@@ -6,12 +6,12 @@ export type RailMode = "chat" | "code"
 const KEY = "gatehouse.railMode"
 const CHANGED = "codeh:rail-mode"
 
+/**
+ * Owner, 11 Dec: Ask about code is a button on every code session, its questions in that session's side panel, so the
+ * sidebar always lists code sessions. A "chat" kept from before is read as code.
+ */
 function read(): RailMode {
-  try {
-    return localStorage.getItem(KEY) === "chat" ? "chat" : "code"
-  } catch {
-    return "code"
-  }
+  return "code"
 }
 
 export function setRailMode(mode: RailMode): void {

@@ -125,7 +125,7 @@ describe("every menu action is in the palette", () => {
     for (const p of PAGES) expect(routes.has(p.route)).toBe(true)
     for (const r of [
       "dashboard",
-      "chat",
+      // "chat" is not: Ask about code is the Ask button on a code session since 11 Dec.
       "usage",
       "approver",
       "guide",

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { App } from "../src/App"
@@ -252,35 +252,33 @@ describe("the folders you fold in the sidebar", () => {
 })
 
 describe("the sections in the sidebar (O48, owner 25 Nov)", () => {
-  it("lists the five sections whichever sessions the switch shows, each opening its section, the current one marked (Apple style)", async () => {
+  it("lists the four sections, each opening its section, the current one marked (Apple style)", async () => {
     localStorage.setItem("codeh:look", "apple")
     render(<App />)
     const sections = () => within(screen.getByRole("list", { name: "Sections" }))
-    const names = ["Work", "Ask about code", "Build", "Safety", "Settings"]
-    for (const n of names) expect(sections().getByRole("button", { name: n })).toBeTruthy()
-    // The switch changes the session list, not the sections.
-    await userEvent.click(screen.getByRole("radio", { name: /Ask about code/ }))
-    for (const n of names) expect(sections().getByRole("button", { name: n })).toBeTruthy()
+    // Owner, 11 Dec: Ask about code is a button on each code session, so it is no longer a section or a switch.
+    for (const n of ["Work", "Build", "Safety", "Settings"]) expect(sections().getByRole("button", { name: n })).toBeTruthy()
+    expect(sections().queryByRole("button", { name: "Ask about code" })).toBeNull()
+    expect(screen.queryByRole("radio", { name: /Ask about code/ })).toBeNull()
     await userEvent.click(sections().getByRole("button", { name: "Build" }))
     expect(useStore.getState().route).toBe("mcp")
     expect(sections().getByRole("button", { name: "Build" }).getAttribute("aria-current")).toBe("page")
     expect(screen.queryByRole("button", { name: "More pages" })).toBeNull()
   })
 
-  it("in the Soft look, shows the five sections as symbols beside the window's buttons, Work and Ask also switching the list (owner, 1 Dec)", async () => {
+  it("in the Soft look, shows the four sections as symbols beside the window's buttons (owner, 1 Dec; Ask gone 11 Dec)", async () => {
     render(<App />)
     const sections = () => within(screen.getByRole("list", { name: "Sections" }))
-    for (const n of ["Work", "Ask about code", "Build", "Safety", "Settings"]) expect(sections().getByRole("button", { name: n })).toBeTruthy()
-    expect(screen.queryByRole("radio", { name: /Ask about code/ })).toBeNull()
+    for (const n of ["Work", "Build", "Safety", "Settings"]) expect(sections().getByRole("button", { name: n })).toBeTruthy()
+    expect(sections().queryByRole("button", { name: "Ask about code" })).toBeNull()
     // The name sits under the buttons, small.
     expect(screen.getByRole("button", { name: /^Codehouse, Powered by Claude/ })).toBeTruthy()
-    await userEvent.click(sections().getByRole("button", { name: "Ask about code" }))
-    // The list now shows questions, as the Code or Ask switch did.
-    expect(within(screen.getByRole("navigation", { name: "Sidebar" })).getByText("Questions")).toBeTruthy()
-    expect(sections().getByRole("button", { name: "Ask about code" }).getAttribute("aria-current")).toBe("page")
+    // Projects, Memory and Prompts, the old section's other pages, are Work's now.
     await userEvent.click(sections().getByRole("button", { name: "Build" }))
     expect(useStore.getState().route).toBe("mcp")
     expect(sections().getByRole("button", { name: "Build" }).getAttribute("aria-current")).toBe("page")
+    act(() => useStore.getState().setRoute("projects"))
+    expect(sections().getByRole("button", { name: "Work" }).getAttribute("aria-current")).toBe("page")
   })
 
   it("reads a sidebar choice an older version saved without error, and ignores it", async () => {

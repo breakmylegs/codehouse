@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-// The Chat | Code switch (owner, 2 Nov): the sidebar shows one side at a time. Chat lists chats grouped by project with
-// a Chats section for the rest; Code lists coding sessions by folder. The choice is kept, and it follows what you open.
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+// The sidebar (owner, 11 Dec): code sessions only. Ask about code is a button on each code session, its questions in
+// that session's side panel. groupChats, below, is the grouping
+// the sidebar used for chats; it stays tested while that code remains.
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { groupChats, recencyOf } from "../src/lib/rail"
 
@@ -63,51 +64,34 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-describe("the Chat | Code switch", () => {
-  it("shows coding sessions on Code, and chats grouped by project on Chat, and remembers the choice", () => {
-    render(<Rail onHide={() => undefined} />)
-    const side = screen.getByRole("radiogroup", { name: "Chats or coding" })
-    expect(within(side).getByRole("radio", { name: /Code/ }).getAttribute("aria-checked")).toBe(
-      "true",
-    )
-    expect(screen.getByText("shop")).toBeTruthy()
-    expect(screen.queryByText("Prague trip")).toBeNull()
-    expect(screen.getByRole("button", { name: /New session/ })).toBeTruthy()
-
-    // Owner, 6 Nov: the other side is Ask about code, for questions about your code sessions.
-    fireEvent.click(within(side).getByRole("radio", { name: /Ask about code/ }))
-    expect(useStore.getState().route).toBe("chat")
-    expect(localStorage.getItem("gatehouse.railMode")).toBe("chat")
-    expect(screen.queryByText("shop")).toBeNull()
-    expect(screen.queryByRole("button", { name: /New session/ })).toBeNull()
-    expect(screen.getByRole("button", { name: /New question/ })).toBeTruthy()
-    const project = screen.getByRole("region", { name: /Centrica/ })
-    expect(within(project).getAllByText(/RFP talking points|Volumes/)).toHaveLength(2)
-    expect(
-      // A chat in no project is under when it was started, which depends on today (CH-03).
-      within(
-        screen.getByRole("region", { name: /in (Today|Yesterday|Previous \d+ days|Older)$/ }),
-      ).getByText("Prague trip"),
-    ).toBeTruthy()
-  })
-
-  it("follows what you open: a coding session brings back the Code side", () => {
+describe("the sidebar lists code sessions only (owner, 11 Dec)", () => {
+  it("has no Ask about code side: no switch, no chats, and New session", () => {
+    // A choice of the old Ask side kept from before is read as Code.
     localStorage.setItem("gatehouse.railMode", "chat")
     render(<Rail onHide={() => undefined} />)
-    act(() => useStore.setState({ route: "workspace", selectedSession: "c1" }))
-    expect(screen.getByRole("radio", { name: /Code/ }).getAttribute("aria-checked")).toBe("true")
+    expect(screen.queryByRole("radiogroup", { name: "Chats or coding" })).toBeNull()
+    expect(screen.getByText("shop")).toBeTruthy()
+    expect(screen.queryByText("Prague trip")).toBeNull()
+    expect(screen.queryByText("RFP talking points")).toBeNull()
+    expect(screen.getByRole("button", { name: /New session/ })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /New question/ })).toBeNull()
+    // Opening a question does not turn the sidebar over to chats.
     act(() => useStore.setState({ route: "workspace", selectedSession: "h1" }))
-    expect(screen.getByRole("radio", { name: /Ask about code/ }).getAttribute("aria-checked")).toBe(
-      "true",
-    )
+    expect(screen.getByText("shop")).toBeTruthy()
+    expect(screen.queryByText("Prague trip")).toBeNull()
   })
 
-  it("asks about a code session from its menu: the new question page, with that session chosen", async () => {
+  it("asks about a code session from its menu: the session opens, with its Ask panel asked for", async () => {
+    const opened: string[] = []
+    const { onAskOpen } = await import("../src/lib/askAbout")
     render(<Rail onHide={() => undefined} />)
     fireEvent.click(screen.getByRole("button", { name: "Actions for shop" }))
     fireEvent.click(await screen.findByRole("menuitem", { name: "Ask about this session..." }))
-    expect(useStore.getState()).toMatchObject({ route: "chat", newChatAbout: "c1" })
-    expect(localStorage.getItem("gatehouse.railMode")).toBe("chat")
+    expect(useStore.getState()).toMatchObject({ route: "workspace", selectedSession: "c1" })
+    // The pane, when it is on screen, hears that its Ask panel was asked for.
+    const stop = onAskOpen("c1", () => opened.push("c1"))
+    stop()
+    expect(opened).toEqual(["c1"])
   })
 })
 

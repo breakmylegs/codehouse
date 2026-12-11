@@ -188,6 +188,8 @@ import { FilesPanel, Viewer, type Opened } from "../components/FilesPanel"
 import { PlusMenu } from "../components/PlusMenu"
 import { VoiceButton } from "../components/VoiceButton"
 import { ArtifactsPane } from "../components/ArtifactsPane"
+import { AskPane } from "../components/AskPane"
+import { onAskOpen } from "../lib/askAbout"
 import { api } from "../lib/api"
 import { describeDecision, fromRecord } from "../lib/decision"
 import { sessionCode } from "../lib/codes"
@@ -410,6 +412,7 @@ type Side =
   | "artifacts"
   | "sources"
   | "memory"
+  | "ask"
   | "details"
 /** Each side panel's icon from the Codehouse pack. */
 const SIDE_ICON: Record<Side, IconName> = {
@@ -422,6 +425,7 @@ const SIDE_ICON: Record<Side, IconName> = {
   artifacts: "artifacts",
   sources: "sources",
   memory: "memory",
+  ask: "chat",
   details: "usage",
 }
 const SIDE_LABEL: Record<Side, string> = {
@@ -434,6 +438,7 @@ const SIDE_LABEL: Record<Side, string> = {
   artifacts: "Artifacts",
   sources: "Sources",
   memory: "Memory",
+  ask: "Ask",
   details: "Details",
 }
 
@@ -715,6 +720,8 @@ function SessionPane({
   const toggleSide = (t: Side) => setSide((s) => (s === t ? null : t))
   // An artifact's card in the transcript opens the Artifacts panel (Stitch, R8).
   const openArtifacts = useCallback(() => setSide("artifacts"), [])
+  // Owner, 11 Dec: "Ask about this session..." (its ... menu, the command palette) opens this session's Ask panel.
+  useEffect(() => onAskOpen(sessionId, () => setSide("ask")), [sessionId])
   // CH-03: exactly what this chat was told it remembers, when its Memory panel is open.
   const memoryGiven = useMemoryGiven(sessionId, side === "memory")
   // Closing puts focus back on the button that opened it, so the keyboard does not lose its place.
@@ -1018,7 +1025,9 @@ function SessionPane({
           side === "terminal" ? "overflow-hidden" : "overflow-auto",
         )}
       >
-        {side === "details" ? (
+        {side === "ask" ? (
+          <AskPane session={session} />
+        ) : side === "details" ? (
           <SessionDetails
             session={session}
             chat={chat}
@@ -1190,7 +1199,8 @@ function SessionPane({
         ) : (
           <span role="group" aria-label="Side panels" className="flex items-center gap-1">
             {/* T-058: a coding session shows what it made to show you too. */}
-            {(["plan", "files", "search", "changes", "git", "terminal", "artifacts"] as const).map((t) => (
+            {/* Owner, 11 Dec: Ask about code is a button on every code session, its questions in the side panel. */}
+            {(["plan", "files", "search", "changes", "git", "terminal", "artifacts", "ask"] as const).map((t) => (
               <button
                 key={t}
                 ref={(el) => {
