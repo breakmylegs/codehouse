@@ -148,6 +148,23 @@ describe("at phone width (O55)", () => {
     expect(within(sheet).getByRole("combobox", { name: "Model" })).toBeTruthy()
   })
 
+  // Owner, 12 Dec: the bar along the top "could be shrunk down a whole lot more".
+  it("keeps a session's top bar to one slim line: no deck above it, Panels as a symbol, the state still said", async () => {
+    const { container } = start("workspace", { selectedSession: "s1", panes: [] })
+    const panels = await screen.findByRole("button", { name: "Panels" }, { timeout: 15_000 })
+    expect(panels.textContent?.trim()).toBe("")
+    expect(container.querySelector(".deck")).toBeNull()
+    const state = container.querySelector(".pane-head .pane-state")!
+    expect(state.getAttribute("data-state")).toBe("running")
+    expect(state.textContent).toMatch(/Working/)
+    // The folder line is tagged, for the phone to hide it (phone-browser.test.ts checks it is not shown).
+    expect(container.querySelector(".pane-head .pane-sub")?.textContent).toBe("C:/dev/shop")
+    // The kill switch is still within reach of a session (invariant 11): in Panels, asking first as everywhere.
+    fireEvent.click(panels)
+    fireEvent.click(await screen.findByRole("button", { name: "Kill switch" }))
+    expect(await screen.findByRole("group", { name: "Confirm the kill switch" })).toBeTruthy()
+  })
+
   it("says a page made for a big screen is best opened on a computer", () => {
     start("policy")
     expect(screen.getByRole("heading", { name: "Open this on a computer" })).toBeTruthy()

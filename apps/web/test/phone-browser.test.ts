@@ -338,7 +338,11 @@ describe.skipIf(!browserPath)("the phone layout in a browser (O55)", () => {
         await sleep(500)
       },
     },
-    { label: "the kill switch's confirmation", open: () => click(".kill-switch") },
+    // Owner, 12 Dec: in a session on a phone the deck draws nothing; its kill switch is in Panels.
+    { label: "the kill switch's confirmation", open: async () => {
+        await click(".phone-panels-btn")
+        await click(".phone-panels-kill")
+      } },
   ]
   for (const theme of ["light", "dark"] as const)
     for (const o of OPENERS)
@@ -368,6 +372,30 @@ describe.skipIf(!browserPath)("the phone layout in a browser (O55)", () => {
           }
         expect(found).toEqual([])
       }, 300_000)
+
+  // Owner, 12 Dec: the canvas and the prompt box first; the bar along the top "could be shrunk down a whole lot more", and
+  // the controls under the prompt box took about a quarter of the screen.
+  it("gives a session's transcript most of the screen: a slim bar on top, one row under the prompt box", async () => {
+    await open("workspace-one", "light", 390, 844)
+    const m = await value<{ head: number; sub: string; bar: number; transcript: number; request: number }>(`(() => {
+      const h = document.querySelector(".pane-head").getBoundingClientRect().height
+      const sub = document.querySelector(".pane-head .pane-sub")
+      const bar = document.querySelector(".phone-session-bar")
+      const t = document.querySelector(".pane-transcript").getBoundingClientRect().height
+      const q = document.querySelector(".pane footer .session-request")
+      return { head: Math.round(h), sub: sub ? getComputedStyle(sub).display : "none", bar: bar ? Math.round(bar.getBoundingClientRect().height) : -1, transcript: Math.round(t), request: q ? Math.round(q.getBoundingClientRect().height) : 0 }
+    })()`)
+    expect(m.head).toBeLessThanOrEqual(48)
+    // Nothing above the session's own bar: it starts at the top of the frame.
+    expect(await value<number>(`Math.round(document.querySelector(".pane-head").getBoundingClientRect().top)`)).toBeLessThanOrEqual(2)
+    expect(m.sub).toBe("none")
+    expect(m.bar).toBeGreaterThan(0)
+    expect(m.bar).toBeLessThanOrEqual(56)
+    // The prompt box and the row under it are on screen, a request waiting or not.
+    expect(await value<boolean>(`(() => { const b = document.querySelector(".phone-session-bar").getBoundingClientRect(); const c = document.querySelector("textarea.composer-input").getBoundingClientRect(); return b.bottom <= innerHeight + 1 && c.top >= 0 && c.bottom <= innerHeight })()`)).toBe(true)
+    // A request waiting keeps its room (never folded), inside the foot's half of the screen; the transcript keeps the rest.
+    expect(m.transcript).toBeGreaterThanOrEqual(844 / 3)
+  }, 60_000)
 
   it("keeps the tab bar off the home indicator", async () => {
     await open("approvals", "light", 390, 844)

@@ -1253,7 +1253,7 @@ function SessionPane({
             button={
               <>
                 <span className="min-w-[6ch] truncate">{titleOf(session)}</span>
-                <span className="shrink-0 text-[12.5px] font-normal text-mut">
+                <span className="pane-state shrink-0 text-[12.5px] font-normal text-mut" data-state={session.paused ? "paused" : session.state === "idle" && background.length ? "running" : session.state}>
                   {session.paused
                     ? "Paused"
                     : session.state === "idle" && background.length
@@ -1269,7 +1269,7 @@ function SessionPane({
           />
           {chat && session.local ? (
             // A model on this computer, named as text: no vendor logo (ADR 0011).
-            <span className="truncate text-xs text-mut">
+            <span className="pane-sub truncate text-xs text-mut">
               <span className="mr-1.5 rounded border border-line px-1.5 py-px font-medium text-tx">
                 {session.localLabel ?? "On this computer"} · {session.model}
               </span>
@@ -1277,18 +1277,18 @@ function SessionPane({
             </span>
           ) : chat && session.about ? (
             // Ask about code (owner, 6 Nov): which session it is about, and that it changes nothing.
-            <span className="truncate text-xs text-mut">
+            <span className="pane-sub truncate text-xs text-mut">
               About the code session {session.about.title}: Claude reads its files and what was said
               in it, and never changes anything
             </span>
           ) : chat ? (
-            <span className="truncate text-xs text-mut">
+            <span className="pane-sub truncate text-xs text-mut">
               {session.research ? "A research chat" : "A chat"}
               {session.chatProject ? ` in the project ${session.chatProject}` : ""}, in Plan mode:
               Claude reads and searches, and never changes files
             </span>
           ) : (
-            <span className="mono truncate text-xs text-mut">{session.cwd}</span>
+            <span className="pane-sub mono truncate text-xs text-mut">{session.cwd}</span>
           )}
           {/* T-078: the pull requests this session opened, as one small button (owner, 16 Nov). */}
           <PrLinksMenu prs={prs} />
@@ -2039,7 +2039,7 @@ function SessionRequest({
   onOpen: (id: string) => void
 }) {
   return (
-    <div className="grid max-h-[40vh] overflow-y-auto">
+    <div className="session-request grid max-h-[40vh] overflow-y-auto">
       {view.request.kind === "permission" ? (
         <QuickDecision view={view} variant="panel" onMore={() => onOpen(view.request.id)} />
       ) : (

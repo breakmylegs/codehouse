@@ -126,10 +126,12 @@ export function PhoneSessionBack({ session }: { session: SessionInfo }) {
  */
 export function PhonePanels({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
+  const killed = useStore((st) => st.health?.killSwitch.engaged ?? false)
   return (
     <>
-      <button type="button" className="btn phone-panels-btn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <Icon name="files" /> Panels
+      {/* Owner, 12 Dec: a slimmer bar: the button is its symbol, its name said to a screen reader. */}
+      <button type="button" className="btn phone-panels-btn" aria-label="Panels" title="Panels" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <Icon name="files" />
       </button>
       {/* Owner, 9 Dec (ADR 0087): a sheet in the top layer, over the session, never inside its pane. */}
       {open ? (
@@ -142,6 +144,15 @@ export function PhonePanels({ children }: { children: ReactNode }) {
           >
             {children}
           </div>
+          {/* Owner, 12 Dec: with the deck out of a session's way on a phone, its kill switch is here (invariant 11). */}
+          {killed ? null : (
+            <button type="button" className="btn btn-deny phone-panels-kill" onClick={() => {
+              setOpen(false)
+              window.dispatchEvent(new Event("codeh:kill"))
+            }}>
+              <Icon name="kill-switch" /> Kill switch
+            </button>
+          )}
         </PhoneSheet>
       ) : null}
     </>

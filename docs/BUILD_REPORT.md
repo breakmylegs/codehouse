@@ -2590,6 +2590,17 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
+### A slimmer session on a phone (feat/cnw-slim-head, 12 Dec)
+
+- Owner, 12 Dec: "The CNW interface could be a lot more minimalist as well. The bar along the top with the title, directory and panels button could be shrunk down a whole lot more."
+- Measured first in a real browser at 390x844 (`phone-browser.test.ts`): the command deck took 53 px above the session, the session's bar 45, a waiting request 303, the progress card 112, and the foot was capped at half the screen, so the prompt box and the row under it ran off the bottom (the row at 874 of 844 px).
+- Now, in a session on a phone:
+  - **No deck above it.** `CommandDeck bare` draws nothing but keeps running what it runs for every page (titles, F6, history) and the kill switch's question. The kill switch is the last row of the session's **Panels** sheet, and More's still works (invariant 11).
+  - **The bar is one 44 px line.** Back, the name with a state dot (its word kept for a screen reader, the dot in system colours under forced colours), and **Panels** as a symbol. The folder line, the description and the pull request button are a computer's.
+  - **The prompt box and the row under it are always on screen.** Within the foot's half, a waiting request's card gives way and scrolls inside itself, never folded.
+  - **The plan's progress is one line**: done of total, the bar, and how many assumptions to check, with **Steps** to open the list.
+- Tests: `phone-browser.test.ts` checks at 390x844 that the session's bar is at the top and at most 48 px, the folder line is not shown, the row under the prompt box is at most 56 px, the prompt box and the row are on screen, and the transcript has at least a third of the screen. Its kill switch check opens it from Panels. `phone-layout.test.tsx` checks no deck, the symbol, the state and the kill switch from Panels. `progress-phone.test.tsx` checks the folded line and, at a computer, as before. Seven breaks caught.
+
 ### CNW on a phone: the canvas and the prompt first, folders chosen on the page, Dismiss works (fix/cnw-mobile-and-links, 12 Dec)
 
 - Owner, 12 Dec: "The whole CNW interface still takes up too much space on a mobile screen. I mostly care about the active canvas that shows what is happening and the prompt text box. The control of the session under the prompt text box should be collapsed by default as it uses about 1/4 of the screen at the moment." Also: Dismiss on the update banner said "Sign in again"; "On CNW if I want to start a new session i can't open the file browser link. It does nothing."; "the CNW interface doesn't have to be similar to the desktop Codehouse layout"; and two references for the redesign (github.com/ceorkm/mobile-app-ui-design, Builder.io's "Claude skills for designers").

@@ -359,6 +359,22 @@
   max-height: calc(var(--frame-h, 100dvh) * 0.5);
   overflow-y: auto;
 }
+/* Owner, 12 Dec: the prompt box and the row under it are always on screen. Within that half, a waiting request's card
+   gives way and scrolls inside itself (its buttons stay, it is never folded); the rest keep their height. */
+:root[data-layout="phone"] .pane > footer {
+  display: flex;
+  flex-direction: column;
+  overflow-y: hidden;
+}
+:root[data-layout="phone"] .pane > footer > * {
+  flex: none;
+}
+:root[data-layout="phone"] .pane > footer > .session-request {
+  flex: 0 1 auto;
+  min-height: 96px;
+  max-height: none;
+  overflow-y: auto;
+}
 /* Pinned, not just hidden: focusing the prompt box cannot scroll the frame or the pane (clip allows no scrolling at all). */
 :root[data-layout="phone"] .app-shell,
 :root[data-layout="phone"] .pane {
@@ -689,5 +705,64 @@
 }
 .phone-session-controls .composer-select {
   min-height: 44px;
+  font-size: 16px;
+}
+
+/* Owner, 12 Dec: "The bar along the top with the title, directory and panels button could be shrunk down a whole lot
+   more." One line, 44 px: back, the name with a state dot (its word kept for a screen reader), Panels as a symbol. The
+   folder, the description line and the pull request button are a computer's; on a phone they are in Details. */
+:root[data-layout="phone"] .pane-head {
+  min-height: 44px;
+  padding: 0 4px 0 2px;
+  gap: 2px;
+}
+:root[data-layout="phone"] .pane-head :is(.pane-sub, .pr-links) {
+  display: none;
+}
+:root[data-layout="phone"] .pane-head .pane-title {
+  align-items: center;
+  gap: 6px;
+  font-size: 16px;
+}
+:root[data-layout="phone"] .pane-head .pane-title > span[aria-hidden="true"] {
+  display: none;
+}
+:root[data-layout="phone"] .pane-head .pane-state {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--c-mut);
+  color: transparent;
+  font-size: 0;
+}
+:root[data-layout="phone"] .pane-head .pane-state:is([data-state="running"], [data-state="starting"]) {
+  background: var(--c-acc);
+}
+:root[data-layout="phone"] .pane-head .pane-state:is([data-state="waiting"], [data-state="paused"]) {
+  background: var(--c-warn);
+}
+:root[data-layout="phone"] .pane-head .pane-state[data-state="error"] {
+  background: var(--c-sev);
+}
+:root[data-layout="phone"] .pane-head .phone-panels-btn {
+  min-width: 44px;
+  padding: 0;
+  justify-content: center;
+  border-color: transparent;
+  background: transparent;
+}
+@media (forced-colors: active) {
+  :root[data-layout="phone"] .pane-head .pane-state {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
+.phone-panels-kill {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 16px;
+  justify-content: center;
   font-size: 16px;
 }

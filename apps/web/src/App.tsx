@@ -197,7 +197,8 @@ export function App() {
       {/* A newer version: one thin bar across the top, above the sidebar and the page. */}
       <div className="flex h-full flex-col">
         <UpdateNotice />
-        {soft ? null : <CommandDeck />}
+        {/* Owner, 12 Dec: a session on a phone gets the whole screen; the lists keep the deck. */}
+        {soft ? null : <CommandDeck bare={phone && route === "workspace"} />}
         <div
           className="app-shell min-h-0 flex-1"
           data-shell={soft ? "soft" : undefined}

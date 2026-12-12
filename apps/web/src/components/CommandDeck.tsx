@@ -112,7 +112,7 @@ export const byActivity = <T extends { activeAt?: string; createdAt: string }>(s
  * The command deck across the top (Stitch, owner 1 Nov): the wordmark, every live session with its state, the phone,
  * the kill switch and your profile menu. The kill switch asks once before it acts; Ctrl+Shift+K opens that question.
  */
-export function CommandDeck({ soft = false }: { soft?: boolean } = {}) {
+export function CommandDeck({ soft = false, bare = false }: { soft?: boolean; bare?: boolean } = {}) {
   // T-018: the deck is always there, so it names sessions once their first turn ends.
   useAutoTitles()
   // T-108: F6 and Shift+F6 move between the areas of the window.
@@ -136,6 +136,71 @@ export function CommandDeck({ soft = false }: { soft?: boolean } = {}) {
     return () => window.removeEventListener("codeh:kill", ask)
   }, [])
   const phone = health ? notifyLine(health) : undefined
+
+  // The kill switch's question, asked from the deck's button, Ctrl+Shift+K, More or a session's Panels on a phone.
+  const killConfirm = (
+      <PhoneKillWrap onPhone={onPhone} onClose={() => setConfirmKill(false)}>
+      <div
+        role="group"
+        aria-label="Confirm the kill switch"
+        className="kill-confirm"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            setConfirmKill(false)
+            killButton.current?.focus()
+          }
+        }}
+      >
+        <strong>Deny everything and stop new sessions?</strong>
+        <span className="text-[13px] text-shell-mut">
+          Every turn and background task stops, and every request is denied until you
+          re-arm.
+        </span>
+        {live.length ? (
+          <ul className="kill-list" aria-label="Sessions that stop">
+            {live.map((s) => {
+              const w = stateWord(s)
+              return (
+                <li key={s.id}>
+                  <SessionCode session={s} className="!text-[12px]" />
+                  <span className="min-w-0 truncate">{titleOf(s)}</span>
+                  {w ? <span className={clsx("deck-state", w.tone)}>{w.text}</span> : null}
+                </li>
+              )
+            })}
+          </ul>
+        ) : (
+          <span className="text-[13px]">No session is running now.</span>
+        )}
+        <span className="flex gap-2">
+          <button
+            type="button"
+            className="btn btn-deny"
+            onClick={() => {
+              setConfirmKill(false)
+              void send({ type: "kill" })
+            }}
+          >
+            Yes, stop everything
+          </button>
+          <button
+            type="button"
+            className="btn"
+            autoFocus
+            onClick={() => {
+              setConfirmKill(false)
+              killButton.current?.focus()
+            }}
+          >
+            Cancel <kbd aria-hidden="true">Esc</kbd>
+          </button>
+        </span>
+      </div>
+      </PhoneKillWrap>
+  )
+  // Owner, 12 Dec: a session on a phone gets the whole screen. The deck draws nothing there, but stays, for what it runs
+  // for every page and for the kill switch's question, which a phone can always reach (invariant 11).
+  if (bare) return confirmKill && !killed ? killConfirm : null
 
   return (
     <header className={clsx("deck shell", soft && "deck-soft")} aria-label="Command deck">
@@ -241,64 +306,7 @@ export function CommandDeck({ soft = false }: { soft?: boolean } = {}) {
               <kbd aria-hidden="true">{keyLabel("Ctrl Shift K")}</kbd>
             </button>
             {confirmKill ? (
-              <PhoneKillWrap onPhone={onPhone} onClose={() => setConfirmKill(false)}>
-              <div
-                role="group"
-                aria-label="Confirm the kill switch"
-                className="kill-confirm"
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    setConfirmKill(false)
-                    killButton.current?.focus()
-                  }
-                }}
-              >
-                <strong>Deny everything and stop new sessions?</strong>
-                <span className="text-[13px] text-shell-mut">
-                  Every turn and background task stops, and every request is denied until you
-                  re-arm.
-                </span>
-                {live.length ? (
-                  <ul className="kill-list" aria-label="Sessions that stop">
-                    {live.map((s) => {
-                      const w = stateWord(s)
-                      return (
-                        <li key={s.id}>
-                          <SessionCode session={s} className="!text-[12px]" />
-                          <span className="min-w-0 truncate">{titleOf(s)}</span>
-                          {w ? <span className={clsx("deck-state", w.tone)}>{w.text}</span> : null}
-                        </li>
-                      )
-                    })}
-                  </ul>
-                ) : (
-                  <span className="text-[13px]">No session is running now.</span>
-                )}
-                <span className="flex gap-2">
-                  <button
-                    type="button"
-                    className="btn btn-deny"
-                    onClick={() => {
-                      setConfirmKill(false)
-                      void send({ type: "kill" })
-                    }}
-                  >
-                    Yes, stop everything
-                  </button>
-                  <button
-                    type="button"
-                    className="btn"
-                    autoFocus
-                    onClick={() => {
-                      setConfirmKill(false)
-                      killButton.current?.focus()
-                    }}
-                  >
-                    Cancel <kbd aria-hidden="true">Esc</kbd>
-                  </button>
-                </span>
-              </div>
-              </PhoneKillWrap>
+              killConfirm
             ) : null}
           </span>
         )}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { send } from "../store"
 import type { Todo } from "../lib/transcript"
+import { usePhone } from "../lib/phone"
 
 /** How many steps are done, out of how many. */
 export const progressOf = (todos: Todo[]) => ({
@@ -106,6 +107,10 @@ export interface Assumption {
 
 export function ProgressCard({ todos, sessionId, assumptions = [] }: { todos: Todo[]; sessionId?: string; assumptions?: Assumption[] }) {
   const [all, setAll] = useState(false)
+  // Owner, 12 Dec: on a phone the transcript and the prompt box come first, so the steps fold to this line until opened.
+  const phone = usePhone()
+  const [unfolded, setUnfolded] = useState(false)
+  const folded = phone && !unfolded
   const { done, total } = progressOf(todos)
   // D-035: the files changed that the approved plan did not name, read again as the steps move.
   const [outside, setOutside] = useState<string[]>()
@@ -142,7 +147,13 @@ export function ProgressCard({ todos, sessionId, assumptions = [] }: { todos: To
         >
           <span className="block h-full bg-acc" style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
         </span>
-        {total > 5 ? (
+        {folded && open.length ? <span className="text-[12.5px] text-warn">{open.length} to check</span> : null}
+        {phone ? (
+          <button type="button" className="btn !min-h-6 !px-2 !text-[12px]" aria-expanded={!folded} onClick={() => setUnfolded(!unfolded)}>
+            {folded ? "Steps" : "Hide steps"}
+          </button>
+        ) : null}
+        {total > 5 && !folded ? (
           <button
             type="button"
             className="btn !min-h-6 !px-2 !text-[12px]"
@@ -153,8 +164,8 @@ export function ProgressCard({ todos, sessionId, assumptions = [] }: { todos: To
           </button>
         ) : null}
       </div>
-      {total ? <StepList todos={todos} {...(all ? {} : { limit: 5 })} /> : null}
-      {open.length ? (
+      {total && !folded ? <StepList todos={todos} {...(all ? {} : { limit: 5 })} /> : null}
+      {open.length && !folded ? (
         <div className="grid gap-1" aria-label="Assumptions">
           <strong className="text-[12.5px]">
             {open.length === 1 ? "1 assumption to check" : `${open.length} assumptions to check`}
