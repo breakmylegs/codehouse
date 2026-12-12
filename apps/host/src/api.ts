@@ -66,6 +66,7 @@ import { registerTimelineRoutes } from "./session-timeline.js"
 import { applyPricing } from "./model-pricing.js"
 import { registerMcpBuilderRoutes, type McpRouteDeps } from "./mcp-builder/routes.js"
 import { registerLinkRoutes, type LinkRouteDeps } from "./links-routes.js"
+import { registerFolderRoutes } from "./folders-api.js"
 import { registerForgeRoutes } from "./forge/routes.js"
 import type { PrWatcher } from "./forge/watch.js"
 import { registerBtwRoutes, type BtwDeps } from "./btw.js"
@@ -182,6 +183,8 @@ export interface AdminContext {
   phone?: PhoneService
   /** Opens the Windows folder chooser. Absent where there is no desktop (tests). */
   pickFolder?: FolderPicker
+  /** Owner, 12 Dec: where the page's own folder browser may look (folders-api.ts). */
+  folderRoots?: () => string[]
   /** The Windows save window, for Save a copy. Injected so tests never open a window. */
   saveAs?: SaveAsPicker
   /** The chat projects: instructions and knowledge files. */
@@ -1645,6 +1648,7 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
   if (ctx.timeline) registerTimelineRoutes(app, ctx.timeline)
   if (ctx.mcp) registerMcpBuilderRoutes(app, ctx.mcp)
   if (ctx.links) registerLinkRoutes(app, ctx.links)
+  if (ctx.folderRoots) registerFolderRoutes(app, { roots: ctx.folderRoots })
   if (ctx.triageFolder)
     registerTriageRoutes(app, {
       chatFolder: ctx.triageFolder,
@@ -2007,6 +2011,8 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
   app.post("/api/pick-folder", async (req, reply) => {
     if (!ctx.pickFolder)
       return bad(reply, 501, "Choosing a folder in a window is not available here.")
+    // Owner, 12 Dec: through Neighbourhood Watch the window would open on this computer's screen, where nobody is.
+    if (remoteOf(req.headers as Record<string, unknown>)) return bad(reply, 409, "Through Neighbourhood Watch, choose the folder on the page.")
     const body = (req.body ?? {}) as { start?: unknown }
     const start =
       typeof body.start === "string" && body.start.length < 4096 ? body.start : undefined

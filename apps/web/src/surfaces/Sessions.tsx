@@ -2,6 +2,9 @@ import { MemoryCard } from "../components/MemoryCard"
 import { ModelAdvice } from "../components/ModelAdvice"
 import { InstructionsReview } from "../components/InstructionsReview"
 import { WslFolders } from "../components/WslFolders"
+import { FolderBrowser } from "../components/FolderBrowser"
+import { cnwComputer } from "../lib/cnwConnection"
+import { usePhone } from "../lib/phone"
 import { runModels, runsStarted } from "../lib/runs"
 import type { SessionInfo } from "@gatehouse/shared/ws-protocol"
 import NumberFlow from "@number-flow/react"
@@ -189,7 +192,13 @@ export function Sessions() {
     (a, b) => STATE[a.state].rank - STATE[b.state].rank || b.createdAt.localeCompare(a.createdAt),
   )
 
+  // Owner, 12 Dec: through Neighbourhood Watch or on a phone the folder is chosen on the page (FolderBrowser), never in a
+  // window on the computer's own screen, where nobody is to answer it.
+  const [browsing, setBrowsing] = useState(false)
+  const phone = usePhone()
+  const pagePicker = Boolean(cnwComputer()) || phone
   async function browse() {
+    if (pagePicker) return setBrowsing((b) => !b)
     setPicking(true)
     setError(undefined)
     const r = await api<{ path: string | null }>("POST", "/api/pick-folder", { start: cwd.trim() })
@@ -359,6 +368,16 @@ export function Sessions() {
             >
               {picking ? "Waiting for the folder window..." : "Choose a folder..."}
             </button>
+            {browsing ? (
+              <FolderBrowser
+                start={cwd}
+                onPick={(p) => {
+                  setCwd(p)
+                  setBrowsing(false)
+                }}
+                onClose={() => setBrowsing(false)}
+              />
+            ) : null}
             <WslFolders onPick={setCwd} />
           </label>
           <label className="grid w-[170px] grid-cols-[minmax(0,1fr)] gap-1">

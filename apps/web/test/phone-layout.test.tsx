@@ -133,6 +133,21 @@ describe("at phone width (O55)", () => {
     expect(within(list).getAllByRole("button").map((b) => b.textContent)).toEqual([expect.stringMatching(/^shop.*Working$/), expect.stringMatching(/^docs.*Ready$/)])
   })
 
+  // Owner, 12 Dec: the canvas and the prompt box come first; the controls under the prompt took a quarter of the screen.
+  it("folds the session's controls into one row under the prompt box, opening them in a sheet", async () => {
+    start("workspace", { selectedSession: "s1", panes: [] })
+    const row = await screen.findByRole("group", { name: "Session controls" }, { timeout: 15_000 })
+    expect(screen.queryByRole("group", { name: "Model, effort and mode" })).toBeNull()
+    expect(screen.queryByRole("group", { name: "Session bar, folded" })).toBeNull()
+    expect(screen.queryByLabelText("Status line")).toBeNull()
+    // Stop stays in reach while Claude works.
+    expect(within(row).getByRole("button", { name: /Stop/ })).toBeTruthy()
+    fireEvent.click(within(row).getByRole("button", { name: /Manual|Plan|Accept|Auto/ }))
+    const sheet = await screen.findByRole("dialog", { name: "Session controls" })
+    expect(within(sheet).getByRole("group", { name: "Model, effort and mode" })).toBeTruthy()
+    expect(within(sheet).getByRole("combobox", { name: "Model" })).toBeTruthy()
+  })
+
   it("says a page made for a big screen is best opened on a computer", () => {
     start("policy")
     expect(screen.getByRole("heading", { name: "Open this on a computer" })).toBeTruthy()
@@ -225,6 +240,8 @@ describe("at a computer's width", () => {
     expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull()
     expect(screen.queryByRole("button", { name: /^Back to/ })).toBeNull()
     expect(document.documentElement.dataset.layout).toBeUndefined()
+    // The controls under the prompt box are as before: no folded phone row.
+    expect(screen.queryAllByRole("group", { name: "Session controls" })).toHaveLength(0)
   })
 
   it("opens a menu as a floating list and a side panel as a column, as before: no sheet, no dialog", async () => {

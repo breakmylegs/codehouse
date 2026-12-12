@@ -3362,3 +3362,38 @@ html.screenshare [data-screen-secret] {
     forced-color-adjust: auto;
   }
 }
+
+/* Owner, 12 Dec: the page's own folder browser (FolderBrowser), for a new session through CNW or on a phone. */
+.folder-list {
+  max-height: min(50vh, 420px);
+  overflow-y: auto;
+  border: 1px solid var(--c-line);
+  border-radius: 10px;
+}
+.folder-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--c-tx);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.folder-list li + li .folder-row {
+  border-top: 1px solid var(--c-line);
+}
+.folder-row:hover {
+  background: var(--c-s2);
+}
+:root[data-layout="phone"] .folder-row {
+  min-height: 48px;
+  font-size: 16px;
+}
+:root[data-layout="phone"] .folder-list {
+  max-height: none;
+}

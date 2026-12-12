@@ -1061,6 +1061,12 @@ describe("insights endpoints", () => {
     })
     expect(bad.statusCode).toBe(200)
     expect(starts.at(-1)).toBeUndefined()
+    // Owner, 12 Dec: through Neighbourhood Watch the window would open on a screen nobody watches; the page browses itself.
+    const before = starts.length
+    const remote = await app.inject({ method: "POST", url: "/api/pick-folder", headers: { [VIA_HEADER]: JSON.stringify({ user: "ana", signedIn: true }) }, payload: { start: "C:\\dev" } })
+    expect(remote.statusCode).toBe(409)
+    expect(remote.json().error).toMatch(/choose the folder on the page/)
+    expect(starts.length).toBe(before)
     delete ctx.pickFolder
     const none = await app.inject({ method: "POST", url: "/api/pick-folder", payload: {} })
     expect(none.statusCode).toBe(501)

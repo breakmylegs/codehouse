@@ -488,6 +488,8 @@ function SessionPane({
     if (t) setOpened({ kind: "file", rel: t.rel, ...(t.line ? { line: t.line } : {}) })
   }, [follow, lastTool, session])
   const [side, setSide] = useState<Side | null>(null)
+  // Owner, 12 Dec: on a phone, the session's controls in a sheet, opened from the one row under the prompt box.
+  const [controlsOpen, setControlsOpen] = useState(false)
   const barFolded = useStore((s) => s.barFolded)
   const setBarFolded = useStore((s) => s.setBarFolded)
   // Text size and spacing, kept for this session (owner, 31 Oct).
@@ -1065,6 +1067,157 @@ function SessionPane({
     </aside>
   )
 
+  // The session's model, effort, mode and level: under the prompt box, or on a phone in the Session sheet (owner, 12 Dec).
+  const settingsBar = (
+            <div className="composer-bar" role="group" aria-label="Model, effort and mode">
+              <ContextMeter
+                sessionId={session.id}
+                state={session.state}
+                pending={session.compactPending === true}
+                chat={session.kind === "chat"}
+              />
+              <label className="composer-pick" title="Model">
+                <span className="sr-only">Model</span>
+                <select
+                  className="composer-select"
+                  data-picker="model"
+                  data-session={session.id}
+                  value={
+                    models.some((m) => m.id === (session.model ?? "")) ? (session.model ?? "") : ""
+                  }
+                  disabled={ended}
+                  onChange={(e) =>
+                    void send({
+                      type: "set_model",
+                      sessionId: session.id,
+                      ...(e.target.value ? { model: e.target.value } : {}),
+                    })
+                  }
+                >
+                  {models.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {/* A model on this computer has no effort to set (B18), so the picker is not offered for it. */}
+              {session.local ? null : (
+                <label className="composer-pick" title="Effort: how hard Claude thinks">
+                  <span className="sr-only">Effort</span>
+                  <select
+                    className="composer-select"
+                    data-picker="effort"
+                    data-session={session.id}
+                    value={session.effort ?? ""}
+                    disabled={ended}
+                    onChange={(e) =>
+                      e.target.value &&
+                      void send({
+                        type: "set_effort",
+                        sessionId: session.id,
+                        effort: e.target.value as EffortId,
+                      })
+                    }
+                  >
+                    <option value="" disabled>
+                      Model default
+                    </option>
+                    {EFFORTS.map((x) => (
+                      <option
+                        key={x.id}
+                        value={x.id}
+                        // Above the cap in Settings: shown, so you know it exists, but not chosen (B18).
+                        disabled={
+                          session.effortCap !== undefined && aboveCap(x.id, session.effortCap)
+                        }
+                      >
+                        {x.label} effort
+                        {session.effortCap !== undefined && aboveCap(x.id, session.effortCap)
+                          ? " (above the limit in Settings)"
+                          : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {session.local ? null : (
+                <button
+                  type="button"
+                  className="composer-select"
+                  data-picker="fast"
+                  aria-pressed={session.fast === true}
+                  disabled={ended}
+                  title={fastTitle(session)}
+                  onClick={() => void send({ type: "set_fast", sessionId: session.id, on: session.fast !== true })}
+                >
+                  Fast{session.fast && session.fastState === "cooldown" ? " (cooling down)" : ""}
+                </button>
+              )}
+              {chat ? (
+                <span className="composer-pick">Plan mode, always, in a chat</span>
+              ) : (
+                <label className="composer-pick" title="Mode: what Claude may do without asking you">
+                  <span className="sr-only">Mode</span>
+                  <select
+                    className="composer-select"
+                    data-picker="mode"
+                    data-session={session.id}
+                    value={uiModeOf(session)}
+                    disabled={ended}
+                    onChange={(e) => void changeMode(session, e.target.value as UiMode)}
+                  >
+                    {MODE_OPTIONS.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {session.resources ? (
+                <label className="composer-pick" title={LEVEL_NOTES[session.resources as Level]}>
+                  <span className="sr-only">This PC’s processor and memory</span>
+                  <select
+                    className="composer-select"
+                    value={session.resources}
+                    disabled={ended}
+                    aria-describedby={`lvl-${session.id}`}
+                    onChange={(e) => void changeResources(session.id, e.target.value as Level)}
+                  >
+                    {LEVEL_OPTIONS.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              {session.resources ? (
+                // What the level means, said where you choose it (owner, 1 Nov): in its tooltip and to a screen reader, so the
+                // line stays short (owner, 3 Nov).
+                <span id={`lvl-${session.id}`} className="sr-only">
+                  {LEVEL_NOTES[session.resources as Level]}
+                </span>
+              ) : null}
+              {ended ? null : <LoadBars sessionId={session.id} />}
+              <span className="ml-auto flex items-center gap-2">
+                <PlanMeter
+                  account={session.account ?? MAIN_ACCOUNT}
+                  idle={session.state === "idle"}
+                />
+                <button
+                  type="button"
+                  className="btn composer-icon composer-icon-sm"
+                  aria-label="Hide settings"
+                  title="Hide settings"
+                  onClick={() => setBarFolded(true)}
+                >
+                  <Icon name="close" size={12} />
+                </button>
+                <StopButton sessionId={session.id} busy={busy} />
+              </span>
+            </div>  )
   return (
     <div
       ref={paneRef}
@@ -1811,7 +1964,7 @@ function SessionPane({
             }}
           />
         ) : running ? (
-          <ActivityLine sessionId={session.id} cwd={session.cwd} compact={barFolded} />
+          <ActivityLine sessionId={session.id} cwd={session.cwd} compact={barFolded || phone} />
         ) : background.length ? (
           <BackgroundLine tasks={background} />
         ) : null}
@@ -1830,7 +1983,17 @@ function SessionPane({
         ) : null}
         <Composer sessionId={session.id} disabled={ended} starting={session.state === "starting"} />
         {/* What the session runs on, under the prompt box where you look when you send. */}
-        {barFolded ? (
+        {phone ? (
+          // Owner, 12 Dec: on a phone the canvas and the prompt box come first; the controls under the prompt took about a
+          // quarter of the screen. One row: what is set, as a button that opens them all in a sheet, and Stop while busy.
+          <div className="composer-bar phone-session-bar" role="group" aria-label="Session controls">
+            <button type="button" className="phone-session-chip" aria-haspopup="dialog" onClick={() => setControlsOpen(true)}>
+              <span className="min-w-0 truncate">{settingsSummary(session, chat)}</span>
+              <span aria-hidden="true">&#9662;</span>
+            </button>
+            <StopButton sessionId={session.id} busy={busy} />
+          </div>
+        ) : barFolded ? (
           <div className="composer-bar" role="group" aria-label="Session bar, folded">
             {/* Folded, it still says what is set, in a line of small text, and keeps the plan ring (owner, 3 Nov). */}
             <span className="composer-summary">{settingsSummary(session, chat)}</span>
@@ -1846,157 +2009,17 @@ function SessionPane({
             </span>
           </div>
         ) : (
-          <div className="composer-bar" role="group" aria-label="Model, effort and mode">
-            <ContextMeter
-              sessionId={session.id}
-              state={session.state}
-              pending={session.compactPending === true}
-              chat={session.kind === "chat"}
-            />
-            <label className="composer-pick" title="Model">
-              <span className="sr-only">Model</span>
-              <select
-                className="composer-select"
-                data-picker="model"
-                data-session={session.id}
-                value={
-                  models.some((m) => m.id === (session.model ?? "")) ? (session.model ?? "") : ""
-                }
-                disabled={ended}
-                onChange={(e) =>
-                  void send({
-                    type: "set_model",
-                    sessionId: session.id,
-                    ...(e.target.value ? { model: e.target.value } : {}),
-                  })
-                }
-              >
-                {models.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {/* A model on this computer has no effort to set (B18), so the picker is not offered for it. */}
-            {session.local ? null : (
-              <label className="composer-pick" title="Effort: how hard Claude thinks">
-                <span className="sr-only">Effort</span>
-                <select
-                  className="composer-select"
-                  data-picker="effort"
-                  data-session={session.id}
-                  value={session.effort ?? ""}
-                  disabled={ended}
-                  onChange={(e) =>
-                    e.target.value &&
-                    void send({
-                      type: "set_effort",
-                      sessionId: session.id,
-                      effort: e.target.value as EffortId,
-                    })
-                  }
-                >
-                  <option value="" disabled>
-                    Model default
-                  </option>
-                  {EFFORTS.map((x) => (
-                    <option
-                      key={x.id}
-                      value={x.id}
-                      // Above the cap in Settings: shown, so you know it exists, but not chosen (B18).
-                      disabled={
-                        session.effortCap !== undefined && aboveCap(x.id, session.effortCap)
-                      }
-                    >
-                      {x.label} effort
-                      {session.effortCap !== undefined && aboveCap(x.id, session.effortCap)
-                        ? " (above the limit in Settings)"
-                        : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {session.local ? null : (
-              <button
-                type="button"
-                className="composer-select"
-                data-picker="fast"
-                aria-pressed={session.fast === true}
-                disabled={ended}
-                title={fastTitle(session)}
-                onClick={() => void send({ type: "set_fast", sessionId: session.id, on: session.fast !== true })}
-              >
-                Fast{session.fast && session.fastState === "cooldown" ? " (cooling down)" : ""}
-              </button>
-            )}
-            {chat ? (
-              <span className="composer-pick">Plan mode, always, in a chat</span>
-            ) : (
-              <label className="composer-pick" title="Mode: what Claude may do without asking you">
-                <span className="sr-only">Mode</span>
-                <select
-                  className="composer-select"
-                  data-picker="mode"
-                  data-session={session.id}
-                  value={uiModeOf(session)}
-                  disabled={ended}
-                  onChange={(e) => void changeMode(session, e.target.value as UiMode)}
-                >
-                  {MODE_OPTIONS.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {session.resources ? (
-              <label className="composer-pick" title={LEVEL_NOTES[session.resources as Level]}>
-                <span className="sr-only">This PC’s processor and memory</span>
-                <select
-                  className="composer-select"
-                  value={session.resources}
-                  disabled={ended}
-                  aria-describedby={`lvl-${session.id}`}
-                  onChange={(e) => void changeResources(session.id, e.target.value as Level)}
-                >
-                  {LEVEL_OPTIONS.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
-            {session.resources ? (
-              // What the level means, said where you choose it (owner, 1 Nov): in its tooltip and to a screen reader, so the
-              // line stays short (owner, 3 Nov).
-              <span id={`lvl-${session.id}`} className="sr-only">
-                {LEVEL_NOTES[session.resources as Level]}
-              </span>
-            ) : null}
-            {ended ? null : <LoadBars sessionId={session.id} />}
-            <span className="ml-auto flex items-center gap-2">
-              <PlanMeter
-                account={session.account ?? MAIN_ACCOUNT}
-                idle={session.state === "idle"}
-              />
-              <button
-                type="button"
-                className="btn composer-icon composer-icon-sm"
-                aria-label="Hide settings"
-                title="Hide settings"
-                onClick={() => setBarFolded(true)}
-              >
-                <Icon name="close" size={12} />
-              </button>
-              <StopButton sessionId={session.id} busy={busy} />
-            </span>
-          </div>
+          settingsBar
         )}
-        <StatusLine session={session} />
+        {phone ? null : <StatusLine session={session} />}
+        {phone && controlsOpen ? (
+          <PhoneSheet label="Session controls" title="Session" onClose={() => setControlsOpen(false)}>
+            <div className="phone-session-controls grid gap-3">
+              {settingsBar}
+              <StatusLine session={session} />
+            </div>
+          </PhoneSheet>
+        ) : null}
       </footer>
     </div>
   )

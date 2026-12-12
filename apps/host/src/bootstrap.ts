@@ -2418,6 +2418,9 @@ export function createHost(opts: HostOptions = {}): Host {
     languageServers,
     // G38: your runs from the test explorer, audited and stopped by the kill switch, like the terminal's commands.
     tests: new TestExplorer({ audit, killed: () => kill.isEngaged(), policyHash: () => store.current?.hash ?? "none", log, env }),
+      // Owner, 12 Dec: where the page's own folder browser may look (folders-api.ts): the policy's workspace roots and
+      // the folders that hold your sessions' projects.
+      folderRoots: () => [...(store.current?.rules.workspaceRoots ?? []), ...manager.list().filter((s) => s.kind !== "chat").map((s) => path.dirname(s.cwd))],
       pickFolder: (start) => {
         if (process.platform === "darwin") return pickFolderWithMac(start) // Mac fork
         const exe = helper()

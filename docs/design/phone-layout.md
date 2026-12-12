@@ -67,6 +67,23 @@ bounce at their ends. The frame is sized from the visual viewport (`startPhoneFr
 keyboard comes up the prompt box sits just above it. Safari ignores `interactive-widget=resizes-content`, which is why
 the frame follows the visual viewport itself (ADR 0087).
 
+**The canvas and the prompt box come first** (owner, 12 Dec: "I mostly care about the active canvas that shows what is
+happening and the prompt text box"). Under the prompt box is one row: a **Session** button that says what is set (model,
+effort, mode) and opens every control (model, effort, fast, mode, the computer's level, the context and plan meters, the
+status line) in a sheet, and **Stop** while Claude works. The activity line above the prompt box is its compact form.
+Nothing else sits under the prompt box on a phone.
+
+**The phone screens need not look like the desktop** (owner, 12 Dec: "the CNW interface doesn't have to be similar to
+the desktop Codehouse layout. It can be completely different if it makes it more efficient and user friendly"). The rules
+below and the references the owner gave (ceorkm/mobile-app-ui-design, Builder.io's design skills) come before
+matching the desktop: primary actions in the bottom third, one thing to notice first on each screen, 44 px targets, at
+most four type sizes, spacing on a 4 and 8 px grid, secondary controls folded away (never an approval's decision).
+
+**Starting a session** chooses its folder on the page: Choose a folder... opens the computer's folders in a sheet
+(`FolderBrowser`, the Host's `/api/folders`: folder names only, from the policy's workspace roots and the folders
+that hold your sessions' projects, never outside them), because Windows' own folder window would open on the computer's
+screen, where nobody is. The same through CNW at a computer's width.
+
 Changes, Terminal, Details, Files and the other panels open as sheets that slide up from the bottom, with a grab handle,
 a Close button and the transcript dimmed behind, never as side columns. A file opens in a sheet that fills the screen.
 A menu opens as an action sheet: its choices one wide row each, with Cancel.
