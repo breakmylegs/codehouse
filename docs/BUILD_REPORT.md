@@ -2590,6 +2590,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
+### Update now in a CNW session updates and restarts that computer (fix/cnw-update-now, 12 Dec)
+
+- Owner, 12 Dec: "When I click update now from within a CNW session it should update and restart the remote Codehouse app."
+- Found: this PC's audit log records every call that reaches it through CNW (`cnw_http`), and none was an install: the only update call from CNW in December was a dismiss on 7 Dec, and 2.0.815 and 2.0.816 were downloaded here but never switched to. So the click did not reach a Host, or went to another computer. The page's Update now went through CNW to the computer's own install with the version the page last saw, and `updateCall` showed nothing for a 404 (CNW answers 404 for a computer you do not see or a path it will not pass on).
+- Fix: in a page opened through CNW, Update now (bar and dialog, `updateNow` in `apps/web/src/lib/update.ts`) asks CNW's own `POST /api/computers/:id/update` with `now: true`, the route behind CNW's **Update and restart now**: CNW checks for the newest version first, has the computer install it (which restarts Codehouse there), and records it (`computer-update-now`). Whatever CNW answers is said: its message on success, its error (a 404 included) or that CNW could not be reached. At the computer nothing changes.
+- Tests: `apps/web/test/update-now-remote.test.ts` (4: through CNW it posts `now: true` with CNW's token and says CNW's answer, not the computer's own install; refusals, a 404 and no connection are said; the bar's and the dialog's buttons both ask CNW; at the computer it is the Host's install). Regression: `update.test.tsx`. Four breaks caught.
+
 ### The prompt box's caret stays on its letter on a phone (fix/composer-caret-phone, 11 Dec)
 
 - Owner, 11 Dec: "When typing into the prompt field in Codehouse NW the cursor ends up very far away from the location that the typing is actually happening."

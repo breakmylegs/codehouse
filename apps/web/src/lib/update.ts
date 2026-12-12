@@ -1,6 +1,7 @@
 import { toast } from "sonner"
 import { useStore } from "../store"
 import { api } from "./api"
+import { cnwComputer } from "./cnwConnection"
 
 /** What the Host says about updates (apps/host/src/update/service.ts). */
 export interface UpdateStatus {
@@ -79,3 +80,30 @@ export const noteLines = (notes: string): string[] =>
 
 export const when = (iso?: string): string =>
   iso ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""
+
+/**
+ * Update now (owner, 12 Dec: "When I click update now from within a CNW session it should update and restart the
+ * remote Codehouse app"). At the computer it is the Host's own install. In a page opened through Neighbourhood Watch it
+ * asks CNW to update that computer and restart it, as CNW's Update and restart now does: CNW checks for the newest
+ * version first, so a page that has been open a while cannot ask for one that is no longer the newest, and whatever
+ * CNW or the computer answers is said, never dropped.
+ */
+export async function updateNow(version: string): Promise<void> {
+  const computer = cnwComputer()
+  if (!computer) return void (await updateCall("POST", "/api/update/install", { version }))
+  let r: Response
+  try {
+    r = await fetch(`/api/computers/${encodeURIComponent(computer)}/update`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-csrf-token": sessionStorage.getItem("cnw.csrf") ?? "" },
+      body: JSON.stringify({ now: true }),
+    })
+  } catch {
+    return void toast.error("Neighbourhood Watch could not be reached, so nothing was asked.")
+  }
+  const j = (await r.json().catch(() => ({}))) as { sent?: string; error?: string }
+  if (!r.ok) return void toast.error(j.error ?? `Neighbourhood Watch answered ${r.status}, so the update was not asked for.`)
+  toast(j.sent ?? "Asked this computer to update and restart.")
+  // The bar follows the computer's own state from here: getting ready, then switching.
+  await updateCall("GET", "/api/update")
+}

@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react"
 import { createPortal } from "react-dom"
 import { useStore } from "../store"
-import { moveOverLine, noteLines, updateCall, type UpdateStatus } from "../lib/update"
+import { moveOverLine, noteLines, updateCall, updateNow, type UpdateStatus } from "../lib/update"
 
 /** The version you chose Later for. It shows again when Codehouse next opens. */
 let laterFor = ""
@@ -70,7 +70,7 @@ export function UpdateNotice() {
           <button
             className="btn btn-primary"
             disabled={busy}
-            onClick={() => void updateCall("POST", "/api/update/install", { version: target })}
+            onClick={() => void updateNow(target)}
           >
             {update.phase === "failed" ? "Try again" : busy ? "Updating" : "Update now"}
           </button>
@@ -147,7 +147,7 @@ function UpdateDialog({ update, onClose }: { update: UpdateStatus; onClose: () =
     return () => window.removeEventListener("keydown", onKey)
   }, [onClose, update.phase])
 
-  const go = () => void updateCall("POST", "/api/update/install", { version: target })
+  const go = () => void updateNow(target)
   const p = update.progress
   const pct = p && p.total > 0 ? Math.min(100, Math.round((p.done / p.total) * 100)) : undefined
   const busy = update.phase === "applying" || wanted
