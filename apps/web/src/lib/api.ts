@@ -11,6 +11,41 @@ function where(url: string): { url: string; headers: Record<string, string> } {
   return { url, headers: { authorization: `Bearer ${sessionStorage.getItem("gatehouse.token") ?? ""}` } }
 }
 
+/**
+ * Owner, 12 Dec: Dismiss on the update banner said "Sign in again" in a CNW tab where everything else worked. CNW's
+ * board opens a computer in a new tab without a hold on the board's tab (rel=noopener), so this tab starts without the
+ * board's copy of CNW's CSRF token; prompts go over the socket and did not notice. The token is CNW's own answer to
+ * /api/me for this signed-in cookie, read here when the tab has none, and again once when CNW refuses a stale one.
+ */
+export async function cnwCsrf(fresh = false): Promise<string> {
+  const kept = sessionStorage.getItem("cnw.csrf")
+  if (kept && !fresh) return kept
+  try {
+    const r = await fetch("/api/me", { headers: { accept: "application/json" } })
+    const me = (await r.json()) as { csrf?: unknown }
+    if (typeof me.csrf === "string" && me.csrf) {
+      sessionStorage.setItem("cnw.csrf", me.csrf)
+      return me.csrf
+    }
+  } catch {
+    // CNW not reachable: the call goes without, and CNW's answer says so
+  }
+  return kept ?? ""
+}
+
+/** A POST to CNW's own API (not a computer's), with its CSRF token as cnwFetch sends it. */
+export const cnwPost = (url: string, body: unknown): Promise<Response> =>
+  cnwFetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+
+/** A change through CNW with its CSRF token, read first when this tab has none and again once if CNW refuses it. */
+async function cnwFetch(url: string, init: RequestInit): Promise<Response> {
+  const send = async (token: string) => fetch(url, { ...init, headers: { ...(init.headers as Record<string, string>), "x-csrf-token": token } })
+  const first = await send(await cnwCsrf())
+  if (first.status !== 403) return first
+  const again = await cnwCsrf(true)
+  return again ? send(again) : first
+}
+
 /** Calls to the Host's admin endpoints. The per-launch token travels as a bearer header, never in a URL. */
 export interface ApiResult<T> {
   ok: boolean
@@ -30,14 +65,16 @@ export async function api<T = unknown>(
   const to = where(url)
   let res: Response
   try {
-    res = await fetch(to.url, {
+    const init: RequestInit = {
       method,
       headers: {
         ...to.headers,
         ...(body !== undefined ? { "content-type": "application/json" } : {}),
       },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    })
+    }
+    // Through CNW a change carries CNW's CSRF token, fetched when this tab has none (owner, 12 Dec).
+    res = cnwComputer() && method !== "GET" && to.url.startsWith("/c/") ? await cnwFetch(to.url, init) : await fetch(to.url, init)
   } catch {
     return { ok: false, status: 0, error: "Could not reach the Host. Is Codehouse still running?" }
   }

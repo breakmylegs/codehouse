@@ -1,6 +1,6 @@
 import { toast } from "sonner"
 import { useStore } from "../store"
-import { api } from "./api"
+import { api, cnwPost } from "./api"
 import { cnwComputer } from "./cnwConnection"
 
 /** What the Host says about updates (apps/host/src/update/service.ts). */
@@ -93,11 +93,7 @@ export async function updateNow(version: string): Promise<void> {
   if (!computer) return void (await updateCall("POST", "/api/update/install", { version }))
   let r: Response
   try {
-    r = await fetch(`/api/computers/${encodeURIComponent(computer)}/update`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-csrf-token": sessionStorage.getItem("cnw.csrf") ?? "" },
-      body: JSON.stringify({ now: true }),
-    })
+    r = await cnwPost(`/api/computers/${encodeURIComponent(computer)}/update`, { now: true })
   } catch {
     return void toast.error("Neighbourhood Watch could not be reached, so nothing was asked.")
   }

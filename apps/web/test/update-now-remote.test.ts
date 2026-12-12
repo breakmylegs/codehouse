@@ -10,7 +10,8 @@ vi.mock("sonner", () => ({
   toast: Object.assign((text: string) => toasts.push({ kind: "info", text }), { error: (text: string) => toasts.push({ kind: "error", text }) }),
 }))
 const apiCalls: Array<{ method: string; url: string; body?: unknown }> = []
-vi.mock("../src/lib/api", () => ({
+vi.mock("../src/lib/api", async (orig) => ({
+  ...(await orig<typeof import("../src/lib/api")>()),
   api: vi.fn(async (method: string, url: string, body?: unknown) => {
     apiCalls.push({ method, url, body })
     return { ok: true, status: 200, data: { current: "2.0.816", available: true, canInstall: true, phase: "preparing", applyWhenReady: "2.0.817" } }
