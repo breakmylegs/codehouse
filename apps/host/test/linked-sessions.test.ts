@@ -331,6 +331,11 @@ describe("linked sessions (ADR 0088)", () => {
     expect(svc.store.open(l.id)).toBe(openBefore - 1)
     await vi.waitFor(() => expect(s.records().some((x) => x.event === "linked_report_sent" && JSON.parse(x.inputJson).status === "done")).toBe(true))
     await idle(a)
+    // Owner, 12 Dec: Home Ops' report reached Codehouse twice. Each message reaches its session once, also after the turn
+    // it started has ended (a second copy was held and delivered then).
+    await idle(b)
+    expect(promptsOf(a).filter((p) => p.includes(`report on ${ref}: done`))).toHaveLength(1)
+    expect(promptsOf(b).filter((p) => p.includes("empty password"))).toHaveLength(1)
     await a.close()
     await b.close()
   }, 120_000)

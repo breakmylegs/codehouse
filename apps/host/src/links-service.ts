@@ -279,8 +279,10 @@ export class LinkService {
       return "closed"
     }
     const note = pending.map((m) => linkNote(fromName, m, this.#d.strip)).join("\n\n")
-    const how = s.receiveLinked(note)
+    // Marked first (owner, 12 Dec: a report arrived twice): handing it over starts a turn, whose state change delivers
+    // what is pending for that session (deliverFor), and it must find nothing left to send again.
     this.#d.store.markDelivered(pending.map((m) => m.seq))
+    const how = s.receiveLinked(note)
     s.emit("event", { type: "linked_message", data: { link: link.id, from: fromName, refs: pending.map((m) => m.ref), kinds: pending.map((m) => m.kind), held: how === "held" } })
     // The Linked badge's unread count changed on both ends.
     for (const x of this.#d.sessions()) if (endpointKey(endpointOf(x)) === endpointKey(link.a) || endpointKey(endpointOf(x)) === endpointKey(link.b)) x.emit("state", x.info())
