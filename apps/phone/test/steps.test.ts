@@ -63,4 +63,12 @@ describe("the phone's blues are readable", () => {
     expect(app).toMatch(/e\.who === "you" && "step-you/)
     expect(app).toMatch(/finals\.has\(i\) && "step-final"/)
   })
+
+  // Owner, 13 Dec: a long code line or table widened the whole page, the message box and its buttons with it.
+  it("keeps the conversation no wider than the screen", () => {
+    const app = read("App.tsx")
+    const view = app.slice(app.indexOf("function SessionView"))
+    expect(view).toMatch(/<div className="grid min-h-full grid-cols-\[minmax\(0,1fr\)\]/)
+    expect(view).toMatch(/<ol className="[^"]*grid-cols-\[minmax\(0,1fr\)\]/)
+  })
 })

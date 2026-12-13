@@ -117,6 +117,16 @@ export const register = async () => ({
 })
 export const awaitConfirmation = () => new Promise<never>(() => undefined)
 // The sessions screen (G32), the dead-man timer (D-025) and the audit anchor (D-029b), with long names too.
+// A working session gains a step at each fetch, as a busy real one does, so the demo shows scrolling back while it works.
+let fetches = 0
+const working = () => {
+  fetches++
+  return Array.from({ length: 11 + fetches }, (_, i) =>
+    i % 3 === 2
+      ? { who: "tool" as const, text: `Bash: npm test -- search --run ${i}` }
+      : { who: "claude" as const, text: `Step ${i + 1}: checking how the catalogue is searched, and what the index covers at this point.` },
+  )
+}
 export const loadSessions = async () => ({
   at: new Date().toISOString(),
   sessions: [
@@ -143,6 +153,7 @@ export const loadSessions = async () => ({
         { who: "tool", text: "Bash: npm run profile -- search" },
         { who: "claude", text: "The index on products.name is not used because of the lower() call. I will add a functional index." },
         { who: "tool", text: "Edit: db/migrations/0042_search_index.sql" },
+        ...working(),
       ],
     },
     { id: "s3", project: "x", state: "idle", waiting: 0, latest: "" },
@@ -162,7 +173,7 @@ export const loadSessions = async () => ({
         { who: "tool", text: "Write: docs/release-notes/2.4.md" },
         {
           who: "claude",
-          text: "## Release notes 2.4\n\nThe notes are in `docs/release-notes/2.4.md`:\n\n- **3** features\n- **7** fixes\n- **2** security updates\n\nNothing is published yet.",
+          text: "## Release notes 2.4\n\nThe notes are in `docs/release-notes/2.4.md`:\n\n- **3** features\n- **7** fixes\n- **2** security updates\n\n```\nnpx changeset version --snapshot release-2-4 && git tag -a v2.4.0 -m \"Release 2.4: three features, seven fixes\"\n```\n\n| Area | Pull requests | Notes |\n|---|---|---|\n| Search | 4 | functional index on products.name, faster catalogue queries |\n| Basket | 3 | migrations for the orders table |\n\nNothing is published yet.",
         },
       ],
     },

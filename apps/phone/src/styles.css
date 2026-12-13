@@ -358,6 +358,8 @@ mark.diff-word[data-kind="removed"] {
   border-collapse: collapse;
 }
 .phone-reply :where(th, td) {
+  /* Whole words in a table: it scrolls sideways rather than breaking them. */
+  overflow-wrap: normal;
   padding: 4px 8px;
   border: 1px solid var(--c-line);
 }
@@ -365,4 +367,27 @@ mark.diff-word[data-kind="removed"] {
   margin: 0.8em 0;
   border: 0;
   border-top: 1px solid var(--c-line);
+}
+
+/* The way back to the newest step, shown once you have scrolled up and new steps came in (owner, 13 Dec). It floats
+   just above the message box, which is pinned to the foot of the screen. */
+.newest {
+  position: absolute;
+  top: -52px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 18px;
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow: 0 6px 18px -6px rgb(0 0 0 / 0.35);
+}
+.newest:active {
+  transform: translateX(-50%) scale(0.97);
+}
+/* Claude's words never widen the conversation: a long code line or table scrolls in its own box. */
+.phone-reply {
+  min-width: 0;
 }

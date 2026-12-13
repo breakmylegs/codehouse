@@ -2367,6 +2367,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### S9 The phone: scroll back while a session works, and nothing wider than the screen (fix/phone-scroll-back)
+
+- Owner, 13 Dec: "I've lost the ability to scroll back to previous messages on relay", and "the relay view isn't fixing to my mobile screen, I need to scroll left and right to see the full messages, including the text input box … and the buttons below it."
+- Scrolling back: the session page is fetched every 3 s, and each new step or changed text took the screen to its end wherever you were, so on a busy session you could not stay scrolled up. It now follows the end only while you are at it (`apps/phone/src/follow.ts`, as the desktop does). Scrolled up, it stays put; a solid Newest button above the message box goes back down; sending a message goes to the end; another session opens at its end. "At the end" is the foot of the screen, message box included: the old jump put the end marker at the foot, which left the last steps under the pinned box.
+- Too wide: since S6, a reply can hold a code block or a table, and in the session page's grid a long line set the column's least width, so the page grew wider than the screen (925 px on a 390 px screen in the demo) and the message box and buttons with it. The column is now `minmax(0, 1fr)`, so code and tables scroll sideways in their own boxes; table words stay whole.
+- The demo's working session gains a step at each fetch, and its finished answer has a long code line and a table, so both show there. Checked by driving the demo in headless Edge at 390 px: the page is 390 px wide; it opens at the end and follows; scrolled up it stays through two fetches with Newest shown; Newest returns to the end.
+- Tests: `apps/phone/test/follow.test.tsx` (follows at the end, stays when scrolled up, Newest, another session); `apps/phone/test/steps.test.ts` (the column's width). Proved: with the old always-follow, the scrolled-up test fails.
+
 ### S8 Every long list's end can be reached in the Mac window (fix/scroll-end-panes)
 
 - Owner, 9 Dec: "On some quick testing this seems fixed, can you add it to the other panes." S7's setting now lives in `apps/web/src/lib/scroll-end.ts` and is on all three react-virtuoso lists: the conversation, the Git pane's history and the Approvals queue.

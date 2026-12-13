@@ -29,6 +29,7 @@ import {
   type Session,
 } from "./core"
 import { finalSteps } from "./steps"
+import { useFollowEnd } from "./follow"
 import { Reply } from "./Reply"
 import { describeActivity, type Activity } from "@gatehouse/shared/activity"
 import type { PhoneActivity, PhoneSessions } from "@gatehouse/shared/phone-protocol"
@@ -1213,11 +1214,12 @@ function SessionView({
   const steps = s.recent ?? []
   const last = steps.at(-1)
   const finals = finalSteps(steps, s.state === "running" || s.state === "waiting")
-  useEffect(() => {
-    end.current?.scrollIntoView?.({ block: "end" })
-  }, [steps.length, last?.text])
+  // Owner, 13 Dec: follows the end only while you are at it, so you can scroll back while it works (follow.ts).
+  const { behind, toEnd } = useFollowEnd(end, s.id, [steps.length, last?.text])
   return (
-    <div className="grid min-h-full grid-rows-[auto_1fr_auto]">
+    // Owner, 13 Dec: one column no wider than the screen, so a long code line or table scrolls in its own box instead of
+    // widening the page, the message box and its buttons with it.
+    <div className="grid min-h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto]">
       <section aria-label="Status" className="grid gap-2 border-b border-line px-4 py-3">
         <StateLine s={s} now={now} />
         {s.waiting ? (
@@ -1229,13 +1231,13 @@ function SessionView({
       <div className="min-h-0">
         {old}
         {steps.length ? (
-          <ol className="m-0 grid list-none gap-3 p-4" aria-label="Conversation">
+          <ol className="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-3 p-4" aria-label="Conversation">
             {steps.map((e, i) => (
               <li
                 key={i}
                 dir="auto"
                 className={clsx(
-                  "[overflow-wrap:anywhere]",
+                  "min-w-0 [overflow-wrap:anywhere]",
                   e.who !== "claude" && "whitespace-pre-wrap",
                   e.who === "you" && "step-you ml-8 justify-self-end",
                   finals.has(i) && "step-final",
@@ -1259,9 +1261,20 @@ function SessionView({
         onSubmit={(e) => {
           e.preventDefault()
           if (!message.trim() || !online) return
-          void onSend(message).then((ok) => ok && setMessage(""))
+          // What you send is followed: back to the end, to see it and the reply.
+          void onSend(message).then((ok) => {
+            if (!ok) return
+            setMessage("")
+            toEnd()
+          })
         }}
       >
+        {behind ? (
+          // Just above the message box, once you have scrolled up and new steps came in.
+          <button type="button" className="newest btn btn-primary" onClick={toEnd}>
+            Newest
+          </button>
+        ) : null}
         <label className="grid gap-1">
           <span className="font-semibold">Message to this session</span>
           <textarea
