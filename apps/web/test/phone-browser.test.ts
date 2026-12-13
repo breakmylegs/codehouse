@@ -256,7 +256,8 @@ describe.skipIf(!browserPath)("the phone layout in a browser (O55)", () => {
   }
 
   const SCREENS: { view: string; label: string; then?: () => Promise<void>; holds?: string }[] = [
-    { view: "approvals", label: "the requests waiting" },
+    // Owner, 13 Dec: hiding the column labels once emptied the list; a row can be seen and touched at every size.
+    { view: "approvals", label: "the requests waiting", holds: `(() => { const rows = [...document.querySelectorAll(".board-row")].filter((r) => { const b = r.getBoundingClientRect(); const at = document.elementFromPoint(b.left + b.width / 2, b.top + 12); return b.height > 40 && b.top >= 0 && b.top + 12 <= innerHeight && at && r.contains(at) }); return rows.length >= 1 })()` },
     { view: "approvals", label: "a request opened", then: async () => void (await click(".board-row")) },
     { view: "sessions", label: "the session list" },
     { view: "workspace", label: "a session, chosen in two panes on a computer" },

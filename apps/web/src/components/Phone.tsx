@@ -195,21 +195,23 @@ export function PhoneSessions() {
   const computer = cnwComputer()
   return (
     <div className="phone-screen">
+      {/* Owner, 13 Dec: slimmer: the title, the way back to the computers and New, on one line. */}
       <div className="phone-head">
-        <h1 className="m-0 text-[28px]">{side === "chat" ? "Ask about code" : "Sessions"}</h1>
+        <h1 className="m-0">{side === "chat" ? "Ask about code" : "Sessions"}</h1>
         {computer ? (
           <a className="phone-link" href="/">
             All computers
           </a>
         ) : null}
+        <button
+          type="button"
+          className="btn btn-primary phone-new"
+          aria-label={side === "chat" ? "New question" : "New session"}
+          onClick={() => (side === "chat" ? setRoute("chat") : setStarting(true))}
+        >
+          <Icon name="new" /> New
+        </button>
       </div>
-      <button
-        type="button"
-        className="btn btn-primary phone-wide"
-        onClick={() => (side === "chat" ? setRoute("chat") : setStarting(true))}
-      >
-        <Icon name="new" /> {side === "chat" ? "New question" : "New session"}
-      </button>
       {sorted.length === 0 ? (
         <p className="text-mut">{side === "chat" ? "No questions yet." : "No sessions on this computer yet."}</p>
       ) : (

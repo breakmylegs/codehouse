@@ -2847,6 +2847,8 @@ function Composer({
   /** Still coming back after a restart: you can write, and send once it has started. */
   starting?: boolean
 }) {
+  // Owner, 13 Dec: on a phone the box is one short line until you type; its hint says only what it is for.
+  const composerOnPhone = usePhone()
   // One composer per pane in split view, so its id must be its own.
   const composerId = useId()
   // What you typed and had not sent comes back after Codehouse restarts.
@@ -3671,7 +3673,9 @@ function Composer({
               ? "This session has ended"
               : suggestion
                 ? `${suggestion}   (Tab to use it)`
-                : "Write a prompt, / for commands, @ for files"
+                : composerOnPhone
+                  ? "Message"
+                  : "Write a prompt, / for commands, @ for files"
           }
           value={text}
           onChange={(e) => {

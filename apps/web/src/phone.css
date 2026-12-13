@@ -766,3 +766,67 @@
   justify-content: center;
   font-size: 16px;
 }
+
+/* ------------------------------------------------------------------------ owner, 13 Dec: slimmer and plainer */
+/* A page's head: the title at 22 px (on the four-size scale), New and the way back to the computers on its line. */
+.phone-head {
+  align-items: center;
+  flex-wrap: nowrap;
+}
+.phone-head h1 {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 22px;
+}
+.phone-new {
+  flex: none;
+  gap: 4px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  font-size: 15px;
+}
+/* Needs you: no column labels above the rows; each row says what it is. Kept in the grid, with no height, because the
+   queue's rows are laid out by position (display: none emptied the list). */
+:root[data-layout="phone"] .board-head {
+  height: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+}
+/* A session's back arrow sits inside the screen, not clipped at its edge. */
+:root[data-layout="phone"] .pane-head > .phone-back {
+  margin-left: 0;
+}
+/* Panels: the symbol alone, no box round it. */
+:root[data-layout="phone"] .pane-head .btn.phone-panels-btn {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--c-mut);
+}
+/* The plan's progress: a line of text and a bar, not a card. */
+:root[data-layout="phone"] .progress-card {
+  margin-bottom: 4px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+/* Under the prompt box: what is set, as plain text that opens the controls; no pill round it. */
+:root[data-layout="phone"] .phone-session-chip {
+  border-color: transparent;
+  background: transparent;
+  padding: 0 4px;
+  font-size: 13px;
+}
+:root[data-layout="phone"] .phone-session-bar {
+  padding: 0;
+}
+/* The prompt box: a rounded field, as on a phone's messaging apps, one line until you type more. */
+:root[data-layout="phone"] .composer-box {
+  padding: 2px 4px;
+  border-radius: 22px;
+}

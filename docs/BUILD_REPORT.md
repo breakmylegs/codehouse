@@ -2604,6 +2604,15 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
+### The phone, slimmer and plainer again (feat/phone-minimal, 13 Dec)
+
+- Owner, 13 Dec: "Make the phone interface even slimmer and more minimalist." Done from screenshots of every phone screen at 390x844 (`CODEH_PHONE_SHOTS`).
+- **No deck on any phone screen.** The lists lost the "Codehouse" strip with its large kill switch. `CommandDeck bare` still runs and asks the kill switch's question, which opens from More (on the tab bar) and from a session's Panels (invariant 11).
+- **Page heads are one line.** The title is 22 px, with a compact **+ New** beside it in place of the full-width button, and **All computers** in CNW. Needs you has no column labels.
+- **In a session** the back arrow is no longer clipped at the screen's edge, and Panels is the symbol alone. The plan's progress is a line of text and a bar, not a card. Under the prompt box, what is set is plain text that opens the controls, not a pill. The prompt box is a rounded field with the hint "Message".
+- Found and fixed on the way: hiding Needs you's column labels with `display: none` emptied the list (its rows are placed by grid position), so the labels now take no height instead. `phone-browser.test.ts` checks that a row can be seen and touched at every size; it failed with `display: none` and passes now. The first version of that check (counting rows with height) did not catch it, and was replaced.
+- Tests: `phone-browser.test.ts` and `phone-layout.test.tsx` (no deck on the lists), 48 passing. Breaks: the deck on the lists, the emptied queue.
+
 ### A slimmer session on a phone (feat/cnw-slim-head, 12 Dec)
 
 - Owner, 12 Dec: "The CNW interface could be a lot more minimalist as well. The bar along the top with the title, directory and panels button could be shrunk down a whole lot more."

@@ -99,7 +99,8 @@ describe("at phone width (O55)", () => {
     expect(document.documentElement.dataset.layout).toBe("phone")
     const tabs = screen.getByRole("navigation", { name: "Sections" })
     expect(within(tabs).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Needs you, 1", "Sessions, 1", "Ask", "More"])
-    for (const sel of [".rail", ".rail-resizer", ".show-rail", ".section-pills"]) expect(container.querySelector(sel), sel).toBeNull()
+    // Owner, 13 Dec: no deck on a phone either; More and a session's Panels have the kill switch.
+    for (const sel of [".rail", ".rail-resizer", ".show-rail", ".section-pills", ".deck"]) expect(container.querySelector(sel), sel).toBeNull()
     expect(screen.queryByRole("complementary", { name: /help/i })).toBeNull()
   })
 
