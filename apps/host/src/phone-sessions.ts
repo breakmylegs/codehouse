@@ -23,8 +23,14 @@ export const PHONE_EXCERPT_CHARS = 600
 /** The most steps kept for each session, and the most characters of one step. */
 export const PHONE_TAIL = 200
 export const PHONE_ENTRY_CHARS = 1200
-/** The conversation sent for a session you may be watching (working, waiting on you, or among the newest three). */
+/**
+ * The conversation sent for a session you may be watching: working, waiting on you, among the three you used last, or
+ * used in the last day (owner, 13 Dec: a long-lived session used today, made days ago, sent only a step or two, so on
+ * the phone there was nothing to scroll back to). The snapshot's own limit still trims the longest first.
+ */
 export const PHONE_RECENT_CHARS = 8000
+/** How recently a session was used for it to count as one you may be watching. */
+export const PHONE_WATCHED_WITHIN_MS = 24 * 60 * 60_000
 /** And for the others. */
 export const PHONE_RECENT_QUIET_CHARS = 1200
 /** The whole snapshot stays under this, so sealed it fits the Relay's 64 KB body limit, a Relay from before too. */
@@ -249,16 +255,24 @@ export async function buildPhoneSessions(d: PhoneSessionsDeps): Promise<PhoneSes
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .slice(0, MAX_PHONE_SESSIONS)
   d.live?.retain(new Set(open.map((s) => s.id)))
+  // By when each was last used, not when it was made.
+  const usedAt = (s: SessionInfo) => Date.parse(s.activeAt ?? s.createdAt) || 0
+  const lastUsed = new Set([...open].sort((a, b) => usedAt(b) - usedAt(a)).slice(0, 3).map((s) => s.id))
+  const now = (d.now?.() ?? new Date()).getTime()
   const read = (s: SessionInfo) =>
     s.sdkSessionId ? d.messages(s.sdkSessionId, s.cwd).catch(() => []) : Promise.resolve([])
   const sessions = await Promise.all(
-    open.map(async (s, i) => {
+    open.map(async (s) => {
       let entries: PhoneEntry[]
       if (d.live) {
         if (!d.live.isSeeded(s.id) && s.sdkSessionId) d.live.seed(s.id, await read(s))
         entries = d.live.entries(s.id)
       } else entries = (await read(s)).flatMap((m) => entriesOf(m))
-      const watched = i < 3 || s.state === "running" || s.state === "waiting"
+      const watched =
+        s.state === "running" ||
+        s.state === "waiting" ||
+        lastUsed.has(s.id) ||
+        now - usedAt(s) <= PHONE_WATCHED_WITHIN_MS
       const recent = latestSteps(entries, watched ? PHONE_RECENT_CHARS : PHONE_RECENT_QUIET_CHARS).map((e) => ({
         who: e.who,
         text: d.redact(e.text),

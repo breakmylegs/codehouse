@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest"
 import {
   buildPhoneSessions,
   MAX_PHONE_SESSIONS,
+  PHONE_RECENT_QUIET_CHARS,
   PHONE_SNAPSHOT_BYTES,
   PhoneLive,
   PhoneSessionsSharer,
@@ -200,6 +201,27 @@ describe("what each session is doing, as it happens", () => {
     expect(Buffer.byteLength(JSON.stringify(snap), "utf8")).toBeLessThanOrEqual(PHONE_SNAPSHOT_BYTES)
     const first = snap.sessions[0]!
     expect(first.recent?.at(-1)?.text).toMatch(/^step 59 /)
+  })
+
+  // Owner, 13 Dec: scrolling back worked in a working session but not in "homelab", made days before and used that day.
+  it("sends the whole recent conversation of a session used lately, however long ago it was made", async () => {
+    const at = (day: number, hour = 9) => `2026-12-${String(day).padStart(2, "0")}T${String(hour).padStart(2, "0")}:00:00Z`
+    const open = [
+      session("homelab", at(1), { activeAt: at(13, 8) }), // made 12 days ago, used this morning
+      session("old", at(2), { activeAt: at(3) }), // not used for ten days
+      ...[4, 5, 6].map((d) => session(`new${d}`, at(d), { activeAt: at(d) })), // newer, used days ago
+    ]
+    const said = (i: number) => ({ type: "assistant", uuid: `m${i}`, message: { content: [{ type: "text", text: `step ${i} ${"x".repeat(200)}` }] } })
+    const snap = await buildPhoneSessions({
+      list: () => open as never,
+      messages: async () => Array.from({ length: 30 }, (_, i) => said(i)),
+      live: new PhoneLive(),
+      redact: (t) => t,
+      now: () => new Date(at(13, 12)),
+    })
+    const chars = (id: string) => (snap.sessions.find((s) => s.id === id)?.recent ?? []).reduce((n, e) => n + e.text.length, 0)
+    expect(chars("homelab")).toBeGreaterThan(PHONE_RECENT_QUIET_CHARS)
+    expect(chars("old")).toBeLessThanOrEqual(PHONE_RECENT_QUIET_CHARS)
   })
 
   it("shares a change that came while a share was under way, after it", async () => {

@@ -2367,6 +2367,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### S10 The phone has the conversation of a session used lately, however old (fix/phone-scroll-back-idle)
+
+- Owner, 13 Dec: "scroll back now works in this session on relay on my phone, but doesn't in the homelab session." S9 fixed the screen; this one had nothing to scroll back to. The Host sends about 8,000 characters of a session you may be watching and 1,200 of the others, and "may be watching" meant working, waiting on you, or among the three newest by when they were made. A long-lived session made days ago and idle when you look got a step or two.
+- Now a session counts as watched when it is working or waiting on you, among the three you used last (`activeAt`, the last change of its state), or used in the last 24 hours. The snapshot's 44 KB limit for the Relay still holds: when many qualify, `fit` trims the longest conversations first. No change on the phone or the Relay, and nothing new leaves the computer that a watched session did not already send.
+- Tests: `apps/host/test/phone-sessions.test.ts`, a session made twelve days ago and used that morning gets its full conversation and one unused for ten days does not. Proved: it fails with the old rule.
+
 ### S9 The phone: scroll back while a session works, and nothing wider than the screen (fix/phone-scroll-back)
 
 - Owner, 13 Dec: "I've lost the ability to scroll back to previous messages on relay", and "the relay view isn't fixing to my mobile screen, I need to scroll left and right to see the full messages, including the text input box … and the buttons below it."
