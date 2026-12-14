@@ -28,7 +28,9 @@ export class LockTable {
 
   /** A file's name as the table keys it: absolute, and without case on Windows and the Mac. */
   fileName(file: string, cwd: string): string {
-    const abs = path.resolve(cwd, file)
+    // The table's own platform's paths, not only the machine's (owner, 14 Dec): one set up as Windows on a Mac read
+    // C:\ paths as relative, so two spellings of one file were two files.
+    const abs = (this.platform === "win32" ? path.win32 : path.posix).resolve(cwd, file)
     return this.platform === "linux" ? abs : abs.toLowerCase()
   }
 

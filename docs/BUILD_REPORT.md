@@ -2367,6 +2367,11 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### S11 The lock table reads paths as its own platform does (fix/locks-platform-paths)
+
+- `apps/host/test/locks.test.ts` (locked to the owner) failed on the Mac since E-050: "lets a session take a file once, and names who holds it for another" builds `new LockTable("win32")` and expects `C:\\DEV\\shop\\SRC\\a.ts` and `src/a.ts` in `C:/dev/shop` to be one file. `LockTable.fileName` took the platform for case only and resolved paths with the machine's own `path`, which on a Mac reads `C:\\…` as relative, so the two were two files.
+- Fix in the code, not the test (owner, 14 Dec, chose the recommended option): `fileName` resolves with `path.win32` for a Windows table and `path.posix` otherwise. The real app always builds the table for the machine it runs on, so nothing changes in either app; the test now passes on both machines unchanged.
+
 ### S10 The phone has the conversation of a session used lately, however old (fix/phone-scroll-back-idle)
 
 - Owner, 13 Dec: "scroll back now works in this session on relay on my phone, but doesn't in the homelab session." S9 fixed the screen; this one had nothing to scroll back to. The Host sends about 8,000 characters of a session you may be watching and 1,200 of the others, and "may be watching" meant working, waiting on you, or among the three newest by when they were made. A long-lived session made days ago and idle when you look got a step or two.
