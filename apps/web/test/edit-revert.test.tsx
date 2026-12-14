@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const sent: Array<Record<string, unknown>> = []
 let revertOk = true
-vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }))
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), loading: vi.fn() }) }))
 vi.mock("../src/store", async (orig) => {
   const actual = await orig<typeof import("../src/store")>()
   return {
@@ -79,5 +79,23 @@ describe("Edit from here, putting files back (T-042)", () => {
     revertOk = false
     expect(await carryOnFrom("s1", { before: "m1" }, "Try again", { revertRef: "refs/gatehouse/cp/first" })).toBe(false)
     expect(sent.map((c) => c.type)).toEqual(["edit_revert"])
+  })
+})
+
+// Owner, 14 Dec: "If I stop a response and then edit and resend the message, currently Codehouse creates 3 new
+// sessions." Three Sends while the first was starting made three forks.
+describe("Edit or Retry pressed again while it starts", () => {
+  it("starts one new session, however many times it is pressed", async () => {
+    const point = { before: "m1" }
+    const tries = await Promise.all([1, 2, 3].map(() => carryOnFrom("s1", point, "try again")))
+    expect(tries.filter(Boolean)).toHaveLength(1)
+    expect(sent.filter((c) => c.type === "create_session")).toHaveLength(1)
+  })
+
+  it("can be used again once it has finished", async () => {
+    await carryOnFrom("s1", { before: "m1" }, "first")
+    useStore.setState({ sessions: { s1: session() }, panes: ["s1"] } as never)
+    await carryOnFrom("s1", { before: "m1" }, "second")
+    expect(sent.filter((c) => c.type === "create_session")).toHaveLength(2)
   })
 })

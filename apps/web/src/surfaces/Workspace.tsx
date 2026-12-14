@@ -4009,6 +4009,8 @@ function UserMessage({
   // Owner, 11 Dec: a file you sent, a large paste among them, opens to be read again.
   const [reading, setReading] = useState<{ rel: string; name: string }>()
   const [editing, setEditing] = useState<string>()
+  // Owner, 14 Dec: Send is taken once; starting the fork takes a few seconds.
+  const [starting, setStarting] = useState(false)
   const [revertRef, setRevertRef] = useState<string>()
   const canFork = Boolean(sessionId && point && (point.before || point.first))
   const { shown, retry } = usePictures(sessionId, images)
@@ -4054,10 +4056,11 @@ function UserMessage({
           onSubmit={(e) => {
             e.preventDefault()
             const said = editing.trim()
-            if (said)
-              void carryOnFrom(sessionId, point, said, revertRef ? { revertRef } : {}).then(
-                (ok) => ok && setEditing(undefined),
-              )
+            if (!said || starting) return
+            setStarting(true)
+            void carryOnFrom(sessionId, point, said, revertRef ? { revertRef } : {})
+              .then((ok) => ok && setEditing(undefined))
+              .finally(() => setStarting(false))
           }}
         >
           <textarea
@@ -4079,8 +4082,8 @@ function UserMessage({
             <button type="button" className="btn !min-h-7" onClick={() => setEditing(undefined)}>
               Cancel
             </button>
-            <button className="btn btn-primary !min-h-7" disabled={!editing.trim()}>
-              Send
+            <button className="btn btn-primary !min-h-7" disabled={!editing.trim() || starting}>
+              {starting ? "Starting…" : "Send"}
             </button>
           </span>
         </form>

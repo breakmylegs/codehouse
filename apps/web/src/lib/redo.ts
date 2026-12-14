@@ -7,6 +7,14 @@ import { api } from "./api"
 const START_WAIT_MS = 120_000
 
 /**
+ * The sessions being carried on now (owner, 14 Dec: "If I stop a response and then edit and resend the message,
+ * currently Codehouse creates 3 new sessions"). Starting the fork takes a few seconds, and a second Send or Enter in
+ * that time started another; while one is under way, another for the same session does nothing.
+ */
+const carrying = new Set<string>()
+export const isCarryingOn = (sessionId: string) => carrying.has(sessionId)
+
+/**
  * Retry and Edit (owner, 2 Nov: the everyday features of the Claude and ChatGPT apps): the conversation carries on from
  * just before one of your messages, with that message (Retry) or a changed one (Edit). It is a fork of the conversation
  * (the SDK's resume, forkSession and resumeSessionAt), so the version left behind stays under Earlier sessions; it
@@ -19,6 +27,21 @@ export async function carryOnFrom(
   point: { before?: string; first?: boolean },
   text: string,
   o: { revertRef?: string } = {},
+): Promise<boolean> {
+  if (carrying.has(sessionId)) return false
+  carrying.add(sessionId)
+  try {
+    return await carryOn(sessionId, point, text, o)
+  } finally {
+    carrying.delete(sessionId)
+  }
+}
+
+async function carryOn(
+  sessionId: string,
+  point: { before?: string; first?: boolean },
+  text: string,
+  o: { revertRef?: string },
 ): Promise<boolean> {
   const st = useStore.getState()
   const s = st.sessions[sessionId]
@@ -40,6 +63,8 @@ export async function carryOnFrom(
     }
   }
   const chat = s.kind === "chat"
+  // At once, so a press shows it was taken: starting takes a few seconds.
+  toast.loading("Carrying on from that point…", { id: "redo" })
   const r = await send(
     {
       type: "create_session",

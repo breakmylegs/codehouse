@@ -2367,6 +2367,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### S12 Edit and Retry start one new session, however often pressed (fix/edit-resend-sessions)
+
+- Owner, 14 Dec: "If I stop a response and then edit and resend the message, currently Codehouse creates 3 new sessions from that resend … recent example in Homelab/Personal." The audit shows it: three new Homelab sessions began at 11:38:55.7, 11:38:56.5 and 11:38:58.1 that day. The app's channel to the Host does not retry, so each was a press: Edit's Send (and Retry) start a fork of the conversation, which takes a few seconds, and in that time the edit box still showed Send, unchanged, with nothing to say it had been taken, so Enter or Send again started another fork.
+- Now `carryOnFrom` (`apps/web/src/lib/redo.ts`) does nothing for a session already being carried on; the edit box's Send reads "Starting…" and is disabled until it finishes; and "Carrying on from that point…" shows at once. Once it finishes, Edit and Retry work again.
+- Tests: `apps/web/test/edit-revert.test.tsx`, three presses start one session, and it can be used again afterwards. Proved: without the guard, three start.
+- The extra Homelab sessions from 14 Dec are still open; close the two you do not want.
+
 ### S11 The lock table reads paths as its own platform does (fix/locks-platform-paths)
 
 - `apps/host/test/locks.test.ts` (locked to the owner) failed on the Mac since E-050: "lets a session take a file once, and names who holds it for another" builds `new LockTable("win32")` and expects `C:\\DEV\\shop\\SRC\\a.ts` and `src/a.ts` in `C:/dev/shop` to be one file. `LockTable.fileName` took the platform for case only and resolved paths with the machine's own `path`, which on a Mac reads `C:\\…` as relative, so the two were two files.
