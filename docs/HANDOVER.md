@@ -8,6 +8,13 @@ This repository is public: nothing private is in this note. Keys, tokens and per
 
 ## 1. Setting up the new laptop
 
+**Since 2.0.830 the easy way is Settings, System, Move to another computer** (ADR 0089). Pair both laptops with
+Neighbourhood Watch, Send on the old one (tick Include secrets to bring Slack, ntfy, the tokens, the GitHub sign-in and
+the SSH keys your MCP servers use), type the code on the new one, Collect, tick the secrets, Apply, Restart. That brings
+the settings, rules, MCP servers, sessions with their conversations and briefs, handovers and links. Still by hand: the
+release key and update routes (below), Claude's memory folders outside the session projects, and the Claude sign-in.
+The steps below are for what the move does not cover, or a laptop without the move.
+
 1. Install Codehouse from the newest release (github.com/breakmylegs/gatehouse/releases, `Codehouse-Setup.exe`). Sign
    in through Anthropic's own flow, and set the expected organisation in Settings (invariant 14).
 2. Clone the repository to `C:\dev\gatehouse` (`gh repo clone breakmylegs/codehouse C:\dev\gatehouse`; the old name
