@@ -7,6 +7,7 @@ import { ManagedNote } from "../components/ManagedNote"
 import { ShortcutSettings } from "../components/ShortcutSettings"
 import { NeighbourhoodWatchPanel } from "../components/NeighbourhoodWatchPanel"
 import { MovePanel } from "../components/MovePanel"
+import { TransferPanel } from "../components/TransferPanel"
 import { SECTION_KEY } from "../lib/settingsSection"
 import { createContext, useContext, useEffect, useRef, useState } from "react"
 import { UpdatesPanel } from "../components/UpdatesPanel"
@@ -2437,7 +2438,11 @@ export function Settings() {
             </Group>
 
             {/* ADR 0089: moving Codehouse to another computer, through Neighbourhood Watch. */}
-            <Group section="system" title="Move to another computer" gap="gap-2">
+            {/* ADR 0090: Bring in from another computer, without toggles. */}
+            <Group section="system" title="Bring in from another computer" gap="gap-2">
+              <TransferPanel />
+            </Group>
+            <Group section="system" title="Or move with a one-time code" gap="gap-2">
               <MovePanel />
             </Group>
 

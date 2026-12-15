@@ -39,6 +39,8 @@ export interface MoveDirs {
   claude: string
   /** The SSH folder (~/.ssh), for a ticked secret only. */
   ssh: string
+  /** Your own Claude skills (~/.claude/skills), ADR 0090. */
+  skills?: string
 }
 
 export interface MoveDeps {
@@ -157,6 +159,7 @@ export class MoveService {
     for (const rel of walk(dirs.rules).filter((r) => !r.includes("/"))) take("rules", dirs.rules, rel)
     for (const rel of walk(dirs.overlay).filter((r) => !r.includes("/"))) take("overlay", dirs.overlay, rel)
     for (const rel of walk(dirs.packs).filter((r) => !r.includes("/"))) take("packs", dirs.packs, rel)
+    if (dirs.skills) for (const rel of walk(dirs.skills)) take("skills", dirs.skills, rel)
 
     // Each open session: its conversation and its project's memory, and a brief.
     const open = readJson<{ sessions?: Array<{ id: string; cwd: string; sdkSessionId?: string; running?: boolean }> }>(path.join(dirs.data, "open-sessions.json"))?.sessions ?? []
@@ -282,6 +285,21 @@ export class MoveService {
   async apply(o: { secrets: string[] }): Promise<{ files: number; secrets: string[]; failed: string[]; sessionsWithoutFolder: string[]; restart: true }> {
     const p = this.#pending
     if (!p) throw new Error("Receive a move first.")
+    const done = await this.applyBundle(p.bundle, o.secrets)
+    await this.#d.cnw.move("delete", p.id, -1).catch(() => undefined)
+    await this.#record("move_applied", { from: p.bundle.from, files: done.files, secrets: done.secrets, failed: done.failed.length }, `The move from ${p.bundle.from} was applied: ${done.files} file(s)${done.secrets.length ? `, ${done.secrets.length} secret(s) sealed again for this computer` : ""}.`)
+    this.#pending = undefined
+    return { ...done, restart: true }
+  }
+
+  /**
+   * Writes a bundle here (ADR 0089, and ADR 0090's transfers): each file to its own place, staged when the running Host
+   * keeps it in memory, a session's conversation, memory and skills straight to their folders; each named secret sealed
+   * again for this computer. Says what was written and what could not be.
+   */
+  async applyBundle(bundle: MoveBundle, secretNames: string[]): Promise<{ files: number; secrets: string[]; failed: string[]; sessionsWithoutFolder: string[] }> {
+    const p = { bundle }
+    const o = { secrets: secretNames }
     const failed: string[] = []
     let files = 0
     const stage = path.join(this.#d.dirs.data, STAGE_DIR)
@@ -292,7 +310,14 @@ export class MoveService {
       }
       // What the running Host keeps in memory is staged, and put in place at its next start, before it reads anything
       // (applyStagedMove); a session's conversation and memory go straight to Claude Code's folders.
-      const dest = f.area === "claude" ? path.join(this.#d.dirs.claude, ...f.rel.split("/")) : path.join(stage, f.area, ...f.rel.split("/"))
+      // Read from disk on every use (prompts, projects, memory, MCP servers), so written now; what the Host reads only at
+      // start (settings, rules, the session list) is staged for its next start.
+      const live = f.area === "claude" ? this.#d.dirs.claude : f.area === "skills" ? this.#d.dirs.skills : f.area === "data" && LIVE_DATA.test(f.rel) ? this.#d.dirs.data : undefined
+      if (f.area === "skills" && !live) {
+        failed.push(`${f.area}/${f.rel} (no skills folder here)`)
+        continue
+      }
+      const dest = live ? path.join(live, ...f.rel.split("/")) : path.join(stage, f.area, ...f.rel.split("/"))
       try {
         if (fs.existsSync(dest)) fs.copyFileSync(dest, `${dest}.before-move`)
         fs.mkdirSync(path.dirname(dest), { recursive: true })
@@ -328,11 +353,8 @@ export class MoveService {
         failed.push(`${s.name} (${(e as Error).message})`)
       }
     }
-    await this.#d.cnw.move("delete", p.id, -1).catch(() => undefined)
     const sessionsWithoutFolder = p.bundle.sessions.filter((s) => !fs.existsSync(s.cwd)).map((s) => `${s.title} (${s.cwd})`)
-    await this.#record("move_applied", { from: p.bundle.from, files, secrets: applied, failed: failed.length }, `The move from ${p.bundle.from} was applied: ${files} file(s)${applied.length ? `, ${applied.length} secret(s) sealed again for this computer` : ""}.`)
-    this.#pending = undefined
-    return { files, secrets: applied, failed, sessionsWithoutFolder, restart: true }
+    return { files, secrets: applied, failed, sessionsWithoutFolder }
   }
 
   /** Forget a received move without applying it. */
@@ -347,6 +369,9 @@ export class MoveService {
     this.#d.log(`move: ${reason}`)
   }
 }
+
+/** Data files the Host rereads on every use, so a move or transfer writes them at once (ADR 0090). */
+export const LIVE_DATA = /^(prompts?\.json|prompts?\/|projects\/|memory\/|mcp-servers\.json$|mcp-servers\/|chats?\/)/
 
 /** Where Apply stages what the running Host keeps in memory, in the data folder. */
 export const STAGE_DIR = "move-incoming"

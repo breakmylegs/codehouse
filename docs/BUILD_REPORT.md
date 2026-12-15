@@ -2616,6 +2616,40 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
+### Bring in from another computer, without toggles (feat/transfer, 15 Dec, ADR 0090)
+
+- Owner, 15 Dec: "the destination laptop should be able to just request all the data for transfer and when that happens the options of what to transfer are shown. But transfer/sync can also be done right within the CNW interface without the connected sessions needing the toggles switched on". Owner's choices when asked:
+  - Secrets need one Allow on the source computer.
+  - CNW vouches for each computer's key, with a match check.
+  - Only an owner can start a transfer in CNW.
+  - Recorded in ADR 0090 and in CLAUDE.md beside invariant 6.
+- **Built.**
+  - Keys and sealing (`transfer-core.ts`):
+    - Each computer's X25519 key: private half sealed, public half given to CNW with a signed `/agent/enc-key` (`transfer-service.ts`).
+    - A transfer is sealed to the receiving key (an ephemeral key, HKDF, then the move's parts), with a 6-character check.
+  - Starting one: Settings, System, **Bring in from another computer** (`TransferPanel`), or CNW's new **Transfer** page (owner, signed in within five minutes).
+  - The routes:
+    - CNW (`apps/cnw/src/transfer.ts`) asks the source to serve; the source answers `/agent/transfer-ready` and the receiving computer is asked to collect.
+    - Codehouse's `/api/transfer/serve` and `/collect` take requests only through CNW. Asking, listing and accepting are at the desk only (`transfer-routes.ts`).
+  - Secrets: an approval card on the source (risk 90, default No). An Allow counts only from the desktop or the passkey phone, never from an ntfy or Slack code.
+  - What applies by itself:
+    - Prompts, projects, memory, sessions with their conversations, and links.
+    - Settings when only safe keys change (`SAFE_SETTINGS`), with this computer's own folders kept (`OWN_SETTINGS`).
+    - Rules that only tighten.
+  - What waits as a proposal on the receiving desktop, sealed there until accepted: MCP servers, skills, settings that could loosen safety or send to a new place, and other rules.
+  - `MoveService.applyBundle` is shared with the move.
+- **Found and fixed on the way:**
+  - `prompts.json` was not on the move's list, so neither the move nor a transfer carried the prompt library.
+  - Files the Host rereads on every use (prompts, projects, memory, MCP servers, chats) were staged for the next start; they are written at once now (`LIVE_DATA`).
+  - Where skills are kept: `skills.json` is the skill growth record, not skills. Claude's own skills are `~/.claude/skills/<name>/SKILL.md`; plugins live in `~/.claude/plugins`. The MCP servers in Codehouse are the built ones (`mcp-servers.json` and `mcp-servers/`); none are configured in the settings file. Skills are a new area of the move's list.
+- Threat model T204 and T205. User guide "Bring in from another computer".
+- Tests:
+  - `apps/host/test/transfer.test.ts` (5): sealing and the check, settings classification, end to end with proposals and accept, secrets by channel, and the routes' sides.
+  - `apps/cnw/test/transfer.test.ts` (2).
+  - `apps/web/test/transfer-panel.test.tsx` (2).
+  - `apps/cnw/test/page.test.ts` updated for the Transfer page.
+- **Keeping two in step** (ADR 0090's second step) follows on this channel.
+
 ### Move to another computer (feat/move-computer, 15 Dec, ADR 0089)
 
 - Owner, 15 Dec: Codehouse should "sync sessions and data with another codehouse running on the local network ... sync my slack session settings, instruct/share securely the sessions on the new PC including github credientials, a brief of the session ... Basically make it so I dont need to do a full setup". Then "sessions and setting to sync if I choose to allow it", and "The sync should also include the MCP servers in codehouse".

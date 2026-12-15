@@ -26,6 +26,8 @@ export interface Computer {
   lastSeenAt?: string
   /** O64: the machine's own identity, from a Codehouse that sends one at pairing, to tell its pairings apart. */
   machine?: string
+  /** ADR 0090: the computer's encryption key for transfers, X25519 SPKI DER, base64url. */
+  encKey?: string
 }
 
 const hashOf = (code: string) => crypto.createHash("sha256").update(code.replace(/[\s-]/g, "").toUpperCase()).digest("hex")

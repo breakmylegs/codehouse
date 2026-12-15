@@ -18,6 +18,7 @@ import { hashPassword, verifyPassword } from "./passwords.js"
 import { JsonStore } from "./store.js"
 import { registerSyncRoutes } from "./sync.js"
 import { registerMoveRoutes } from "./move.js"
+import { registerTransferRoutes, TRANSFER_KINDS } from "./transfer.js"
 import { PASSKEY_ON_IP, passkeysPossible, registerPasskeyRoutes } from "./passkeys.js"
 import { checkSso, type SsoSettings } from "./sso.js"
 import { fetchMetadata, registerSsoRoutes } from "./sso-routes.js"
@@ -1729,6 +1730,46 @@ export async function createCnw(o: CnwOptions) {
   registerSyncRoutes(app, { dataDir: o.dataDir, computers: () => paired.read().computers, ...(o.now ? { now: o.now } : {}), record })
   // ADR 0089: the move box, for moving Codehouse to another computer, sealed end to end.
   registerMoveRoutes(app, { dataDir: o.dataDir, computers: () => paired.read().computers, ...(o.now ? { now: o.now } : {}), record })
+  // ADR 0090: Bring in from another computer, started by the receiving computer or by an owner here.
+  const transfers = registerTransferRoutes(app, {
+    dataDir: o.dataDir,
+    computers: () => paired.read().computers,
+    setEncKey: (id, key) => paired.update((p) => ({ ...p, computers: p.computers.map((c) => (c.id === id ? { ...c, encKey: key } : c)) })),
+    online: (id) => hub.status().some((c) => c.id === id && c.online),
+    http: (id, r) => hub.http(id, r),
+    record,
+    ...(o.now ? { now: o.now } : {}),
+  })
+  const ownerOnly = (req: FastifyRequest, reply: FastifyReply): Access | undefined => {
+    const a = need(req, reply, "view")
+    if (!a) return undefined
+    if (roleFor(a) !== "owner") return void reply.code(403).send({ error: "Only an owner can move things between computers." }), undefined
+    return a
+  }
+  app.get("/api/transfers", async (req, reply) => {
+    if (!ownerOnly(req, reply)) return reply
+    const labelOf = (id: string) => paired.read().computers.find((c) => c.id === id)?.label ?? id
+    return {
+      transfers: transfers.list().map((t) => ({ ...t, fromLabel: labelOf(t.from), toLabel: labelOf(t.to) })),
+      computers: paired.read().computers.map((c) => ({ id: c.id, label: c.label, online: hub.status().some((s) => s.id === c.id && s.online), hasKey: Boolean(c.encKey) })),
+      kinds: TRANSFER_KINDS,
+    }
+  })
+  app.post("/api/transfers", async (req, reply) => {
+    const a = ownerOnly(req, reply)
+    if (!a) return reply
+    // As a Severe approval: signed in within the last five minutes.
+    if (a.kind === "user" && (o.now ?? Date.now)() - a.confirmedAt > FRESH_MS) return reply.code(428).send({ error: "Sign in again first: a transfer can carry everything.", reauth: true })
+    const b = z.object({ from: z.string().max(100), to: z.string().max(100), kinds: z.array(z.string().max(20)).max(10), secrets: z.boolean() }).safeParse(req.body)
+    if (!b.success) return reply.code(422).send({ error: "Choose the two computers and what to bring over." })
+    try {
+      const t = await transfers.start({ ...b.data, by: a.kind === "user" ? a.user : "allowed network" })
+      if (t.state === "failed") return reply.code(409).send({ error: t.error })
+      return t
+    } catch (e) {
+      return reply.code(409).send({ error: (e as Error).message })
+    }
+  })
 
   // O56 (ADR 0032): personal API tokens, managed only from a signed-in browser (never with a token).
   app.get("/api/tokens", async (req, reply) => {

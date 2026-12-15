@@ -677,6 +677,17 @@ The first time, the script is not on the server yet: run git -C /opt/gatehouse p
 **"CNW needs updating"** in Settings, Neighbourhood Watch means CNW speaks an older protocol than this Codehouse, so some of what this computer sends, such as long histories, may not reach it: run the update on the server. **"Codehouse needs updating"** means the reverse: update Codehouse from Settings, About.`,
   },
   {
+    id: "transfer-computer",
+    title: "Bring in from another computer",
+    body: `Settings, System, **Bring in from another computer** brings settings, rules, prompts, projects, memory, skills, MCP servers and sessions (with their conversations and a brief of each) from another of your computers, without touching that one. Both must be paired with the same Neighbourhood Watch, and Codehouse must be open on both.
+
+1. Choose the computer under **From**, tick what to bring, and choose **Bring in**. A 6-character check is shown.
+2. The other computer sends by itself. If you ticked **Secrets too**, it shows an approval card first (on its desktop and your phone) with the same check: only **Allow** there sends Slack, ntfy, the tokens, the GitHub sign-in and the SSH keys.
+3. What cannot add what Claude can do here comes in by itself. MCP servers, skills, settings that could loosen safety or send to a new place, and rules that could allow more wait under **Waiting for you**: **Accept** or **Discard**. Restart Codehouse to take settings and the session list in.
+
+An owner can do the same from Neighbourhood Watch's **Transfer** page, choosing both computers, after signing in again. Everything is sealed to the receiving computer's key; this computer's own settings (its folders) are never taken. Your Claude sign-in never moves.`,
+  },
+  {
     id: "move-computer",
     title: "Move to another computer",
     body: `Settings, System, **Move to another computer** takes this Codehouse to a new computer so it carries on where it left off, without setting it up again. Both computers must be paired with the same Neighbourhood Watch.

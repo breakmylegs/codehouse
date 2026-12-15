@@ -89,14 +89,14 @@ describe("CNW's page", () => {
   })
   // Owner, 9 Dec (ADR 0087): CNW on a phone. Board, Inbox and Sessions on the tab bar, the rest under More, which lists
   // them; the page keys a phone needs: no zoom on a box (16 px), a tap is a tap, the keyboard shrinks the page.
-  it("puts Usage, Activity, Server and You under More on a phone, and lists them there", async () => {
+  it("puts Usage, Activity, Server, Transfer and You under More on a phone, and lists them there", async () => {
     const shown = [...document.querySelectorAll<HTMLAnchorElement>("#tabs a:not(.tab-extra)")].map((a) => a.textContent?.replace(/\d+$/, "").trim())
     expect(shown).toEqual(["Board", "Inbox", "Sessions", "More"])
-    expect([...document.querySelectorAll("#tabs a.tab-extra")].map((a) => a.getAttribute("data-tab"))).toEqual(["usage", "activity", "server", "you"])
+    expect([...document.querySelectorAll("#tabs a.tab-extra")].map((a) => a.getAttribute("data-tab"))).toEqual(["usage", "activity", "server", "transfer", "you"])
     location.hash = "#more"
     window.dispatchEvent(new HashChangeEvent("hashchange"))
     await vi.waitFor(() => expect(document.querySelector("main h1")?.textContent).toBe("More"))
-    expect([...document.querySelectorAll(".more-list a")].map((a) => a.getAttribute("href"))).toEqual(["#usage", "#activity", "#server", "#you"])
+    expect([...document.querySelectorAll(".more-list a")].map((a) => a.getAttribute("href"))).toEqual(["#usage", "#activity", "#server", "#transfer", "#you"])
     expect(document.querySelector("#tabs a[data-tab=more]")?.getAttribute("aria-current")).toBe("page")
     location.hash = "#board"
     window.dispatchEvent(new HashChangeEvent("hashchange"))

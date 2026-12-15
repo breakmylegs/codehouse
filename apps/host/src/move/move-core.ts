@@ -67,12 +67,12 @@ export function moveSignText(r: { computer: string; at: number; nonce: string; o
 
 /** Where a moved file may land: Codehouse's data folder, your rules' folder, project rules, rule packs, Claude Code's
  * project folders (a session's conversation and memory), and the SSH folder (only for a ticked secret). */
-export type Area = "data" | "rules" | "overlay" | "packs" | "claude" | "ssh"
+export type Area = "data" | "rules" | "overlay" | "packs" | "claude" | "ssh" | "skills"
 
 /** The files of each area that may move, by their path inside it (forward slashes). Nothing else is taken or written. */
 const ALLOWED: Record<Area, RegExp[]> = {
   data: [
-    /^(config|state|sessions|open-sessions|handovers|links|skills|mcp-servers|effort|energy|usage)\.json$/,
+    /^(config|state|sessions|open-sessions|handovers|links|skills|mcp-servers|effort|energy|usage|prompts)\.json$/,
     /^mcp-servers\/[^/]+(\/[^/]+)*$/,
     /^memory\/[^/]+(\/[^/]+)*$/,
     /^projects\/[^/]+(\/[^/]+)*$/,
@@ -85,6 +85,8 @@ const ALLOWED: Record<Area, RegExp[]> = {
   // A project's folder as Claude Code names it, then a conversation or its memory folder.
   claude: [/^[A-Za-z0-9-]+\/[0-9a-f-]{36}\.jsonl$/, /^[A-Za-z0-9-]+\/memory\/[^/]+(\/[^/]+)*$/],
   ssh: [/^config$/, /^known_hosts$/, /^[^/]+$/],
+  // ADR 0090: your own Claude skills, a folder each with its SKILL.md and files.
+  skills: [/^[^/]+(\/[^/]+)+$/],
 }
 
 /** Never, in any area, whatever a pattern says: the Claude sign-in, tokens of its, and this computer's own identity. */

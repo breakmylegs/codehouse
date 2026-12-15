@@ -353,6 +353,7 @@ const MORE_TABS = [
   ["usage", "Usage"],
   ["activity", "Activity"],
   ["server", "Server"],
+  ["transfer", "Transfer"],
   ["you", "You"],
 ]
 
@@ -370,6 +371,7 @@ function show() {
   if (tab === "usage") return void usageView()
   if (tab === "activity") return void activityView()
   if (tab === "server") return void serverView()
+  if (tab === "transfer") return void transferView()
   if (tab === "you") return void youView()
   return boardView()
 }
@@ -895,6 +897,72 @@ function reauth(pass, say, then) {
   )
   pass.append(box)
   pw.focus()
+}
+
+/**
+ * ADR 0090 (owner, 15 Dec): Transfer between computers. An owner, signed in within five minutes, chooses two paired
+ * computers and what to bring over; the source sends by itself (secrets after one Allow there), the other takes it in,
+ * and what could add what Claude can do waits on that computer's desktop. Sealed to the receiving computer's key.
+ */
+const KIND_WORDS = {
+  settings: "Settings, connector settings included",
+  rules: "Rules and remembered rules",
+  prompts: "Prompt library",
+  projects: "Projects",
+  memory: "Memory",
+  skills: "Skills",
+  mcp: "MCP servers",
+  sessions: "Sessions, with their conversations and briefs",
+}
+async function transferView() {
+  main.append(el("h1", { text: "Transfer" }))
+  if (me.access !== "user" || me.role !== "owner") return void main.append(el("p", { class: "panel muted", text: "Only an owner, signed in, can move things between computers." }))
+  const r = await call("GET", "/api/transfers")
+  if (!r.ok) return void main.append(el("p", { class: "panel err", text: r.json.error ?? "Transfers could not be read." }))
+  const { computers, transfers, kinds } = r.json
+  const say = el("p", { class: "muted", role: "status" })
+  const pick = (name) => {
+    const s = el("select", { "aria-label": name })
+    s.append(el("option", { value: "", text: "Choose a computer" }))
+    for (const c of computers) s.append(el("option", { value: c.id, text: `${c.label}${c.online ? "" : " (not connected)"}${c.hasKey ? "" : " (no key yet)"}` }))
+    return s
+  }
+  const from = pick("From")
+  const to = pick("To")
+  const boxes = kinds.map((k) => {
+    const i = el("input", { type: "checkbox", checked: true, value: k })
+    return { k, i, row: el("label", {}, i, el("span", { text: " " + (KIND_WORDS[k] ?? k) })) }
+  })
+  const secrets = el("input", { type: "checkbox" })
+  const panel = el(
+    "section",
+    { class: "panel" },
+    el("p", { class: "muted", text: "Bring settings, rules, MCP servers, sessions and the rest from one of your computers to another. The source sends by itself; secrets only after one Allow on it. What could add what Claude can do waits on the receiving computer for you. Sealed to the receiving computer's key. Never the Claude sign-in." }),
+    el("label", {}, el("span", { text: "From" }), from),
+    el("label", {}, el("span", { text: "To" }), to),
+    ...boxes.map((b) => b.row),
+    el("label", {}, secrets, el("span", { text: " Secrets too (Slack, ntfy, tokens, the GitHub sign-in, SSH keys), after an Allow on the source" })),
+    el("button", {
+      class: "btn primary",
+      text: "Start",
+      onclick: async function go() {
+        say.textContent = ""
+        const body = { from: from.value, to: to.value, kinds: boxes.filter((b) => b.i.checked).map((b) => b.k), secrets: secrets.checked }
+        const s = await call("POST", "/api/transfers", body)
+        // As a Severe allow: your password again (and a code), then it starts.
+        if (s.status === 428) return void reauth(panel, say, () => void go())
+        if (!s.ok) return void (say.textContent = s.json.error ?? "Not started.")
+        say.textContent = `Started. The check is ${s.json.check}: the computers show the same one.`
+        setTimeout(() => show(), 4000)
+      },
+    }),
+    say,
+  )
+  const list = el("section", { class: "panel" }, el("h2", { text: "Recent" }))
+  if (!transfers.length) list.append(el("p", { class: "muted", text: "None yet." }))
+  for (const t of transfers.slice(0, 15))
+    list.append(el("p", { text: `${t.fromLabel} to ${t.toLabel}: ${t.kinds.join(", ")}${t.secrets ? ", secrets" : ""}. ${t.state}${t.error ? " (" + t.error + ")" : ""}. Check ${t.check}, ${when(t.at)}` }))
+  main.append(panel, list)
 }
 
 async function serverView() {

@@ -7,6 +7,11 @@ import type { HostAudit } from "../hostaudit.js"
 import type { RemoteVia } from "../server.js"
 import { syncSignText } from "../sync/sync-core.js"
 import { moveSignText } from "../move/move-core.js"
+
+/** ADR 0090: the text a signed /agent call is signed over; the same as CNW's agentSignText. */
+export function agentSignText(route: string, r: { computer: string; at: number; nonce: string; payload: string }): string {
+  return `cnw-agent:1|${route}|${r.computer}|${r.at}|${r.nonce}|${crypto.createHash("sha256").update(r.payload).digest("hex")}`
+}
 import { CnwConnector, type ConnectorOptions, type VirtualSocket } from "./connector.js"
 import { checkUrl, pair, pinnedPost, verifiedPost, type Pairing } from "./pairing.js"
 import { checkRootPem, grouped, pemSha256, trustFor, type Trust } from "./trust.js"
@@ -244,6 +249,26 @@ export class CnwService {
     const sig = crypto.sign(null, Buffer.from(syncSignText(r)), key).toString("base64url")
     const url = new URL("/agent/sync", checkUrl(s.url))
     return await (this.#d.post ?? ((u, b) => (s.trust ? verifiedPost(u, b, s.trust) : pinnedPost(u, b, s.certSha256))))(url, { ...r, sig })
+  }
+
+  /**
+   * ADR 0090: a signed call to one of CNW's /agent routes, with its content as a JSON string: signed with this computer's
+   * paired key over the route, the computer, the time, a single-use nonce and the content's hash (agentSignText).
+   */
+  async agent(route: string, payload: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
+    const s = this.saved()
+    if (!s) throw new Error("This computer is not paired with Neighbourhood Watch.")
+    if (!s.on) throw new Error("Neighbourhood Watch is turned off on this computer.")
+    const key = crypto.createPrivateKey({ key: await this.#d.open(fs.readFileSync(this.#keyFile)), format: "der", type: "pkcs8" })
+    const r = { computer: s.computerId, at: Date.now(), nonce: crypto.randomBytes(18).toString("base64url"), payload: JSON.stringify(payload) }
+    const sig = crypto.sign(null, Buffer.from(agentSignText(route, r)), key).toString("base64url")
+    const url = new URL(route, checkUrl(s.url))
+    return await (this.#d.post ?? ((u, b) => (s.trust ? verifiedPost(u, b, s.trust) : pinnedPost(u, b, s.certSha256))))(url, { ...r, sig })
+  }
+
+  /** This computer's id in Neighbourhood Watch, when paired. */
+  computerId(): string | undefined {
+    return this.saved()?.computerId
   }
 
   /** ADR 0089: one part of a move in CNW's move box, signed with this computer's paired key as sync requests are. */

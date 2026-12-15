@@ -33,6 +33,8 @@ Every phase must keep these true. Write an automated test for every invariant th
 
    Owner decision, 15 Dec (moving to another computer, ADR 0089): secrets may move between the owner's own computers, sealed end to end under a one-time code, through Neighbourhood Watch, only when ticked at the old computer's desktop and at the new one's, audited by name only: Codehouse's sealed secrets, the GitHub command line's sign-in and the SSH keys built MCP servers use. The Claude sign-in and every Anthropic token never move.
 
+   Owner decision, 15 Dec (transfers without toggles, ADR 0090): a transfer may also be started on the receiving computer's desktop or on CNW's page by an owner signed in within five minutes. It is sealed to the receiving computer's key, as CNW's pairing vouches for it, with a 6-character match check shown on both. Secrets in a transfer go only after one Allow on the source computer's approval card (desktop or phone). What adds capability on the receiving computer (MCP servers, skills, settings or rules that loosen) is a proposal accepted on its desktop.
+
    Owner decision, 2 Nov (delegated: "make the best decision", ADR 0010): this rule stays as written. Other AI providers reach Codehouse only through a model runtime or an organisation-run gateway on this computer (127.0.0.1) that holds any credential itself; Codehouse sends no key, token or password to either, and a runtime's settings refuse one.
 7. **Local listeners.** All listeners bind to 127.0.0.1 only. Each one:
    - requires a bearer token
