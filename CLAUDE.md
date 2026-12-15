@@ -1,5 +1,8 @@
 # Gatehouse
 
+> **Moved to a new laptop (15 Dec 2026):** read `docs/HANDOVER.md` first. It says what to set up, where the work
+> stands and what is next. Remove this line once the move is done.
+
 Local workbench, for Windows and the Mac, for running Claude agent sessions with the Claude Agent SDK on the user's Accenture SSO Claude login. A custom MCP Approver decides low-risk permission requests automatically. Everything else escalates to the desktop UI and an iPhone at the same time, and the first valid answer wins.
 
 The authoritative specification is `docs/BUILD_SPEC.md`. Read it before starting any phase. The build is complete through Phase 8. See `docs/BUILD_REPORT.md` for what was built, the deviations and the owner to-do list.
@@ -123,7 +126,7 @@ The Windows and Mac versions are one repository, worked on from a Windows PC and
 - Say so before a large edit to a shared file both machines change often (`apps/web/src/App.tsx`, `apps/host/src/bootstrap.ts`, `apps/host/src/sessions.ts`, `apps/web/src/surfaces/Workspace.tsx`).
 - **Every Windows release includes every contributor's pushed work (owner, 14 Nov).** Before `npm run release`:
   1. Fetch from GitHub and rebase our work onto `main`. On a conflict, stop and tell the owner.
-  2. List every open pull request and every branch on GitHub with commits not on `main`, from any contributor: who made it and what it changes.
+  2. List every open pull request and every branch on GitHub with commits not on `main`, from any contributor: who made it and what it changes. Leave out `archive/*`: old local branches kept when a laptop was replaced, never merged.
   3. Merge each one that is approved, or clearly finished and passes `npm run gate` on this PC, by rebase or fast-forward so `main` stays linear. One that touches a platform hook, packaging or the window's messages gets the Windows gate first, with the result reported, before it merges. Leave out anything unfinished, failing or uncertain, and say why.
   4. Run the gate on the combined result, then release.
   5. The release report lists which contributors' changes went in and which were left out, with the reason.
