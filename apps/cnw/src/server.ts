@@ -17,6 +17,7 @@ import { duePairings, readStale } from "./pairings.js"
 import { hashPassword, verifyPassword } from "./passwords.js"
 import { JsonStore } from "./store.js"
 import { registerSyncRoutes } from "./sync.js"
+import { registerMoveRoutes } from "./move.js"
 import { PASSKEY_ON_IP, passkeysPossible, registerPasskeyRoutes } from "./passkeys.js"
 import { checkSso, type SsoSettings } from "./sso.js"
 import { fetchMetadata, registerSsoRoutes } from "./sso-routes.js"
@@ -1726,6 +1727,8 @@ export async function createCnw(o: CnwOptions) {
 
   // E-003 (ADR 0040): the computers' sealed sync box, signed by each computer's paired key.
   registerSyncRoutes(app, { dataDir: o.dataDir, computers: () => paired.read().computers, ...(o.now ? { now: o.now } : {}), record })
+  // ADR 0089: the move box, for moving Codehouse to another computer, sealed end to end.
+  registerMoveRoutes(app, { dataDir: o.dataDir, computers: () => paired.read().computers, ...(o.now ? { now: o.now } : {}), record })
 
   // O56 (ADR 0032): personal API tokens, managed only from a signed-in browser (never with a token).
   app.get("/api/tokens", async (req, reply) => {

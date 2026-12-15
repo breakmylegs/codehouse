@@ -67,6 +67,7 @@ import { applyPricing } from "./model-pricing.js"
 import { registerMcpBuilderRoutes, type McpRouteDeps } from "./mcp-builder/routes.js"
 import { registerLinkRoutes, type LinkRouteDeps } from "./links-routes.js"
 import { registerFolderRoutes } from "./folders-api.js"
+import { registerMoveRoutes } from "./move/move-routes.js"
 import { registerForgeRoutes } from "./forge/routes.js"
 import type { PrWatcher } from "./forge/watch.js"
 import { registerBtwRoutes, type BtwDeps } from "./btw.js"
@@ -240,6 +241,8 @@ export interface AdminContext {
   titles?: TitleDeps
   /** O41: Neighbourhood Watch, paired and run from Settings. */
   cnw?: CnwService
+  /** ADR 0089: moving Codehouse to another computer, and the window's restart to take a move in. */
+  move?: { service: import("./move/move-service.js").MoveService; restart: () => (() => void) | undefined }
   /** E-012: a worktree's teardown from its project's setting, run first when it is removed; what happened, or none. */
   worktreeTeardown?: (rec: import("./worktrees.js").WorktreeRecord) => Promise<string | undefined>
   /** E-042: the locked tests, for the agent-readiness score (read only). */
@@ -1633,6 +1636,7 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
     })
   }
   if (ctx.cnw) registerCnwRoutes(app, ctx.cnw)
+  if (ctx.move) registerMoveRoutes(app, ctx.move.service, ctx.move.restart)
   // E-009: whether a prompt or a paste holds a secret, before it goes to Claude.
   registerPromptSecretRoutes(app, () => ctx.config().redactTerms ?? [])
   // E-011: launch profiles, started through create_session like any start.

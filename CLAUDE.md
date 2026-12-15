@@ -31,6 +31,8 @@ Every phase must keep these true. Write an automated test for every invariant th
    - Strip `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN` from the environment passed to the SDK.
    - Sign-in only happens through Anthropic's own flow in the unmodified Claude Code binary.
 
+   Owner decision, 15 Dec (moving to another computer, ADR 0089): secrets may move between the owner's own computers, sealed end to end under a one-time code, through Neighbourhood Watch, only when ticked at the old computer's desktop and at the new one's, audited by name only: Codehouse's sealed secrets, the GitHub command line's sign-in and the SSH keys built MCP servers use. The Claude sign-in and every Anthropic token never move.
+
    Owner decision, 2 Nov (delegated: "make the best decision", ADR 0010): this rule stays as written. Other AI providers reach Codehouse only through a model runtime or an organisation-run gateway on this computer (127.0.0.1) that holds any credential itself; Codehouse sends no key, token or password to either, and a runtime's settings refuse one.
 7. **Local listeners.** All listeners bind to 127.0.0.1 only. Each one:
    - requires a bearer token

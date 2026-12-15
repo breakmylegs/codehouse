@@ -15,6 +15,8 @@ import { createHost, REPO_ROOT } from "./bootstrap.js"
 import { fileLog } from "./host-log.js"
 import { waitForPort } from "./port-wait.js"
 import { ALREADY_RUNNING_EXIT, processAlive, startedBy, takeInstanceLock } from "./instance-lock.js"
+import { applyStagedMove, STAGE_DIR } from "./move/move-service.js"
+import fs from "node:fs"
 import { HostServer } from "./server.js"
 
 const env = process.env
@@ -45,6 +47,26 @@ if (!instance.ok) {
   process.exit(ALREADY_RUNNING_EXIT)
 }
 process.on("exit", () => instance.release())
+
+// ADR 0089: a move from another computer, applied on its desktop, is put in place now, before anything is read.
+{
+  const data = gatehouseDataDir(env)
+  const readRulesPath = (file: string) => {
+    try {
+      return (JSON.parse(fs.readFileSync(file, "utf8")) as { rulesPath?: unknown }).rulesPath
+    } catch {
+      return undefined
+    }
+  }
+  const staged = readRulesPath(path.join(data, STAGE_DIR, "data", "config.json"))
+  const rulesPath = env.GATEHOUSE_RULES_PATH ?? (typeof staged === "string" ? staged : undefined) ?? (readRulesPath(path.join(data, "config.json")) as string | undefined) ?? path.join(REPO_ROOT, "policy", "rules.yaml")
+  const rules = path.dirname(rulesPath)
+  try {
+    applyStagedMove({ data, rules, overlay: env.GATEHOUSE_OVERLAY_DIR ?? path.join(rules, "projects"), packs: path.join(data, "rule-packs") }, log)
+  } catch (e) {
+    log(`move: the staged move could not be put in place: ${(e as Error).message}`)
+  }
+}
 
 // The start-up picture shows these steps as they happen. This first one means the Host's own code has loaded.
 const progress = (text: string) =>

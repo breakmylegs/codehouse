@@ -6,6 +6,7 @@ import { z } from "zod"
 import type { HostAudit } from "../hostaudit.js"
 import type { RemoteVia } from "../server.js"
 import { syncSignText } from "../sync/sync-core.js"
+import { moveSignText } from "../move/move-core.js"
 import { CnwConnector, type ConnectorOptions, type VirtualSocket } from "./connector.js"
 import { checkUrl, pair, pinnedPost, verifiedPost, type Pairing } from "./pairing.js"
 import { checkRootPem, grouped, pemSha256, trustFor, type Trust } from "./trust.js"
@@ -242,6 +243,18 @@ export class CnwService {
     const r = { computer: s.computerId, at: Date.now(), nonce: crypto.randomBytes(18).toString("base64url"), op, kind, ...(blob !== undefined ? { blob } : {}) }
     const sig = crypto.sign(null, Buffer.from(syncSignText(r)), key).toString("base64url")
     const url = new URL("/agent/sync", checkUrl(s.url))
+    return await (this.#d.post ?? ((u, b) => (s.trust ? verifiedPost(u, b, s.trust) : pinnedPost(u, b, s.certSha256))))(url, { ...r, sig })
+  }
+
+  /** ADR 0089: one part of a move in CNW's move box, signed with this computer's paired key as sync requests are. */
+  async move(op: "put" | "get" | "delete", id: string, part: number, extra: { blob?: string; of?: number } = {}): Promise<{ status: number; json: Record<string, unknown> }> {
+    const s = this.saved()
+    if (!s) throw new Error("This computer is not paired with Neighbourhood Watch.")
+    if (!s.on) throw new Error("Neighbourhood Watch is turned off on this computer.")
+    const key = crypto.createPrivateKey({ key: await this.#d.open(fs.readFileSync(this.#keyFile)), format: "der", type: "pkcs8" })
+    const r = { computer: s.computerId, at: Date.now(), nonce: crypto.randomBytes(18).toString("base64url"), op, id, part, ...(extra.of !== undefined ? { of: extra.of } : {}), ...(extra.blob !== undefined ? { blob: extra.blob } : {}) }
+    const sig = crypto.sign(null, Buffer.from(moveSignText(r)), key).toString("base64url")
+    const url = new URL("/agent/move", checkUrl(s.url))
     return await (this.#d.post ?? ((u, b) => (s.trust ? verifiedPost(u, b, s.trust) : pinnedPost(u, b, s.certSha256))))(url, { ...r, sig })
   }
 }

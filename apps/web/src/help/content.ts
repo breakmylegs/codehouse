@@ -677,6 +677,17 @@ The first time, the script is not on the server yet: run git -C /opt/gatehouse p
 **"CNW needs updating"** in Settings, Neighbourhood Watch means CNW speaks an older protocol than this Codehouse, so some of what this computer sends, such as long histories, may not reach it: run the update on the server. **"Codehouse needs updating"** means the reverse: update Codehouse from Settings, About.`,
   },
   {
+    id: "move-computer",
+    title: "Move to another computer",
+    body: `Settings, System, **Move to another computer** takes this Codehouse to a new computer so it carries on where it left off, without setting it up again. Both computers must be paired with the same Neighbourhood Watch.
+
+1. On the old computer choose **Send**. Tick **Include secrets** only if Slack, ntfy, the update and command line tokens, your GitHub command line sign-in and the SSH keys your built MCP servers use should go too. A one-time code is shown, once.
+2. On the new computer, in the same place, type the code and choose **Collect**. You see everything the move holds: settings and rules, MCP servers, each open session with a brief of where it stood, and each secret by name, none ticked. Tick the secrets to put there, then **Apply**, then **Restart Codehouse now**.
+3. Sessions come back with their conversations. A session whose project folder is not on the new computer says so: clone the project to the same folder, then Resume it.
+
+The move travels sealed end to end: Neighbourhood Watch keeps only what it cannot read, and deletes it once collected, or after a day. Your Claude sign-in never moves: sign in on the new computer yourself. A file already on the new computer is kept beside the moved one, ending in .before-move.`,
+  },
+  {
     id: "updates",
     title: "Updates",
     body: `You install Codehouse once, with Codehouse-Setup.exe. After that it keeps itself up to date.

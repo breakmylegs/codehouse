@@ -6,6 +6,7 @@ import { ClaudeImport } from "../components/ClaudeImport"
 import { ManagedNote } from "../components/ManagedNote"
 import { ShortcutSettings } from "../components/ShortcutSettings"
 import { NeighbourhoodWatchPanel } from "../components/NeighbourhoodWatchPanel"
+import { MovePanel } from "../components/MovePanel"
 import { SECTION_KEY } from "../lib/settingsSection"
 import { createContext, useContext, useEffect, useRef, useState } from "react"
 import { UpdatesPanel } from "../components/UpdatesPanel"
@@ -2433,6 +2434,11 @@ export function Settings() {
 
             <Group section="connectors" title="Neighbourhood Watch" gap="gap-2">
               <NeighbourhoodWatchPanel />
+            </Group>
+
+            {/* ADR 0089: moving Codehouse to another computer, through Neighbourhood Watch. */}
+            <Group section="system" title="Move to another computer" gap="gap-2">
+              <MovePanel />
             </Group>
 
             <Group section="connectors" title="GitHub" gap="gap-2" changed={differs(v, ["github"])}>

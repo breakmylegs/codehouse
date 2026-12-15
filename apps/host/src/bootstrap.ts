@@ -84,6 +84,7 @@ import { runCodehouseAction } from "./codehouse-action.js"
 import { PULL_FF } from "./git-panel.js"
 import { runHeldOutFor } from "./heldout-session.js"
 import os from "node:os"
+import { MoveService, ghCli } from "./move/move-service.js"
 import { LocalRelay } from "./relay/local.js"
 import { helperPickers, pickFolderWithWindows, saveAsWithWindows } from "./folder-picker.js"
 import { pickFolderWithMac, saveAsWithMac } from "./folder-picker-mac.js" // Mac fork
@@ -1498,6 +1499,24 @@ export function createHost(opts: HostOptions = {}): Host {
     open: async (b) => Buffer.from(await sealer().unprotect(new Uint8Array(b))),
     log,
   })
+  // ADR 0089: moving Codehouse to another computer through Neighbourhood Watch, from the desktop only.
+  const moveService = new MoveService({
+    dirs: {
+      data: gatehouseDataDir(env),
+      rules: rulesDir,
+      overlay: env.GATEHOUSE_OVERLAY_DIR ?? path.join(rulesDir, "projects"),
+      packs: path.join(gatehouseDataDir(env), "rule-packs"),
+      claude: path.join(env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude"), "projects"),
+      ssh: path.join(os.homedir(), ".ssh"),
+    },
+    cnw,
+    seal: async (b) => Buffer.from(await sealer().protect(new Uint8Array(b))),
+    open: async (b) => Buffer.from(await sealer().unprotect(new Uint8Array(b))),
+    gh: ghCli,
+    audit,
+    log,
+    name: os.hostname(),
+  })
   // E-003: your rules kept in step with your other computers through CNW, end to end encrypted; off until you set a
   // passphrase. The admin API gives it the save of your rules (api.ts).
   const sync = new SyncService({
@@ -2360,6 +2379,8 @@ export function createHost(opts: HostOptions = {}): Host {
       // O41: Settings, Connectors, Neighbourhood Watch (GET /api/cnw, pairing, on and off).
       cnw,
       sync,
+      // ADR 0089: Settings, Move to another computer.
+      move: { service: moveService, restart: () => app.restart },
       // O42: a session's timeline of ten-minute summaries.
       timeline: {
         timeline,

@@ -2616,6 +2616,33 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
+### Move to another computer (feat/move-computer, 15 Dec, ADR 0089)
+
+- Owner, 15 Dec: Codehouse should "sync sessions and data with another codehouse running on the local network ... sync my slack session settings, instruct/share securely the sessions on the new PC including github credientials, a brief of the session ... Basically make it so I dont need to do a full setup". Then "sessions and setting to sync if I choose to allow it", and "The sync should also include the MCP servers in codehouse".
+- **Owner's choices, asked because two invariants are touched:**
+  - Through Neighbourhood Watch: invariant 7 stands.
+  - Secrets move, sealed: an exception to invariant 6, recorded in CLAUDE.md beside it.
+  - The move first, then ongoing sync.
+- **Built: the move.**
+  - Settings, System, **Move to another computer**. **Send** on the old computer, with secrets only if ticked, shows a one-time code of 100 bits, once. **Collect** on the new computer takes the code and shows what the move holds: settings, MCP servers, each session with a brief, and each secret by name, none ticked. **Apply** with the ticked secrets, then **Restart Codehouse now**.
+  - `move-core.ts`: the code, scrypt to key and id, AES-256-GCM parts bound to the move and the part number, and the fixed list of what may move and where it may land, with a never list.
+  - `move-service.ts`:
+    - Collects the data folder's listed files, your rules, project rules and packs, MCP servers and built servers, and each open session's Claude Code conversation and memory.
+    - Briefs come from the last handover note and Claude's last reply.
+    - Secrets, when ticked: Codehouse's own sealed secrets opened, the GitHub CLI token through `gh`, and the SSH config and keys when a built MCP server's files run ssh.
+    - Apply stages what the running Host keeps in memory under `move-incoming/` and writes conversations straight to Claude Code's folder. Sealed secrets are sealed again for this computer, gh signs in through `gh auth login --with-token`, then CNW's copy is deleted.
+    - `applyStagedMove` puts the staged files in place at the next start, in `main.ts` after the single-instance lock and before anything is read, checking the list again and keeping files that were there as `.before-move`.
+  - `move-routes.ts`: every route is refused through CNW. CNW's `/agent/move` (`apps/cnw/src/move.ts`) keeps parts as files with `meta.json`, signed and replay-proof as the sync box is. At most 4 moves wait at once; one computer cannot overwrite another's; uncollected moves are deleted after a day.
+  - Audited by name, never by value.
+- **Not yet: ongoing sync of settings and sessions** (ADR 0089's second part), by adding kinds to ADR 0040's sync box.
+- Threat model T202 and T203. User guide "Move to another computer".
+- Tests:
+  - `apps/host/test/move.test.ts` (8): the code, sealing and opening, what may move, collecting with and without secrets, end to end through a stand-in CNW, a forged stage refused, and desktop only.
+  - `apps/cnw/test/move.test.ts` (3).
+  - `apps/web/test/move-panel.test.tsx` (2).
+  - Ten breaks caught: the never list emptied, secrets without ticking, an unticked secret applied, the stage ignoring the list, a remote request allowed, parts swappable, CNW unsigned, never expiring, overwritten by another computer, and the panel ticking secrets by itself.
+- **Needs CNW updated** (the move box) before it works: a release then Home Ops.
+
 ### One Codehouse at a time (fix/one-instance, 15 Dec)
 
 - Owner, 15 Dec: "Only one version of codehouse should be able to be run at any one time. Currently there are times when a second instance is tried to be started and that just causes issues."
