@@ -57,6 +57,13 @@ The steps below are for what the move does not cover, or a laptop without the mo
 
 ## 3. Open items, in order
 
+0. **Ongoing sync between your computers (ADR 0089, second part), next.** The move (2.0.830) is a one-off. Build the
+   ongoing part on ADR 0040's sync box by adding kinds (CNW's `SYNC_KINDS` too). Generalise `SyncService` from rules to
+   kinds that each say how they are read, applied, and whether a change applies by itself or waits as a proposal. Your
+   prompt library (`prompts.json`) applies by itself. Anything that adds what Claude can do on the other computer (MCP
+   servers, built servers, skills, the settings that loosen safety) is always a proposal you accept there. Secrets never
+   sync, they only move. Note: `skills.json` is a log of skill use, not the skills; find where skill definitions and the
+   configured MCP servers are kept first. Test it against both real laptops.
 1. **The Mac:** gate the one-line change in `packaging/mac/AppDelegate.swift` (exit code 3 is "already running"). A
    platform hook, merged after the Windows gate; it needs the Mac's gate (CLAUDE.md, "Two machines").
 2. **The second Host's cause:** each Host start now logs `starting (process N, started by ...)` in host.log. When a

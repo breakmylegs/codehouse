@@ -52,6 +52,10 @@ Owner's choices, 15 Dec (asked, because two invariants are touched):
 The settings and the session list kept in step through CNW's sync box (ADR 0040), the same passphrase on each computer,
 by adding kinds. Secrets are never kept in step: they move only by the move above.
 
+Deferred on 15 Dec to the session on the new laptop, by this session's choice under the owner's standing rule: the old
+laptop is being retired, so ongoing sync is built and tested where both real computers are. What applies by itself and
+what waits as a proposal is set out in `docs/HANDOVER.md`, open item 0.
+
 ## The exception to invariant 6
 
 Invariant 6 says Codehouse never reads, copies, logs or transmits a token. Owner, 15 Dec: secrets move between his own
