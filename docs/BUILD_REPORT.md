@@ -2616,6 +2616,23 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
+### One Codehouse at a time (fix/one-instance, 15 Dec)
+
+- Owner, 15 Dec: "Only one version of codehouse should be able to be run at any one time. Currently there are times when a second instance is tried to be started and that just causes issues."
+- **Found in host.log:**
+  - On 14 Dec, after the update to 2.0.824, two Hosts started together. One brought the sessions back; the other met the port in use and stopped with code 1. The window started it again (up to three times in ten minutes), each time with the last one's error output nested inside, and then said Codehouse had stopped unexpectedly.
+  - The same happened on 15 Dec at 08:02, six minutes after a Host had started at 07:56.
+  - The window's own lock (a named mutex, one window per data folder) allows one window. The window stops its Host on closing (stdin, then a kill after 5 s) and keeps it in a kill-on-close job. So the second Host came from a start this lock does not cover. Which one is not in the log.
+- **Now:**
+  - The Host itself holds `host.lock` in the data folder, its process id written with exclusive create, before it starts anything (`instance-lock.ts`, taken at the top of `main.ts`, before `createHost`).
+  - A second Host waits up to 30 s for the first to go (a restart or an update closes it in seconds). If it does not go, the second stops at once with exit code 3 (`ALREADY_RUNNING_EXIT`) and the line `{"event":"already-running"}`.
+  - The Windows window takes code 3 as "already running": not restarted, no failure screen, a note in host.log and the tray, and it closes (`CodehouseApp.cs`).
+  - The Mac's window does the same, beside its EADDRINUSE case (`AppDelegate.swift`, a platform hook, **to be gated on the Mac**).
+  - A lock whose process has gone is taken over. So is one older than 10 minutes whose Host never took its port (its process id reused by another program). A Host gives back only its own lock.
+  - Each Host's start now logs what started it (parent process id and program), so the next second start shows its cause.
+- Checked: the packaged check and the update checks use their own data folder, so they keep their own lock. `Codehouse.exe` compiles with the change.
+- Tests: `apps/host/test/instance-lock.test.ts` (10). It covers taking and giving back the lock; waiting, then naming the holder; taking over when the running Host goes mid-wait; a lock left by a Host that has gone; a reused process id taken over but not a serving or starting Host; never giving back another's lock; a real process alive and gone; both windows taking code 3 before any restart; and the lock taken before `createHost`. Seven breaks caught; a first, ill-made break for the order was redone as a real move and caught.
+
 ### The phone, slimmer and plainer again (feat/phone-minimal, 13 Dec)
 
 - Owner, 13 Dec: "Make the phone interface even slimmer and more minimalist." Done from screenshots of every phone screen at 390x844 (`CODEH_PHONE_SHOTS`).

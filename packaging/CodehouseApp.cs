@@ -571,6 +571,9 @@ internal sealed class MainForm : Form
         // its own there (owner, 2 Nov: it stopped with nothing to say why).
         int code = int.MinValue;
         try { code = host.ExitCode; } catch (Exception) { }
+        // Owner, 15 Dec: one Codehouse at a time. The Host stops with this code when another Codehouse already runs on this
+        // data folder (instance-lock.ts): not a crash, so it is never started again, and the window does not stay.
+        if (code == AlreadyRunningExit) { AlreadyRunning(); return; }
         string how = code == int.MinValue ? "an unknown code" : "code " + code + " (0x" + code.ToString("X8") + ")";
         try
         {
@@ -598,6 +601,26 @@ internal sealed class MainForm : Form
         Fail("Codehouse stopped unexpectedly, with " + how + "." + (again
             ? " It could not start again by itself."
             : " It started again by itself three times in ten minutes, so it is waiting for you now."));
+    }
+
+    /// <summary>The Host's exit code for "another Codehouse is running" (ALREADY_RUNNING_EXIT in instance-lock.ts).</summary>
+    internal const int AlreadyRunningExit = 3;
+
+    /// <summary>
+    /// Another Codehouse runs on this data folder (one started some other way, since this window's own lock lets only one
+    /// window run): close this one. Said in host.log and once in the tray, never as a failure, and nothing is restarted.
+    /// </summary>
+    private void AlreadyRunning()
+    {
+        try
+        {
+            File.AppendAllText(Path.Combine(dataDir, "host.log"),
+                DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'") + " this window closed: another Codehouse is already running\r\n");
+        }
+        catch (Exception) { }
+        try { tray.ShowBalloonTip(6000, "Codehouse is already running", "Only one Codehouse runs at a time, so this one closed. The one already running carries on.", ToolTipIcon.Info); }
+        catch (Exception) { }
+        Quit();
     }
 
     private string RestartedMarker { get { return Path.Combine(dataDir, "restarted-after-stop.txt"); } }

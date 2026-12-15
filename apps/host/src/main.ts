@@ -14,6 +14,7 @@ import { gatehouseDataDir } from "@gatehouse/shared/node"
 import { createHost, REPO_ROOT } from "./bootstrap.js"
 import { fileLog } from "./host-log.js"
 import { waitForPort } from "./port-wait.js"
+import { ALREADY_RUNNING_EXIT, processAlive, startedBy, takeInstanceLock } from "./instance-lock.js"
 import { HostServer } from "./server.js"
 
 const env = process.env
@@ -27,6 +28,23 @@ const log = (line: string) => {
   process.stderr.write(`[host] ${line}\n`)
   logFile.write(line)
 }
+
+// Owner, 15 Dec: one Codehouse at a time. A second Host, however it was started, waits for the first to go (a restart or
+// an update closes it within seconds) and otherwise stops before it starts anything, with its own exit code, which the
+// window takes as "already running" rather than a crash to restart. Who started each Host is logged, to find the cause.
+void startedBy(process.ppid).then((by) => log(`starting (process ${process.pid}, started by ${by})`))
+const hostPort = Number(env.GATEHOUSE_HOST_PORT ?? 47820)
+const instance = await takeInstanceLock(gatehouseDataDir(env), {
+  pid: process.pid,
+  alive: processAlive,
+  portTaken: async () => hostPort !== 0 && !(await waitForPort(hostPort, 0)),
+})
+if (!instance.ok) {
+  log(`another Codehouse is running (process ${instance.holder.pid}, since ${instance.holder.startedAt}), so this one stops`)
+  process.stdout.write(JSON.stringify({ event: "already-running", pid: instance.holder.pid }) + "\n")
+  process.exit(ALREADY_RUNNING_EXIT)
+}
+process.on("exit", () => instance.release())
 
 // The start-up picture shows these steps as they happen. This first one means the Host's own code has loaded.
 const progress = (text: string) =>

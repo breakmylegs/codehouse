@@ -360,8 +360,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     keepAwake(false)
     if quitting { return }
     if check { return finish(1, "Check failed: the Host stopped.\n" + tail) }
-    // Starting again would meet the same Codehouse on the same port.
-    if log.contains(where: { $0.contains("EADDRINUSE") }) {
+    // Starting again would meet the same Codehouse on the same port. Owner, 15 Dec: the Host now stops with code 3 when
+    // another Codehouse holds this data folder (instance-lock.ts), before it takes the port; never started again.
+    if code == 3 || log.contains(where: { $0.contains("EADDRINUSE") }) {
       return fail(
         "Another Codehouse is already running on this Mac, perhaps one started with npm start in Terminal. Stop that one, then open Codehouse again."
       )
