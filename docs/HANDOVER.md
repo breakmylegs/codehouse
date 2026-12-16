@@ -65,8 +65,9 @@ The steps below are for what the move does not cover, or a laptop without the mo
    `skills.json` is only a log of skill use. What to watch: the first real round on both laptops (Settings, System shows
    "Last sent" per computer), and a file changed on both within five minutes (the later wins, the other kept as
    `.before-move`).
-1. **The Mac:** gate the one-line change in `packaging/mac/AppDelegate.swift` (exit code 3 is "already running"). A
-   platform hook, merged after the Windows gate; it needs the Mac's gate (CLAUDE.md, "Two machines").
+1. **The Mac: done 16 Dec.** The Mac's gate over everything since 63e76eda (these nine commits, the Swift change
+   among them) passed: 97 test files, `api.test.ts` passing on its retry (logged as flaky). `npm run package:mac --
+   --check` compiled the change and its check passed; the Mac copy installs when Codehouse next quits.
 2. **The second Host's cause:** each Host start now logs `starting (process N, started by ...)` in host.log. When a
    second start happens again, that line names what launched it. Fix that cause too.
 3. **The phone:** the owner checks the CNW phone layout on 2.0.828. Further changes come from screenshots. The phone
