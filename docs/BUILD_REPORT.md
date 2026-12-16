@@ -2652,6 +2652,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
+### Local models: updating the runtime when a newer Ollama is pinned (feat/local-runtime-update, 16 Dec, ADR 0091)
+
+- Before this, a Codehouse that pinned a newer Ollama would have shown the runtime as not installed, left it stopped until you installed it again, and kept the old 1.8 GB folder for ever.
+- Now an earlier runtime (`runtimes/ollama-<older>`) still runs, and the status carries `update: { from }`. The card offers **Update to <version>** with its size. The update is recorded (`local_runtime_update`); the new version downloads beside the old one; if the old one was running it is stopped and the new one started; the earlier folder is removed only once the pinned one has started and answered. If the new one does not start, the earlier one is started again and kept, and the card says so. Models are in their own folder and stay.
+- Tests: `apps/host/test/local-models-service.test.ts` (2 new; break check: removing the earlier runtime on any start is caught), `apps/web/test/local-models-card.test.tsx` (1 new). Threat model T206 names the keep-on-failure test. Gated on Windows.
+
 ### The full test run starts at most 12 files at once (chore/cap-test-workers, 16 Dec)
 
 - On the owner's 24-core laptop the sharded full run (`scripts/test-shards.mjs`) started 22 files at once (cores less one), each starting git and PowerShell under antivirus: in two full runs 38 files failed, nearly all timeouts, which pass alone. `MAX_WORKERS = 12` caps `workersFor`; machines with 13 cores or fewer (the Mac, most laptops) are unchanged. A decision taken under "choose the recommended option", **for the owner to confirm**. The gate's ordinary runs already use two workers; their "worker could not start" retries are the machine being slow to start processes, which this does not change.

@@ -16,7 +16,9 @@ afterEach(() => {
   for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true })
 })
 
-function setup(opts: { config?: Record<string, unknown>; recordOk?: boolean; installed?: boolean; fetchFn?: typeof fetch } = {}) {
+function setup(
+  opts: { config?: Record<string, unknown>; recordOk?: boolean; installed?: boolean; fetchFn?: typeof fetch; older?: string; failPinned?: boolean } = {},
+) {
   const dataDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "codehouse-localmodels-")))
   dirs.push(dataDir)
   const configFile = path.join(dataDir, "config.json")
@@ -25,12 +27,17 @@ function setup(opts: { config?: Record<string, unknown>; recordOk?: boolean; ins
   const config = structuredClone(onDisk) as unknown as GatehouseConfig
   const records: Array<{ event: string }> = []
   const installs: InstallOptions[] = []
-  const servers: Array<{ port: number; stopped: boolean }> = []
+  const servers: Array<{ port: number; stopped: boolean; binary: string }> = []
   const placeBinary = () => {
     fs.mkdirSync(runtimeDir(dataDir), { recursive: true })
     fs.writeFileSync(path.join(runtimeDir(dataDir), "ollama.exe"), "")
   }
   if (opts.installed) placeBinary()
+  // A runtime an earlier Codehouse installed (an older pinned version).
+  if (opts.older) {
+    fs.mkdirSync(runtimeDir(dataDir, opts.older), { recursive: true })
+    fs.writeFileSync(path.join(runtimeDir(dataDir, opts.older), "ollama.exe"), "")
+  }
   const svc = new LocalModelsService({
     dataDir,
     config: () => config,
@@ -50,12 +57,16 @@ function setup(opts: { config?: Record<string, unknown>; recordOk?: boolean; ins
       placeBinary()
       return path.join(runtimeDir(dataDir), "ollama.exe")
     },
-    server: (_bin, port) => {
-      const s = { port, stopped: false }
+    server: (bin, port) => {
+      const s = { port, stopped: false, binary: bin }
       servers.push(s)
       let state: ServeState = "stopped"
       const fake: RuntimeServer = {
         start: async () => {
+          if (opts.failPinned && bin === path.join(runtimeDir(dataDir), "ollama.exe")) {
+            state = "failed"
+            throw new Error("did not answer")
+          }
           state = "running"
           return `http://127.0.0.1:${port}`
         },
@@ -159,6 +170,40 @@ describe("starting and stopping the runtime", () => {
     expect(on.servers[0]!.stopped).toBe(true)
     // Closing with Codehouse leaves it on for next time.
     expect(on.file().localRuntime.on).toBe(true)
+  })
+})
+
+describe("updating the runtime when Codehouse pins a newer Ollama (ADR 0091)", () => {
+  const pinned = (d: string) => path.join(runtimeDir(d), "ollama.exe")
+  const oldDir = (d: string) => runtimeDir(d, "0.39.0")
+
+  it("keeps the earlier runtime running until the new one is installed and answers, then removes it; models stay", async () => {
+    const t = setup({ older: "0.39.0", config: { localRuntime: { on: true, port: 41234 } } })
+    expect(t.svc.status()).toMatchObject({ phase: "installed", update: { from: "0.39.0" } })
+    fs.mkdirSync(path.join(t.dataDir, "runtimes", "ollama-models", "blobs"), { recursive: true })
+    await t.svc.resume()
+    expect(t.servers.map((s) => s.binary)).toEqual([path.join(oldDir(t.dataDir), "ollama.exe")])
+    expect(t.svc.status().phase).toBe("running")
+    await t.svc.beginInstall()
+    await settle()
+    expect(t.records.map((r) => r.event)).toContain("local_runtime_update")
+    // The earlier one was stopped and the new one started in its place.
+    expect(t.servers[0]!.stopped).toBe(true)
+    expect(t.servers.at(-1)!.binary).toBe(pinned(t.dataDir))
+    expect(t.svc.status()).toMatchObject({ phase: "running" })
+    expect(t.svc.status().update).toBeUndefined()
+    expect(fs.existsSync(oldDir(t.dataDir))).toBe(false)
+    expect(fs.existsSync(path.join(t.dataDir, "runtimes", "ollama-models", "blobs"))).toBe(true)
+  })
+
+  it("keeps the earlier runtime when the new one does not start, and says so", async () => {
+    const t = setup({ older: "0.39.0", failPinned: true, config: { localRuntime: { on: true, port: 41234 } } })
+    await t.svc.resume()
+    await t.svc.beginInstall()
+    await settle()
+    expect(t.servers.at(-1)!.binary).toBe(path.join(oldDir(t.dataDir), "ollama.exe"))
+    expect(t.svc.status()).toMatchObject({ phase: "running", error: expect.stringMatching(/did not start.*0\.39\.0 is kept/) })
+    expect(fs.existsSync(oldDir(t.dataDir))).toBe(true)
   })
 })
 

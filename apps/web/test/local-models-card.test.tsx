@@ -76,6 +76,14 @@ describe("the Local models card", () => {
     act(() => useStore.setState({ localRuntime: undefined }))
   })
 
+  it("offers the update when an earlier Ollama is installed, with its size", async () => {
+    state = { ...base, phase: "running", url: "http://127.0.0.1:41234", on: true, update: { from: "0.39.0" } }
+    render(<LocalModelsCard />)
+    expect((await screen.findByRole("note")).textContent).toMatch(/Ollama 0\.39\.0 is installed; this version of Codehouse uses 0\.40\.22/)
+    fireEvent.click(screen.getByRole("button", { name: "Update to 0.40.22 (1.8 GB download)" }))
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url === "/api/local-runtime/install")).toBe(true))
+  })
+
   it("shows nothing where Codehouse cannot install a runtime", async () => {
     state = { ...base, phase: "unsupported" }
     const { container } = render(<LocalModelsCard />)

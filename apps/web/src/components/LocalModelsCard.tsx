@@ -12,6 +12,8 @@ interface Status {
   url?: string
   error?: string
   on: boolean
+  /** An earlier Ollama is installed and this Codehouse pins a newer one. */
+  update?: { from: string }
   models: Array<{ name: string; digest?: string }>
   pull?: { model: string; done: number; total: number; error?: string }
   suggested: ReadonlyArray<{ name: string; gb: number; what: string }>
@@ -134,6 +136,18 @@ export function LocalModelsCard({ gpuGb, onChanged }: { gpuGb?: number; onChange
             </button>
           )}
           {s.phase === "failed" && s.error ? <span className="text-xs text-danger">{s.error}</span> : null}
+        </div>
+      ) : null}
+
+      {s.update && (s.phase === "installed" || s.phase === "running" || s.phase === "failed") ? (
+        <div className="flex flex-wrap items-center gap-2" role="note">
+          <span className="text-xs">
+            Ollama {s.update.from} is installed; this version of Codehouse uses {s.version}. It keeps working until the
+            update is in and has started, and your models stay.
+          </span>
+          <button type="button" className="btn !min-h-7" disabled={busy} onClick={() => void act("/api/local-runtime/install")}>
+            Update to {s.version} ({gb(s.downloadBytes)} GB download)
+          </button>
         </div>
       ) : null}
 

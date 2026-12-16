@@ -13,7 +13,7 @@ import path from "node:path"
 import { writeFileAtomic, type GatehouseConfig } from "@gatehouse/shared/node"
 import type { HostAudit } from "../hostaudit.js"
 import { freePort } from "../approver-process.js"
-import { MODEL_NAME, type LocalModel, type LocalRuntimeConfig } from "./local-runtime.js"
+import { atLeast, MODEL_NAME, type LocalModel, type LocalRuntimeConfig } from "./local-runtime.js"
 import {
   assetFor,
   findBinary,
@@ -46,6 +46,8 @@ export interface LocalRuntimeStatus {
   error?: string
   /** You left it on, so it starts again with Codehouse. */
   on: boolean
+  /** ADR 0091: an earlier runtime is installed and this version of Codehouse pins a newer one. */
+  update?: { from: string }
   /** The models it has, each pinned to the copy downloaded. */
   models: LocalModel[]
   /** A model being downloaded, or the last one that failed. */
@@ -116,8 +118,42 @@ export class LocalModelsService extends EventEmitter<{ status: [LocalRuntimeStat
   #asset() {
     return assetFor(this.#o.platform ?? process.platform, this.#o.arch ?? process.arch)
   }
-  #binary(): string | undefined {
+  /** The pinned version's program, when it is installed. */
+  #pinnedBinary(): string | undefined {
     return findBinary(runtimeDir(this.#o.dataDir), this.#o.platform ?? process.platform)
+  }
+  /**
+   * ADR 0091, updating: runtimes an earlier Codehouse installed (an older pinned version), newest first. One keeps
+   * running until the pinned version is installed and has answered; only then are they removed.
+   */
+  #older(): Array<{ version: string; dir: string; binary: string }> {
+    const root = path.join(this.#o.dataDir, "runtimes")
+    if (!fs.existsSync(root)) return []
+    return fs
+      .readdirSync(root, { withFileTypes: true })
+      .map((e) => (e.isDirectory() ? /^ollama-(\d+(?:\.\d+)*)$/.exec(e.name) : null))
+      .filter((m): m is RegExpExecArray => !!m && m[1] !== OLLAMA_PIN.version)
+      .map((m) => {
+        const dir = path.join(root, m[0])
+        return { version: m[1]!, dir, binary: findBinary(dir, this.#o.platform ?? process.platform) ?? "" }
+      })
+      .filter((r) => r.binary)
+      .sort((a, b) => (atLeast(a.version, b.version) ? -1 : 1))
+  }
+  /** What runs: the pinned version, or until it is installed the newest earlier one. */
+  #binary(): string | undefined {
+    return this.#pinnedBinary() ?? this.#older()[0]?.binary
+  }
+  /** Removes earlier runtimes once the pinned one answers. Their models are in a folder of their own and stay. */
+  #removeOlder(): void {
+    for (const r of this.#older()) {
+      try {
+        fs.rmSync(r.dir, { recursive: true, force: true })
+        this.#o.log?.(`local runtime: removed Ollama ${r.version}, now on ${OLLAMA_PIN.version}`)
+      } catch (e) {
+        this.#o.log?.(`local runtime: Ollama ${r.version} not removed yet: ${(e as Error).message}`)
+      }
+    }
   }
   #saved(): Saved {
     return ((this.#o.config() as { localRuntime?: Saved }).localRuntime ?? {}) as Saved
@@ -135,6 +171,7 @@ export class LocalModelsService extends EventEmitter<{ status: [LocalRuntimeStat
       ...(this.#phase === "downloading" ? { done: this.#done } : {}),
       ...(this.#phase === "running" && port ? { url: this.#url(port) } : {}),
       ...(this.#error ? { error: this.#error } : {}),
+      ...(!this.#pinnedBinary() && this.#older()[0] ? { update: { from: this.#older()[0]!.version } } : {}),
       on: this.#saved().on === true,
       models: this.#ours()?.models ?? [],
       ...(this.#pull ? { pull: { ...this.#pull } } : {}),
@@ -285,10 +322,15 @@ export class LocalModelsService extends EventEmitter<{ status: [LocalRuntimeStat
   async beginInstall(): Promise<void> {
     if (this.#phase === "unsupported") throw new RuntimeError("Codehouse does not install Ollama on this kind of computer.")
     if (this.#phase === "downloading" || this.#phase === "unpacking") return
-    if (this.#binary()) return this.#set(this.#phase === "running" ? "running" : "installed")
-    await this.#record("local_runtime_install", "The runtime for local models was installed from the desktop.", {
-      bytes: this.#asset()?.size ?? 0,
-    })
+    if (this.#pinnedBinary()) return this.#set(this.#phase === "running" ? "running" : "installed")
+    const from = this.#older()[0]?.version
+    await this.#record(
+      from ? "local_runtime_update" : "local_runtime_install",
+      from ? `The runtime for local models was updated from ${from} from the desktop.` : "The runtime for local models was installed from the desktop.",
+      { bytes: this.#asset()?.size ?? 0, ...(from ? { from } : {}) },
+    )
+    // An earlier runtime that is running keeps running while the new one downloads, then is swapped for it.
+    const wasRunning = this.#phase === "running"
     this.#done = 0
     this.#set("downloading")
     void (this.#o.install ?? installRuntime)({
@@ -307,24 +349,45 @@ export class LocalModelsService extends EventEmitter<{ status: [LocalRuntimeStat
         if (step === "unpacking") this.#set("unpacking")
       },
     }).then(
-      () => {
+      async () => {
         this.#o.log?.(`local runtime: Ollama ${OLLAMA_PIN.version} installed`)
-        this.#set("installed")
+        if (!wasRunning) return this.#set("installed")
+        await this.#switchToPinned(from)
       },
       (e: Error) => {
         this.#o.log?.(`local runtime: install failed: ${e.message}`)
-        this.#set("absent", e.message)
+        this.#set(wasRunning ? "running" : this.#binary() ? "installed" : "absent", e.message)
       },
     )
+  }
+
+  /**
+   * After an update while the earlier runtime ran: stop it and start the new one. If the new one does not answer, the
+   * earlier one is started again and kept, so an update never leaves you without local models.
+   */
+  async #switchToPinned(from: string | undefined): Promise<void> {
+    await this.#server?.stop()
+    this.#server = undefined
+    this.#phase = "installed"
+    try {
+      await this.start({ recorded: true })
+    } catch (e) {
+      const message = `Ollama ${OLLAMA_PIN.version} did not start (${(e as Error).message}), so ${from ?? "the earlier version"} is kept.`
+      this.#o.log?.(`local runtime: ${message}`)
+      const back = this.#older()[0]?.binary
+      if (back) await this.start({ recorded: true, binary: back }).catch(() => undefined)
+      this.#error = message
+      this.emit("status", this.status())
+    }
   }
 
   /**
    * Starts the runtime and points the runtime settings at it. A runtime you set up yourself is replaced only when you
    * say so (`replace`), as the window asks first.
    */
-  async start(o: { replace?: boolean; recorded?: boolean } = {}): Promise<LocalRuntimeStatus> {
+  async start(o: { replace?: boolean; recorded?: boolean; binary?: string } = {}): Promise<LocalRuntimeStatus> {
     if (this.#phase === "running") return this.status()
-    const binary = this.#binary()
+    const binary = o.binary ?? this.#binary()
     if (!binary) throw new RuntimeError("Install the runtime first.")
     const local = this.#o.config().providers?.local as LocalRuntimeConfig | undefined
     if (local && !this.#isOurs(local) && !o.replace)
@@ -347,6 +410,8 @@ export class LocalModelsService extends EventEmitter<{ status: [LocalRuntimeStat
     }
     const keep = this.#isOurs(local) ? (local?.models ?? []) : []
     await this.#save({ on: true, port }, { kind: "ollama", url: this.#url(port), models: keep })
+    // The pinned version answered, so earlier ones can go (ADR 0091: only after the new one passes its check).
+    if (binary === this.#pinnedBinary()) this.#removeOlder()
     this.#set("running")
     return this.status()
   }
