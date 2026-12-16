@@ -5,6 +5,7 @@ import {
   BATCH,
   jobPlan,
   listTestFiles,
+  MAX_WORKERS,
   PER_FILE_BYTES,
   RESERVE_BYTES,
   runShards,
@@ -19,6 +20,14 @@ describe("memory-aware test sharding (C-001)", () => {
     expect(workersFor(RESERVE_BYTES + 3 * PER_FILE_BYTES, 16)).toBe(3)
     expect(workersFor(64 * GB, 4)).toBe(3)
     expect(workersFor(64 * GB, 1)).toBe(1)
+  })
+
+  it("never runs more than MAX_WORKERS at once, however many cores (owner's 24-core laptop, 16 Dec)", () => {
+    expect(MAX_WORKERS).toBe(12)
+    expect(workersFor(64 * GB, 24)).toBe(MAX_WORKERS)
+    expect(workersFor(256 * GB, 64)).toBe(MAX_WORKERS)
+    // A Mac or a smaller laptop is not affected.
+    expect(workersFor(64 * GB, 10)).toBe(9)
   })
 
   it("never runs more at once than the memory free at each start allows", async () => {

@@ -2652,6 +2652,11 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
+### The full test run starts at most 12 files at once (chore/cap-test-workers, 16 Dec)
+
+- On the owner's 24-core laptop the sharded full run (`scripts/test-shards.mjs`) started 22 files at once (cores less one), each starting git and PowerShell under antivirus: in two full runs 38 files failed, nearly all timeouts, which pass alone. `MAX_WORKERS = 12` caps `workersFor`; machines with 13 cores or fewer (the Mac, most laptops) are unchanged. A decision taken under "choose the recommended option", **for the owner to confirm**. The gate's ordinary runs already use two workers; their "worker could not start" retries are the machine being slow to start processes, which this does not change.
+- Test: `apps/host/test/test-shards.test.ts`. Gated on Windows.
+
 ### A request to you no longer waits for its checkpoint (fix/checkpoint-beside-escalation, 16 Dec)
 
 - Handover item 6b (`apps/host/test/add-dir.test.ts` failing on both laptops, "flaky under load"): timed on the new laptop, the checkpoint taken before each request to you (`beforeEscalation`, a git snapshot) took **8.8 s**, and only then was the request made and its time limit started. So every escalation reached the desktop and phone about nine seconds late here, and the test's 1.5 s limit plus that passed its 10 s wait.

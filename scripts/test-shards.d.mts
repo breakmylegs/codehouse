@@ -2,6 +2,8 @@
 export declare const PER_FILE_BYTES: number
 export declare const RESERVE_BYTES: number
 export declare const BATCH: number
+/** At most this many test files at once, however many cores there are. */
+export declare const MAX_WORKERS: number
 export declare function workersFor(freeBytes: number, cpus?: number): number
 /** O60: the least room in a session's job for one test file at a time. */
 export declare const JOB_MIN_MB: number

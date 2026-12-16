@@ -28,10 +28,16 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 export const PER_FILE_BYTES = 1.5 * 1024 ** 3
 export const RESERVE_BYTES = 2 * 1024 ** 3
 
-/** How many files may run at once with this much memory free: at least one, never more than the cores less one. */
+/**
+ * At most this many files at once, however many cores there are. On the owner's 24-core laptop (16 Dec), 22 at once,
+ * each starting git and PowerShell under antivirus, timed tests out and left workers unable to start in every gate.
+ */
+export const MAX_WORKERS = 12
+
+/** How many files may run at once with this much memory free: at least one, never more than the cores less one, or MAX_WORKERS. */
 export function workersFor(freeBytes, cpus = os.cpus().length) {
   const byMemory = Math.floor((freeBytes - RESERVE_BYTES) / PER_FILE_BYTES)
-  return Math.max(1, Math.min(Math.max(1, cpus - 1), byMemory))
+  return Math.max(1, Math.min(Math.max(1, cpus - 1), byMemory, MAX_WORKERS))
 }
 
 /** Every test file under the workspaces' test folders, in a stable order. */
