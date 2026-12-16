@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { api, type ApiResult } from "../lib/api"
+import { useStore } from "../store"
 
 /** What `GET /api/local-runtime` answers (ADR 0091). */
 interface Status {
@@ -42,11 +43,16 @@ export function LocalModelsCard({ gpuGb, onChanged }: { gpuGb?: number; onChange
     void load()
   }, [])
 
-  // Progress: read again each second while something is under way.
+  // Progress as the Host sends it (local_runtime messages), and read again every five seconds while something is
+  // under way in case a message was missed.
+  const live = useStore((st) => st.localRuntime) as Status | undefined
+  useEffect(() => {
+    if (live) setS(live)
+  }, [live])
   const working = !!s && (s.phase === "downloading" || s.phase === "unpacking" || s.phase === "starting" || (!!s.pull && !s.pull.error))
   useEffect(() => {
     if (!working) return
-    const t = setInterval(() => void load(), 1000)
+    const t = setInterval(() => void load(), 5000)
     return () => clearInterval(t)
   }, [working])
 

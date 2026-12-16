@@ -116,6 +116,8 @@ export interface State {
   /** Updates to Codehouse itself, from the Host. */
   update?: UpdateStatus
   setUpdate: (u: UpdateStatus) => void
+  /** ADR 0091: the runtime for local models, as the Host last said (its download's progress included). */
+  localRuntime?: unknown
   usage?: Usage
   expectedOrg?: string
   transcripts: Record<string, Transcript>
@@ -776,6 +778,9 @@ export const useStore = create<State>((set, get) => ({
         return
       case "update":
         set({ update: e.update as UpdateStatus })
+        return
+      case "local_runtime":
+        set({ localRuntime: e.status })
         return
       case "error":
         toast.error(e.message)

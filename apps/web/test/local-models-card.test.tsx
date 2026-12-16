@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // ADR 0091: the Local models card. Install says the size first, starting asks before it replaces your own runtime,
 // and models say whether they fit the graphics card.
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 const calls: Array<{ method: string; url: string; body?: unknown }> = []
@@ -64,6 +64,16 @@ describe("the Local models card", () => {
     expect(suggested.textContent).not.toMatch(/qwen3:8b/)
     expect(suggested.textContent).toMatch(/devstral:24b.*larger than your graphics card's memory/)
     expect((await screen.findByRole("list", { name: "Downloaded models" })).textContent).toMatch(/qwen3:8b/)
+  })
+
+  it("shows the download's progress as the Host sends it", async () => {
+    const { useStore } = await import("../src/store")
+    state = { ...base, phase: "downloading", done: 0 }
+    render(<LocalModelsCard />)
+    expect(await screen.findByText(/Downloading: 0\.0 of 1\.8 GB/)).toBeTruthy()
+    act(() => useStore.setState({ localRuntime: { ...base, phase: "downloading", done: 885_000_000 } }))
+    expect(await screen.findByText(/Downloading: 0\.9 of 1\.8 GB/)).toBeTruthy()
+    act(() => useStore.setState({ localRuntime: undefined }))
   })
 
   it("shows nothing where Codehouse cannot install a runtime", async () => {
