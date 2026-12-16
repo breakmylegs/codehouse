@@ -3061,6 +3061,8 @@ export function createHost(opts: HostOptions = {}): Host {
       await notices.flush(true).catch(() => undefined)
       phone.stop()
       await manager.closeAll()
+      // A checkpoint taken while you were asked can outlast the request; git is not stopped half-way through.
+      await checkpoints.idle()
       await egressProxy.stop()
       debuggerSvc.close()
       await usage.flush()

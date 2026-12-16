@@ -826,7 +826,10 @@ async function escalate(
   effects?: Effects,
 ): Promise<PermissionResult> {
   const toolUseID = options.toolUseID
-  await deps.checkpoints?.beforeEscalation(deps.sessionId, deps.cwd, label(toolName, input))
+  // The checkpoint is taken while you are asked, not before: nothing runs while the session waits, and git can take
+  // seconds (8.8 s on the owner's new laptop, 16 Dec), which held every request back from you and from its time
+  // limit. An allowed call waits for it below, so its undo point is still made before it runs. It never throws.
+  const checkpoint = Promise.resolve(deps.checkpoints?.beforeEscalation(deps.sessionId, deps.cwd, label(toolName, input))).catch(() => undefined)
   // E-017: counted for the storm brake; a fault there never changes the answer.
   try {
     deps.onEscalation?.(toolName, verdict)
@@ -854,6 +857,8 @@ async function escalate(
   let recorded: Verdict = humanVerdict(verdict, resolution)
 
   if (resolution.outcome === "allow") {
+    // Its undo point first: the call runs only once the checkpoint is made.
+    await checkpoint
     finalInput = resolution.updatedInput ?? input
     if (!sameInput(input, finalInput)) {
       // Invariant 10: edited input goes through the floor and the full policy again. A deny blocks the allow.

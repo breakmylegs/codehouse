@@ -36,6 +36,8 @@ export class CheckpointManager {
   readonly #opts: CheckpointManagerOptions
   readonly #lastEdit = new Map<string, number>()
   readonly #lastEffects = new Map<string, { label: string; at: number }>()
+  /** Checkpoints being taken now. One for a request to you runs while you are asked and may outlast a deny. */
+  readonly #inFlight = new Set<Promise<unknown>>()
 
   constructor(opts: CheckpointManagerOptions) {
     this.#opts = opts
@@ -52,12 +54,24 @@ export class CheckpointManager {
       this.#opts.log("no checkpoint: no policy is loaded, so secrets cannot be excluded")
       return undefined
     }
+    const run = createCheckpoint({ cwd, sessionId, label, excludeGlobs })
+    this.#inFlight.add(run)
     try {
-      return await createCheckpoint({ cwd, sessionId, label, excludeGlobs })
+      return await run
     } catch (e) {
       this.#opts.log(`no checkpoint: ${(e as Error).message}`)
       return undefined
+    } finally {
+      this.#inFlight.delete(run)
     }
+  }
+
+  /**
+   * Waits for every checkpoint being taken. The Host's shutdown calls it, so git is never stopped half-way through
+   * writing (which could leave the repository's index locked).
+   */
+  async idle(): Promise<void> {
+    while (this.#inFlight.size) await Promise.allSettled([...this.#inFlight])
   }
 
   /** Before an escalated call (if the setting is on), unless one was just taken for the same call. */

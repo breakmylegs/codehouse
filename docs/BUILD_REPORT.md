@@ -2652,6 +2652,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
+### A request to you no longer waits for its checkpoint (fix/checkpoint-beside-escalation, 16 Dec)
+
+- Handover item 6b (`apps/host/test/add-dir.test.ts` failing on both laptops, "flaky under load"): timed on the new laptop, the checkpoint taken before each request to you (`beforeEscalation`, a git snapshot) took **8.8 s**, and only then was the request made and its time limit started. So every escalation reached the desktop and phone about nine seconds late here, and the test's 1.5 s limit plus that passed its 10 s wait.
+- Fixed in `canuse.ts` `escalate`: the checkpoint is started and the request made at once; an allowed call waits for the checkpoint before it runs, so its undo point still comes first; a refused one does not wait. `CheckpointManager.idle()` waits for checkpoints still being taken; the Host's shutdown and the test stack call it, so git is never stopped half-way (which could leave the index locked).
+- Tests: `apps/host/test/checkpoint-beside-escalation.test.ts` (2; break check: with the old order both fail), and `add-dir.test.ts` passes (3 of 3). Why git takes so long here (antivirus on each git process is the likely cause) is not looked into.
+
 ### Ask crashed the screen with "l is not a function": fixed (fix/ask-effect-returns-promise, 16 Dec)
 
 - Found in a real browser: the demo screens in headless Edge, with the question's session fed into the page's store through the dev server. The page threw "TypeError: destroy is not a function" after React's warning that an effect returned a Promise. `AskThread` had `useEffect(() => end.current?.scrollIntoView?.(...), [said.length])`: the window's browser returns a Promise from `scrollIntoView`, React kept it as the effect's clean-up and called it when the next message arrived (`destroy`, minified to `l`). jsdom returns undefined, which is why no jsdom test saw it.

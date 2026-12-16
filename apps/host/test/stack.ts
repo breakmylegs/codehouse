@@ -280,6 +280,8 @@ export async function buildStack(opts: StackOptions = {}): Promise<Stack> {
     pendingId: (index = 0) => broker.list()[index]?.request.id as string,
     async stop() {
       await manager.closeAll()
+      // A checkpoint for a request that was refused can still be running (it is taken while you are asked).
+      await checkpoints.idle()
       await usage.flush()
       await approverServer?.close()
       store.close()
