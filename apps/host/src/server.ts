@@ -252,6 +252,8 @@ export interface HostApp {
   admin?: AdminContext
   /** Updates to Codehouse itself. Absent in tests that do not need them. */
   updates?: import("./update/service.js").Updates
+  /** ADR 0091: the runtime for local models Codehouse installs when you choose it. Absent in tests that do not need it. */
+  localModels?: import("./providers/local-models-service.js").LocalModelsService
   /** The phone channel. Absent in tests that do not need it. */
   phone?: PhoneService
   /** Restarts Codehouse through the window app. Absent where nothing can restart it (the console launcher, tests). */
@@ -477,6 +479,7 @@ export class HostServer {
     a.kill.on("changed", () => this.#broadcast({ type: "health", health: a.health() }))
     a.phone?.on("health", () => this.#broadcast({ type: "health", health: a.health() }))
     a.updates?.on("status", (update) => this.#broadcast({ type: "update", update }))
+    a.localModels?.on("status", (status) => this.#broadcast({ type: "local_runtime", status }))
     a.terminal?.on(
       "output",
       (e: { sessionId: string; runId: string; stream: "out" | "err"; text: string }) => {

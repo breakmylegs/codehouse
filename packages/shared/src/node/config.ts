@@ -254,6 +254,14 @@ function build(loose: boolean) {
       })
       .passthrough()
       .optional(),
+    /**
+     * ADR 0091: the runtime for local models Codehouse installs and runs, when you choose it. On: it starts again with
+     * Codehouse. Port: kept so its address in the runtime settings stays the same. Absent: never installed or started.
+     */
+    localRuntime: z
+      .object({ on: z.boolean().optional(), port: z.number().int().min(1024).max(65535).optional() })
+      .passthrough()
+      .optional(),
     /** E-040: the local OTLP trace receiver on 127.0.0.1, off unless switched on; its port (absent: 4318). */
     traceReceiver: z.object({ enabled: z.boolean().optional(), port: z.number().int().min(1024).max(65535).optional() }).passthrough().optional(),
     /** E-026: heavy checks in a Podman container (no network, project read-only). Off unless switched on. */

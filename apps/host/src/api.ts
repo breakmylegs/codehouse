@@ -81,6 +81,8 @@ import { registerBoardRoutes, type BoardStore, type Card } from "./board.js"
 import { type GitPanelContext, registerGitPanelRoutes } from "./git-panel.js"
 import type { Health } from "@gatehouse/shared"
 import { registerProviderRoutes } from "./providers/api.js"
+import { registerLocalModelsRoutes } from "./providers/local-models-api.js"
+import type { LocalModelsService } from "./providers/local-models-service.js"
 import { readItModels } from "./providers/it-models.js"
 import { registerHousekeepingRoutes } from "./housekeeping.js"
 import { registerLibraryRoutes, saveUserRules, userRulesText } from "./library-api.js"
@@ -347,6 +349,8 @@ export interface AdminContext {
   }
   /** Updates to Codehouse itself. Absent in tests that do not need it. */
   updates?: Updates
+  /** ADR 0091: the runtime for local models Codehouse installs when you choose it. */
+  localModels?: LocalModelsService
   /** The changelog in Settings (owner, 4 Nov): every release's notes, read from the releases and kept for offline. */
   changelog?: ChangelogStore
   /** G30: the PowerShell verifier, put in each audit bundle. */
@@ -1685,6 +1689,7 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
     // T-067: the providers the organisation allows.
     managed: () => ctx.store.current?.managedSettings,
   })
+  if (ctx.localModels) registerLocalModelsRoutes(app, ctx.localModels)
 
   app.get("/api/approver", async () => {
     const status = ctx.store.status()

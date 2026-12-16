@@ -1000,6 +1000,8 @@ export const ServerEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("health"), health: Health }),
   /** Updates to Codehouse itself: what is installed, what is newer, and how far a download has got. */
   z.object({ type: z.literal("update"), update: z.unknown() }),
+  /** ADR 0091: the runtime for local models: installed or not, how far a download has got, running or not. */
+  z.object({ type: z.literal("local_runtime"), status: z.unknown() }),
   z.object({
     type: z.literal("reply"),
     cmdId: z.string().optional(),

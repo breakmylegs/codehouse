@@ -1,0 +1,273 @@
+/**
+ * ADR 0091: the runtime for local models that Codehouse installs and runs when you choose it, from the desktop only.
+ * It installs the pinned Ollama (`ollama-managed.ts`), starts it on 127.0.0.1 with the same port each time when it is
+ * free, and writes the ordinary runtime settings (kind ollama, its address) by adding to the settings file, so every
+ * check in `local-runtime.ts` applies to it as to any other. Its own state (on, and its port) is kept apart under
+ * `localRuntime`, which older versions keep and ignore. Each install, start and stop is recorded before it is done;
+ * nothing is done that could not be recorded.
+ */
+import { EventEmitter } from "node:events"
+import fs from "node:fs"
+import net from "node:net"
+import path from "node:path"
+import { writeFileAtomic, type GatehouseConfig } from "@gatehouse/shared/node"
+import type { HostAudit } from "../hostaudit.js"
+import { freePort } from "../approver-process.js"
+import type { LocalRuntimeConfig } from "./local-runtime.js"
+import {
+  assetFor,
+  findBinary,
+  installRuntime,
+  ManagedOllama,
+  OLLAMA_PIN,
+  runtimeDir,
+  RuntimeError,
+  type InstallOptions,
+  type ServeState,
+} from "./ollama-managed.js"
+
+export type LocalRuntimePhase =
+  | "unsupported"
+  | "absent"
+  | "downloading"
+  | "unpacking"
+  | "installed"
+  | "starting"
+  | "running"
+  | "failed"
+
+export interface LocalRuntimeStatus {
+  phase: LocalRuntimePhase
+  version: string
+  /** The archive's size, so the window can say how much will be downloaded before it starts. */
+  downloadBytes: number
+  done?: number
+  url?: string
+  error?: string
+  /** You left it on, so it starts again with Codehouse. */
+  on: boolean
+}
+
+/** What runs the runtime: `ManagedOllama`, or a stand-in in tests. */
+export interface RuntimeServer {
+  start(): Promise<string>
+  stop(): Promise<void>
+  readonly state: ServeState
+  readonly error: string | undefined
+  on(event: "state", f: (s: ServeState) => void): unknown
+}
+
+export interface LocalModelsOptions {
+  dataDir: string
+  config: () => GatehouseConfig
+  configFile?: string
+  audit: Pick<HostAudit, "record">
+  log?: (line: string) => void
+  platform?: string
+  arch?: string
+  /** Tests: stand-ins for the download and for `ollama serve`. */
+  install?: (o: InstallOptions) => Promise<string>
+  server?: (binary: string, port: number) => RuntimeServer
+  portFree?: (port: number) => Promise<boolean>
+}
+
+type Saved = { on?: boolean; port?: number }
+
+export class ConflictError extends Error {}
+
+export class LocalModelsService extends EventEmitter<{ status: [LocalRuntimeStatus] }> {
+  readonly #o: LocalModelsOptions
+  #phase: LocalRuntimePhase
+  #done = 0
+  #error: string | undefined
+  #server: RuntimeServer | undefined
+  #lastEmit = 0
+
+  constructor(o: LocalModelsOptions) {
+    super()
+    this.#o = o
+    this.#phase = !this.#asset() ? "unsupported" : this.#binary() ? "installed" : "absent"
+  }
+
+  #asset() {
+    return assetFor(this.#o.platform ?? process.platform, this.#o.arch ?? process.arch)
+  }
+  #binary(): string | undefined {
+    return findBinary(runtimeDir(this.#o.dataDir), this.#o.platform ?? process.platform)
+  }
+  #saved(): Saved {
+    return ((this.#o.config() as { localRuntime?: Saved }).localRuntime ?? {}) as Saved
+  }
+  #url(port: number): string {
+    return `http://127.0.0.1:${port}`
+  }
+
+  status(): LocalRuntimeStatus {
+    const port = this.#saved().port
+    return {
+      phase: this.#phase,
+      version: OLLAMA_PIN.version,
+      downloadBytes: this.#asset()?.size ?? 0,
+      ...(this.#phase === "downloading" ? { done: this.#done } : {}),
+      ...(this.#phase === "running" && port ? { url: this.#url(port) } : {}),
+      ...(this.#error ? { error: this.#error } : {}),
+      on: this.#saved().on === true,
+    }
+  }
+
+  #set(phase: LocalRuntimePhase, error?: string): void {
+    this.#phase = phase
+    this.#error = error
+    this.emit("status", this.status())
+  }
+
+  /** True when the runtime settings point at the runtime Codehouse runs, not one you set up yourself. */
+  #isOurs(local: LocalRuntimeConfig | undefined): boolean {
+    const port = this.#saved().port
+    return !!local && local.kind === "ollama" && port !== undefined && local.url === this.#url(port)
+  }
+
+  async #record(event: string, reason: string, input: Record<string, unknown>): Promise<void> {
+    const ok = await this.#o.audit.record({
+      session: "desktop",
+      event,
+      channel: "desktop",
+      tool: "settings",
+      cwd: "",
+      input: { runtime: "ollama", version: OLLAMA_PIN.version, ...input },
+      verdict: { outcome: "allow", ruleId: "local-runtime", reason, risk: 0, decidedBy: "human-desktop", policyHash: "" },
+      latencyMs: 0,
+    })
+    if (!ok) throw new RuntimeError("It could not be recorded, so it was not done.")
+  }
+
+  /**
+   * Records the install, then downloads and unpacks in the background; progress arrives as status events. Resolves
+   * once it has started, so the window is answered at once; rejects only when it cannot start.
+   */
+  async beginInstall(): Promise<void> {
+    if (this.#phase === "unsupported") throw new RuntimeError("Codehouse does not install Ollama on this kind of computer.")
+    if (this.#phase === "downloading" || this.#phase === "unpacking") return
+    if (this.#binary()) return this.#set(this.#phase === "running" ? "running" : "installed")
+    await this.#record("local_runtime_install", "The runtime for local models was installed from the desktop.", {
+      bytes: this.#asset()?.size ?? 0,
+    })
+    this.#done = 0
+    this.#set("downloading")
+    void (this.#o.install ?? installRuntime)({
+      dataDir: this.#o.dataDir,
+      ...(this.#o.platform ? { platform: this.#o.platform } : {}),
+      ...(this.#o.arch ? { arch: this.#o.arch } : {}),
+      onBytes: (n) => {
+        this.#done += n
+        const now = Date.now()
+        if (now - this.#lastEmit > 500) {
+          this.#lastEmit = now
+          this.emit("status", this.status())
+        }
+      },
+      onStep: (step) => {
+        if (step === "unpacking") this.#set("unpacking")
+      },
+    }).then(
+      () => {
+        this.#o.log?.(`local runtime: Ollama ${OLLAMA_PIN.version} installed`)
+        this.#set("installed")
+      },
+      (e: Error) => {
+        this.#o.log?.(`local runtime: install failed: ${e.message}`)
+        this.#set("absent", e.message)
+      },
+    )
+  }
+
+  /**
+   * Starts the runtime and points the runtime settings at it. A runtime you set up yourself is replaced only when you
+   * say so (`replace`), as the window asks first.
+   */
+  async start(o: { replace?: boolean; recorded?: boolean } = {}): Promise<LocalRuntimeStatus> {
+    if (this.#phase === "running") return this.status()
+    const binary = this.#binary()
+    if (!binary) throw new RuntimeError("Install the runtime first.")
+    const local = this.#o.config().providers?.local as LocalRuntimeConfig | undefined
+    if (local && !this.#isOurs(local) && !o.replace)
+      throw new ConflictError("Another model runtime is set up. Replace it with the one Codehouse runs?")
+    if (!o.recorded) await this.#record("local_runtime_start", "The runtime for local models was started from the desktop.", {})
+    const saved = this.#saved().port
+    const port = saved && (await (this.#o.portFree ?? portFree)(saved)) ? saved : await freePort()
+    const server = (this.#o.server ?? ((bin, p) => new ManagedOllama({ binary: bin, dataDir: this.#o.dataDir, port: p, ...(this.#o.log ? { onLog: (l: string) => this.#o.log?.(`ollama: ${l}`) } : {}) })))(binary, port)
+    this.#server = server
+    server.on("state", (s) => {
+      if (this.#server !== server) return
+      if (s === "failed") this.#set("failed", server.error)
+    })
+    this.#set("starting")
+    try {
+      await server.start()
+    } catch (e) {
+      this.#set("failed", (e as Error).message)
+      throw e
+    }
+    const keep = this.#isOurs(local) ? (local?.models ?? []) : []
+    await this.#save({ on: true, port }, { kind: "ollama", url: this.#url(port), models: keep })
+    this.#set("running")
+    return this.status()
+  }
+
+  /** Stops the runtime; it stays off when Codehouse starts again. Its settings and models are kept. */
+  async stop(): Promise<LocalRuntimeStatus> {
+    await this.#record("local_runtime_stop", "The runtime for local models was stopped from the desktop.", {})
+    await this.#server?.stop()
+    this.#server = undefined
+    await this.#save({ ...this.#saved(), on: false })
+    this.#set(this.#binary() ? "installed" : "absent")
+    return this.status()
+  }
+
+  /** When the Host starts: on again if you left it on. Never asks to replace a runtime you set up. */
+  async resume(): Promise<void> {
+    if (!this.#saved().on || !this.#binary()) return
+    try {
+      await this.#record("local_runtime_resume", "The runtime for local models started with Codehouse, as it was left on.", {})
+      await this.start({ recorded: true })
+    } catch (e) {
+      this.#o.log?.(`local runtime: not started: ${(e as Error).message}`)
+    }
+  }
+
+  /** When the Host stops: the runtime stops with it, and stays on for next time if it was. */
+  async close(): Promise<void> {
+    const s = this.#server
+    this.#server = undefined
+    await s?.stop()
+  }
+
+  /** Adds to the settings file (what a newer version wrote is kept), then to the settings in memory. */
+  async #save(runtime: Saved, local?: LocalRuntimeConfig): Promise<void> {
+    const cfg = this.#o.config() as GatehouseConfig & { localRuntime?: Saved }
+    const file = this.#o.configFile
+    if (file) {
+      let onDisk: Record<string, unknown> = {}
+      try {
+        onDisk = JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>
+      } catch {
+        // no settings file yet
+      }
+      const providers = { ...((onDisk.providers as object | undefined) ?? {}), ...(local ? { local } : {}) }
+      const merged = { ...onDisk, localRuntime: { ...((onDisk.localRuntime as object | undefined) ?? {}), ...runtime }, providers }
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      await writeFileAtomic(file, JSON.stringify(merged, null, 2) + "\n")
+    }
+    cfg.localRuntime = { ...(cfg.localRuntime ?? {}), ...runtime }
+    if (local) cfg.providers = { ...(cfg.providers ?? {}), local } as GatehouseConfig["providers"]
+  }
+}
+
+/** True when nothing listens on this port on 127.0.0.1. */
+export function portFree(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const srv = net.createServer()
+    srv.once("error", () => resolve(false))
+    srv.listen(port, "127.0.0.1", () => srv.close(() => resolve(true)))
+  })
+}

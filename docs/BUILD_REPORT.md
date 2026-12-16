@@ -2652,6 +2652,15 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
+### Local models on request, step 2: the Host runs it (feat/local-models-service, 16 Dec, ADR 0091)
+
+- `apps/host/src/providers/local-models-service.ts`: install (recorded first, then downloaded and unpacked in the background, progress as `local_runtime` messages), start (the same port each time when it is free; the runtime settings pointed at it by adding to the settings file, so every runtime check applies), stop (stays off), resume with the Host if left on, and stop with the Host. A runtime you set up yourself is replaced only when you say so (409 with `replace: true` until then).
+- Routes on the desktop's admin API only: `GET /api/local-runtime`, `POST /api/local-runtime/install`, `/start`, `/stop` (`local-models-api.ts`).
+- Settings: a new `localRuntime` entry (`on`, `port`), added with passthrough; older versions keep it and ignore it, as the settings file is read loosely. The runtime's own address goes in `providers.local` as before, so the existing panel and every reader are unchanged.
+- Wired in `bootstrap.ts` (a few lines: created beside the updater, given to the server and the admin routes, closed before the Approver at shutdown) and `server.ts` (the broadcast).
+- Still to come (step 3): the Local models panel in Settings, and model downloads with progress, digest pinning and licences.
+- Threat model T207. Tests: `apps/host/test/local-models-service.test.ts` (8). Break checks 2 of 2 (recorded first, the replace guard). Gated on Windows.
+
 ### Local models on request, step 1: the runtime (feat/local-models, 16 Dec, ADR 0091)
 
 - Owner, 16 Dec: "can we add to codehouse the ability for it to download and run local models if the user chooses it". ADR 0091 replaces ADR 0011's "Codehouse will not download one itself" (written before "No IT requests"). Choices made under the standing "choose the recommended option", **for the owner to confirm**: Ollama rather than Foundry Local, and Ollama's version pinned in Codehouse.

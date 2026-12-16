@@ -179,6 +179,7 @@ import { readAbout, readLinked, type AboutDeps } from "./about-session.js"
 import { noteFor } from "./carry-on.js"
 import { denyOutput } from "./hooks.js"
 import { HostAudit } from "./hostaudit.js"
+import { LocalModelsService } from "./providers/local-models-service.js"
 import { computeAnalytics, computeDigest } from "./analytics.js"
 import { retrospective, weekKey, type Week } from "./retrospective.js"
 import { recordsSince } from "./api.js"
@@ -1784,6 +1785,15 @@ export function createHost(opts: HostOptions = {}): Host {
         }),
       })
     : new UpdateService(updateOptions)
+  // ADR 0091: the runtime for local models, installed and started only from the desktop; on again if you left it on.
+  const localModels = new LocalModelsService({
+    dataDir: gatehouseDataDir(env),
+    config: () => config,
+    configFile: configPath(env),
+    audit,
+    log,
+  })
+  void localModels.resume()
   // Test hook only (scripts/update-e2e-mac.ts): with the local stand-in and its key set, look at once and install what
   // is found, as the Update button would. Never from GitHub: without GATEHOUSE_UPDATE_BASE and its key it does nothing.
   if (testBase && testKey && env.GATEHOUSE_UPDATE_TEST_INSTALL === "1") {
@@ -2264,6 +2274,7 @@ export function createHost(opts: HostOptions = {}): Host {
   const routineRunner: { run?: (id: string) => Promise<string> } = {}
   const app: HostApp = {
     updates,
+    localModels,
     manager,
     terminal,
     signIn,
@@ -2654,6 +2665,7 @@ export function createHost(opts: HostOptions = {}): Host {
         tmpDir: os.tmpdir(),
       },
       updates,
+      localModels,
       changelog,
       // G30: the verifier that goes in each audit bundle (scripts\verify-audit.ps1, in the app folder too).
       auditVerifier: path.join(REPO_ROOT, "scripts", "verify-audit.ps1"),
@@ -3052,6 +3064,8 @@ export function createHost(opts: HostOptions = {}): Host {
       await egressProxy.stop()
       debuggerSvc.close()
       await usage.flush()
+      // ADR 0091: the runtime for local models stops with Codehouse (and starts again with it if it was on).
+      await localModels.close()
       await approverProcess?.stop()
       store.close()
       pwsh.close()
