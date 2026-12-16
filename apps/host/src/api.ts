@@ -246,6 +246,8 @@ export interface AdminContext {
   move?: { service: import("./move/move-service.js").MoveService; restart: () => (() => void) | undefined }
   /** ADR 0090: Bring in from another computer. */
   transfer?: import("./move/transfer-service.js").TransferService
+  /** ADR 0090: how keeping in step with each computer went. */
+  inStepStatus?: () => Record<string, unknown>
   /** E-012: a worktree's teardown from its project's setting, run first when it is removed; what happened, or none. */
   worktreeTeardown?: (rec: import("./worktrees.js").WorktreeRecord) => Promise<string | undefined>
   /** E-042: the locked tests, for the agent-readiness score (read only). */
@@ -1640,7 +1642,7 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
   }
   if (ctx.cnw) registerCnwRoutes(app, ctx.cnw)
   if (ctx.move) registerMoveRoutes(app, ctx.move.service, ctx.move.restart)
-  if (ctx.transfer) registerTransferRoutes(app, ctx.transfer, ctx.log)
+  if (ctx.transfer) registerTransferRoutes(app, ctx.transfer, ctx.log, ctx.inStepStatus)
   // E-009: whether a prompt or a paste holds a secret, before it goes to Claude.
   registerPromptSecretRoutes(app, () => ctx.config().redactTerms ?? [])
   // E-011: launch profiles, started through create_session like any start.

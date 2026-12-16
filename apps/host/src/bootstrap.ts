@@ -86,6 +86,7 @@ import { runHeldOutFor } from "./heldout-session.js"
 import os from "node:os"
 import { MoveService, ghCli } from "./move/move-service.js"
 import { TransferService } from "./move/transfer-service.js"
+import { InStepService } from "./move/instep-service.js"
 import { LocalRelay } from "./relay/local.js"
 import { helperPickers, pickFolderWithWindows, saveAsWithWindows } from "./folder-picker.js"
 import { pickFolderWithMac, saveAsWithMac } from "./folder-picker-mac.js" // Mac fork
@@ -1520,7 +1521,7 @@ export function createHost(opts: HostOptions = {}): Host {
     name: os.hostname(),
   })
   // ADR 0090: Bring in from another computer, served and collected through Neighbourhood Watch.
-  const transferService = new TransferService({
+  const transferService: TransferService = new TransferService({
     dataDir: gatehouseDataDir(env),
     move: moveService,
     cnw: { computerId: () => cnw.computerId(), agent: (r, p) => cnw.agent(r, p), move: (op, id, part, extra) => cnw.move(op, id, part, extra) },
@@ -1541,7 +1542,17 @@ export function createHost(opts: HostOptions = {}): Host {
         return undefined
       }
     },
+    received: (peer: string, files: Array<{ area: import("./move/move-core.js").Area; rel: string }>): Promise<void> => inStep.received(peer, files, (f) => moveService.readHere(f)),
   })
+  // ADR 0090, second step: computers kept in step, every few minutes, what changed only.
+  const inStep: InStepService = new InStepService({
+    dataDir: gatehouseDataDir(env),
+    move: moveService,
+    pairs: async () => (await transferService.peers()).filter((p) => p.inStep?.length).map((p) => ({ peer: p.id, label: p.label, kinds: p.inStep! })),
+    push: (peer, b) => transferService.push(peer, b),
+    log,
+  })
+  inStep.start()
   // E-003: your rules kept in step with your other computers through CNW, end to end encrypted; off until you set a
   // passphrase. The admin API gives it the save of your rules (api.ts).
   const sync = new SyncService({
@@ -2407,6 +2418,7 @@ export function createHost(opts: HostOptions = {}): Host {
       // ADR 0089: Settings, Move to another computer.
       move: { service: moveService, restart: () => app.restart },
       transfer: transferService,
+      inStepStatus: () => inStep.status(),
       // O42: a session's timeline of ten-minute summaries.
       timeline: {
         timeline,

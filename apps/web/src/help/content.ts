@@ -685,7 +685,9 @@ The first time, the script is not on the server yet: run git -C /opt/gatehouse p
 2. The other computer sends by itself. If you ticked **Secrets too**, it shows an approval card first (on its desktop and your phone) with the same check: only **Allow** there sends Slack, ntfy, the tokens, the GitHub sign-in and the SSH keys.
 3. What cannot add what Claude can do here comes in by itself. MCP servers, skills, settings that could loosen safety or send to a new place, and rules that could allow more wait under **Waiting for you**: **Accept** or **Discard**. Restart Codehouse to take settings and the session list in.
 
-An owner can do the same from Neighbourhood Watch's **Transfer** page, choosing both computers, after signing in again. Everything is sealed to the receiving computer's key; this computer's own settings (its folders) are never taken. Your Claude sign-in never moves.`,
+An owner can do the same from Neighbourhood Watch's **Transfer** page, choosing both computers, after signing in again. Everything is sealed to the receiving computer's key; this computer's own settings (its folders) are never taken. Your Claude sign-in never moves.
+
+**Keep in step.** With a computer chosen, tick **Keep in step with** it (or, on Neighbourhood Watch's Transfer page, **Keep these two in step**). Every five minutes each computer sends the other only what changed, of what is ticked, by the same rules: what could add what Claude can do waits for you. Secrets never go this way, and neither does the list of open sessions, so a session runs on one computer at a time: resume it on the other from Earlier sessions. If both change the same thing within five minutes, the later change wins and the earlier is kept beside it, ending in .before-move. Untick it, or choose **Stop** on the Transfer page, to stop.`,
   },
   {
     id: "move-computer",

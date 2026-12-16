@@ -1753,6 +1753,20 @@ export async function createCnw(o: CnwOptions) {
       transfers: transfers.list().map((t) => ({ ...t, fromLabel: labelOf(t.from), toLabel: labelOf(t.to) })),
       computers: paired.read().computers.map((c) => ({ id: c.id, label: c.label, online: hub.status().some((s) => s.id === c.id && s.online), hasKey: Boolean(c.encKey) })),
       kinds: TRANSFER_KINDS,
+      pairs: transfers.pairs().map((p) => ({ ...p, aLabel: labelOf(p.a), bLabel: labelOf(p.b) })),
+    }
+  })
+  app.put("/api/transfers/in-step", async (req, reply) => {
+    const a = ownerOnly(req, reply)
+    if (!a) return reply
+    if (a.kind === "user" && (o.now ?? Date.now)() - a.confirmedAt > FRESH_MS) return reply.code(428).send({ error: "Sign in again first: keeping computers in step carries everything.", reauth: true })
+    const b = z.object({ a: z.string().max(100), b: z.string().max(100), kinds: z.array(z.string().max(20)).max(10), on: z.boolean() }).safeParse(req.body)
+    if (!b.success) return reply.code(422).send({ error: "Choose the two computers, what, and on or off." })
+    try {
+      transfers.setPair(b.data.a, b.data.b, b.data.kinds, b.data.on, a.kind === "user" ? a.user : "allowed network")
+      return { ok: true }
+    } catch (e) {
+      return reply.code(409).send({ error: (e as Error).message })
     }
   })
   app.post("/api/transfers", async (req, reply) => {

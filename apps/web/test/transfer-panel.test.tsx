@@ -46,6 +46,16 @@ describe("Bring in from another computer (ADR 0090)", () => {
     expect((await screen.findByLabelText("The transfer's check")).textContent).toBe("ABCDEF")
   })
 
+  it("keeps the chosen computer in step with what is ticked", async () => {
+    render(<TransferPanel />)
+    fireEvent.click(await screen.findByRole("radio", { name: /Old laptop/ }))
+    fireEvent.click(screen.getByRole("checkbox", { name: "Skills" }))
+    const keep = screen.getByRole("checkbox", { name: /Keep in step with Old laptop/ }) as HTMLInputElement
+    expect(keep.checked).toBe(false)
+    fireEvent.click(keep)
+    await waitFor(() => expect(api).toHaveBeenCalledWith("PUT", "/api/transfer/in-step", { peer: "old", kinds: KINDS.filter((k) => k !== "skills"), on: true }))
+  })
+
   it("lists what waits, and accepts it here", async () => {
     render(<TransferPanel />)
     const waiting = within(await screen.findByRole("region", { name: "Waiting for you" }))

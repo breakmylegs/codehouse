@@ -12,6 +12,7 @@ import { applyStagedMove, MoveService, type MoveDirs } from "../src/move/move-se
 import { matchCheck, newEncKey, openFrom, sealTo, settingsLoosen } from "../src/move/transfer-core.js"
 import { registerTransferRoutes } from "../src/move/transfer-routes.js"
 import { TransferService } from "../src/move/transfer-service.js"
+import { fingerprint, InStepService } from "../src/move/instep-service.js"
 import { VIA_HEADER } from "../src/remote-context.js"
 
 let base: string
@@ -36,7 +37,9 @@ function fakeCnw() {
   const keys = new Map<string, string>()
   const computers = new Map<string, TransferService>()
   const kept: string[] = []
-  const transfers = new Map<string, { from: string; to: string; check: string }>()
+  const transfers = new Map<string, { from: string; to: string; check: string; pushed?: boolean }>()
+  const pairs = new Set<string>()
+  let pushes = 0
   const forComputer = (me: string) => ({
     computerId: () => me,
     move: async (op: "put" | "get" | "delete", id: string, part: number, extra: { blob?: string; of?: number } = {}) => {
@@ -62,20 +65,28 @@ function fakeCnw() {
         await computers.get(String(p.from))!.serve({ id, to: me, toLabel: me, toKey, kinds: p.kinds as never, secrets: p.secrets === true, check })
         return { status: 200, json: { id, check, fromLabel: p.from } }
       }
+      if (route === "/agent/transfer-push") {
+        const to = String(p.to)
+        if (!pairs.has([me, to].sort().join("|"))) return { status: 403, json: { error: "These two computers are not kept in step." } }
+        const id = `push-${String(++pushes).padStart(20, "0")}`
+        const toKey = keys.get(to)!
+        transfers.set(id, { from: me, to, check: matchCheck(toKey, id), pushed: true })
+        return { status: 200, json: { id, toKey, toLabel: to, check: matchCheck(toKey, id) } }
+      }
       if (route === "/agent/transfer-ready") {
         const t = transfers.get(String(p.id))!
         if (p.refused) return { status: 200, json: { ok: true } }
-        await computers.get(t.to)!.collect({ id: String(p.id), set: p.set as "a" | "s", eph: String(p.eph), parts: Number(p.parts), fromLabel: t.from, check: t.check })
+        await computers.get(t.to)!.collect({ id: String(p.id), set: p.set as "a" | "s", eph: String(p.eph), parts: Number(p.parts), fromLabel: t.from, check: t.check, ...(t.pushed ? { from: t.from } : {}) })
         return { status: 200, json: { ok: true } }
       }
       return { status: 404, json: {} }
     },
   })
-  return { box, kept, computers, forComputer }
+  return { box, kept, computers, forComputer, pairs, pushed: () => pushes }
 }
 
 const records: Array<{ event: string; input: unknown }> = []
-function computer(cnw: ReturnType<typeof fakeCnw>, name: string, dirs: MoveDirs, ask?: (channel: string) => string) {
+function computer(cnw: ReturnType<typeof fakeCnw>, name: string, dirs: MoveDirs, ask?: (channel: string) => string, inStep?: { s?: InStepService }) {
   const seal = async (b: Buffer) => Buffer.concat([Buffer.from(`${name}:`), b])
   const open = async (b: Buffer) => b.subarray(b.indexOf(":") + 1)
   const c = cnw.forComputer(name) as never as ConstructorParameters<typeof TransferService>[0]["cnw"]
@@ -91,6 +102,7 @@ function computer(cnw: ReturnType<typeof fakeCnw>, name: string, dirs: MoveDirs,
     audit,
     log: () => undefined,
     name,
+    ...(inStep ? { received: (peer: string, files: Array<{ area: string; rel: string }>) => inStep.s!.received(peer, files as never, (x) => move.readHere(x)) } : {}),
     readRules: () => {
       try {
         return fs.readFileSync(path.join(dirs.rules, "rules.user.yaml"), "utf8")
@@ -100,6 +112,14 @@ function computer(cnw: ReturnType<typeof fakeCnw>, name: string, dirs: MoveDirs,
     },
   })
   cnw.computers.set(name, t)
+  if (inStep)
+    inStep.s = new InStepService({
+      dataDir: dirs.data,
+      move,
+      pairs: async () => [...cnw.pairs].filter((p) => p.split("|").includes(name)).map((p) => ({ peer: p.split("|").find((x) => x !== name)!, label: "the other", kinds: ["settings", "prompts", "memory", "sessions"] })),
+      push: (peer, b) => t.push(peer, b),
+      log: () => undefined,
+    })
   return t
 }
 
@@ -233,5 +253,57 @@ describe("bringing in from another computer (ADR 0090)", () => {
     for (const [method, url, payload] of [["POST", "/api/transfer/request", { from: "y", kinds: ["prompts"], secrets: true }], ["GET", "/api/transfer", undefined], ["POST", "/api/transfer/proposals/a/accept", {}]] as const)
       expect((await app.inject({ method, url, headers: via, ...(payload ? { payload } : {}) })).statusCode, url).toBe(403)
     await app.close()
+  })
+})
+
+describe("keeping two in step (ADR 0090, second step)", () => {
+  it("sends only what changed, never the open-session list or secrets, and does not send back what it took in", async () => {
+    const cnw = fakeCnw()
+    const od = oldLaptop()
+    const nd = dirsIn("new")
+    put(path.join(nd.data, "config.json"), JSON.stringify({ digestTime: "07:00", projectsFolder: "D:\new\projects" }))
+    const a: { s?: InStepService } = {}
+    const b: { s?: InStepService } = {}
+    const oldT = computer(cnw, "old", od, undefined, a)
+    const newT = computer(cnw, "new", nd, undefined, b)
+    await oldT.ensureKey()
+    await newT.ensureKey()
+    // Not a pair yet: nothing goes.
+    await a.s!.tick()
+    expect(cnw.pushed()).toBe(0)
+    cnw.pairs.add("new|old")
+    await a.s!.tick()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(cnw.pushed()).toBe(1)
+    expect(fs.readFileSync(path.join(nd.data, "prompts.json"), "utf8")).toContain("Review this")
+    // Never which sessions are open (a session is never run on both), never a secret, never the Claude sign-in.
+    expect(fs.existsSync(path.join(nd.data, "open-sessions.json"))).toBe(false)
+    expect(fs.existsSync(path.join(nd.data, "move-incoming", "data", "open-sessions.json"))).toBe(false)
+    expect(fs.existsSync(path.join(nd.data, "slack.sealed"))).toBe(false)
+    expect(fs.existsSync(path.join(nd.claude, "..", ".credentials.json"))).toBe(false)
+    // Nothing changed: nothing more goes either way; what the new one took in is not sent back.
+    await a.s!.tick()
+    await b.s!.tick()
+    await new Promise((r) => setTimeout(r, 50))
+    const afterQuiet = cnw.pushed()
+    // The new one may send only its own settings (it had different ones); never the prompts it took in.
+    expect(afterQuiet).toBeLessThanOrEqual(2)
+    await a.s!.tick()
+    await b.s!.tick()
+    expect(cnw.pushed()).toBe(afterQuiet)
+    // A change on the new one goes to the old one, that file only.
+    put(path.join(nd.data, "prompts.json"), JSON.stringify([{ id: "p2", title: "Ship", text: "Ship it" }]))
+    await b.s!.tick()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(cnw.pushed()).toBe(afterQuiet + 1)
+    expect(fs.readFileSync(path.join(od.data, "prompts.json"), "utf8")).toContain("Ship it")
+    await a.s!.tick()
+    expect(cnw.pushed()).toBe(afterQuiet + 1)
+  })
+
+  it("does not count this computer's own settings (its folders) as a change", () => {
+    const f = (c: object) => fingerprint({ area: "data", rel: "config.json", b64: Buffer.from(JSON.stringify(c)).toString("base64") })
+    expect(f({ digestTime: "08:00", projectsFolder: "C:\a" })).toBe(f({ projectsFolder: "D:\b", digestTime: "08:00" }))
+    expect(f({ digestTime: "08:00" })).not.toBe(f({ digestTime: "09:00" }))
   })
 })

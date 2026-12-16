@@ -49,6 +49,8 @@ export interface TransferDeps {
   name: string
   /** The rules file here, for "only tightens". */
   readRules?: () => string | undefined
+  /** Files taken in from a computer kept in step, for it not to send them straight back (InStepService). */
+  received?: (peer: string, files: Array<Pick<MovedFile, "area" | "rel">>) => Promise<void>
 }
 
 export interface ServeRequest {
@@ -67,6 +69,8 @@ export interface CollectRequest {
   parts: number
   fromLabel: string
   check: string
+  /** The sending computer, when it is kept in step with this one. */
+  from?: string
 }
 
 export interface Proposal {
@@ -150,11 +154,29 @@ export class TransferService {
   }
 
   /** The other computers paired with the same CNW. */
-  async peers(): Promise<Array<{ id: string; label: string; online: boolean; hasKey: boolean }>> {
+  async peers(): Promise<Array<{ id: string; label: string; online: boolean; hasKey: boolean; inStep?: Kind[] }>> {
+    if (!this.#d.cnw.computerId()) return []
     const r = await this.#d.cnw.agent("/agent/peers", {})
     if (r.status === 404) throw new Error("Neighbourhood Watch needs updating before computers can bring things in from each other.")
     if (r.status !== 200) throw new Error(String(r.json.error ?? `Neighbourhood Watch answered ${r.status}.`))
-    return Array.isArray(r.json.computers) ? (r.json.computers as Array<{ id: string; label: string; online: boolean; hasKey: boolean }>) : []
+    return Array.isArray(r.json.computers) ? (r.json.computers as Array<{ id: string; label: string; online: boolean; hasKey: boolean; inStep?: Kind[] }>) : []
+  }
+
+  /** Keeps this computer in step with another (the kinds), or stops; at the desktop. CNW records the pair. */
+  async setInStep(peer: string, kinds: Kind[], on: boolean): Promise<void> {
+    await this.ensureKey()
+    const r = await this.#d.cnw.agent("/agent/in-step", { peer, kinds: kinds.filter(isKind), on })
+    if (r.status !== 200) throw new Error(String(r.json.error ?? `Neighbourhood Watch answered ${r.status}.`))
+    await this.#record(on ? "in_step_on" : "in_step_off", { peer, kinds }, on ? `This computer is kept in step with another: ${kinds.join(", ")}.` : "This computer is no longer kept in step with another.")
+  }
+
+  /** Sends a computer kept in step with this one what changed here (InStepService), sealed to its key. */
+  async push(peer: string, bundle: MoveBundle): Promise<void> {
+    const r = await this.#d.cnw.agent("/agent/transfer-push", { to: peer })
+    if (r.status !== 200 || typeof r.json.id !== "string" || typeof r.json.toKey !== "string") throw new Error(String(r.json.error ?? `Neighbourhood Watch answered ${r.status}.`))
+    const q: ServeRequest = { id: r.json.id, to: peer, toLabel: String(r.json.toLabel ?? peer), toKey: r.json.toKey, kinds: [], secrets: false, check: String(r.json.check ?? "") }
+    if (q.check !== matchCheck(q.toKey, q.id)) throw new Error("The transfer's check does not match its key.")
+    await this.#put(q, "a", { ...bundle, secrets: [] })
   }
 
   /** The receiving computer's desktop asks: CNW asks the source, which serves by itself. */
@@ -264,6 +286,8 @@ export class TransferService {
     const { auto, proposal } = this.split(bundle)
     const done = await this.#d.move.applyBundle({ ...bundle, files: auto, secrets: [] }, [])
     if (proposal.length) await this.#propose(q.id, q.fromLabel, proposal)
+    // From a computer kept in step: what came is remembered as it is here now, so it is not sent straight back.
+    if (q.from) await this.#d.received?.(q.from, bundle.files.map((f) => ({ area: f.area, rel: f.rel }))).catch(() => undefined)
     await this.#update(q.id, { state: proposal.length ? "in, some waiting for you" : "in" })
     await this.#record("transfer_applied", { id: q.id, from: q.fromLabel, files: done.files, proposed: proposal.length }, `${done.files} file(s) from ${q.fromLabel} were brought in${proposal.length ? `; ${proposal.length} wait for you in Settings, System` : ""}.`)
     this.#d.tell?.("Brought in from " + q.fromLabel, `${done.files} file(s) in.${proposal.length ? " Some wait for you in Settings, System: MCP servers, skills or settings to accept." : ""} Restart Codehouse to take the settings and sessions in.`)

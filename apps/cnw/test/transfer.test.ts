@@ -74,6 +74,53 @@ describe("CNW's transfers (ADR 0090)", () => {
     await app.close()
   })
 
+  it("keeps two in step: a push only between a pair, with the receiving key, never secrets, collected with who sent it", async () => {
+    const now = Date.parse("2026-12-15T10:00:00Z")
+    const old = newComputer("old-id", "Old laptop")
+    const fresh = newComputer("new-id", "New laptop")
+    const other = newComputer("mac-id", "Mac")
+    old.c.encKey = encKey()
+    fresh.c.encKey = encKey()
+    other.c.encKey = encKey()
+    const list = [old.c, fresh.c, other.c]
+    const calls: Array<{ to: string; path: string; body: Record<string, unknown> }> = []
+    const app = Fastify()
+    const t = registerTransferRoutes(app, {
+      dataDir: dir,
+      computers: () => list,
+      setEncKey: () => undefined,
+      online: () => true,
+      http: async (to, r) => (calls.push({ to, path: r.path, body: JSON.parse(r.body!) }), { status: 200, body: Buffer.from("{}") }),
+      record: () => undefined,
+      now: () => now,
+    })
+    const signed = (who: ReturnType<typeof newComputer>, route: string, payload: unknown) => {
+      const r = { computer: who.c.id, at: now, nonce: crypto.randomBytes(18).toString("base64url"), payload: JSON.stringify(payload) }
+      const sig = crypto.sign(null, Buffer.from(agentSignText(route, r as never)), who.keys.privateKey).toString("base64url")
+      return { method: "POST" as const, url: route, payload: { ...r, sig } }
+    }
+
+    // Not a pair: refused.
+    expect((await app.inject(signed(old, "/agent/transfer-push", { to: "new-id" }))).statusCode).toBe(403)
+    // The new laptop keeps itself in step with the old one; both see it in their peers.
+    expect((await app.inject(signed(fresh, "/agent/in-step", { peer: "old-id", kinds: ["prompts", "memory", "bogus"], on: true }))).statusCode).toBe(200)
+    expect(t.pairs()).toMatchObject([{ a: "new-id", b: "old-id", kinds: ["prompts", "memory"] }])
+    const peers = (await app.inject(signed(old, "/agent/peers", {}))).json().computers
+    expect(peers.find((c: { id: string }) => c.id === "new-id").inStep).toEqual(["prompts", "memory"])
+    expect(peers.find((c: { id: string }) => c.id === "mac-id").inStep).toBeUndefined()
+    // The old one pushes: the new one's key and a check; never secrets; ready makes the new one collect, naming the sender.
+    const pushed = (await app.inject(signed(old, "/agent/transfer-push", { to: "new-id" }))).json()
+    expect(pushed).toMatchObject({ toKey: fresh.c.encKey, toLabel: "New laptop", check: matchCheck(fresh.c.encKey!, pushed.id) })
+    expect(t.list().find((x) => x.id === pushed.id)).toMatchObject({ from: "old-id", to: "new-id", secrets: false, kinds: ["prompts", "memory"] })
+    expect((await app.inject(signed(old, "/agent/transfer-ready", { id: pushed.id, set: "a", eph: "e", parts: 1 }))).statusCode).toBe(200)
+    expect(calls.at(-1)).toMatchObject({ to: "new-id", path: "/api/transfer/collect", body: { id: pushed.id, from: "old-id" } })
+    // Not to a third computer, and not after it stops.
+    expect((await app.inject(signed(old, "/agent/transfer-push", { to: "mac-id" }))).statusCode).toBe(403)
+    expect((await app.inject(signed(old, "/agent/in-step", { peer: "new-id", kinds: [], on: false }))).statusCode).toBe(200)
+    expect((await app.inject(signed(old, "/agent/transfer-push", { to: "new-id" }))).statusCode).toBe(403)
+    await app.close()
+  })
+
   it("on CNW's page: an owner only, signed in within five minutes", async () => {
     let now = Date.parse("2026-12-15T10:00:00Z")
     const lines: string[] = []
@@ -87,6 +134,9 @@ describe("CNW's transfers (ADR 0090)", () => {
     const stale = await app.inject({ method: "POST", url: "/api/transfers", headers: owner, payload: { from: "a", to: "b", kinds: ["prompts"], secrets: false } })
     expect(stale.statusCode).toBe(428)
     expect(stale.json().reauth).toBe(true)
+    const keep = await app.inject({ method: "PUT", url: "/api/transfers/in-step", headers: owner, payload: { a: "a", b: "b", kinds: ["prompts"], on: true } })
+    expect(keep.statusCode).toBe(428)
+    expect((await app.inject({ method: "PUT", url: "/api/transfers/in-step", payload: { a: "a", b: "b", kinds: ["prompts"], on: true } })).statusCode).toBeGreaterThanOrEqual(401)
     await app.close()
   })
 })

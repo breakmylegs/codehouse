@@ -2648,7 +2648,27 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - `apps/cnw/test/transfer.test.ts` (2).
   - `apps/web/test/transfer-panel.test.tsx` (2).
   - `apps/cnw/test/page.test.ts` updated for the Transfer page.
-- **Keeping two in step** (ADR 0090's second step) follows on this channel.
+- **Keeping two in step** (ADR 0090's second step): see the next entry.
+
+### Keep two computers in step (feat/in-step, 15 Dec, ADR 0090 second step)
+
+- Owner, 15 Dec: "Don't defer ongoing sync. Build it now... I want to use both laptops side by side for a while and keep them in step".
+- **Built.**
+  - CNW keeps pairs of computers and their kinds (`in-step.json`). It can be set by a signed `/agent/in-step` from either desktop, or by `PUT /api/transfers/in-step` for an owner signed in within five minutes. Peers carry `inStep`. `/agent/transfer-push` gives a transfer to the other computer of a pair only, never with secrets. The receiving computer collects it with `from`, so it knows the sender.
+  - `InStepService` (`apps/host/src/move/instep-service.ts`) runs every five minutes:
+    - It fingerprints the kinds' files and sends only those that changed since it last sent or took them in (`data/in-step.json`).
+    - The settings file is compared without this computer's own folders.
+    - A staged copy counts as what is here.
+    - Never sent: `open-sessions.json`, `state.json` or `.before-move` copies.
+    - What a transfer from the pair brings in is remembered, so it is not sent back.
+  - Desktop: "Keep in step with <computer>" under Bring in from another computer, with "Last sent". CNW's Transfer page: "Keep these two in step" and a Kept in step list with Stop.
+- **Decision taken under "pick the best option":** when both computers change the same file within one round, the later one wins on both, and the replaced copy stays as `.before-move`. No merge. The help text says so.
+- **Found and fixed on the way:** a taken-in settings file waits staged for the next start, so the next round compared the old file and sent it straight back, round after round. Fixed by reading the staged copy (`MoveService.readHere`, and the in-step round reads through it). The test that found it guards it.
+- Tests:
+  - `apps/host/test/transfer.test.ts` (+2): changed files only, no echo, never the open-session list or a secret, both directions, and the settings fingerprint.
+  - `apps/cnw/test/transfer.test.ts` (+1, and the owner route's fresh sign-in): a push only between a pair, never secrets, inStep in peers, Stop.
+  - `apps/web/test/transfer-panel.test.tsx` (+1).
+  - Break checks: see the commit.
 
 ### Move to another computer (feat/move-computer, 15 Dec, ADR 0089)
 

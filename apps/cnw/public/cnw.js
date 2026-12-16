@@ -919,7 +919,7 @@ async function transferView() {
   if (me.access !== "user" || me.role !== "owner") return void main.append(el("p", { class: "panel muted", text: "Only an owner, signed in, can move things between computers." }))
   const r = await call("GET", "/api/transfers")
   if (!r.ok) return void main.append(el("p", { class: "panel err", text: r.json.error ?? "Transfers could not be read." }))
-  const { computers, transfers, kinds } = r.json
+  const { computers, transfers, kinds, pairs = [] } = r.json
   const say = el("p", { class: "muted", role: "status" })
   const pick = (name) => {
     const s = el("select", { "aria-label": name })
@@ -956,13 +956,45 @@ async function transferView() {
         setTimeout(() => show(), 4000)
       },
     }),
+    // ADR 0090, second step: the two kept in step, every few minutes, with what is ticked (never secrets).
+    el("button", {
+      class: "btn",
+      text: "Keep these two in step",
+      onclick: async function keep() {
+        say.textContent = ""
+        const s = await call("PUT", "/api/transfers/in-step", { a: from.value, b: to.value, kinds: boxes.filter((b) => b.i.checked).map((b) => b.k), on: true })
+        if (s.status === 428) return void reauth(panel, say, () => void keep())
+        if (!s.ok) return void (say.textContent = s.json.error ?? "Not changed.")
+        say.textContent = "Kept in step. Every few minutes each sends the other what changed."
+        setTimeout(() => show(), 1500)
+      },
+    }),
     say,
   )
+  const kept = el("section", { class: "panel" }, el("h2", { text: "Kept in step" }))
+  if (!pairs.length) kept.append(el("p", { class: "muted", text: "No two computers are kept in step." }))
+  for (const p of pairs)
+    kept.append(
+      el(
+        "p",
+        {},
+        el("span", { text: `${p.aLabel} and ${p.bLabel}: ${p.kinds.join(", ")}, since ${when(p.at)} ` }),
+        el("button", {
+          class: "btn",
+          text: "Stop",
+          onclick: async function stop() {
+            const s = await call("PUT", "/api/transfers/in-step", { a: p.a, b: p.b, kinds: [], on: false })
+            if (s.status === 428) return void reauth(kept, say, () => void stop())
+            show()
+          },
+        }),
+      ),
+    )
   const list = el("section", { class: "panel" }, el("h2", { text: "Recent" }))
   if (!transfers.length) list.append(el("p", { class: "muted", text: "None yet." }))
   for (const t of transfers.slice(0, 15))
     list.append(el("p", { text: `${t.fromLabel} to ${t.toLabel}: ${t.kinds.join(", ")}${t.secrets ? ", secrets" : ""}. ${t.state}${t.error ? " (" + t.error + ")" : ""}. Check ${t.check}, ${when(t.at)}` }))
-  main.append(panel, list)
+  main.append(panel, kept, list)
 }
 
 async function serverView() {

@@ -357,6 +357,20 @@ export class MoveService {
     return { files, secrets: applied, failed, sessionsWithoutFolder }
   }
 
+  /** A file as it is on this computer now, from its area (ADR 0090's keeping in step), or undefined. */
+  readHere(f: Pick<MovedFile, "area" | "rel">): MovedFile | undefined {
+    if (!allowedPath(f.area, f.rel)) return undefined
+    const root = (this.#d.dirs as unknown as Record<string, string | undefined>)[f.area]
+    if (!root) return undefined
+    // A staged copy (taken in, put in place at the next start) is what this computer will have.
+    const staged = path.join(this.#d.dirs.data, STAGE_DIR, f.area, ...f.rel.split("/"))
+    try {
+      return { area: f.area, rel: f.rel, b64: fs.readFileSync(fs.existsSync(staged) ? staged : path.join(root, ...f.rel.split("/"))).toString("base64") }
+    } catch {
+      return undefined
+    }
+  }
+
   /** Forget a received move without applying it. */
   discard(): void {
     this.#pending = undefined

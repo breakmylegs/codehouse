@@ -52,8 +52,37 @@ export interface TransferDeps {
 
 const Signed = z.object({ computer: z.string().max(100), at: z.number().int(), nonce: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/), payload: z.string().max(8192), sig: z.string().max(200) })
 
-export function registerTransferRoutes(app: FastifyInstance, d: TransferDeps): { start: (t: { from: string; to: string; kinds: string[]; secrets: boolean; by: string }) => Promise<Transfer>; list: () => Transfer[] } {
+/** ADR 0090, second step: two computers kept in step, and what. */
+export interface Pair {
+  a: string
+  b: string
+  kinds: string[]
+  by: string
+  at: string
+}
+
+export function registerTransferRoutes(
+  app: FastifyInstance,
+  d: TransferDeps,
+): {
+  start: (t: { from: string; to: string; kinds: string[]; secrets: boolean; by: string }) => Promise<Transfer>
+  list: () => Transfer[]
+  pairs: () => Pair[]
+  setPair: (a: string, b: string, kinds: string[], on: boolean, by: string) => void
+} {
   const store = new JsonStore<{ transfers: Transfer[] }>(d.dataDir, "transfers", () => ({ transfers: [] }))
+  const pairStore = new JsonStore<{ pairs: Pair[] }>(d.dataDir, "in-step", () => ({ pairs: [] }))
+  const pairOf = (x: string, y: string) => pairStore.read().pairs.find((p) => (p.a === x && p.b === y) || (p.a === y && p.b === x))
+  /** Keeps two paired computers in step (the kinds), or stops. */
+  function setPair(a: string, b: string, kinds: string[], on: boolean, by: string): void {
+    const ca = d.computers().find((c) => c.id === a)
+    const cb = d.computers().find((c) => c.id === b)
+    if (!ca || !cb || a === b) throw new Error("Choose two different computers paired with this Neighbourhood Watch.")
+    const k = kinds.filter((x) => (TRANSFER_KINDS as readonly string[]).includes(x))
+    if (on && !k.length) throw new Error("Choose what to keep in step.")
+    pairStore.update((f) => ({ pairs: [...f.pairs.filter((p) => !((p.a === a && p.b === b) || (p.a === b && p.b === a))), ...(on ? [{ a, b, kinds: k, by, at: new Date(now()).toISOString() }] : [])] }))
+    d.record(by, on ? "in_step_on" : "in_step_off", on ? `${ca.label} and ${cb.label} kept in step: ${k.join(", ")}` : `${ca.label} and ${cb.label} no longer kept in step`)
+  }
   const now = () => (d.now ?? Date.now)()
   const seen = new Map<string, number>()
   const label = (id: string) => d.computers().find((c) => c.id === id)?.label ?? id
@@ -133,7 +162,7 @@ export function registerTransferRoutes(app: FastifyInstance, d: TransferDeps): {
   app.post("/agent/peers", async (req, reply) => {
     const v = verify("/agent/peers", req.body)
     if ("error" in v) return reply.code(v.status).send({ error: v.error })
-    return { computers: d.computers().filter((c) => c.id !== v.computer.id).map((c) => ({ id: c.id, label: c.label, online: d.online(c.id), hasKey: Boolean(c.encKey) })) }
+    return { computers: d.computers().filter((c) => c.id !== v.computer.id).map((c) => ({ id: c.id, label: c.label, online: d.online(c.id), hasKey: Boolean(c.encKey), ...(pairOf(v.computer.id, c.id) ? { inStep: pairOf(v.computer.id, c.id)!.kinds } : {}) })) }
   })
 
   // The receiving computer asks for a transfer from another.
@@ -149,6 +178,32 @@ export function registerTransferRoutes(app: FastifyInstance, d: TransferDeps): {
     }
   })
 
+  // A computer keeps itself in step with another, or stops (from its desktop).
+  app.post("/agent/in-step", async (req, reply) => {
+    const v = verify("/agent/in-step", req.body)
+    if ("error" in v) return reply.code(v.status).send({ error: v.error })
+    try {
+      setPair(v.computer.id, String(v.payload.peer ?? ""), Array.isArray(v.payload.kinds) ? v.payload.kinds.map(String) : [], v.payload.on === true, v.computer.label)
+      return { ok: true }
+    } catch (e) {
+      return reply.code(409).send({ error: (e as Error).message })
+    }
+  })
+
+  // A computer kept in step sends the other what changed: only between a pair, with the receiving key and a check.
+  app.post("/agent/transfer-push", async (req, reply) => {
+    const v = verify("/agent/transfer-push", req.body)
+    if ("error" in v) return reply.code(v.status).send({ error: v.error })
+    const to = d.computers().find((c) => c.id === String(v.payload.to ?? ""))
+    const pair = to ? pairOf(v.computer.id, to.id) : undefined
+    if (!to || !pair) return reply.code(403).send({ error: "These two computers are not kept in step." })
+    if (!to.encKey) return reply.code(409).send({ error: `${to.label} has no key here yet.` })
+    const id = crypto.randomBytes(16).toString("base64url")
+    const t: Transfer = { id, from: v.computer.id, to: to.id, kinds: pair.kinds, secrets: false, check: matchCheck(to.encKey, id), by: "kept in step", at: new Date(now()).toISOString(), state: "being sent" }
+    save(t)
+    return { id, toKey: to.encKey, toLabel: to.label, check: t.check }
+  })
+
   // The source says a sealed set is in the move box (or that secrets were not allowed); the receiving one is told.
   app.post("/agent/transfer-ready", async (req, reply) => {
     const v = verify("/agent/transfer-ready", req.body)
@@ -161,11 +216,11 @@ export function registerTransferRoutes(app: FastifyInstance, d: TransferDeps): {
       d.record(label(t.from), "transfer_secrets_refused", `secrets for ${label(t.to)} were not allowed`)
       return { ok: true }
     }
-    const r = await call(t.to, "/api/transfer/collect", { id: t.id, set, eph: String(v.payload.eph ?? ""), parts: Number(v.payload.parts ?? 0), fromLabel: label(t.from), check: t.check }).catch((e: Error) => ({ status: 502, json: { error: e.message } }))
+    const r = await call(t.to, "/api/transfer/collect", { id: t.id, set, eph: String(v.payload.eph ?? ""), parts: Number(v.payload.parts ?? 0), fromLabel: label(t.from), check: t.check, ...(t.by === "kept in step" ? { from: t.from } : {}) }).catch((e: Error) => ({ status: 502, json: { error: e.message } }))
     save({ ...t, state: r.status === 200 ? (set === "s" ? "secrets delivered" : "delivered") : `waiting for ${label(t.to)} to collect`, ...(r.status === 200 ? {} : { error: String(r.json.error ?? r.status) }) })
     d.record(label(t.from), "transfer_ready", `${set === "s" ? "secrets" : t.kinds.join(", ")} for ${label(t.to)} ready (sealed; this server cannot read them)`)
     return { ok: true }
   })
 
-  return { start, list: () => store.read().transfers }
+  return { start, list: () => store.read().transfers, pairs: () => pairStore.read().pairs, setPair }
 }

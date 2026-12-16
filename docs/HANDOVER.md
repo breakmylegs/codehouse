@@ -57,13 +57,14 @@ The steps below are for what the move does not cover, or a laptop without the mo
 
 ## 3. Open items, in order
 
-0. **Ongoing sync between your computers (ADR 0089, second part), next.** The move (2.0.830) is a one-off. Build the
-   ongoing part on ADR 0040's sync box by adding kinds (CNW's `SYNC_KINDS` too). Generalise `SyncService` from rules to
-   kinds that each say how they are read, applied, and whether a change applies by itself or waits as a proposal. Your
-   prompt library (`prompts.json`) applies by itself. Anything that adds what Claude can do on the other computer (MCP
-   servers, built servers, skills, the settings that loosen safety) is always a proposal you accept there. Secrets never
-   sync, they only move. Note: `skills.json` is a log of skill use, not the skills; find where skill definitions and the
-   configured MCP servers are kept first. Test it against both real laptops.
+0. **Bring in and keep in step: built (ADR 0090), check it on both real laptops.** Released after 2.0.830 (see
+   `docs/BUILD_REPORT.md`). Settings, System, Bring in from another computer asks a paired computer for what is ticked;
+   secrets need one Allow on the source; MCP servers, skills and loosening settings or rules wait as proposals. "Keep in
+   step with" (or CNW's Transfer page) sends only the changed files every five minutes. Code: `apps/host/src/move/`
+   (`transfer-*.ts`, `instep-service.ts`) and `apps/cnw/src/transfer.ts`. Skills are `~/.claude/skills/<name>/`;
+   `skills.json` is only a log of skill use. What to watch: the first real round on both laptops (Settings, System shows
+   "Last sent" per computer), and a file changed on both within five minutes (the later wins, the other kept as
+   `.before-move`).
 1. **The Mac:** gate the one-line change in `packaging/mac/AppDelegate.swift` (exit code 3 is "already running"). A
    platform hook, merged after the Windows gate; it needs the Mac's gate (CLAUDE.md, "Two machines").
 2. **The second Host's cause:** each Host start now logs `starting (process N, started by ...)` in host.log. When a

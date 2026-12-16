@@ -54,6 +54,20 @@ kinds and files that changed. The same rules apply as above: proposals for what 
 keeping in step (only by a transfer, each time allowed on the source). A session is never run on both: each computer
 shows the other's sessions with their briefs, and Continue here brings a session's conversation over to resume it.
 
+As built (second step, 15 Dec):
+
+- Switched on with "Keep in step with this computer" under Bring in from another computer on either desktop (with
+  the kinds ticked there), or "Keep these two in step" on CNW's Transfer page (an owner, signed in within five
+  minutes). CNW keeps the pairs (`in-step.json`) and shows them with Stop; each computer sees the pair in its peers.
+- Every five minutes each computer gathers the kinds, compares each file's fingerprint with what it last sent or took
+  in (`data/in-step.json`), and sends only the changed files: CNW gives it a transfer to the other (`/agent/transfer-push`,
+  refused unless the two are a pair, never with secrets) and the other collects it with a transfer's rules.
+- What a computer takes in is remembered as it is there (a staged copy counts), so it is not sent straight back. The
+  settings file is compared without this computer's own folders. Never sent: the open-session list, the Host's own
+  state, and the copies a move keeps of what it replaced.
+- If both change the same file within one five-minute round, the later one wins on both; the replaced copy stays beside
+  it as `.before-move`.
+
 ### Unchanged
 
 ADR 0089's one-time code move stays, end to end even against CNW, for a computer that is not paired or for those who

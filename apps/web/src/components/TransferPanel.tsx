@@ -6,11 +6,12 @@ import { api } from "../lib/api"
  * Neighbourhood Watch and what to bring; it serves by itself, secrets after one Allow there. What could add what Claude
  * can do here (MCP servers, skills, settings that loosen, rules that allow more) waits below for you to accept.
  */
-type Peer = { id: string; label: string; online: boolean; hasKey: boolean }
+type Peer = { id: string; label: string; online: boolean; hasKey: boolean; inStep?: string[] }
 type Item = { kind: string; what: string; files: string[] }
 type Proposal = { id: string; from: string; at: string; items: Item[] }
 type Transfer = { id: string; direction: "in" | "out"; other: string; kinds: string[]; secrets: boolean; check: string; state: string; at: string }
-type State = { peers: Peer[]; peersError?: string; transfers: Transfer[]; proposals: Proposal[]; kinds: string[] }
+type InStepPeer = { lastAt?: string; lastError?: string; sent?: number }
+type State = { peers: Peer[]; peersError?: string; transfers: Transfer[]; proposals: Proposal[]; kinds: string[]; inStep?: Record<string, InStepPeer> }
 
 export const KIND_WORDS: Record<string, string> = {
   settings: "Settings, connector settings included",
@@ -45,6 +46,13 @@ export function TransferPanel() {
     return () => clearInterval(t)
   }, [load])
 
+  async function keepInStep(on: boolean) {
+    setError(undefined)
+    const r = await api("PUT", "/api/transfer/in-step", { peer: from, kinds, on })
+    if (!r.ok) return setError(r.error ?? "It could not be changed.")
+    void load()
+  }
+
   async function bringIn() {
     setBusy(true)
     setError(undefined)
@@ -56,6 +64,7 @@ export function TransferPanel() {
   }
 
   const peers = s?.peers ?? []
+  const chosen = peers.find((p) => p.id === from)
   return (
     <div className="grid gap-3">
       <p className="m-0 text-[13px] text-mut">
@@ -71,7 +80,10 @@ export function TransferPanel() {
             <label key={p.id} className="flex items-center gap-2 text-[13px]">
               <input type="radio" name="transfer-from" value={p.id} checked={from === p.id} disabled={!p.online} onChange={() => setFrom(p.id)} />
               {p.label}
-              <span className="text-mut">{p.online ? "" : "(not connected: open Codehouse there)"}</span>
+              <span className="text-mut">
+                {p.online ? "" : "(not connected: open Codehouse there)"}
+                {p.inStep?.length ? " kept in step" : ""}
+              </span>
             </label>
           ))}
         </fieldset>
@@ -94,6 +106,17 @@ export function TransferPanel() {
           <button type="button" className="btn btn-primary justify-self-start" disabled={!from || busy || (!kinds.length && !secrets)} onClick={() => void bringIn()}>
             {busy ? "Asking..." : "Bring in"}
           </button>
+          {chosen ? (
+            <label className="flex items-center gap-2 text-[13px]">
+              <input type="checkbox" checked={Boolean(chosen.inStep?.length)} disabled={!kinds.length} onChange={(e) => void keepInStep(e.target.checked)} />
+              Keep in step with {chosen.label}: every few minutes each sends the other what changed (what is ticked, never secrets)
+            </label>
+          ) : null}
+          {chosen?.inStep?.length && s?.inStep?.[chosen.id] ? (
+            <p className="m-0 text-[12.5px] text-mut" role="status">
+              {s.inStep[chosen.id]!.lastError ? `Last try: ${s.inStep[chosen.id]!.lastError}` : s.inStep[chosen.id]!.lastAt ? `Last sent ${new Date(s.inStep[chosen.id]!.lastAt!).toLocaleTimeString()}, ${s.inStep[chosen.id]!.sent ?? 0} file(s) sent` : "Nothing has changed to send yet."}
+            </p>
+          ) : null}
         </fieldset>
       ) : null}
       {asked ? (
