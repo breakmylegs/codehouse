@@ -844,7 +844,7 @@ export const SessionInfo = z.object({
       /** Absent: no limit. */
       maxUsd: z.number().optional(),
       // D-045: fitness, when a run said it was done but a fitness check fails.
-      ended: z.enum(["done", "goal", "turns", "spend", "stopped", "error", "stalled", "fitness"]).optional(),
+      ended: z.enum(["done", "goal", "turns", "spend", "stopped", "error", "stalled", "fitness", "repeating"]).optional(),
     })
     .optional(),
 })

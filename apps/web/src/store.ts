@@ -1030,6 +1030,7 @@ export function describeEvent(event: string, data: Record<string, unknown>): str
         stopped: "you stopped it",
         error: "a turn ended with an error",
         stalled: "its last two turns did no work, so nothing seems left to do",
+        repeating: "its last three replies said much the same, so it is probably waiting for something only you can do",
       }
       const limit = data.why === "turns" || data.why === "spend"
       return `Stopped carrying on: ${why[String(data.why)] ?? "it was told to"}.${limit ? " Send a message to carry on, or raise the limit in Settings, Max approval." : ""}`

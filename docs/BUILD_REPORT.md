@@ -2652,6 +2652,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
+### Max approval stops a run that keeps saying the same thing (feat/carry-on-repeating, 16 Dec)
+
+- Owner, 16 Dec: "codehouse needs a way to identify if the session just keeps repeating the same message and stop the session". This build session, blocked on files only the owner could supply, answered dozens of automatic turns with the same report. The existing stop ("stalled": two turns in a row with no tool call) never fired, because each turn ran one check.
+- `CarryOn.next` now also keeps the words of the last replies (lower case, without numbers, punctuation or words of two letters or fewer) and ends the run as `repeating` when three light turns in a row (one or two tool calls each, `LIGHT_TURN_STEPS`) share at least 75% of their words (`SAME_REPLY`, `SAME_REPLIES_TO_STOP`). A turn that did real work starts the count again, so a run working through like items and reporting each the same way is not stopped (the gate showed `extreme-carry.test.ts`'s stand-in did exactly that; its replies now differ, as a real run's do). A reply of fewer than five words is not compared. Your next message starts the count again. The notice says it is probably waiting for something only you can do.
+- `repeating` added to the session's `carryOn.ended` (ws-protocol) and to the window's two descriptions of why a run stopped.
+- Tests: `apps/host/test/carry-on.test.ts` (3 new: the blocked report repeated, different work carrying on, how alike two replies are). Break check: without the stop, the first is caught. Gated on Windows.
+
 ### Local models: updating the runtime when a newer Ollama is pinned (feat/local-runtime-update, 16 Dec, ADR 0091)
 
 - Before this, a Codehouse that pinned a newer Ollama would have shown the runtime as not installed, left it stopped until you installed it again, and kept the old 1.8 GB folder for ever.

@@ -74,6 +74,11 @@ export function noteFor(
         title: "Stopped: no work done",
         body: `Two turns in a row did no work, so Max approval stopped ${done}.`,
       }
+    case "repeating":
+      return {
+        title: "Stopped: saying the same thing",
+        body: `Three replies in a row said much the same, so Max approval stopped ${done}. It is probably waiting for something only you can do; your next message carries on.`,
+      }
     case "fitness":
       return {
         title: "Not done: a fitness check fails",
@@ -109,7 +114,38 @@ export const saysQueueEmpty = (text: string): boolean => QUEUE_EMPTY.test(text)
 /** Why carrying on stopped. Stalled: two turns in a row did no work, so nothing seems left to do. */
 /** Goal: the goal's check passed (B25). */
 /** Fitness (D-045): Claude said it was done, but one of the project's fitness checks fails, so it is not. */
-export type CarryOnEnd = "done" | "goal" | "turns" | "spend" | "stopped" | "error" | "stalled" | "fitness"
+/**
+ * Repeating (owner, 16 Dec: "codehouse needs a way to identify if the session just keeps repeating the same message and
+ * stop the session"): three replies in a row said much the same. A turn that runs one check and reports the same
+ * blocker counts as work, so "stalled" never caught it.
+ */
+export type CarryOnEnd = "done" | "goal" | "turns" | "spend" | "stopped" | "error" | "stalled" | "fitness" | "repeating"
+
+/** The words of a reply, as a set: lower case, numbers and punctuation left out, so "round 12" and "round 13" match. */
+export function wordsOf(text: string): Set<string> {
+  return new Set(
+    text
+      .toLowerCase()
+      .replace(/[^a-z\s]/g, " ")
+      .split(/\s+/)
+      .filter((w) => w.length > 2),
+  )
+}
+
+/** How alike two replies are, 0 to 1: the words they share over the words either has. */
+export function likeness(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 && b.size === 0) return 1
+  let shared = 0
+  for (const w of a) if (b.has(w)) shared++
+  return shared / (a.size + b.size - shared)
+}
+
+/** Replies at least this alike count as saying the same thing. */
+export const SAME_REPLY = 0.75
+/** A run stops after this many replies in a row that say the same thing. */
+export const SAME_REPLIES_TO_STOP = 3
+/** A light turn: Claude called at most this many times (one or two tool calls). Only light turns count as repeating. */
+export const LIGHT_TURN_STEPS = 3
 
 export interface CarryOnLimits {
   /** Automatic turns after one message of yours. None: no limit. */
@@ -154,6 +190,8 @@ export class CarryOn {
   #spent = 0
   /** Turns in a row that did no work: no tool call, only words. */
   #idle = 0
+  /** The words of the last few replies, to see when they keep saying the same thing. */
+  #recent: Set<string>[] = []
   #ended: CarryOnEnd | undefined
 
   constructor(limits: () => CarryOnLimits) {
@@ -166,6 +204,7 @@ export class CarryOn {
     this.#costAtStart = costSoFar
     this.#spent = 0
     this.#idle = 0
+    this.#recent = []
     this.#ended = undefined
   }
 
@@ -197,6 +236,17 @@ export class CarryOn {
     if (QUEUE_EMPTY.test(r.text)) return end("done")
     this.#idle = r.steps !== undefined && r.steps <= 1 ? this.#idle + 1 : 0
     if (this.#idle >= 2) return end("stalled")
+    // Three light turns in a row (a check or two each) whose replies say much the same: going round in circles. A turn
+    // that did real work (more tool calls than that) starts the count again, so a run working through a list of
+    // like items, reporting each the same way, is not stopped.
+    if (r.steps !== undefined && r.steps > LIGHT_TURN_STEPS) this.#recent = []
+    else {
+      const words = wordsOf(r.text)
+      const earlier = this.#recent.slice(-(SAME_REPLIES_TO_STOP - 1))
+      this.#recent = [...earlier, words]
+      if (words.size >= 5 && earlier.length === SAME_REPLIES_TO_STOP - 1 && earlier.every((w) => likeness(w, words) >= SAME_REPLY))
+        return end("repeating")
+    }
     if (limits.turns !== undefined && this.#turns >= limits.turns) return end("turns")
     if (limits.usd !== undefined && this.#spent >= limits.usd) return end("spend")
     this.#turns++

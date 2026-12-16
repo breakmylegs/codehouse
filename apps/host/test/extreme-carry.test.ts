@@ -140,9 +140,12 @@ describe("Extreme approval", () => {
   })
 
   it("stops at the most automatic turns", async () => {
+    // Each turn reports different work, as a real run does (the same reply each turn is stopped as repeating).
+    const said = ["Built the login page; there are more.", "Wrote the cart tests next.", "Fixed checkout rounding, then the receipts.", "Added payment retries and their logs.", "Tidied invoices and exports."]
+    let n = 0
     s.sdk.turn = async (api) => {
       await api.callTool("Glob", { pattern: "*.md" })
-      api.say("Built another item; there are more.")
+      api.say(said[n++ % said.length]!)
     }
     const session = await s.manager.start({ cwd: s.repo, extreme: true })
     session.prompt("go")

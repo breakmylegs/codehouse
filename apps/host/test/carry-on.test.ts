@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest"
 import {
   CarryOn,
   carryOnLimits,
+  likeness,
   noteFor,
   recommendedAnswers,
   saysQueueEmpty,
+  wordsOf,
 } from "../src/carry-on.js"
 
 const run = (turns = 3, usd = 5) => new CarryOn(() => ({ turns, usd }))
@@ -106,6 +108,50 @@ describe("Extreme approval carrying on by itself", () => {
       go: false,
       why: "stalled",
     })
+  })
+
+  // Owner, 16 Dec: a session ran one check each turn and reported the same blocker dozens of times; each turn made a
+  // tool call, so "stalled" never caught it.
+  it("stops when three replies in a row say much the same, even though each turn ran a tool", () => {
+    const blocked = (n: number) =>
+      `Still blocked, so nothing was done this round (check ${n}). PowerShell 7 isn't installed and the release key and update routes aren't on this laptop. Copy the release files from the old laptop, install PowerShell 7, or check the Local models card on the Mac. Every automatic round will stop here until one is done.`
+    const c = new CarryOn(() => ({}))
+    c.started()
+    expect(c.next({ ...ok(blocked(1)), steps: 2 })).toMatchObject({ go: true })
+    expect(c.next({ ...ok(blocked(2)), steps: 2 })).toMatchObject({ go: true })
+    expect(c.next({ ...ok(blocked(3).replace("Still blocked", "Nothing has changed")), steps: 2 })).toMatchObject({ go: false, why: "repeating" })
+    expect(noteFor("carry_on_end", { why: "repeating", turns: 3 })?.title).toBe("Stopped: saying the same thing")
+  })
+
+  it("does not stop turns that each do real work, however alike their reports", () => {
+    const c = new CarryOn(() => ({}))
+    c.started()
+    for (let i = 0; i < 6; i++)
+      expect(c.next({ ...ok(`Fixed the next failing test and ran the suite again (${i}); more remain to fix.`), steps: 8 })).toMatchObject({ go: true })
+  })
+
+  it("carries on through turns that do different work, and a new message starts the count again", () => {
+    const c = new CarryOn(() => ({}))
+    c.started()
+    for (const text of [
+      "Fixed the code-intel path comparison and gated it; pushed.",
+      "Tidied the sidebar's old Ask branches; the gate passed and it is pushed.",
+      "Ran npm audit fix: two patch updates, lockfile only, waiting on the full gate.",
+      "Wrote ADR 0091 and the pinned Ollama download with its tests.",
+    ])
+      expect(c.next({ ...ok(text), steps: 5 })).toMatchObject({ go: true })
+    const same = "Waiting for the full gate on the lockfile change; nothing else to do until it finishes, then I will push it."
+    c.next({ ...ok(same), steps: 2 })
+    c.next({ ...ok(same), steps: 2 })
+    c.started()
+    expect(c.next({ ...ok(same), steps: 2 })).toMatchObject({ go: true })
+  })
+})
+
+describe("how alike two replies are", () => {
+  it("ignores numbers, punctuation and short words, and counts the words shared", () => {
+    expect(likeness(wordsOf("Round 12: still blocked."), wordsOf("round 13 - still blocked"))).toBe(1)
+    expect(likeness(wordsOf("pushed my fix"), wordsOf("waiting on its gate"))).toBe(0)
   })
 })
 

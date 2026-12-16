@@ -17,6 +17,7 @@ const STOPPED: Record<string, string> = {
   spend: "Max approval stopped at its spending limit. Send a message to carry on.",
   error: "Max approval stopped because a turn failed.",
   stalled: "Max approval stopped because two turns in a row did no work.",
+  repeating: "Max approval stopped because three replies in a row said much the same. It is probably waiting on you.",
 }
 
 export function needsYou(
