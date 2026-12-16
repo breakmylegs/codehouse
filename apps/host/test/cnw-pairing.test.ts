@@ -3,7 +3,7 @@
 import crypto from "node:crypto"
 import { EventEmitter } from "node:events"
 import { describe, expect, it } from "vitest"
-import { certFingerprint, checkUrl, pair, tlsTarget } from "../src/cnw/pairing.js"
+import { certFingerprint, checkUrl, pair, postFailure, tlsTarget } from "../src/cnw/pairing.js"
 
 describe("pairing with Neighbourhood Watch (O41)", () => {
   it("takes only an https address without a name or password in it", () => {
@@ -59,5 +59,18 @@ describe("pairing with Neighbourhood Watch (O41)", () => {
       }),
     ).rejects.toThrow(/not right/)
     expect(sealed).toHaveLength(1)
+  })
+})
+
+describe("why a post to Neighbourhood Watch failed (owner, 16 Dec)", () => {
+  const err = (code: string | undefined, message: string) => Object.assign(new Error(message), code ? { code } : {}) as NodeJS.ErrnoException
+  it("names the certificate only when it was the certificate", () => {
+    expect(postFailure(err("UNABLE_TO_VERIFY_LEAF_SIGNATURE", "unable to verify"))).toMatch(/certificate was not trusted/)
+    expect(postFailure(err("ERR_TLS_CERT_ALTNAME_INVALID", "altname"))).toMatch(/certificate was not trusted/)
+    // A timeout (the request destroyed with "did not answer"), a reset or a refusal is not a certificate.
+    expect(postFailure(err(undefined, "Neighbourhood Watch did not answer."))).toMatch(/did not answer in time/)
+    expect(postFailure(err(undefined, "Neighbourhood Watch did not answer."))).not.toMatch(/certificate/)
+    expect(postFailure(err("ECONNRESET", "socket hang up"))).toMatch(/could not be reached/)
+    expect(postFailure(err("ECONNREFUSED", "connect ECONNREFUSED"))).not.toMatch(/certificate/)
   })
 })

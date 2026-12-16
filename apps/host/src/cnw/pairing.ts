@@ -3,7 +3,7 @@ import https from "node:https"
 import net from "node:net"
 import os from "node:os"
 import tls from "node:tls"
-import { newComputerKey } from "./connector.js"
+import { isCertificateError, newComputerKey } from "./connector.js"
 import { trustFor, verifyOptions, type Trust } from "./trust.js"
 
 /**
@@ -135,7 +135,7 @@ export function verifiedPost(url: URL, body: unknown, trust: Trust): Promise<{ s
       },
     )
     req.on("timeout", () => req.destroy(new Error("Neighbourhood Watch did not answer.")))
-    req.on("error", (e: NodeJS.ErrnoException) => reject(new Error(`Neighbourhood Watch's certificate was not trusted, so nothing was sent (${e.code ?? e.message}).`)))
+    req.on("error", (e: NodeJS.ErrnoException) => reject(new Error(postFailure(e))))
     req.end(data)
   })
 }
@@ -168,4 +168,15 @@ export async function pair(
     throw new Error(typeof r.json.error === "string" ? r.json.error : "Neighbourhood Watch did not accept the code.")
   await d.seal(key.privateKey)
   return { url: url.origin, computerId: r.json.computer, certSha256, ...(trust ? { trust } : {}) }
+}
+
+/**
+ * Why a verified POST to CNW failed, in words: the certificate only when it was the certificate. A timeout or a dropped
+ * or refused connection says so, and nothing was sent either way.
+ */
+export function postFailure(e: NodeJS.ErrnoException): string {
+  const why = e.code ?? e.message
+  if (isCertificateError(e)) return `Neighbourhood Watch's certificate was not trusted, so nothing was sent (${why}). Pair this computer with it again if its certificate changed.`
+  if (/did not answer|ETIMEDOUT/i.test(`${e.code ?? ""} ${e.message}`)) return `Neighbourhood Watch did not answer in time, so it may not have been sent (${why}). Try again.`
+  return `Neighbourhood Watch could not be reached, so nothing was sent (${why}). Check this computer is connected to it, then try again.`
 }

@@ -74,6 +74,37 @@ describe("CNW's transfers (ADR 0090)", () => {
     await app.close()
   })
 
+  it("answers the source's ready at once, even while the receiving computer is slow to answer", async () => {
+    const now = Date.parse("2026-12-15T10:00:00Z")
+    const old = newComputer("old-id", "Old laptop")
+    const fresh = newComputer("new-id", "New laptop")
+    fresh.c.encKey = encKey()
+    let answer: (v: { status: number; body: Buffer }) => void = () => undefined
+    const app = Fastify()
+    const t = registerTransferRoutes(app, {
+      dataDir: dir,
+      computers: () => [old.c, fresh.c],
+      setEncKey: () => undefined,
+      online: () => true,
+      http: async (_to, r) => (r.path === "/api/transfer/collect" ? new Promise((res) => (answer = res)) : { status: 200, body: Buffer.from("{}") }),
+      record: () => undefined,
+      now: () => now,
+    })
+    const signed = (who: ReturnType<typeof newComputer>, route: string, payload: unknown) => {
+      const r = { computer: who.c.id, at: now, nonce: crypto.randomBytes(18).toString("base64url"), payload: JSON.stringify(payload) }
+      const sig = crypto.sign(null, Buffer.from(agentSignText(route, r as never)), who.keys.privateKey).toString("base64url")
+      return { method: "POST" as const, url: route, payload: { ...r, sig } }
+    }
+    const asked = (await app.inject(signed(fresh, "/agent/transfer", { from: "old-id", kinds: ["prompts"], secrets: true }))).json()
+    const ready = await Promise.race([app.inject(signed(old, "/agent/transfer-ready", { id: asked.id, set: "s", eph: "e", parts: 1 })), new Promise<"waited">((r) => setTimeout(() => r("waited"), 2000))])
+    expect(ready).not.toBe("waited")
+    expect((ready as { statusCode: number }).statusCode).toBe(200)
+    answer({ status: 200, body: Buffer.from("{}") })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(t.list().find((x) => x.id === asked.id)?.state).toBe("secrets delivered")
+    await app.close()
+  })
+
   it("keeps two in step: a push only between a pair, with the receiving key, never secrets, collected with who sent it", async () => {
     const now = Date.parse("2026-12-15T10:00:00Z")
     const old = newComputer("old-id", "Old laptop")

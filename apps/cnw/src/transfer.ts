@@ -216,9 +216,15 @@ export function registerTransferRoutes(
       d.record(label(t.from), "transfer_secrets_refused", `secrets for ${label(t.to)} were not allowed`)
       return { ok: true }
     }
-    const r = await call(t.to, "/api/transfer/collect", { id: t.id, set, eph: String(v.payload.eph ?? ""), parts: Number(v.payload.parts ?? 0), fromLabel: label(t.from), check: t.check, ...(t.by === "kept in step" ? { from: t.from } : {}) }).catch((e: Error) => ({ status: 502, json: { error: e.message } }))
-    save({ ...t, state: r.status === 200 ? (set === "s" ? "secrets delivered" : "delivered") : `waiting for ${label(t.to)} to collect`, ...(r.status === 200 ? {} : { error: String(r.json.error ?? r.status) }) })
     d.record(label(t.from), "transfer_ready", `${set === "s" ? "secrets" : t.kinds.join(", ")} for ${label(t.to)} ready (sealed; this server cannot read them)`)
+    // Answered at once; the receiving computer is told in the background. It may be busy taking in a large first set,
+    // and the source must not wait on it (owner, 16 Dec: the secrets' ready timed out on the source after an Allow).
+    void call(t.to, "/api/transfer/collect", { id: t.id, set, eph: String(v.payload.eph ?? ""), parts: Number(v.payload.parts ?? 0), fromLabel: label(t.from), check: t.check, ...(t.by === "kept in step" ? { from: t.from } : {}) })
+      .catch((e: Error) => ({ status: 502, json: { error: e.message } as Record<string, unknown> }))
+      .then((r) => {
+        const now = get(t.id) ?? t
+        save({ ...now, state: r.status === 200 ? (set === "s" ? "secrets delivered" : "delivered") : `waiting for ${label(t.to)} to collect`, ...(r.status === 200 ? {} : { error: String(r.json.error ?? r.status) }) })
+      })
     return { ok: true }
   })
 

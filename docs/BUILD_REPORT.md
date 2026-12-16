@@ -2650,6 +2650,15 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - `apps/cnw/test/page.test.ts` updated for the Transfer page.
 - **Keeping two in step** (ADR 0090's second step): see the next entry.
 
+### A transfer's secrets timed out after the Allow (fix/cnw-post-error, 16 Dec)
+
+- Owner, 16 Dec: after Bring in and an Allow on the source, the source said "Neighbourhood Watch's certificate was not trusted, so nothing was sent (Neighbourhood Watch did not answer)".
+- Cause: CNW's `/agent/transfer-ready` waited for the receiving computer to answer `collect` before it answered the source. The receiving computer was still taking in the first, large set, so the source's 20-second limit ran out. The wording was wrong as well: `verifiedPost` called every failure a certificate failure.
+- Fixed:
+  - CNW answers ready at once and tells the receiving computer in the background; the transfer's state still records the outcome.
+  - `postFailure` (`apps/host/src/cnw/pairing.ts`) names the certificate only for a certificate error. A timeout says it did not answer in time; a reset or refusal says it could not be reached.
+- Tests: `apps/cnw/test/transfer.test.ts` (ready answers while the receiver hangs) and `apps/host/test/cnw-pairing.test.ts` (the wording). Break checks 3 of 3.
+
 ### Keep two computers in step (feat/in-step, 15 Dec, ADR 0090 second step)
 
 - Owner, 15 Dec: "Don't defer ongoing sync. Build it now... I want to use both laptops side by side for a while and keep them in step".
