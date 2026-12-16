@@ -96,6 +96,52 @@ describe("Ask on a code session (owner, 11 Dec)", () => {
     await vi.waitFor(() => expect(send).toHaveBeenCalledWith({ type: "prompt", sessionId: "q-new", text: "What is left to do?" }))
   })
 
+  it("keeps working when the new question's session arrives from the Host, starting and then answering", async () => {
+    render(<Workspace />)
+    fireEvent.click(bar().getByRole("button", { name: "Ask" }))
+    const panel = within(screen.getByRole("complementary", { name: "Ask" }))
+    fireEvent.change(panel.getByRole("textbox", { name: "New question" }), { target: { value: "What is left to do?" } })
+    fireEvent.click(panel.getByRole("button", { name: "Ask" }))
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith({ type: "prompt", sessionId: "q-new", text: "What is left to do?" }))
+    // As the Host does: the question's session appears, starts, then runs.
+    for (const state of ["starting", "running", "idle"] as const)
+      act(() =>
+        useStore.setState((s) => ({
+          sessions: { ...s.sessions, "q-new": question("q-new", "Shop: what is left to do", "2026-12-16T16:00:00Z", { state }) },
+        })),
+      )
+    // Claude's answer arrives, with the Markdown a real answer has.
+    const answer = [
+      "Here's roughly the order:",
+      "",
+      "1. **Login** is done ([see the PR](https://github.com/x/y/pull/1)).",
+      "2. Tests: `npm test`",
+      "",
+      "| Step | State |",
+      "| --- | --- |",
+      "| Build | ~~open~~ done |",
+      "",
+      "```ts",
+      "const x = 1",
+      "```",
+      "",
+      "- [x] checkout",
+      "- [ ] payments[^1]",
+      "",
+      "[^1]: Stripe.",
+    ].join("\n")
+    act(() =>
+      useStore.setState((s) => ({
+        transcripts: {
+          ...s.transcripts,
+          "q-new": { items: [{ id: "u", kind: "user", text: "What is left to do?" }, { id: "a", kind: "text", text: answer }], todos: [], seq: 2 },
+        },
+      })),
+    )
+    const now = within(screen.getByRole("complementary", { name: "Ask" }))
+    expect(now.getByRole("list", { name: "The conversation" }).textContent).toMatch(/roughly the order/)
+  })
+
   it("shows a question's conversation, and carries it on from the panel", async () => {
     render(<Workspace />)
     fireEvent.click(bar().getByRole("button", { name: "Ask" }))

@@ -2652,6 +2652,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
+### Ask crashes the screen with "l is not a function" (fix/ask-crash-details, 16 Dec, open)
+
+- Owner, 16 Dec, on 2.0.835 (dc9bc1a6): Ask on a session starts the question's chat, then the window shows "This screen stopped working: l is not a function". host.log shows the chat started (22 s), so the Host side worked and the crash is in rendering.
+- Not reproduced yet: `apps/web/test/ask-pane.test.tsx` now has the question's session arriving from the Host and a full Markdown answer, and a scratch test drove the whole App through a question's life (session states, init, thinking, a tool call and its result, the answer, the result) at both dc9bc1a6 and main. All passed in jsdom. 211 bare `l(` calls in the built bundle, and the window has no developer tools (AreDevToolsEnabled is false), so the stack could not be seen.
+- So the crash screen now keeps the details: the component trail and the stack, shown under "Details for a bug report" with **Copy details**, addresses' queries stripped first (a launch token could be there). With those from the next release the cause can be found. Tests: `apps/web/test/error-boundary.test.tsx` (2).
+
 ### Local models on request, step 3: the Local models card and model downloads (feat/local-models-pull, 16 Dec, ADR 0091)
 
 - Settings, Sessions, Other AI providers now opens with a **Local models** card (`apps/web/src/components/LocalModelsCard.tsx`): Install Ollama with its size said on the button (1.8 GB on Windows), a progress bar, Start and Stop, an inline question before a runtime you set up yourself is replaced (Replace or Keep mine), the downloaded models with Remove, suggested models with their size and whether they fit the graphics card (the machine profile's GPU memory, model size plus a fifth), and any model in Ollama's library by name. The panel's copy no longer says Codehouse never downloads a runtime.
