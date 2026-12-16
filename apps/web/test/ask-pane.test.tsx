@@ -142,6 +142,33 @@ describe("Ask on a code session (owner, 11 Dec)", () => {
     expect(now.getByRole("list", { name: "The conversation" }).textContent).toMatch(/roughly the order/)
   })
 
+  it("keeps working where the browser's scrollIntoView returns a Promise, as the window's does (2.0.835, owner 16 Dec)", () => {
+    // Edge returns a Promise from scrollIntoView. An effect that returned it had React call it as its clean-up when the
+    // next message arrived: "l is not a function", and the whole screen stopped.
+    const before = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function () {
+      return Promise.resolve() as never
+    }
+    const crashes: unknown[] = []
+    const spy = vi.spyOn(console, "error").mockImplementation((...a) => void crashes.push(a))
+    try {
+      render(<Workspace />)
+      fireEvent.click(bar().getByRole("button", { name: "Ask" }))
+      fireEvent.click(within(screen.getByRole("complementary", { name: "Ask" })).getByRole("button", { name: /how far has it got/ }))
+      // Claude answers again: the conversation grows and the scroll effect runs again.
+      act(() =>
+        useStore.setState((s) => ({
+          transcripts: { ...s.transcripts, q1: { ...s.transcripts.q1!, items: [...s.transcripts.q1!.items, { id: "t2", kind: "text", text: "And the tests pass." }], seq: 3 } },
+        })),
+      )
+      expect(within(screen.getByRole("complementary", { name: "Ask" })).getByText("And the tests pass.")).toBeTruthy()
+      expect(crashes.filter((c) => /not a function|must not return/.test(String((c as unknown[]).join(" "))))).toEqual([])
+    } finally {
+      spy.mockRestore()
+      Element.prototype.scrollIntoView = before
+    }
+  })
+
   it("shows a question's conversation, and carries it on from the panel", async () => {
     render(<Workspace />)
     fireEvent.click(bar().getByRole("button", { name: "Ask" }))

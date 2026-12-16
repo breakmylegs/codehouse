@@ -31,7 +31,9 @@ export function LeaseDialog({
   const [commands, setCommands] = useState((current?.commands ?? []).join(", "))
   const id = useId()
   const box = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => box.current?.focus(), [])
+  useEffect(() => {
+    box.current?.focus()
+  }, [])
   const save = () => {
     const ps = lines(paths)
     onSave(ps.length ? { paths: ps, commands: lines(commands) } : null)

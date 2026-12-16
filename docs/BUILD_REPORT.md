@@ -2652,7 +2652,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
-### Ask crashes the screen with "l is not a function" (fix/ask-crash-details, 16 Dec, open)
+### Ask crashed the screen with "l is not a function": fixed (fix/ask-effect-returns-promise, 16 Dec)
+
+- Found in a real browser: the demo screens in headless Edge, with the question's session fed into the page's store through the dev server. The page threw "TypeError: destroy is not a function" after React's warning that an effect returned a Promise. `AskThread` had `useEffect(() => end.current?.scrollIntoView?.(...), [said.length])`: the window's browser returns a Promise from `scrollIntoView`, React kept it as the effect's clean-up and called it when the next message arrived (`destroy`, minified to `l`). jsdom returns undefined, which is why no jsdom test saw it.
+- Fixed with a body in braces. GoalDialog and LeaseDialog's `focus()` effects likewise, so no DOM call's result is ever returned from an effect; every other expression-bodied effect returns nothing or its intended clean-up (checked).
+- Test: `apps/web/test/ask-pane.test.tsx` makes `scrollIntoView` return a Promise, as Edge does, and lets the answer grow. Break check: with the old effect it fails.
+
+### The crash screen keeps the details a bug report needs (fix/ask-crash-details, 16 Dec)
 
 - Owner, 16 Dec, on 2.0.835 (dc9bc1a6): Ask on a session starts the question's chat, then the window shows "This screen stopped working: l is not a function". host.log shows the chat started (22 s), so the Host side worked and the crash is in rendering.
 - Not reproduced yet: `apps/web/test/ask-pane.test.tsx` now has the question's session arriving from the Host and a full Markdown answer, and a scratch test drove the whole App through a question's life (session states, init, thinking, a tool call and its result, the answer, the result) at both dc9bc1a6 and main. All passed in jsdom. 211 bare `l(` calls in the built bundle, and the window has no developer tools (AreDevToolsEnabled is false), so the stack could not be seen.

@@ -135,7 +135,11 @@ function AskThread({ chat, onBack }: { chat: SessionInfo; onBack: () => void }) 
   const said = transcript.items.filter((i) => i.kind === "user" || i.kind === "text")
   const [text, setText] = useState("")
   const end = useRef<HTMLDivElement>(null)
-  useEffect(() => end.current?.scrollIntoView?.({ block: "end" }), [said.length])
+  // A body in braces, so nothing is returned: the window's browser returns a Promise from scrollIntoView, and React
+  // took that for the effect's clean-up and called it ("l is not a function" on 2.0.835, owner 16 Dec).
+  useEffect(() => {
+    end.current?.scrollIntoView?.({ block: "end" })
+  }, [said.length])
   const open = chat.state !== "ended" && chat.state !== "error"
   function reply(e: React.FormEvent) {
     e.preventDefault()

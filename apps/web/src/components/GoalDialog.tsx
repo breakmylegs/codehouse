@@ -19,7 +19,9 @@ export function GoalDialog({
   const [value, setValue] = useState(current ?? "")
   const id = useId()
   const box = useRef<HTMLInputElement>(null)
-  useEffect(() => box.current?.focus(), [])
+  useEffect(() => {
+    box.current?.focus()
+  }, [])
   const save = () => {
     onSave(value.trim() ? value.trim() : null)
     onClose()
