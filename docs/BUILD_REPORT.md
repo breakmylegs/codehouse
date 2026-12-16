@@ -2367,6 +2367,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### S15 The sidebar's button stays put as the sidebar opens and folds (fix/sidebar-button-place)
+
+- Owner, 16 Dec: "can the icon not change position between opening and closing, keep it where it is when sidebar is open." Across it was already the same (after the window's buttons); down it moved: open, the button was centred on the title bar, folded, in the taller top bar (at least 46 px), so it dropped about 6 px at a 38 to 40 px title bar and 10 at 28.
+- Now one rule places both buttons from the top at the open position: in Codehouse.app (title bar − 30 px) ÷ 2, and 5 px under the bar's padding in a browser and on Windows, whose folded bar now starts as the sidebar's top row does (14 px in). The folded bar is at least the title bar's height, so it covers the whole band the window drags by.
+- Measured in headless Edge as a Mac with title bars of 28, 38, 40 and 52 px, and without one: the same x and y open and folded, and the open place unchanged.
+- Tests: `apps/web/test/soft-look.test.ts` (one rule for both buttons, in both settings, and the folded bar's start). Proved: with the open button left out of the title-bar rule, it fails.
+
 ### S14 A full-width top bar with the sidebar folded, Notes' sidebar button, no session tabs on the Mac (feat/mac-top-bar)
 
 - Owner, 16 Dec, with screenshots of Claude's and Notes' windows: "This little overhang annoys, can you clean it up, maybe like claude and make the top bar full when you close the side bar. And can you use the Mac notes app sidebar icon to open and close the side bar. Also I don't need the tabs at the top that also show the active sessions ... do this for Mac only ... Only display 'notifying on the phone, ntfy' message on the top bar when the sidebar is closed, otherwise it's being shown twice. When sidebar is closed, I need another way to get to the settings that end up hidden (e.g. MCP/Marketplace)."

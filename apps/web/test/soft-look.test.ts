@@ -79,3 +79,29 @@ describe("the Soft look", () => {
     expect(apple).toContain(':root[data-platform="mac"][data-mac-vibrancy] .rail.shell {')
   })
 })
+
+// Owner, 16 Dec: "can the icon not change position between opening and closing, keep it where it is when sidebar is
+// open". The sidebar's button is the first in the sidebar's top row when it shows and the first in the full-width top
+// bar when it is folded; one rule places both, in a browser and under Codehouse.app's title bar, measured from the top
+// so a taller bar cannot move it. Measured 16 Dec in headless Edge: the same place open and folded at title bars of
+// 28 to 52 px and without one.
+describe("the sidebar's button stays put as the sidebar opens and folds", () => {
+  const BOTH = ":is(.rail-top > .rail-icon:first-child, .deck-wide > .deck-sidebar)"
+  const rule = (prefix: string) => {
+    const at = soft.indexOf(`${prefix} ${BOTH} {`)
+    expect(at, prefix).toBeGreaterThanOrEqual(0)
+    return soft.slice(at, soft.indexOf("}", at))
+  }
+  it.each([
+    [':root[data-look="soft"]', "margin-top: 5px"],
+    [':root[data-look="soft"][data-platform="mac"][data-mac-titlebar]', "margin-top: max(0px, calc((var(--mac-titlebar, 40px) - 30px) / 2))"],
+  ])("%s", (prefix, top) => {
+    const body = rule(prefix)
+    expect(body).toContain("align-self: flex-start")
+    expect(body).toContain(top)
+  })
+  it("the folded bar starts where the sidebar's top row does", () => {
+    expect(soft).toMatch(/:root\[data-look="soft"\] \.deck\.deck-soft\.deck-wide \{\s*padding: 6px 12px 2px 14px;/)
+    expect(soft).toMatch(/:root\[data-look="soft"\] \.rail-top \{[^}]*padding: 6px 8px 2px 14px;/)
+  })
+})
