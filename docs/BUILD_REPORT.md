@@ -2367,6 +2367,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### S13 The sidebar folds to a strip of icons instead of closing (feat/sidebar-icons)
+
+- Owner, 16 Dec: "Can you make the sidebar, when being closed, leaves the icons of the sessions and the settings that will be able to open, doesn't just fully close it?" Hidden (Ctrl+B, Hide, a layout or Focus on one task), the sidebar now folds to a 56 px strip instead of a floating "Sidebar" button: Show the sidebar, Needs you with its count, New session and Search at the top; every session the sidebar lists, in its order (Working first, your drag order, pinned projects, archived out, snoozed out unless urgent or open), as a tile with its initials, its ribbon colour as a bar and its state as a badge (needs you, working, stopped, paused); Settings at the foot. Each opens what it names, and the strip stays folded. The one on screen is ringed.
+- Each tile and button is named for screen readers and has that name as its tooltip, since it shows no words. The strip takes the sidebar's look in Soft and Apple (glass, light and dark) and the system's colours with borders under Windows high contrast. In Codehouse.app's title bar the strip starts below the window's buttons and the Soft top bar makes room for them; the old floating button sat under them there.
+- Same on Windows (one look, CLAUDE.md "Two machines"): shared code (`apps/web/src/components/RailMini.tsx`, `App.tsx`, the three stylesheets). A phone still has no sidebar.
+- Checked in the demo in headless Edge: Soft and Apple, light and dark, and Soft with the Mac title bar set; the page keeps the window's width.
+- Tests: `apps/web/test/rail.test.tsx` (folds and comes back; the sessions in the sidebar's order with their state, opening a session and Settings from the strip). Proved: with the strip drawn as nothing, both fail.
+
 ### S12 Edit and Retry start one new session, however often pressed (fix/edit-resend-sessions)
 
 - Owner, 14 Dec: "If I stop a response and then edit and resend the message, currently Codehouse creates 3 new sessions from that resend … recent example in Homelab/Personal." The audit shows it: three new Homelab sessions began at 11:38:55.7, 11:38:56.5 and 11:38:58.1 that day. The app's channel to the Host does not retry, so each was a press: Edit's Send (and Retry) start a fork of the conversation, which takes a few seconds, and in that time the edit box still showed Send, unchanged, with nothing to say it had been taken, so Enter or Send again started another fork.

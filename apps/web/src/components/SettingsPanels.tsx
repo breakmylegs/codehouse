@@ -203,7 +203,7 @@ export function AppearancePanel() {
               ["chunked", "Chunked plans", "A plan to approve shows a step at a time."],
               ["calm", "Calm", "No movement or animation, as Reduce motion."],
               ["fewer", "Fewer panels", "A session's side panel stays closed until you open it."],
-              ["focus", "Focus on one task", "The sidebar of chats and sessions stays hidden; Sidebar shows it for a moment."],
+              ["focus", "Focus on one task", "The sidebar of chats and sessions folds to a strip of icons; Show the sidebar opens it for a moment."],
             ] as const
           ).map(([p, name, what]) => (
             <label key={p} className="flex items-start gap-2">

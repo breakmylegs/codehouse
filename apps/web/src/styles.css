@@ -1182,7 +1182,7 @@ mark.hidden-char {
   min-height: 0;
 }
 .app-shell[data-rail="hidden"] {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: var(--rail-mini-w, 56px) minmax(0, 1fr);
 }
 .rail {
   display: flex;
@@ -1498,14 +1498,6 @@ mark.hidden-char {
   .deck-phone {
     display: none;
   }
-}
-
-/* In the shell, not the window, so the update bar above never covers it. */
-.show-rail {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  z-index: 20;
 }
 
 /* Menus float above everything, placed by their button. */
@@ -1948,10 +1940,6 @@ mark.hidden-char {
 .composer-send:not(:disabled) {
   color: var(--c-acc);
 }
-main[data-rail="hidden"] {
-  padding-top: 44px;
-}
-
 /* A newer version is out: one thin bar across the top of the window. */
 .update-bar {
   display: flex;
@@ -3396,4 +3384,131 @@ html.screenshare [data-screen-secret] {
 }
 :root[data-layout="phone"] .folder-list {
   max-height: none;
+}
+
+/* The sidebar folded to a strip of icons (owner, 16 Dec: "when being closed, leaves the icons of the sessions and the
+   settings ... doesn't just fully close it"). Show the sidebar, Needs you, New session and Search; each session as a
+   tile with its initials and its ribbon colour, its state as a badge; Settings at the foot (RailMini.tsx). */
+.rail-mini {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  height: 100%;
+  padding: 8px 0;
+  border-right: 1px solid var(--c-shell-line);
+}
+.rail-mini-top,
+.rail-mini-foot {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 100%;
+}
+.rail-mini-foot {
+  padding-top: 8px;
+  border-top: 1px solid var(--c-shell-line);
+}
+.rail-mini-sessions {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: start;
+  justify-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 0;
+  margin: 8px 0 0;
+  padding: 8px 0;
+  border-top: 1px solid var(--c-shell-line);
+  overflow-x: hidden;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+.rail-mini-btn,
+.rail-mini-session {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.rail-mini-btn {
+  background: transparent;
+  color: var(--c-shell-mut);
+}
+.rail-mini-btn:hover,
+.rail-mini-btn[aria-current="page"] {
+  background: var(--c-shell-2);
+  color: var(--c-shell-tx);
+}
+/* Needs you's count: amber while something waits, the one yellow rule. */
+.rail-mini-count {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--c-sign);
+  color: var(--c-sign-tx);
+  font: 700 10px/16px var(--font-ui);
+  text-align: center;
+}
+/* A session: its initials on the sidebar's raised ground, its ribbon colour as a bar at the left, as in the list. */
+.rail-mini-session {
+  background: var(--c-shell-2);
+  box-shadow: inset 3px 0 0 var(--ribbon, var(--c-shell-mut));
+  color: var(--c-shell-tx);
+  font: 650 11.5px var(--font-ui);
+  letter-spacing: 0.02em;
+}
+.rail-mini-session:hover {
+  background: var(--c-shell-line);
+}
+/* The one on screen: ringed in its ribbon colour. */
+.rail-mini-session[aria-current="page"] {
+  box-shadow:
+    inset 3px 0 0 var(--ribbon, var(--c-shell-mut)),
+    0 0 0 2px var(--c-shell),
+    0 0 0 4px var(--ribbon, var(--c-shell-mut));
+}
+.rail-mini-session[data-state="ended"] {
+  color: var(--c-shell-mut);
+}
+.rail-mini-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--c-shell);
+  box-shadow: 0 0 0 1px var(--c-shell-line);
+  color: var(--c-shell-tx);
+}
+.rail-mini-session:is([data-state="waiting"], [data-state="paused"]) .rail-mini-badge {
+  background: var(--c-sign);
+  color: var(--c-sign-tx);
+}
+.rail-mini-session[data-state="error"] .rail-mini-badge {
+  color: var(--c-sev);
+}
+@media (forced-colors: active) {
+  .rail-mini-session,
+  .rail-mini-badge,
+  .rail-mini-count {
+    border: 1px solid CanvasText;
+  }
+  .rail-mini-btn[aria-current="page"],
+  .rail-mini-session[aria-current="page"] {
+    outline: 2px solid Highlight;
+  }
 }

@@ -69,6 +69,7 @@
 :root[data-look="soft"] .app-shell {
   background: var(--c-bg);
 }
+:root[data-look="soft"] .rail-mini.shell,
 :root[data-look="soft"] .rail.shell {
   height: 100%;
   margin: 0;
@@ -163,6 +164,7 @@
 :root[data-look="soft"][data-platform="mac"][data-mac-vibrancy] .app-shell {
   background: var(--c-bg);
 }
+:root[data-look="soft"][data-platform="mac"][data-mac-vibrancy] .rail-mini.shell,
 :root[data-look="soft"][data-platform="mac"][data-mac-vibrancy] .rail.shell {
   background: var(--c-shell);
 }
@@ -348,6 +350,14 @@
 }
 :root[data-look="soft"][data-platform="mac"][data-mac-titlebar] .deck.deck-soft {
   padding-left: 16px;
+}
+/* The sidebar folded to its strip: the window's buttons sit above the strip and run on over the top bar, so both make
+   room for them (owner, 16 Dec). */
+:root[data-look="soft"][data-platform="mac"][data-mac-titlebar] .rail-mini {
+  padding-top: var(--mac-titlebar, 40px);
+}
+:root[data-look="soft"][data-platform="mac"][data-mac-titlebar] .app-shell[data-rail="hidden"] .deck.deck-soft {
+  padding-left: calc(var(--mac-lights, 84px) - var(--rail-mini-w, 56px) + 8px);
 }
 
 /* The top bar: the section's pages on the left, what is live now in the middle, the controls on the right. */

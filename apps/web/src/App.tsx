@@ -16,6 +16,7 @@ import { Setup } from "./surfaces/Setup"
 import { HelpPane } from "./components/HelpPane"
 import { isMac } from "./lib/platform-mac" // Mac fork
 import { Rail } from "./components/Rail"
+import { RailMini } from "./components/RailMini"
 import { RailResizer, savedRailWidth } from "./components/RailResizer"
 import { ShortcutSheet } from "./components/ShortcutSheet"
 import { SecretRequests } from "./components/SecretRequests"
@@ -30,7 +31,7 @@ import { startShell } from "./lib/quickKey"
 import { UpdateNotice, UpdateResult } from "./components/UpdateNotice"
 import { Guide } from "./surfaces/Guide"
 import { Sessions } from "./surfaces/Sessions"
-import { send, START_ROUTE, usePendingCount, useStore } from "./store"
+import { send, START_ROUTE, useStore } from "./store"
 import { SafeModeBanner } from "./components/SafeModeBanner"
 import { PHONE_PAGES, PhoneElsewhere, PhoneMore, PhoneSessions, PhoneTabs } from "./components/Phone"
 import { usePhone, usePhoneMark } from "./lib/phone"
@@ -67,9 +68,8 @@ export function App() {
   const theme = useStore((s) => s.theme)
   const setupDone = useStore((s) => s.setupDone)
   const setHelpOpen = useStore((s) => s.setHelpOpen)
-  const pendingCount = usePendingCount()
   const [railHiddenSaved, setRailHidden] = useState(() => localStorage.getItem(RAIL_HIDDEN) === "1")
-  // D-093: Focus on one task keeps the sidebar hidden; Sidebar shows it until the preset is turned off and on again.
+  // D-093: Focus on one task keeps the sidebar folded; Show the sidebar opens it until the preset is turned off and on again.
   const focus = useLoadPreset("focus")
   const [focusPeek, setFocusPeek] = useState(false)
   useEffect(() => setFocusPeek(false), [focus])
@@ -216,20 +216,15 @@ export function App() {
           >
             Skip to content
           </a>
+          {/* Owner, 16 Dec: hidden, the sidebar folds to a strip of icons (its sessions, Needs you, Settings), not to
+              nothing. */}
           {phone ? null : railHidden ? (
-            <button
-              type="button"
-              className="btn show-rail"
-              onClick={() => {
+            <RailMini
+              onShow={() => {
                 if (railHiddenSaved) hideRail(false)
                 if (focus) setFocusPeek(true)
               }}
-            >
-              <span aria-hidden="true">&raquo;</span> Sidebar
-              {pendingCount > 0 ? (
-                <span className="font-semibold">, {pendingCount} need you</span>
-              ) : null}
-            </button>
+            />
           ) : (
             <>
               <Rail onHide={() => hideRail(true)} soft={soft} />

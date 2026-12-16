@@ -330,6 +330,7 @@
 :root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .app-shell > div:last-child {
   background: var(--c-bg);
 }
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .rail-mini.shell,
 :root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .rail.shell {
   height: auto;
   margin: 8px 0 8px 8px;
@@ -417,9 +418,6 @@
     0 0.5px 0 rgb(255 255 255 / 0.4) inset,
     0 1px 3px rgb(0 0 0 / 0.14);
   font-weight: 600;
-}
-:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .show-rail {
-  margin: 8px;
 }
 
 /* ------------------------------------------------------- the list of requests */
@@ -601,6 +599,7 @@
 :root[data-platform="mac"][data-mac-vibrancy] .app-shell {
   background: transparent;
 }
+:root[data-platform="mac"][data-mac-vibrancy] .rail-mini.shell,
 :root[data-platform="mac"][data-mac-vibrancy] .rail.shell {
   background: color-mix(in srgb, var(--c-shell) 40%, transparent);
   -webkit-backdrop-filter: none;
@@ -625,7 +624,9 @@
 
 /* ----------------------------------------- the Mac's own accessibility settings */
 @media (prefers-reduced-transparency: reduce) {
+  :root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .rail-mini.shell,
   :root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .rail.shell,
+  :root[data-platform="mac"][data-mac-vibrancy] .rail-mini.shell,
   :root[data-platform="mac"][data-mac-vibrancy] .rail.shell {
     background: var(--c-shell);
     -webkit-backdrop-filter: none;
@@ -651,6 +652,7 @@
     --c-line: #8e8e93;
     --c-mut: #d1d1d6;
   }
+  :root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .rail-mini.shell,
   :root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .rail.shell {
     background: var(--c-shell);
     box-shadow: inset 0 0 0 1px var(--c-line);

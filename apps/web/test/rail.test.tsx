@@ -229,8 +229,33 @@ describe("the sidebar", () => {
     render(<App />)
     fireEvent.keyDown(window, { key: "b", ctrlKey: true })
     expect(screen.queryByRole("navigation", { name: "Sidebar" })).toBeNull()
-    await userEvent.click(screen.getByRole("button", { name: /Sidebar/ }))
+    const strip = screen.getByRole("navigation", { name: "Folded sidebar" })
+    await userEvent.click(within(strip).getByRole("button", { name: /Show the sidebar/ }))
     expect(screen.getByRole("navigation", { name: "Sidebar" })).toBeTruthy()
+    expect(screen.queryByRole("navigation", { name: "Folded sidebar" })).toBeNull()
+  })
+
+  // Owner, 16 Dec: closed, the sidebar leaves the sessions' icons and Settings, each of which opens.
+  it("folds to its sessions and Settings, each opening from the strip", async () => {
+    render(<App />)
+    fireEvent.keyDown(window, { key: "b", ctrlKey: true })
+    const strip = screen.getByRole("navigation", { name: "Folded sidebar" })
+    const list = within(strip).getByRole("list", { name: "Sessions" })
+    // The sidebar's own order (Working first, then by folder, needing you first), each named, its state said.
+    expect(within(list).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
+      "shop, working",
+      "blog, needs you",
+      "api",
+    ])
+    await userEvent.click(within(list).getByRole("button", { name: "shop, working" }))
+    expect(useStore.getState().route).toBe("workspace")
+    expect(useStore.getState().selectedSession).toBe("s1")
+    expect(within(list).getByRole("button", { name: "shop, working" }).getAttribute("aria-current")).toBe("page")
+    await userEvent.click(within(strip).getByRole("button", { name: "Settings" }))
+    expect(useStore.getState().route).toBe("settings")
+    expect(within(strip).getByRole("button", { name: /^Needs you, \d+ waiting$/ })).toBeTruthy()
+    // Still folded: opening a session or Settings from the strip does not bring the whole sidebar back.
+    expect(screen.queryByRole("navigation", { name: "Sidebar" })).toBeNull()
   })
 })
 
