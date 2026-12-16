@@ -2367,6 +2367,16 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Not now, each its own step once releases can be gated: `/metrics` behind a token and the off-server backup (both hold a credential and send data out), a log viewer (needs a change to the stack).
 - Tests: `apps/cnw/test/audit-view.test.ts`, `audit-page.test.ts`. Six breaks, all caught.
 
+### S16 A session's panel buttons are icons, with their names as tooltips (feat/panel-icons)
+
+- Owner, 16 Dec, with screenshots of the panel bar and the sidebar's section switch: "can we make this menu like the this menu, icons instead of all the text taking up so much space. Add tooltip hovers to the icons with their names, do the same for the existing menu."
+- A session's panel buttons (Plan, Files, Search, Changes, Git, Terminal, Artifacts, Ask, Timeline, Browser, Details; a chat's Artifacts, Sources, Memory, Details) are now icons alone in one segmented control drawn as the section switch is: a grey track, the open panel raised on the page's ground. The code session's bar went from the pane's width to 356 px. Each name is its tooltip and stays as hidden text, so a screen reader says it and the buttons keep their names. A chat's source count is a small badge on Sources. Windows high contrast outlines the open one.
+- Two new icons in Codehouse's own set: Browser (a window with its address bar), which had none, and Timeline (a line with marks), which shared Plan's map.
+- The sidebar's section switch has its names as tooltips too.
+- The phone is unchanged: its Panels sheet still lists the panels with their names.
+- Checked in the demo in headless Edge, Soft light and dark and Apple. Same on both platforms (shared code).
+- Tests: `apps/web/test/panes.test.tsx` (each button an icon, named, its name its tooltip, in order). Proved: without the tooltips it fails.
+
 ### S15 The sidebar's button stays put as the sidebar opens and folds (fix/sidebar-button-place)
 
 - Owner, 16 Dec: "can the icon not change position between opening and closing, keep it where it is when sidebar is open." Across it was already the same (after the window's buttons); down it moved: open, the button was centred on the title bar, folded, in the taller top bar (at least 46 px), so it dropped about 6 px at a 38 to 40 px title bar and 10 at 28.

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Up to four sessions side by side, and the sidebar fills the pane that has focus (owner, 1 Nov).
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { forwardRef } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { MAX_PANES, useStore } from "../src/store"
@@ -106,5 +106,23 @@ describe("sessions side by side", () => {
     expect(useStore.getState().focusPane).toBe(3)
     expect(container.querySelectorAll(".pane-slot")[3]?.hasAttribute("data-focus")).toBe(true)
     expect(screen.getAllByRole("group", { name: "Side panels" })).toHaveLength(4)
+  })
+})
+
+// Owner, 16 Dec: "icons instead of all the text taking up so much space. Add tooltip hovers to the icons with their
+// names." Each panel button is its icon with its name as the tooltip; the name stays as text a screen reader says (and
+// the phone's Panels sheet shows), hidden on a computer by the pane-tool-label class.
+describe("a session's panel buttons", () => {
+  it("are icons, each named and with its name as a tooltip", () => {
+    render(<Workspace />)
+    const group = screen.getByRole("group", { name: "Side panels" })
+    expect(group.className).toContain("pane-tools")
+    const buttons = within(group).getAllByRole("button")
+    expect(buttons.map((b) => b.title)).toEqual(["Plan", "Files", "Search", "Changes", "Git", "Terminal", "Artifacts", "Ask", "Timeline", "Browser", "Details"])
+    for (const b of buttons) {
+      expect(b.querySelector("svg"), b.title).not.toBeNull()
+      expect(b.querySelector(".pane-tool-label")?.textContent, b.title).toBe(b.title)
+      expect(screen.getByRole("button", { name: b.title, pressed: false })).toBeTruthy()
+    }
   })
 })

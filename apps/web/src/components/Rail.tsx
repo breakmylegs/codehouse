@@ -219,6 +219,8 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
                       className="rail-switch-option"
                       aria-current={here ? "page" : undefined}
                       aria-label={sec.label}
+                      // Owner, 16 Dec: each icon's name as its tooltip.
+                      title={sec.label}
                       onClick={() =>
                         sec.id === "work" ? switchSide("code", openingPage(sec)) : go(openingPage(sec))
                       }

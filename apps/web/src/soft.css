@@ -251,6 +251,15 @@
   color: var(--c-tx);
   font-weight: 600;
 }
+/* The panels' segmented control as the sidebar's section switch draws it (owner, 16 Dec). */
+:root[data-look="soft"]:not([data-layout="phone"]) .pane-tools {
+  border-radius: 9px;
+  background: var(--mac-fill-2);
+}
+:root[data-look="soft"]:not([data-layout="phone"]) .pane-tools .pane-tool[aria-pressed="true"] {
+  background: var(--c-bg);
+  box-shadow: 0 0 0 0.5px var(--mac-hair);
+}
 
 /* ------------------------------------------------------------ surfaces, controls */
 /* Near-white cards with a light hairline and more rounding; nothing heavy. */

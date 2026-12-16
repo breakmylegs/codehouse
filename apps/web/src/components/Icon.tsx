@@ -25,6 +25,8 @@ export const ICON_NAMES = [
   "sidebar-hide",
   "sidebar-show",
   "sidebar",
+  "browser",
+  "timeline",
   "artifacts",
   "sources",
   "files",

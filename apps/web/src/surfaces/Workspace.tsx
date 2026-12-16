@@ -1294,9 +1294,11 @@ function SessionPane({
           <PrLinksMenu prs={prs} />
         </span>
         {/* A chat has no project, so none of the project panels; it has what it made to show you. */}
-        {/* O55: on a phone they are one Panels button, which opens them as a sheet. */}
+        {/* O55: on a phone they are one Panels button, which opens them as a sheet. Owner, 16 Dec: on a computer they are
+            icons alone in one segmented control, as the sidebar's sections are, each name its tooltip and what a screen
+            reader says; the phone's sheet lists them with their names. */}
         {panelsFor(chat ? (
-          <span role="group" aria-label="Side panels" className="flex items-center gap-1">
+          <span role="group" aria-label="Side panels" className="pane-tools">
             <button
               ref={(el) => {
                 tools.current.artifacts = el
@@ -1306,9 +1308,10 @@ function SessionPane({
               aria-pressed={side === "artifacts"}
               aria-controls={`rail-${session.id}`}
               onClick={() => toggleSide("artifacts")}
+              title="Artifacts"
             >
-              <Icon name="artifacts" size={14} />
-              Artifacts
+              <Icon name="artifacts" size={16} />
+              <span className="pane-tool-label">Artifacts</span>
             </button>
             <button
               ref={(el) => {
@@ -1319,9 +1322,15 @@ function SessionPane({
               aria-pressed={side === "sources"}
               aria-controls={`rail-${session.id}`}
               onClick={() => toggleSide("sources")}
+              title={sourceCount ? `Sources, ${sourceCount}` : "Sources"}
             >
-              <Icon name="sources" size={14} />
-              Sources{sourceCount ? ` ${sourceCount}` : ""}
+              <Icon name="sources" size={16} />
+              <span className="pane-tool-label">Sources{sourceCount ? ` ${sourceCount}` : ""}</span>
+              {sourceCount ? (
+                <span className="pane-tool-count" aria-hidden="true">
+                  {sourceCount}
+                </span>
+              ) : null}
             </button>
             <button
               ref={(el) => {
@@ -1332,9 +1341,10 @@ function SessionPane({
               aria-pressed={side === "memory"}
               aria-controls={`rail-${session.id}`}
               onClick={() => toggleSide("memory")}
+              title="Memory"
             >
-              <Icon name="memory" size={14} />
-              Memory
+              <Icon name="memory" size={16} />
+              <span className="pane-tool-label">Memory</span>
             </button>
             <button
               ref={(el) => {
@@ -1345,13 +1355,14 @@ function SessionPane({
               aria-pressed={side === "details"}
               aria-controls={`rail-${session.id}`}
               onClick={() => toggleSide("details")}
+              title="Details"
             >
-              <Icon name="usage" size={14} />
-              Details
+              <Icon name="usage" size={16} />
+              <span className="pane-tool-label">Details</span>
             </button>
           </span>
         ) : (
-          <span role="group" aria-label="Side panels" className="flex items-center gap-1">
+          <span role="group" aria-label="Side panels" className="pane-tools">
             {/* T-058: a coding session shows what it made to show you too. */}
             {/* Owner, 11 Dec: Ask about code is a button on every code session, its questions in the side panel. */}
             {(["plan", "files", "search", "changes", "git", "terminal", "artifacts", "ask"] as const).map((t) => (
@@ -1365,27 +1376,30 @@ function SessionPane({
                 aria-pressed={side === t}
                 aria-controls={`rail-${session.id}`}
                 onClick={() => toggleSide(t)}
+                title={SIDE_LABEL[t]}
               >
-                <Icon name={SIDE_ICON[t]} size={14} />
-                {SIDE_LABEL[t]}
+                <Icon name={SIDE_ICON[t]} size={16} />
+                <span className="pane-tool-label">{SIDE_LABEL[t]}</span>
               </button>
             ))}
             {/* O42: what happened, summed up every ten minutes; hidden until you open it. */}
-            <button type="button" className="pane-tool" aria-pressed={summaries} onClick={() => setSummaries((o) => !o)}>
-              <Icon name="plan" size={14} />
-              Timeline
+            <button type="button" className="pane-tool" aria-pressed={summaries} title="Timeline" onClick={() => setSummaries((o) => !o)}>
+              <Icon name="timeline" size={16} />
+              <span className="pane-tool-label">Timeline</span>
             </button>
             <button
               type="button"
               className="pane-tool"
               aria-pressed={opened?.kind === "browser"}
+              title="Browser"
               onClick={() =>
                 setOpened(
                   opened?.kind === "browser" ? undefined : { kind: "browser", url: lastUrl },
                 )
               }
             >
-              Browser
+              <Icon name="browser" size={16} />
+              <span className="pane-tool-label">Browser</span>
             </button>
             <button
               ref={(el) => {
@@ -1396,9 +1410,10 @@ function SessionPane({
               aria-pressed={side === "details"}
               aria-controls={`rail-${session.id}`}
               onClick={() => toggleSide("details")}
+              title="Details"
             >
-              <Icon name="usage" size={14} />
-              Details
+              <Icon name="usage" size={16} />
+              <span className="pane-tool-label">Details</span>
             </button>
           </span>
         ))}

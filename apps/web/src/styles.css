@@ -3516,3 +3516,70 @@ html.screenshare [data-screen-secret] {
     outline: 2px solid Highlight;
   }
 }
+
+/* A session's side panels as icons in one segmented control, as the sidebar's sections are (owner, 16 Dec: "icons
+   instead of all the text taking up so much space"); each name is its tooltip and what a screen reader says. A phone
+   lists them, named, in its Panels sheet (phone.css), so none of this applies there. */
+:root:not([data-layout="phone"]) .pane-tools {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--c-s2);
+}
+:root:not([data-layout="phone"]) .pane-tools .pane-tool {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  min-width: 30px;
+  min-height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--c-mut);
+}
+:root:not([data-layout="phone"]) .pane-tools .pane-tool:hover {
+  background: color-mix(in srgb, var(--c-tx) 7%, transparent);
+  color: var(--c-tx);
+}
+:root:not([data-layout="phone"]) .pane-tools .pane-tool[aria-pressed="true"] {
+  background: var(--c-bg);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
+  color: var(--c-tx);
+}
+:root:not([data-layout="phone"]) .pane-tool-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+/* How many sources a chat read, on the Sources icon. */
+.pane-tool-count {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--c-acc);
+  color: var(--c-acc-tx);
+  font: 700 9.5px/15px var(--font-ui);
+  text-align: center;
+}
+:root[data-layout="phone"] .pane-tool-count {
+  display: none;
+}
+@media (forced-colors: active) {
+  :root:not([data-layout="phone"]) .pane-tools {
+    border: 1px solid CanvasText;
+  }
+  :root:not([data-layout="phone"]) .pane-tools .pane-tool[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+  }
+}
