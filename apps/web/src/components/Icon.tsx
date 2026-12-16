@@ -24,6 +24,7 @@ export const ICON_NAMES = [
   "more",
   "sidebar-hide",
   "sidebar-show",
+  "sidebar",
   "artifacts",
   "sources",
   "files",

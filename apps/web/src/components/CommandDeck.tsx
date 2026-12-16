@@ -17,7 +17,7 @@ import { SessionCode } from "./SessionCode"
 import { PhoneSheet } from "./PhoneSheet"
 import { usePhone } from "../lib/phone"
 import { Icon, type IconName } from "./Icon"
-import { keyLabel, systemName } from "../lib/platform-mac" // Mac fork
+import { isMac, keyLabel, systemName } from "../lib/platform-mac" // Mac fork
 import { Disclosure } from "./DisclosureMac" // Mac fork
 
 /** A session's state in a word and a small icon, for the strip (owner, 3 Nov: icons for state, not words). */
@@ -112,7 +112,19 @@ export const byActivity = <T extends { activeAt?: string; createdAt: string }>(s
  * The command deck across the top (Stitch, owner 1 Nov): the wordmark, every live session with its state, the phone,
  * the kill switch and your profile menu. The kill switch asks once before it acts; Ctrl+Shift+K opens that question.
  */
-export function CommandDeck({ soft = false, bare = false }: { soft?: boolean; bare?: boolean } = {}) {
+export function CommandDeck({
+  soft = false,
+  bare = false,
+  railHidden = false,
+  onShowRail,
+}: {
+  soft?: boolean
+  bare?: boolean
+  /** The sidebar is folded: the deck says how the phone is notified, which the sidebar's foot says otherwise. */
+  railHidden?: boolean
+  /** Soft with the sidebar folded: the deck runs the window's width and starts with the button that opens it. */
+  onShowRail?: () => void
+} = {}) {
   // T-018: the deck is always there, so it names sessions once their first turn ends.
   useAutoTitles()
   // T-108: F6 and Shift+F6 move between the areas of the window.
@@ -135,7 +147,11 @@ export function CommandDeck({ soft = false, bare = false }: { soft?: boolean; ba
     window.addEventListener("codeh:kill", ask)
     return () => window.removeEventListener("codeh:kill", ask)
   }, [])
-  const phone = health ? notifyLine(health) : undefined
+  // Owner, 16 Dec: said once, at the sidebar's foot while it shows, here only while it is folded.
+  const phone = health && railHidden ? notifyLine(health) : undefined
+  // Owner, 16 Dec: "I don't need the tabs at the top that also show the active sessions ... do this for Mac only, as
+  // not sure if [they use] them on Windows." The sidebar lists every session; Windows keeps the tabs.
+  const tabs = !isMac() // Mac fork
 
   // The kill switch's question, asked from the deck's button, Ctrl+Shift+K, More or a session's Panels on a phone.
   const killConfirm = (
@@ -203,20 +219,26 @@ export function CommandDeck({ soft = false, bare = false }: { soft?: boolean; ba
   if (bare) return confirmKill && !killed ? killConfirm : null
 
   return (
-    <header className={clsx("deck shell", soft && "deck-soft")} aria-label="Command deck">
+    <header className={clsx("deck shell", soft && "deck-soft", onShowRail && "deck-wide")} aria-label="Command deck">
+      {/* Owner, 16 Dec: as in Claude's and Notes' windows, the sidebar's button sits just after the window's own. */}
+      {onShowRail ? (
+        <button type="button" className="rail-icon deck-sidebar" aria-label={`Show the sidebar (${keyLabel("Ctrl B")})`} title={`Show the sidebar (${keyLabel("Ctrl B")})`} onClick={onShowRail}>
+          <Icon name="sidebar" />
+        </button>
+      ) : null}
       {/* Soft (owner, 1 Dec, after Chunk): the bar is the content's own, above it only. On its left the section's pages
           as one switch; in the middle what is live now; the name sits at the top of the sidebar instead. */}
       {soft ? (
         <>
           <SectionPills route={route} />
-          <SessionTabs
+          {tabs ? <SessionTabs
             sessions={live}
             current={route === "workspace" ? selected : undefined}
             onOpen={(id) => {
               selectSession(id)
               setRoute("workspace")
             }}
-          />
+          /> : null}
         </>
       ) : null}
       {/* The name goes Home, the start screen, as a name at the top left does in most apps. */}
@@ -233,7 +255,7 @@ export function CommandDeck({ soft = false, bare = false }: { soft?: boolean; ba
         </span>
       </button>}
 
-      {soft ? null : <div
+      {soft || !tabs ? null : <div
         className="deck-sessions"
         role="group"
         aria-label="Live sessions"

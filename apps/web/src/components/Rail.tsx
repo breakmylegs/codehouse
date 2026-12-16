@@ -203,6 +203,11 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
           {/* Every section as a symbol beside the window's buttons, as Chunk's view buttons. Work also reopens the
               code session you last had open. */}
           <div className="rail-top">
+            {/* Owner, 16 Dec: the sidebar's button first, just after the window's own, where it stays when the sidebar
+                folds (CommandDeck), as in Notes. */}
+            <button type="button" className="rail-icon" aria-label="Hide the sidebar (Ctrl+B)" title="Hide the sidebar" onClick={onHide}>
+              <Icon name="sidebar" />
+            </button>
             <ul className="rail-switch rail-switch-icons m-0 list-none" aria-label="Sections">
               {NAV_SECTIONS.map((sec) => {
                 const here =
@@ -224,9 +229,6 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
                 )
               })}
             </ul>
-            <button type="button" className="rail-icon" aria-label="Hide the sidebar (Ctrl+B)" onClick={onHide}>
-              <Icon name="sidebar-hide" />
-            </button>
           </div>
           {/* The name, small, on one line under the buttons (owner, 1 Dec: it took too much room beside them). */}
           <button type="button" className="rail-brand" aria-label="Codehouse, Powered by Claude: go to Home" onClick={() => go("home")}>
@@ -252,7 +254,7 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
           aria-label="Hide the sidebar (Ctrl+B)"
           onClick={onHide}
         >
-          <Icon name="sidebar-hide" />
+          <Icon name="sidebar" />
         </button>
       </div>}
 

@@ -191,6 +191,10 @@ export function App() {
   // Owner, 1 Dec (after Chunk): in the Soft look the sidebar runs the window's full height and the top bar is the
   // content's own; Apple style keeps the bar across the top. A phone has its own layout either way.
   const soft = useLook() === "soft" && !phone
+  const showRail = () => {
+    if (railHiddenSaved) hideRail(false)
+    if (focus) setFocusPeek(true)
+  }
 
   return (
     <>
@@ -199,7 +203,11 @@ export function App() {
         <UpdateNotice />
         {/* Owner, 12 and 13 Dec: on a phone the deck draws nothing (the tab bar, More and a session's Panels have its
             parts, the kill switch among them); it still runs and asks the kill switch's question. */}
-        {soft ? null : <CommandDeck bare={phone} />}
+        {/* Owner, 16 Dec: with the sidebar folded, Soft's top bar runs the window's width too, as in Claude's window,
+            starting with the sidebar's button after the window's own; the strip sits under it. */}
+        {soft && !railHidden ? null : (
+          <CommandDeck bare={phone} soft={soft} railHidden={railHidden} {...(soft ? { onShowRail: showRail } : {})} />
+        )}
         <div
           className="app-shell min-h-0 flex-1"
           data-shell={soft ? "soft" : undefined}
@@ -219,12 +227,7 @@ export function App() {
           {/* Owner, 16 Dec: hidden, the sidebar folds to a strip of icons (its sessions, Needs you, Settings), not to
               nothing. */}
           {phone ? null : railHidden ? (
-            <RailMini
-              onShow={() => {
-                if (railHiddenSaved) hideRail(false)
-                if (focus) setFocusPeek(true)
-              }}
-            />
+            <RailMini onShow={soft ? undefined : showRail} />
           ) : (
             <>
               <Rail onHide={() => hideRail(true)} soft={soft} />
@@ -233,8 +236,8 @@ export function App() {
           )}
           {/* One column that may shrink to nothing (owner, 6 Dec): an implicit column took the top bar's width with every tab
               side by side as its least, so many sessions pushed the page off the window. */}
-          <div className={soft ? "grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_1fr]" : "grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr]"}>
-            {soft ? <CommandDeck soft /> : null}
+          <div className={soft && !railHidden ? "grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_1fr]" : "grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr]"}>
+            {soft && !railHidden ? <CommandDeck soft /> : null}
             {conn !== "open" ? (
               <div
                 role="alert"

@@ -229,10 +229,39 @@ describe("the sidebar", () => {
     render(<App />)
     fireEvent.keyDown(window, { key: "b", ctrlKey: true })
     expect(screen.queryByRole("navigation", { name: "Sidebar" })).toBeNull()
-    const strip = screen.getByRole("navigation", { name: "Folded sidebar" })
-    await userEvent.click(within(strip).getByRole("button", { name: /Show the sidebar/ }))
+    expect(screen.getByRole("navigation", { name: "Folded sidebar" })).toBeTruthy()
+    // Owner, 16 Dec: in Soft the top bar then runs the window's width and starts with the sidebar's button.
+    const deck = screen.getByRole("banner", { name: "Command deck" })
+    expect(deck.className).toContain("deck-wide")
+    await userEvent.click(within(deck).getByRole("button", { name: /Show the sidebar/ }))
     expect(screen.getByRole("navigation", { name: "Sidebar" })).toBeTruthy()
     expect(screen.queryByRole("navigation", { name: "Folded sidebar" })).toBeNull()
+    expect(screen.getByRole("banner", { name: "Command deck" }).className).not.toContain("deck-wide")
+  })
+
+  // Owner, 16 Dec: "Notifying on ..." was said twice, at the sidebar's foot and in the top bar.
+  it("says how the phone is notified once: at the sidebar's foot, or in the top bar while it is folded", () => {
+    useStore.setState({ health: { ...health, push: [{ channel: "ntfy", ok: true }] } })
+    render(<App />)
+    const deck = () => screen.getByRole("banner", { name: "Command deck" })
+    expect(deck().textContent).not.toContain("Notifying on ntfy")
+    fireEvent.keyDown(window, { key: "b", ctrlKey: true })
+    expect(deck().textContent).toContain("Notifying on ntfy")
+  })
+
+  // Owner, 16 Dec: the Mac has no session tabs in the top bar (the sidebar lists the sessions); Windows keeps them.
+  it.each([
+    ["Windows", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", 1],
+    ["the Mac", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 0],
+  ])("session tabs in the top bar on %s (Windows keeps them, the Mac has none)", (_, ua, count) => {
+    const was = navigator.userAgent
+    Object.defineProperty(navigator, "userAgent", { value: ua, configurable: true })
+    try {
+      render(<App />)
+      expect(within(screen.getByRole("banner", { name: "Command deck" })).queryAllByRole("group", { name: "Live sessions" })).toHaveLength(count)
+    } finally {
+      Object.defineProperty(navigator, "userAgent", { value: was, configurable: true })
+    }
   })
 
   // Owner, 16 Dec: closed, the sidebar leaves the sessions' icons and Settings, each of which opens.
@@ -253,6 +282,11 @@ describe("the sidebar", () => {
     expect(within(list).getByRole("button", { name: "shop, working" }).getAttribute("aria-current")).toBe("page")
     await userEvent.click(within(strip).getByRole("button", { name: "Settings" }))
     expect(useStore.getState().route).toBe("settings")
+    // Owner, 16 Dec: the pages the folded sidebar hides, such as MCP servers, are reached through their section.
+    const sections = within(strip).getByRole("list", { name: "Sections" })
+    expect(within(sections).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Work", "Build", "Safety", "Settings"])
+    await userEvent.click(within(sections).getByRole("button", { name: "Build" }))
+    expect(useStore.getState().route).toBe("mcp")
     expect(within(strip).getByRole("button", { name: /^Needs you, \d+ waiting$/ })).toBeTruthy()
     // Still folded: opening a session or Settings from the strip does not bring the whole sidebar back.
     expect(screen.queryByRole("navigation", { name: "Sidebar" })).toBeNull()

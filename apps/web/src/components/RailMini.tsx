@@ -10,6 +10,8 @@ import { keyLabel } from "../lib/platform-mac" // Mac fork
 import { usePendingCount, useSessionList, useStore } from "../store"
 import { Icon, type IconName } from "./Icon"
 import { openPalette } from "./Rail"
+import { NAV_SECTIONS, openingPage, sectionOf } from "../lib/sections"
+import { switchSide } from "../lib/switchSide"
 
 /** A session's state as a small badge on its tile, as the full sidebar marks it. */
 const BADGE: Partial<Record<string, { word: string; icon: IconName }>> = {
@@ -21,11 +23,13 @@ const BADGE: Partial<Record<string, { word: string; icon: IconName }>> = {
 
 /**
  * The sidebar folded to a strip of icons (owner, 16 Dec: "when being closed, leaves the icons of the sessions and the
- * settings that will be able to open, doesn't just fully close it"). Show the sidebar, Needs you, New session and
- * Search at the top; each session in the sidebar's own order as a tile with its initials in its ribbon colour; Settings
- * at the foot. Each is a button named for what it opens, with that name as its tooltip.
+ * settings that will be able to open, doesn't just fully close it"). Needs you, New session and Search at the top (and
+ * Show the sidebar, where the top bar does not carry it); each session in the sidebar's own order as a tile with its
+ * initials in its ribbon colour; at the foot the sections, Settings last, each opening on the page last used in it with
+ * the section's other pages as pills in the top bar (owner, 16 Dec: "another way to get to the settings that end up
+ * hidden (e.g. MCP/Marketplace)"). Each is a button named for what it opens, with that name as its tooltip.
  */
-export function RailMini({ onShow }: { onShow: () => void }) {
+export function RailMini({ onShow }: { onShow?: () => void }) {
   const route = useStore((s) => s.route)
   const setRoute = useStore((s) => s.setRoute)
   const selected = useStore((s) => s.selectedSession)
@@ -53,9 +57,11 @@ export function RailMini({ onShow }: { onShow: () => void }) {
   return (
     <nav aria-label="Folded sidebar" className="rail-mini shell">
       <div className="rail-mini-top">
-        <button type="button" className="rail-mini-btn" aria-label={`Show the sidebar (${show})`} title={`Show the sidebar (${show})`} onClick={onShow}>
-          <Icon name="sidebar-show" />
-        </button>
+        {onShow ? (
+          <button type="button" className="rail-mini-btn" aria-label={`Show the sidebar (${show})`} title={`Show the sidebar (${show})`} onClick={onShow}>
+            <Icon name="sidebar" />
+          </button>
+        ) : null}
         <button
           type="button"
           className="rail-mini-btn"
@@ -116,18 +122,23 @@ export function RailMini({ onShow }: { onShow: () => void }) {
           )
         })}
       </ul>
-      <div className="rail-mini-foot">
-        <button
-          type="button"
-          className="rail-mini-btn"
-          aria-label="Settings"
-          title="Settings"
-          aria-current={route === "settings" ? "page" : undefined}
-          onClick={() => setRoute("settings")}
-        >
-          <Icon name="settings" />
-        </button>
-      </div>
+      <ul className="rail-mini-foot" aria-label="Sections">
+        {NAV_SECTIONS.map((sec) => (
+          <li key={sec.id}>
+            <button
+              type="button"
+              className="rail-mini-btn"
+              aria-label={sec.label}
+              // What it holds, since the strip shows no words: "Build: MCP servers, Marketplace".
+              title={`${sec.label}: ${sec.pages.map((p) => p.label).join(", ")}`}
+              aria-current={sectionOf(route)?.id === sec.id ? "page" : undefined}
+              onClick={() => (sec.id === "work" ? switchSide("code", openingPage(sec)) : setRoute(openingPage(sec)))}
+            >
+              <Icon name={sec.icon} />
+            </button>
+          </li>
+        ))}
+      </ul>
     </nav>
   )
 }

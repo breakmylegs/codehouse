@@ -67,8 +67,9 @@ describe("the pack's interface icons", () => {
     const used = new Set(
       [...container.querySelectorAll("svg[data-icon]")].map((s) => s.getAttribute("data-icon")),
     )
-    // The chat and code symbols were the Ask about code or Code switch, gone since 11 Dec.
-    for (const name of ["sidebar-hide", "home", "new", "search", "needs-you"])
+    // The chat and code symbols were the Ask about code or Code switch, gone since 11 Dec. The sidebar's button is
+    // Notes' sidebar symbol since 16 Dec, not the double chevrons.
+    for (const name of ["sidebar", "home", "new", "search", "needs-you"])
       expect(used, name).toContain(name)
   })
 })

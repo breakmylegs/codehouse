@@ -1399,6 +1399,8 @@ mark.hidden-char {
   flex-shrink: 0;
   align-items: center;
   gap: 10px;
+  /* At the right even with no session tabs before it (the Mac has none, owner 16 Dec). */
+  margin-left: auto;
 }
 .deck-phone {
   display: inline-flex;
@@ -3406,8 +3408,10 @@ html.screenshare [data-screen-secret] {
   width: 100%;
 }
 .rail-mini-foot {
-  padding-top: 8px;
+  margin: 0;
+  padding: 8px 0 0;
   border-top: 1px solid var(--c-shell-line);
+  list-style: none;
 }
 .rail-mini-sessions {
   display: grid;
