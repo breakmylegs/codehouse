@@ -33,6 +33,30 @@ export function registerLocalModelsRoutes(app: FastifyInstance, svc: LocalModels
     }
   })
 
+  app.post("/api/local-runtime/pull", async (req, reply) => {
+    const model = (req.body as { model?: unknown } | undefined)?.model
+    try {
+      await svc.beginPull(typeof model === "string" ? model.trim() : "")
+      return reply.code(202).send(svc.status())
+    } catch (e) {
+      return fail(e, reply)
+    }
+  })
+
+  app.post("/api/local-runtime/pull/stop", async () => {
+    svc.stopPull()
+    return svc.status()
+  })
+
+  app.post("/api/local-runtime/remove", async (req, reply) => {
+    const model = (req.body as { model?: unknown } | undefined)?.model
+    try {
+      return await svc.removeModel(typeof model === "string" ? model : "")
+    } catch (e) {
+      return fail(e, reply)
+    }
+  })
+
   app.post("/api/local-runtime/stop", async (_req, reply) => {
     try {
       return await svc.stop()

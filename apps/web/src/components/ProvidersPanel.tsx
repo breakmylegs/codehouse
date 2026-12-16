@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { api } from "../lib/api"
 import { BoundaryCards, type Boundaries } from "./BoundaryCards"
+import { LocalModelsCard } from "./LocalModelsCard"
 
 interface LocalRuntime {
   kind: "ollama" | "openai-compatible" | "gateway"
@@ -47,8 +48,8 @@ function parseModels(text: string): LocalRuntime["models"] {
 }
 
 /**
- * Settings: other AI providers (ADR 0011). For now a model runtime on this computer, which IT installs (Codehouse never
- * downloads one), and the models you allow. Chats on it are in Plan mode with read-only tools, and every tool call
+ * Settings: other AI providers (ADR 0011). A model runtime on this computer, one you install or the Ollama Codehouse
+ * installs when you choose it (ADR 0091, the Local models card), and the models you allow. Chats on it are in Plan mode with read-only tools, and every tool call
  * goes to the Approver as Claude's do. `onSaved` tells the settings page, so its next save keeps this.
  */
 export function ProvidersPanel({ onSaved }: { onSaved?: (providers: unknown) => void }) {
@@ -75,9 +76,10 @@ export function ProvidersPanel({ onSaved }: { onSaved?: (providers: unknown) => 
       setModels(v.local.models.map((m) => (m.digest ? `${m.name} ${m.digest}` : m.name)).join("\n"))
     }
   }
-  useEffect(() => {
+  const reload = () => {
     void api<ProvidersView>("GET", "/api/providers").then((r) => r.ok && r.data && show(r.data))
-  }, [])
+  }
+  useEffect(reload, [])
 
   // C-067: Foundry Local's port changes each time it starts, so ask Codehouse where it is now.
   const [finding, setFinding] = useState(false)
@@ -136,10 +138,11 @@ export function ProvidersPanel({ onSaved }: { onSaved?: (providers: unknown) => 
   }, [])
   return (
     <>
+      <LocalModelsCard gpuGb={profile?.gpu?.memoryGb} onChanged={reload} />
       <p className="m-0 text-xs text-mut">
-        Chat with a model that runs on this computer instead of Claude: Ollama, or a server that
-        speaks the OpenAI chat API (Foundry Local, llama.cpp, LM Studio). IT installs it; Codehouse never downloads
-        one. It must listen on this computer only, Ollama must be 0.17.1 or newer, and only the
+        Chat with a model that runs on this computer instead of Claude: the Ollama above, or one you install yourself
+        (Ollama, or a server that speaks the OpenAI chat API: Foundry Local, llama.cpp, LM Studio). It must listen on
+        this computer only, Ollama must be 0.17.1 or newer, and only the
         models you list are offered. Chats on it are in Plan mode with read-only tools, and every
         tool call goes to the Approver, as Claude&apos;s do. Nothing goes to another company.
       </p>

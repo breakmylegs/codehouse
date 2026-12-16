@@ -2652,6 +2652,15 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
+### Local models on request, step 3: the Local models card and model downloads (feat/local-models-pull, 16 Dec, ADR 0091)
+
+- Settings, Sessions, Other AI providers now opens with a **Local models** card (`apps/web/src/components/LocalModelsCard.tsx`): Install Ollama with its size said on the button (1.8 GB on Windows), a progress bar, Start and Stop, an inline question before a runtime you set up yourself is replaced (Replace or Keep mine), the downloaded models with Remove, suggested models with their size and whether they fit the graphics card (the machine profile's GPU memory, model size plus a fifth), and any model in Ollama's library by name. The panel's copy no longer says Codehouse never downloads a runtime.
+- Host: `beginPull` (recorded first; `/api/pull` streamed, progress summed over the model's parts; on success the model is added to the runtime settings with its digest from `/api/tags`, so only that copy is used; recorded again with the digest), `stopPull`, `removeModel` (recorded first; `/api/delete`). Routes `POST /api/local-runtime/pull`, `/pull/stop`, `/remove`, desktop only.
+- Suggested models (`SUGGESTED_MODELS`), each checked in Ollama's registry on 16 Dec with its size: qwen3:8b 5.2 GB, qwen2.5-coder:14b 9.0, qwen3:14b 9.3, gemma3:12b 8.2, phi4:14b 9.1, gpt-oss:20b 13.8, devstral:24b 14.3. A starting point, not a limit.
+- Progress is read each second while something is under way (the Host also sends `local_runtime` messages; the store does not use them yet).
+- Not yet: the Mac's look of the card has not been checked on the Mac (it uses the shared components and classes); the runtime update offered when a newer Ollama is pinned (ADR 0091, Updating the runtime).
+- Tests: `apps/host/test/local-models-service.test.ts` (12), `apps/web/test/local-models-card.test.tsx` (4). Break check: saving a model without its digest is caught. Gated on Windows.
+
 ### Local models on request, step 2: the Host runs it (feat/local-models-service, 16 Dec, ADR 0091)
 
 - `apps/host/src/providers/local-models-service.ts`: install (recorded first, then downloaded and unpacked in the background, progress as `local_runtime` messages), start (the same port each time when it is free; the runtime settings pointed at it by adding to the settings file, so every runtime check applies), stop (stays off), resume with the Host if left on, and stop with the Host. A runtime you set up yourself is replaced only when you say so (409 with `replace: true` until then).

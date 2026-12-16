@@ -16,7 +16,7 @@ afterEach(() => {
   for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true })
 })
 
-function setup(opts: { config?: Record<string, unknown>; recordOk?: boolean; installed?: boolean } = {}) {
+function setup(opts: { config?: Record<string, unknown>; recordOk?: boolean; installed?: boolean; fetchFn?: typeof fetch } = {}) {
   const dataDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "codehouse-localmodels-")))
   dirs.push(dataDir)
   const configFile = path.join(dataDir, "config.json")
@@ -72,6 +72,7 @@ function setup(opts: { config?: Record<string, unknown>; recordOk?: boolean; ins
       return fake
     },
     portFree: async () => true,
+    ...(opts.fetchFn ? { fetchFn: opts.fetchFn } : {}),
   })
   const file = () => JSON.parse(fs.readFileSync(configFile, "utf8")) as Record<string, any>
   return { svc, config, records, installs, servers, file, dataDir }
@@ -158,6 +159,82 @@ describe("starting and stopping the runtime", () => {
     expect(on.servers[0]!.stopped).toBe(true)
     // Closing with Codehouse leaves it on for next time.
     expect(on.file().localRuntime.on).toBe(true)
+  })
+})
+
+/** A stand-in for the running runtime's API: /api/pull streams progress, /api/tags lists the model with its digest. */
+function fakeRuntimeApi(lines: object[], digest = "sha256:" + "a".repeat(64)) {
+  const calls: Array<{ url: string; method: string; body?: string }> = []
+  const fetchFn = (async (input: URL | string, init?: RequestInit) => {
+    const url = String(input)
+    calls.push({ url, method: init?.method ?? "GET", ...(typeof init?.body === "string" ? { body: init.body } : {}) })
+    if (url.endsWith("/api/pull")) {
+      const body = lines.map((l) => JSON.stringify(l)).join("\n") + "\n"
+      return new Response(body, { status: 200 })
+    }
+    if (url.endsWith("/api/tags")) return Response.json({ models: [{ name: "qwen3:8b", model: "qwen3:8b", digest }] })
+    if (url.endsWith("/api/delete")) return new Response(null, { status: 200 })
+    return new Response("{}", { status: 404 })
+  }) as typeof fetch
+  return { fetchFn, calls }
+}
+
+describe("downloading a model", () => {
+  it("is recorded first, reports progress, and pins the model to the copy downloaded", async () => {
+    const { fetchFn, calls } = fakeRuntimeApi([
+      { status: "pulling manifest" },
+      { status: "pulling", digest: "sha256:l1", total: 1000, completed: 400 },
+      { status: "pulling", digest: "sha256:l2", total: 200, completed: 200 },
+      { status: "pulling", digest: "sha256:l1", total: 1000, completed: 1000 },
+      { status: "verifying sha256 digest" },
+      { status: "success" },
+    ])
+    const { svc, records, file } = setup({ installed: true, fetchFn })
+    await svc.start()
+    const seen: Array<{ done: number; total: number } | undefined> = []
+    svc.on("status", (s) => seen.push(s.pull && { done: s.pull.done, total: s.pull.total }))
+    await svc.beginPull("qwen3:8b")
+    await settle()
+    expect(records.map((r) => r.event)).toEqual(["local_runtime_start", "local_model_pull", "local_model_pulled"])
+    expect(JSON.parse(calls.find((c) => c.url.endsWith("/api/pull"))!.body!)).toEqual({ model: "qwen3:8b", stream: true })
+    expect(seen[0]).toEqual({ done: 0, total: 0 })
+    expect(file().providers.local.models).toEqual([{ name: "qwen3:8b", digest: "a".repeat(64) }])
+    expect(svc.status().models).toEqual([{ name: "qwen3:8b", digest: "a".repeat(64) }])
+    expect(svc.status().pull).toBeUndefined()
+  })
+
+  it("says why when the runtime refuses, and adds nothing", async () => {
+    const { fetchFn } = fakeRuntimeApi([{ status: "pulling manifest" }, { error: "pull model manifest: file does not exist" }])
+    const { svc, file } = setup({ installed: true, fetchFn })
+    await svc.start()
+    await svc.beginPull("qwen3:8b")
+    await settle()
+    expect(svc.status().pull).toMatchObject({ model: "qwen3:8b", error: expect.stringMatching(/does not exist/) })
+    expect(file().providers.local.models).toEqual([])
+  })
+
+  it("only for a model name, only while the runtime runs, and never what could not be recorded", async () => {
+    const { fetchFn, calls } = fakeRuntimeApi([{ status: "success" }])
+    const stopped = setup({ installed: true, fetchFn })
+    await expect(stopped.svc.beginPull("qwen3:8b")).rejects.toThrow(/Start the runtime first/)
+    const running = setup({ installed: true, fetchFn })
+    await running.svc.start()
+    await expect(running.svc.beginPull("qwen3:8b; rm -rf /")).rejects.toThrow(/not a model name/)
+    const refused = setup({ installed: true, fetchFn, recordOk: false })
+    await expect(refused.svc.start()).rejects.toThrow(/could not be recorded/)
+    expect(calls).toHaveLength(0)
+  })
+
+  it("removes a model from the runtime and from the settings, recorded first", async () => {
+    const { fetchFn, calls } = fakeRuntimeApi([{ status: "success" }])
+    const { svc, file, records } = setup({ installed: true, fetchFn })
+    await svc.start()
+    await svc.beginPull("qwen3:8b")
+    await settle()
+    await svc.removeModel("qwen3:8b")
+    expect(records.at(-1)?.event).toBe("local_model_remove")
+    expect(calls.at(-1)).toMatchObject({ method: "DELETE", body: JSON.stringify({ model: "qwen3:8b" }) })
+    expect(file().providers.local.models).toEqual([])
   })
 })
 
