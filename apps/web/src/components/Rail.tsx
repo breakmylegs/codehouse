@@ -6,13 +6,11 @@ import clsx from "clsx"
 import { useEffect, useState } from "react"
 import {
   groupByFolder,
-  groupChats,
   isHiddenEnded,
   notifyLine,
   readHideEnded,
   saveHideEnded,
 } from "../lib/rail"
-import { useRailMode } from "../lib/railMode"
 import { type Route, send, usePendingCount, useSessionList, useStore } from "../store"
 import { sessionRibbon } from "../lib/codes"
 import { askAbout } from "../lib/askAbout"
@@ -99,7 +97,6 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
   const allSessions = useStore((s) => s.sessions)
   const sectionCounts: Partial<Record<string, number>> = {
     work: Object.values(allSessions).filter((x) => x.kind !== "chat" && x.state !== "ended" && !x.archived).length,
-    ask: Object.values(allSessions).filter((x) => x.kind === "chat" && x.state !== "ended" && !x.archived).length,
     safety: pendingCount,
   }
   const sessions = useSessionList()
@@ -133,7 +130,6 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
   const [renaming, setRenaming] = useState<SessionInfo>()
   const [moving, setMoving] = useState<SessionInfo>()
   const [handingOff, setHandingOff] = useState<SessionInfo>()
-  const mode = useRailMode()
   // T-025: snoozed sessions, looked at again each minute and whenever a snooze changes.
   const [, setTick] = useState(0)
   useEffect(() => {
@@ -155,16 +151,13 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
   }
   const shown = new Set(route === "workspace" ? (panes.length ? panes : [selected]) : [])
   // An ended session you have open stays in the list, so the pane you are reading never loses its entry.
-  // Each side lists only its own: chats on Chat, coding sessions on Code.
-  const onSide = sessions.filter((s) => (mode === "chat" ? s.kind === "chat" : s.kind !== "chat"))
+  // The sidebar lists code sessions only (owner, 11 Dec: Ask about code lives in each session's side panel).
+  const onSide = sessions.filter((s) => s.kind !== "chat")
   // T-025: a snoozed session leaves the list until its time, unless it needs you or is open in a pane.
   const waiting = new Set(Object.values(pending).map((v) => v.request.sessionId))
   const snoozed = onSide.filter((s) => !shown.has(s.id) && isSnoozed(s.id, waiting.has(s.id) || s.state === "error"))
   const listed = onSide.filter((s) => !snoozed.includes(s))
-  const rawGroups =
-    mode === "chat"
-      ? groupChats(listed, { ended: hideEnded, keep: shown })
-      : groupByFolder(listed, { ended: hideEnded, keep: shown, working: true })
+  const rawGroups = groupByFolder(listed, { ended: hideEnded, keep: shown, working: true })
   const arranged = arrangeSections(applyOrder(rawGroups, order), sections, showArchived)
   const groups = arranged.groups
   const hiddenEnded = hideEnded ? listed.filter((s) => isHiddenEnded(s, shown)).length : 0
@@ -203,12 +196,12 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
           toast("Dropping a folder works in the Codehouse window on Windows. Here, start a session and choose its folder.", { id: "drop" })
       }}
     >
-      {/* Soft (owner, 1 Dec, after Chunk): the sidebar runs the window's full height, so its top row carries the name,
-          the Code or Ask switch as two small symbols, and Hide; Needs you is a row of the list below, its count amber. */}
+      {/* Soft (owner, 1 Dec, after Chunk): the sidebar runs the window's full height, so its top row carries the
+          sections as small symbols and Hide; Needs you is a row of the list below, its count amber. */}
       {soft ? (
         <>
-          {/* Every section as a symbol beside the window's buttons, as Chunk's view buttons: Work and Ask about code
-              also switch which sessions the list shows (the Code or Ask switch they replace). */}
+          {/* Every section as a symbol beside the window's buttons, as Chunk's view buttons. Work also reopens the
+              code session you last had open. */}
           <div className="rail-top">
             <ul className="rail-switch rail-switch-icons m-0 list-none" aria-label="Sections">
               {NAV_SECTIONS.map((sec) => {
@@ -286,11 +279,11 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
         <li>
           <button
             className="rail-item"
-            onClick={() => go(mode === "chat" ? "chat" : "sessions")}
+            onClick={() => go("sessions")}
           >
             <span className="rail-item-label">
               <Icon name="new" />
-              {mode === "chat" ? "New question" : "New session"}
+              New session
             </span>
           </button>
         </li>
@@ -334,7 +327,7 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
       >
         <div className="flex items-center justify-between px-2 pb-1">
           <span className="text-[12px] font-semibold uppercase tracking-wide text-shell-mut">
-            {mode === "chat" ? "Questions" : "Sessions"}
+            Sessions
           </span>
           <Menu
             label="Sessions list options"
@@ -355,12 +348,8 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
           />
         </div>
         {groups.length === 0 && hiddenEnded === 0 ? (
-          <EmptyState picture={mode === "chat" ? "empty-chats" : "empty-sessions"}>
-            <p className="m-0 text-[13.5px] text-shell-mut">
-              {mode === "chat"
-                ? "No questions yet. Choose New question to ask about one of your code sessions and its code, without interrupting it."
-                : "No sessions yet. Choose New session to start one."}
-            </p>
+          <EmptyState picture="empty-sessions">
+            <p className="m-0 text-[13.5px] text-shell-mut">No sessions yet. Choose New session to start one.</p>
           </EmptyState>
         ) : null}
         {groups.map((g) => (
