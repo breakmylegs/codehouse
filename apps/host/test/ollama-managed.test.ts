@@ -14,6 +14,7 @@ import {
   ManagedOllama,
   modelsDir,
   OLLAMA_PIN,
+  READY_TIMEOUT_MS,
   runtimeDir,
   tarCommand,
   type PinnedAsset,
@@ -177,6 +178,11 @@ describe("running the runtime", () => {
     expect(o.state).toBe("failed")
     expect(o.error).toMatch(/older than/)
   }, 30_000)
+
+  it("waits long enough for Ollama to look for graphics cards before it answers", () => {
+    // Measured on the owner's RTX 5000 Ada laptop: about 33 seconds from start to the first answer, every start.
+    expect(READY_TIMEOUT_MS).toBeGreaterThanOrEqual(60_000)
+  })
 
   it("fails, never hangs, when the program cannot start", async () => {
     const o = new ManagedOllama({ binary: path.join(tmp(), "missing-ollama"), dataDir: tmp(), readyTimeoutMs: 5000 })

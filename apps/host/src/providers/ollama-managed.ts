@@ -226,6 +226,13 @@ export async function installRuntime(o: InstallOptions): Promise<string> {
 
 export type ServeState = "stopped" | "starting" | "running" | "failed"
 
+/**
+ * How long a start may take before it counts as failed. Ollama listens at once but answers only after it has looked
+ * for graphics cards: about 28 seconds on every start on an RTX 5000 Ada laptop (16 Dec 2026, first and warm starts
+ * alike), so 30 seconds was too tight. Two minutes leaves room for a slower computer.
+ */
+export const READY_TIMEOUT_MS = 120_000
+
 export interface ManagedOllamaOptions {
   binary: string
   dataDir: string
@@ -312,7 +319,7 @@ export class ManagedOllama extends EventEmitter<{ state: [ServeState] }> {
   }
 
   async #ready(): Promise<void> {
-    const until = Date.now() + (this.#o.readyTimeoutMs ?? 30_000)
+    const until = Date.now() + (this.#o.readyTimeoutMs ?? READY_TIMEOUT_MS)
     const fetchFn = this.#o.fetchFn ?? fetch
     while (Date.now() < until) {
       if (!this.#child) throw new RuntimeError(this.#error ?? "The runtime stopped while starting.")
