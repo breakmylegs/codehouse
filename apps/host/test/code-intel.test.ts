@@ -42,6 +42,20 @@ describe("code intelligence for Claude", () => {
     expect((await codeIntel(deps, root, "info", "src/cart.ts", 2, 20)).text).toContain("total(xs: number[]): number")
   }, 60_000)
 
+  it("keeps its answers when the folder is reached by another spelling of its path, as through a link", async () => {
+    // TypeScript follows links when it resolves an import, so its answers come back under the real path. A Windows
+    // short 8.3 name for the folder does the same; a link shows it on every system.
+    const link = path.join(fs.realpathSync(os.tmpdir()), `codehouse-intel-link-${process.pid}`)
+    fs.symlinkSync(root, link, "junction")
+    try {
+      const def = await codeIntel(deps, link, "definition", "src/cart.ts", 2, 20)
+      expect(def.text).toMatch(/^Defined at:\n- src\/total\.ts:1:17: export function total/)
+    } finally {
+      if (process.platform === "win32") fs.rmdirSync(link)
+      else fs.unlinkSync(link)
+    }
+  }, 60_000)
+
   it("refuses a file outside the folder, one the floor blocks, and a kind with no language service", async () => {
     expect(await codeIntel(deps, root, "diagnostics", "../elsewhere.ts")).toMatchObject({ isError: true })
     expect(await codeIntel(deps, root, "diagnostics", ".env")).toMatchObject({ isError: true, text: expect.stringMatching(/^Not read: Secrets files/) })

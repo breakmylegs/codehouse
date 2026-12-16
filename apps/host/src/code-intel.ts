@@ -33,6 +33,15 @@ interface Place {
   severity?: string
 }
 
+/** A path as the system knows it (long names, links followed), or as given when it cannot be resolved. */
+function realOf(p: string): string {
+  try {
+    return fs.realpathSync.native(p)
+  } catch {
+    return path.resolve(p)
+  }
+}
+
 /** The offset of a 1-based line and column in the text, clamped to the line. */
 export function offsetOf(text: string, line: number, column: number): number {
   let at = 0
@@ -70,8 +79,16 @@ export async function codeIntel(
   } catch (e) {
     return { text: `The language service could not answer: ${(e as Error).message}`, isError: true }
   }
-  const rel = (f: string) => path.relative(root, f).split(path.sep).join("/")
-  const inside = (p: Place) => !p.file || path.resolve(p.file).startsWith(path.resolve(root) + path.sep)
+  // The folder and each answer compared as real paths: a folder reached by another spelling of its path (a Windows
+  // short 8.3 name, other letter case, a link) still keeps its own answers. path.relative ignores case on Windows.
+  const realRoot = realOf(root)
+  const fromRoot = (f: string) => path.relative(realRoot, realOf(f))
+  const rel = (f: string) => fromRoot(f).split(path.sep).join("/")
+  const inside = (p: Place) => {
+    if (!p.file) return true
+    const r = fromRoot(p.file)
+    return r !== "" && !r.startsWith("..") && !path.isAbsolute(r)
+  }
   if (op === "info") {
     const r = (result ?? {}) as { text?: string; docs?: string }
     return { text: r.text ? `${r.text}${r.docs ? `\n${r.docs}` : ""}` : `Nothing is known about the name at ${file}:${line}:${column}.` }

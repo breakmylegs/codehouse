@@ -2616,6 +2616,18 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
+### Code intelligence lost its answers under another spelling of the folder's path (fix/code-intel-real-paths, 16 Dec)
+
+- Found on the new laptop: `apps/host/test/code-intel.test.ts` failed there as it had on the old one (handover item 6). `os.tmpdir()` is the Windows short 8.3 path (`C:\Users\PETERJ~1.KEL\...`), TypeScript answers under the long name, and `code_intel` compared the two as text, so every definition and use counted as outside the folder and was left out. The test passed with `TEMP` set to the long path.
+- Not only a test problem: any session folder reached by a short name, other letter case or a link lost its answers the same way.
+- Fixed in `apps/host/src/code-intel.ts`: the folder and each answer are compared as real paths (`fs.realpathSync.native`, with `path.relative`, which ignores case on Windows), and paths are given from the real folder. An answer outside the folder is still left out.
+- Tests: `apps/host/test/code-intel.test.ts`, with a new case reaching the folder through a link (a junction on Windows), which shows the same thing on every system. Break check: with the old comparison, the new case and the first one fail.
+- Gated on Windows.
+
+### The sidebar's old Ask about code branches removed (chore/rail-tidy-ask-branches, 16 Dec)
+
+- Handover item 4. The rail mode is always code since 11 Dec, so `apps/web/src/components/Rail.tsx` lost its `mode === "chat"` branches (chat grouping, New question, Questions, the empty-chats state) and the count for an Ask section `NAV_SECTIONS` no longer has. No behaviour change. Gated on Windows; pushed as 1db45c3a.
+
 ### Bring in from another computer, without toggles (feat/transfer, 15 Dec, ADR 0090)
 
 - Owner, 15 Dec: "the destination laptop should be able to just request all the data for transfer and when that happens the options of what to transfer are shown. But transfer/sync can also be done right within the CNW interface without the connected sessions needing the toggles switched on". Owner's choices when asked:
