@@ -2642,6 +2642,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
+### Local models on request, step 1: the runtime (feat/local-models, 16 Dec, ADR 0091)
+
+- Owner, 16 Dec: "can we add to codehouse the ability for it to download and run local models if the user chooses it". ADR 0091 replaces ADR 0011's "Codehouse will not download one itself" (written before "No IT requests"). Choices made under the standing "choose the recommended option", **for the owner to confirm**: Ollama rather than Foundry Local, and Ollama's version pinned in Codehouse.
+- `apps/host/src/providers/ollama-managed.ts`: Ollama v0.40.22 pinned with the SHA-256 of `ollama-windows-amd64.zip` and `ollama-darwin.tgz` from that release's `sha256sum.txt`; a download that checks every redirect against GitHub's hosts and the size and hash as it streams (the updater's pattern, kept in its own module so the updater is untouched); unpacking with the system's tar by full path into a `.part` folder moved into place when complete (no new dependency; Windows 10 and later have a tar that reads zip); `ManagedOllama`, which runs `ollama serve` with `OLLAMA_HOST=127.0.0.1:<free port>` and `OLLAMA_MODELS` in the data folder, and stops a runtime that does not answer as 0.17.1 or newer.
+- Not wired in yet: nothing calls it, so nothing changes for anyone. Step 2 adds the routes, settings and progress; step 3 the Local models panel and model downloads.
+- Threat model T206. Tests: `apps/host/test/ollama-managed.test.ts` (11). Break checks 3 of 3 (the hash, the redirect hosts, the 127.0.0.1 address). Gated on Windows.
+
 ### Code intelligence lost its answers under another spelling of the folder's path (fix/code-intel-real-paths, 16 Dec)
 
 - Found on the new laptop: `apps/host/test/code-intel.test.ts` failed there as it had on the old one (handover item 6). `os.tmpdir()` is the Windows short 8.3 path (`C:\Users\PETERJ~1.KEL\...`), TypeScript answers under the long name, and `code_intel` compared the two as text, so every definition and use counted as outside the folder and was left out. The test passed with `TEMP` set to the long path.

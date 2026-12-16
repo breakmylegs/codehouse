@@ -14,7 +14,7 @@ The research ranked Azure OpenAI (Responses API, Entra ID sign-in) first, then a
 ## Decision
 
 - **First hosted provider: Azure OpenAI**, proposed, waiting on ADR 0010 (credentials) and on which Azure subscription and deployment type (Data Zone or regional) the owner can use.
-- **A local runtime needs no credential**, so it is the first provider that could be built without ADR 0010: Ollama (at least 0.17.1, and the newest release when built) or llama.cpp's server, bound to 127.0.0.1 only, its own updater off, models only from a list of allowed hashes, a stricter Approver profile for small models. It needs IT to package the runtime; Codehouse will not download one itself.
+- **A local runtime needs no credential**, so it is the first provider that could be built without ADR 0010: Ollama (at least 0.17.1, and the newest release when built) or llama.cpp's server, bound to 127.0.0.1 only, its own updater off, models only from a list of allowed hashes, a stricter Approver profile for small models. It needs IT to package the runtime; Codehouse will not download one itself. (Superseded, 16 Dec: ADR 0091, Codehouse downloads and runs a pinned Ollama when you choose it.)
 - **Provider identity:** a neutral Codehouse chip with the provider's name as text ("Azure OpenAI · model"), a Codehouse palette colour and a Codehouse shape; a second chip for where the data goes ("Local", "Hosted, nothing kept", "Hosted, kept 30 days"). No vendor logo, colour or font.
 
 ## Consequences

@@ -1,6 +1,7 @@
 /**
  * A model runtime on this computer (ADR 0011): Ollama, or any server that speaks the OpenAI chat completions API
- * (llama.cpp's llama-server, LM Studio). Codehouse never installs or updates one; IT does. Before it is used:
+ * (llama.cpp's llama-server, LM Studio). One you install yourself, or, when you choose it, the pinned Ollama Codehouse
+ * installs into its data folder (ADR 0091, `ollama-managed.ts`); either way, before it is used:
  * - it must listen on this computer only (127.0.0.1, localhost or ::1), and Codehouse never follows a redirect away from it;
  * - Ollama must be 0.17.1 or newer (CVE-2026-7482, a heap read in its model loader, is fixed there);
  * - only models you listed are offered, and a model listed with a digest only if the runtime's copy matches it.
