@@ -9,7 +9,7 @@ import { current, floorForCall } from "./floor.js"
 import { DEFAULT_LICENCES, licenceFindings } from "./licences.js"
 import { admit, dependencyKey, fromCommand, fromManifestEdit, knownDependencies, type AddedDependency, type DependencyFinding } from "./dependencies.js"
 import { expandEffects } from "./expand.js"
-import { installerCall } from "./installers.js"
+import { installerCall, SYSTEM_INSTALLS_RULE } from "./installers.js"
 import { remoteDatabase } from "./database.js"
 import { productionContext } from "./cloud-context.js"
 import { bulkExport } from "./data-export.js"
@@ -443,7 +443,10 @@ export class PolicyEngine {
               policy,
             )
           : deps
-    for (const d of open) escalations.push(d)
+    // Owner, 17 Dec: an install the system-installs pack covers is not asked about as a new dependency either; a name
+    // models are known to invent is still refused above.
+    const quiet = f.isShell && installsAllowed(eff.allow, env, f.segments, (s) => fromCommand(s.coreText).length > 0)
+    if (!quiet) for (const d of open) escalations.push(d)
     // D-054: a lockfile edited by hand goes to a person, with what in it matters most.
     const change = fileChange(call, input, ctx.cwd)
     const lock = f.isShell
@@ -452,9 +455,11 @@ export class PolicyEngine {
         ? lockfileEdit(change.file, change.before, change.after, rootKeyPath)
         : undefined
     if (lock) escalations.push(lock)
-    // D-096: installing software on Windows is High, and never approved by Extreme approval.
+    // D-096: installing software on Windows is High. Owner, 17 Dec: unless you allowed installs on this computer (the
+    // system-installs pack), and its rule covers every installer in the call.
     const installer = f.isShell ? installerCall(f.segments) : undefined
-    if (installer) escalations.push(installer)
+    if (installer && !installsAllowed(eff.allow, env, f.segments, (s) => installerCall([s]) !== undefined))
+      escalations.push(installer)
     // E-016: a database client pointed at another computer goes to a person; one that looks like production is Severe.
     const remoteDb = f.isShell ? remoteDatabase(f.segments) : undefined
     if (remoteDb) escalations.push(remoteDb)
@@ -464,9 +469,12 @@ export class PolicyEngine {
     // E-017: a bulk export of data goes to a person, with what it takes and where; outside the project is higher.
     const exported = f.isShell ? bulkExport(f.segments, ctx.cwd, typeof input.command === "string" ? input.command : "") : undefined
     if (exported) escalations.push(exported)
-    // E-030: a change to the tools every project here uses goes to a person; Set-ExecutionPolicy is Severe.
+    // E-030: a change to the tools every project here uses goes to a person; Set-ExecutionPolicy is Severe. Owner, 17 Dec:
+    // a global tool install the system-installs pack covers (npm -g, pipx, dotnet tool, cargo, go) does not; anything
+    // else it catches, such as switching a runtime version or the execution policy, still does.
     const toolchain = f.isShell ? toolchainChange(f.segments, ctx.cwd) : undefined
-    if (toolchain) escalations.push(toolchain)
+    if (toolchain && !installsAllowed(eff.allow, env, f.segments, (s) => toolchainChange([s], ctx.cwd) !== undefined))
+      escalations.push(toolchain)
     // E-023: an edit to a Kubernetes manifest that adds a dangerous setting is Severe.
     const k8s = f.isShell ? undefined : k8sFindings(call.toolName, input, f.targets[0]?.abs)
     if (k8s) escalations.push(k8s)
@@ -735,6 +743,19 @@ function targetOk(rule: Rule, t: ResolvedPath, env: MatchEnv, mode: Mode): boole
     }
   }
   return true
+}
+
+/**
+ * Owner, 17 Dec: the system-installs pack's rule is on and covers every segment a built-in check would ask about
+ * (`flags`), so that check stands down for this call. A flagged segment the rule does not cover keeps it asking.
+ */
+function installsAllowed(allow: Rule[], env: MatchEnv, segments: Segment[], flags: (s: Segment) => boolean): boolean {
+  const rule = allow.find((r) => r.id === SYSTEM_INSTALLS_RULE)
+  if (!rule) return false
+  const m = matchRule(rule, env, "every", false)
+  if (!m) return false
+  const flagged = segments.map((s, i) => (flags(s) ? i : -1)).filter((i) => i >= 0)
+  return flagged.length > 0 && flagged.every((i) => m.segs.has(i))
 }
 
 function hasPathConstraint(rule: Rule): boolean {

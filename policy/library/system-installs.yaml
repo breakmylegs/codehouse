@@ -1,0 +1,33 @@
+version: 1
+id: system-installs
+title: Install software on this computer without asking
+description: Owner, 17 Dec ("I'd prefer that most things were silent installs that didnt need my approval"). Lets Claude install and upgrade software for the whole computer with winget, Chocolatey, scoop, PowerShell's Install-Module, Install-Package and Install-PSResource, and global tools with npm -g, pip --user, pipx, dotnet tool, cargo install and go install. Each is still recorded in the audit log. An installer runs with your rights, so only use this on a computer you are happy for Claude to set up. Uninstalling, msiexec on a file, and anything your deny rules or the floor refuse still ask or are refused.
+turnsOff: [package-install, packages-system]
+allow:
+  - id: system-installs-allow
+    everySegmentMustMatch: true
+    commands:
+      - "winget install *"
+      - "winget upgrade *"
+      - "choco install *"
+      - "choco upgrade *"
+      - "scoop install *"
+      - "scoop update *"
+      - "Install-Module *"
+      - "Install-Package *"
+      - "Install-PSResource *"
+      - "npm install -g *"
+      - "npm i -g *"
+      - "npm install --global *"
+      - "pip install --user *"
+      - "pipx install *"
+      - "dotnet tool install *"
+      - "cargo install *"
+      - "go install *"
+cases:
+  - { tool: Bash, input: { command: "winget install --id JRSoftware.InnoSetup -e" }, expect: allow, rule: system-installs-allow }
+  - { tool: Bash, input: { command: "choco install nodejs-lts -y" }, expect: allow, rule: system-installs-allow }
+  - { tool: Bash, input: { command: "Install-Module PSScriptAnalyzer -Scope CurrentUser" }, expect: allow, rule: system-installs-allow }
+  - { tool: Bash, input: { command: "npm install -g typescript" }, expect: allow, rule: system-installs-allow }
+  - { tool: Bash, input: { command: "winget uninstall --id Git.Git" }, expect: escalate }
+  - { tool: Bash, input: { command: "msiexec /i C:\\Downloads\\tool.msi" }, expect: escalate, rule: installer-admission }

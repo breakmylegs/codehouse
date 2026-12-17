@@ -9,6 +9,13 @@ import type { Segment } from "./segments.js"
 
 export const INSTALLER_RULE = "installer-admission"
 
+/**
+ * Owner, 17 Dec: "I'd prefer that most things were silent installs that didnt need my approval". The allow rule of the
+ * system-installs pack (Policy choices, Install software on this computer: Allowed). When it covers every installer
+ * in a call, installer admission stands down for that call; msiexec and uninstalls are not in it, so they still ask.
+ */
+export const SYSTEM_INSTALLS_RULE = "system-installs-allow"
+
 export interface InstallerFinding {
   ruleId: typeof INSTALLER_RULE
   reason: string

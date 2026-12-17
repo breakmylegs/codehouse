@@ -24,6 +24,7 @@ describe("the plain choices over your rules", () => {
       build: "ask",
       run: "ask",
       install: "ask",
+      "system-install": "ask",
       web: "ask",
       push: "ask",
       caution: "off",

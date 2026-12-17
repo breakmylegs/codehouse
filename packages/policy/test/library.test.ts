@@ -60,7 +60,7 @@ describe("the shipped rule library", () => {
       for (const c of pack.cases ?? []) {
         const v = await engine.evaluate({ toolName: c.tool, input: c.input }, { cwd: fx.ws })
         const label = `${pack.id}: ${JSON.stringify(c.input)}`
-        expect(v.outcome, label).toBe(c.expect)
+        expect(v.outcome, `${label} (decided by ${v.ruleId}: ${v.reason})`).toBe(c.expect)
         if (c.rule) expect(v.ruleId, label).toBe(c.rule)
       }
     })

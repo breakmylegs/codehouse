@@ -2680,6 +2680,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Each row has a checkbox; with any ticked, a bar offers **Resume selected (n)** and **Clear**, and starts them all at once.
 - Tests: `apps/web/test/sessions-manage.test.tsx` (2 new: two at once with the first held, the last opening; bulk). The first caught a bug in the first version: two that finished together each saw the other still pending, so neither opened. Gated on Windows.
 
+### Install software on this computer without asking (feat/system-installs, 17 Dec)
+
+- Owner, 17 Dec: "not just winget but anything a session needs to install. I'd prefer that most things were silent installs that didnt need my approval". This partly reverses D-096 (installers always High), by the owner's choice and only while switched on.
+- New pack `system-installs` and Policy choice **Install software on this computer** (Commands, Ask by default). Allowed lets winget install/upgrade, choco install/upgrade, scoop install/update, Install-Module, Install-Package, Install-PSResource, npm -g, pip --user, pipx, dotnet tool install, cargo install and go install run without asking, each still audited. It turns off the `packages` pack's ask for whole-computer installs. Every level (Careful, Balanced, Hands-off) leaves it at Ask, so picking a level afterwards switches it back off, and Allowed shows the level as Custom.
+- Three built-in checks beat allow rules, so each stands down only when the pack's rule (`system-installs-allow`) covers every segment the check flags (`installsAllowed`, `engine.ts`): installer admission, toolchain change and the new-dependency question for a package named on the command line. A package name models are known to invent is still refused; a manifest edit adding a dependency still asks; msiexec on a file, uninstalls and anything mixed with an uncovered command still ask; the floor and deny rules are unchanged.
+- Tests: the pack's cases in `packages/policy/test/library.test.ts` (four allowed, winget uninstall and msiexec still ask) and `apps/web/test/choices.test.ts`. Each stand-down was seen failing its case before it was added (installer admission, toolchain change, dependency-new in turn).
+- **Owner to do:** Settings, Policy choices, Install software on this computer: Allowed.
+
 ### Max approval stops a run that keeps saying the same thing (feat/carry-on-repeating, 16 Dec)
 
 - Owner, 16 Dec: "codehouse needs a way to identify if the session just keeps repeating the same message and stop the session". This build session, blocked on files only the owner could supply, answered dozens of automatic turns with the same report. The existing stop ("stalled": two turns in a row with no tool call) never fired, because each turn ran one check.

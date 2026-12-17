@@ -24,7 +24,7 @@ export interface UserRulesShape {
   deny?: PlainRule[]
 }
 
-export type ChoiceId = "edit" | "git" | "build" | "run" | "install" | "web" | "push" | "caution"
+export type ChoiceId = "edit" | "git" | "build" | "run" | "install" | "system-install" | "web" | "push" | "caution"
 
 export interface ChoiceOption {
   id: string
@@ -127,7 +127,7 @@ export const CHOICES: Choice[] = [
     id: "install",
     group: "Commands",
     label: "Install packages for your project",
-    help: "npm install, pip install and the like. Installing runs code from the internet. Installing for the whole computer always asks.",
+    help: "npm install, pip install and the like. Installing runs code from the internet. Installing for the whole computer is the next choice.",
     options: [
       {
         id: "allow",
@@ -136,6 +136,22 @@ export const CHOICES: Choice[] = [
         packs: ["packages"],
       },
       { id: "ask", label: "Asks you", saved: "Claude now asks before installing packages." },
+    ],
+  },
+  {
+    // Owner, 17 Dec: "I'd prefer that most things were silent installs that didnt need my approval".
+    id: "system-install",
+    group: "Commands",
+    label: "Install software on this computer",
+    help: "winget, Chocolatey, scoop, Install-Module and global tools such as npm -g, for the whole computer. Each is recorded. Uninstalling and running an installer file still ask.",
+    options: [
+      {
+        id: "allow",
+        label: "Allowed",
+        saved: "Claude now installs software on this computer without asking.",
+        packs: ["system-installs"],
+      },
+      { id: "ask", label: "Asks you", saved: "Claude now asks before installing software on this computer." },
     ],
   },
   {
@@ -210,6 +226,7 @@ export const LEVELS: Array<{
       build: "ask",
       run: "ask",
       install: "ask",
+      "system-install": "ask",
       web: "ask",
       push: "ask",
     },
@@ -225,6 +242,7 @@ export const LEVELS: Array<{
       build: "allow",
       run: "allow",
       install: "ask",
+      "system-install": "ask",
       web: "allow",
       push: "ask",
     },
@@ -240,6 +258,7 @@ export const LEVELS: Array<{
       build: "allow",
       run: "allow",
       install: "allow",
+      "system-install": "ask",
       web: "allow",
       push: "ask",
     },
