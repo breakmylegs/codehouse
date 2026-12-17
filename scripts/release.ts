@@ -31,6 +31,7 @@ import { gateRecord } from "./gate-record.mjs"
 import { heavyLock } from "./heavy-lock.mjs"
 import { fits, jobHeadroom } from "./job-headroom.mjs"
 import { findRoutesFile } from "./release-routes.js"
+import crypto from "node:crypto"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -120,7 +121,27 @@ function releaseKey(): string {
     throw new Error(
       `No release key: set CODEHOUSE_RELEASE_KEY or CODEHOUSE_RELEASE_KEY_FILE, or put it at ${file}.`,
     )
-  return fs.readFileSync(file, "utf8")
+  return trustedKey(fs.readFileSync(file, "utf8"))
+}
+
+/**
+ * Owner, 17 Dec (the key was recovered from the old laptop): a key whose public half is not one every installed copy
+ * trusts (RELEASE_KEYS) would sign a release none of them accepts, so it is refused before anything is built or
+ * signed. Says only whether it matches; the key itself is never printed.
+ */
+function trustedKey(pem: string): string {
+  let pub: string
+  try {
+    pub = crypto.createPublicKey(pem).export({ type: "spki", format: "pem" }).toString()
+  } catch {
+    throw new Error("The release key file is not an Ed25519 private key in PEM form.")
+  }
+  const norm = (k: string) => k.replace(/\s+/g, "")
+  if (!RELEASE_KEYS.some((k) => norm(k) === norm(pub)))
+    throw new Error(
+      "The release key's public half is not one Codehouse trusts (RELEASE_KEYS in apps/host/src/update/manifest.ts), so no installed copy would accept a release signed with it. Nothing was built or signed.",
+    )
+  return pem
 }
 
 /**
@@ -223,6 +244,10 @@ if (cmd === "version") {
     ...(v.commit ? { commit: v.commit } : {}),
   })
   console.log(`[release] ${path.resolve(a)} is version ${v.version}`)
+} else if (cmd === "check-key") {
+  // Owner, 17 Dec: whether the release key here is the one installed copies trust, without building anything.
+  releaseKey()
+  console.log("[release] the release key is one Codehouse trusts: installed copies will accept releases signed with it")
 } else if (cmd === "publish" && a && b) {
   const key = releaseKey()
   const v = currentVersion()
