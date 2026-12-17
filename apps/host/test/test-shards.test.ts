@@ -15,19 +15,18 @@ import {
 const GB = 1024 ** 3
 
 describe("memory-aware test sharding (C-001)", () => {
-  it("caps how many files run at once by free memory and by cores, never below one", () => {
+  it("caps how many files run at once by free memory and by half the cores, never below one", () => {
     expect(workersFor(1 * GB, 16)).toBe(1)
     expect(workersFor(RESERVE_BYTES + 3 * PER_FILE_BYTES, 16)).toBe(3)
-    expect(workersFor(64 * GB, 4)).toBe(3)
+    expect(workersFor(64 * GB, 4)).toBe(2)
     expect(workersFor(64 * GB, 1)).toBe(1)
   })
 
-  it("never runs more than MAX_WORKERS at once, however many cores (owner's 24-core laptop, 16 Dec)", () => {
+  it("leaves half the logical CPUs for your sessions, and never runs more than MAX_WORKERS (owner, 16 and 17 Dec)", () => {
     expect(MAX_WORKERS).toBe(12)
-    expect(workersFor(64 * GB, 24)).toBe(MAX_WORKERS)
+    expect(workersFor(64 * GB, 24)).toBe(12)
     expect(workersFor(256 * GB, 64)).toBe(MAX_WORKERS)
-    // A Mac or a smaller laptop is not affected.
-    expect(workersFor(64 * GB, 10)).toBe(9)
+    expect(workersFor(64 * GB, 10)).toBe(5)
   })
 
   it("never runs more at once than the memory free at each start allows", async () => {

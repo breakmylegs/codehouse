@@ -2652,6 +2652,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
+### Test runs share the computer (chore/gate-resource-limits, 17 Dec)
+
+- Owner, 17 Dec, through the Proscenia session (R-14): "about 40 node processes from C:\ClaudeDev\Codehouse\gatehouse-audit running at once" made Proscenia's checks go from seconds to minutes. The cause was this session: a full gate in a worktree, ordinary gates here and an ad hoc 34-file vitest run, all at once. The heavy-run lock (`scripts/heavy-lock.mjs`) was taken only by `--full`.
+- Now every gate takes the lock (a second gate anywhere on the computer waits its turn, saying for what); a gate lowers its own priority to below normal, which what it starts inherits on Windows, and each shard process is lowered too; each Node process a gate starts gets `--max-old-space-size=4096`; the full run starts at most half the logical CPUs' worth of files (and never more than 12). Checked live: the gate ran at BelowNormal and held the lock.
+- CLAUDE.md, Conventions: "Test runs share the computer", so later sessions keep these limits and never stack a second gate, a full run or a large ad hoc run beside one.
+- Not changed: a gate stopped from outside (its parent killed) can still leave the test process it was waiting on, since `spawnSync` children are not tied to the gate; none were left this time, and the lock's stale-holder check means a later gate is never blocked by one.
+- Tests: `apps/host/test/test-shards.test.ts` (updated for half the CPUs). Gated on Windows.
+
 ### A Windows restart no longer closes the sessions (feat/reopen-session, 17 Dec)
 
 - Owner, 17 Dec: "My laptop rebooted and most of the sessions that were in my left menu were closed/archived when codehouse restarted", and the session that was working "wasnt even finished".

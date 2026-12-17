@@ -34,10 +34,13 @@ export const RESERVE_BYTES = 2 * 1024 ** 3
  */
 export const MAX_WORKERS = 12
 
-/** How many files may run at once with this much memory free: at least one, never more than the cores less one, or MAX_WORKERS. */
+/**
+ * How many files may run at once with this much memory free: at least one, and never more than half the logical CPUs
+ * (owner, 17 Dec: leave the other half for the sessions you are working in) or MAX_WORKERS.
+ */
 export function workersFor(freeBytes, cpus = os.cpus().length) {
   const byMemory = Math.floor((freeBytes - RESERVE_BYTES) / PER_FILE_BYTES)
-  return Math.max(1, Math.min(Math.max(1, cpus - 1), byMemory, MAX_WORKERS))
+  return Math.max(1, Math.min(Math.floor(cpus / 2), byMemory, MAX_WORKERS))
 }
 
 /** Every test file under the workspaces' test folders, in a stable order. */
@@ -113,6 +116,12 @@ function runOne(file) {
       // Its own process group off Windows, so a timeout can stop all of it.
       detached: process.platform !== "win32",
     })
+    // Below normal priority, as the gate is, so the sessions you are working in stay responsive (owner, 17 Dec).
+    try {
+      if (child.pid) os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL)
+    } catch {
+      // not allowed here: it runs at the usual priority
+    }
     let out = ""
     let timedOut = false
     const limit = timeoutMs()

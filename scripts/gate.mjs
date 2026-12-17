@@ -45,6 +45,9 @@ const say = (t) => console.log(`[gate] ${t}`)
 const node = process.execPath
 const bin = (rel) => path.join(root, "node_modules", ...rel.split("/"))
 
+/** The heap ceiling for each Node process a gate starts (tests, typecheck, lint), in MB. */
+const CHILD_MEMORY_MB = 4096
+
 const ALWAYS = [
   "apps/host/test/invariants.test.ts",
   "apps/host/test/threat-model.test.ts",
@@ -202,6 +205,21 @@ while (grew) {
 }
 
 const failures = []
+// Owner, 17 Dec (through the Proscenia session: about 40 test processes from two gates and an ad hoc run at once made
+// the laptop crawl for everyone): every gate, not only the full one, takes the one-heavy-run lock, so a second gate on
+// this computer waits; it runs below normal priority, which what it starts inherits on Windows, so interactive
+// sessions stay responsive; and each Node process it starts gets a memory ceiling.
+if (!dry) {
+  await heavyLock(fullReason ? `the full gate in ${root}` : `a gate in ${root}`, { say })
+  try {
+    os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL)
+  } catch {
+    // not allowed here: it runs at the usual priority
+  }
+  if (!/--max-old-space-size/.test(process.env.NODE_OPTIONS ?? ""))
+    process.env.NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ""} --max-old-space-size=${CHILD_MEMORY_MB}`.trim()
+}
+
 // 0. Always: nothing Anthropic's terms or Codehouse's rules forbid is in the tree (CH-01). It takes a second.
 if (run("prohibited patterns", node, [path.join(root, "scripts", "forbidden.mjs")]) !== 0)
   failures.push("prohibited patterns")
