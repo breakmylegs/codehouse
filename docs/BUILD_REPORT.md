@@ -2652,6 +2652,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
+### Earlier sessions: resume several at once, and in bulk (fix/resume-in-parallel, 17 Dec)
+
+- Owner, 17 Dec: "When I click to resume a session it locks the button for resuming other sessions until the first resume is completed. I want to be able to resume multiple in parallel", and "the option to select one or more to resume in bulk".
+- `EarlierSessions.tsx` kept one "starting" time for the whole list and disabled every Resume and Fork while it was set. Now each session being resumed has its own entry (state for drawing, a ref for what is in flight now), so one starting leaves the other rows free, each shows its own progress, and the same one cannot be started twice. When several start, only the last to finish opens; the others say so with **Open**.
+- Each row has a checkbox; with any ticked, a bar offers **Resume selected (n)** and **Clear**, and starts them all at once.
+- Tests: `apps/web/test/sessions-manage.test.tsx` (2 new: two at once with the first held, the last opening; bulk). The first caught a bug in the first version: two that finished together each saw the other still pending, so neither opened. Gated on Windows.
+
 ### Max approval stops a run that keeps saying the same thing (feat/carry-on-repeating, 16 Dec)
 
 - Owner, 16 Dec: "codehouse needs a way to identify if the session just keeps repeating the same message and stop the session". This build session, blocked on files only the owner could supply, answered dozens of automatic turns with the same report. The existing stop ("stalled": two turns in a row with no tool call) never fired, because each turn ran one check.

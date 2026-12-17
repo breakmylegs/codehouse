@@ -9,6 +9,8 @@ import { Workspace } from "../src/surfaces/Workspace"
 
 const sent: Array<Record<string, unknown>> = []
 let history: unknown[] = []
+/** When set, create_session waits for it, as a resume does while Claude Code starts. */
+let holdStart: Promise<void> | undefined
 vi.mock("../src/store", async (orig) => {
   const actual = await orig<typeof import("../src/store")>()
   return {
@@ -16,7 +18,10 @@ vi.mock("../src/store", async (orig) => {
     send: vi.fn(async (cmd: Record<string, unknown>) => {
       sent.push(cmd)
       if (cmd.type === "list_history") return { ok: true, data: history }
-      if (cmd.type === "create_session") return { ok: true, data: { sessionId: "new1" } }
+      if (cmd.type === "create_session") {
+        if (holdStart) await holdStart
+        return { ok: true, data: { sessionId: `new-${String(cmd.resume)}` } }
+      }
       if (cmd.type === "search_history")
         return {
           ok: true,
@@ -198,6 +203,47 @@ describe("earlier sessions", () => {
       }),
     )
     expect(useStore.getState().route).toBe("workspace")
+  })
+
+  it("resumes several at once: one starting leaves the others free, and only the last opens (owner, 17 Dec)", async () => {
+    let release!: () => void
+    holdStart = new Promise<void>((r) => (release = r))
+    try {
+      render(<EarlierSessions />)
+      const list = await screen.findByRole("list", { name: "Earlier sessions" })
+      const rowOf = (name: RegExp) => within(list).getByText(name).closest("li")!
+      useStore.setState({ route: "sessions" })
+      fireEvent.click(within(rowOf(/Login fix/)).getByRole("button", { name: "Resume" }))
+      expect(within(rowOf(/Login fix/)).getByRole("button", { name: "Resuming" })).toHaveProperty("disabled", true)
+      // The other row can still be resumed while the first starts.
+      const other = within(rowOf(/Starred/)).getByRole("button", { name: "Resume" })
+      expect(other).toHaveProperty("disabled", false)
+      fireEvent.click(other)
+      await waitFor(() => expect(sent.filter((c) => c.type === "create_session")).toHaveLength(2))
+      release()
+      await waitFor(() => expect(useStore.getState().route).toBe("workspace"))
+      expect(useStore.getState().selectedSession).toMatch(/^new-/)
+    } finally {
+      holdStart = undefined
+    }
+  })
+
+  it("resumes the ones you select together (owner, 17 Dec)", async () => {
+    render(<EarlierSessions />)
+    const list = await screen.findByRole("list", { name: "Earlier sessions" })
+    fireEvent.click(within(list).getByRole("checkbox", { name: /Select Login fix/ }))
+    fireEvent.click(within(list).getByRole("checkbox", { name: /Select Starred/ }))
+    const bar = screen.getByRole("group", { name: "Selected sessions" })
+    fireEvent.click(within(bar).getByRole("button", { name: "Resume selected (2)" }))
+    await waitFor(() =>
+      expect(
+        sent
+          .filter((c) => c.type === "create_session")
+          .map((c) => c.resume)
+          .sort(),
+      ).toEqual(["p1", "p3"]),
+    )
+    expect(screen.queryByRole("group", { name: "Selected sessions" })).toBeNull()
   })
 
   it("narrows the list by name or folder as you type, before any search", async () => {

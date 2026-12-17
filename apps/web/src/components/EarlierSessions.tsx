@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { stamp } from "../lib/format"
 import { setSessionMeta } from "../lib/sessionActions"
@@ -40,8 +40,11 @@ export function EarlierSessions() {
   const [found, setFound] = useState<Found>()
   const [searching, setSearching] = useState(false)
   const [renaming, setRenaming] = useState<PastSession>()
-  const [starting, setStarting] = useState<number>()
-  const [resuming, setResuming] = useState<string>()
+  // Owner, 17 Dec: "I want to be able to resume multiple in parallel". Each session being resumed, with when it began,
+  // so one resuming leaves every other row's Resume and Fork free.
+  const [pending, setPending] = useState<Record<string, number>>({})
+  // The same, changed at once rather than at the next render, so two that finish together still see each other.
+  const inFlight = useRef(new Set<string>())
 
   // The account you are looking at: its own past sessions, resumed on it, since only its folder has them.
   const onAccount = account !== MAIN_ACCOUNT ? { account } : {}
@@ -86,22 +89,41 @@ export function EarlierSessions() {
     )
 
   async function resume(p: { sessionId: string; cwd?: string; title: string }, fork: boolean) {
-    if (!p.cwd) return
-    setStarting(Date.now())
-    setResuming(p.sessionId)
+    if (!p.cwd || inFlight.current.has(p.sessionId)) return
+    inFlight.current.add(p.sessionId)
+    setPending((m) => ({ ...m, [p.sessionId]: Date.now() }))
     const r = await send(
       { type: "create_session", cwd: p.cwd, resume: p.sessionId, ...(fork ? { fork: true } : {}), ...onAccount },
       START_WAIT_MS,
     )
-    setStarting(undefined)
-    setResuming(undefined)
+    inFlight.current.delete(p.sessionId)
+    const others = inFlight.current.size
+    setPending((m) => {
+      const next = { ...m }
+      delete next[p.sessionId]
+      return next
+    })
     if (!r.ok) {
-      toast.error(r.error?.message ?? "It did not start", { id: "session" })
+      toast.error(`${p.title}: ${r.error?.message ?? "it did not start"}`, { id: `resume-${p.sessionId}` })
       return
     }
-    const s = useStore.getState()
-    s.selectSession((r.data as { sessionId: string }).sessionId)
-    s.setRoute("workspace")
+    const id = (r.data as { sessionId: string }).sessionId
+    const open = () => {
+      const s = useStore.getState()
+      s.selectSession(id)
+      s.setRoute("workspace")
+    }
+    // The last one to start opens; while others are still starting you stay here, told with a way to open it.
+    if (others === 0) open()
+    else toast(`${p.title} is open again`, { id: `resume-${p.sessionId}`, action: { label: "Open", onClick: open } })
+  }
+
+  // Owner, 17 Dec: several chosen sessions resumed together. They start at once; the last to start opens.
+  const [chosen, setChosen] = useState<Set<string>>(new Set())
+  function resumeChosen() {
+    const picked = (list ?? []).filter((p) => chosen.has(p.sessionId) && p.cwd)
+    setChosen(new Set())
+    for (const p of picked) void resume(p, false)
   }
 
   async function search(e: React.FormEvent) {
@@ -157,8 +179,6 @@ export function EarlierSessions() {
         </label>
       </form>
 
-      {starting && !resuming ? <StartProgress since={starting} /> : null}
-
       {found ? (
         <div className="grid gap-1" aria-live="polite">
           <h3 className="m-0 text-[15px]">
@@ -176,10 +196,10 @@ export function EarlierSessions() {
                   <button
                     type="button"
                     className="btn ml-auto !min-h-7"
-                    disabled={!h.cwd || Boolean(starting) || openIds.has(h.sessionId)}
+                    disabled={!h.cwd || Boolean(pending[h.sessionId]) || openIds.has(h.sessionId)}
                     onClick={() => void resume(h, false)}
                   >
-                    Resume
+                    {pending[h.sessionId] ? "Resuming" : "Resume"}
                   </button>
                 </span>
                 {h.snippets.map((s, i) => (
@@ -206,6 +226,19 @@ export function EarlierSessions() {
             : "No earlier sessions."}
         </p>
       ) : (
+        <>
+        {/* Owner, 17 Dec: "the option to select one or more to resume in bulk". */}
+        {chosen.size ? (
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Selected sessions">
+            <span className="text-[13px]">{chosen.size} selected</span>
+            <button type="button" className="btn btn-primary !min-h-8" onClick={resumeChosen}>
+              Resume selected ({chosen.size})
+            </button>
+            <button type="button" className="btn !min-h-8" onClick={() => setChosen(new Set())}>
+              Clear
+            </button>
+          </div>
+        ) : null}
         <ul
           className="panel m-0 list-none divide-y divide-line overflow-hidden p-0"
           aria-label="Earlier sessions"
@@ -214,8 +247,22 @@ export function EarlierSessions() {
             <li
               key={p.sessionId}
               className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2"
-              data-resuming={resuming === p.sessionId ? "" : undefined}
+              data-resuming={pending[p.sessionId] ? "" : undefined}
             >
+              <input
+                type="checkbox"
+                aria-label={`Select ${p.title}`}
+                checked={chosen.has(p.sessionId)}
+                disabled={!p.cwd || Boolean(pending[p.sessionId])}
+                onChange={(e) =>
+                  setChosen((c) => {
+                    const next = new Set(c)
+                    if (e.target.checked) next.add(p.sessionId)
+                    else next.delete(p.sessionId)
+                    return next
+                  })
+                }
+              />
               <span className="grid min-w-0 flex-1">
                 <span className="truncate font-semibold">
                   {p.meta.pinned ? (
@@ -230,23 +277,23 @@ export function EarlierSessions() {
                   {p.cwd ?? "Folder not known"}, {stamp(p.lastModified)}
                 </span>
               </span>
-              {resuming === p.sessionId && starting ? (
+              {pending[p.sessionId] ? (
                 <span className="basis-full sm:basis-auto">
-                  <StartProgress since={starting} what="Starting this session again" />
+                  <StartProgress since={pending[p.sessionId]!} what="Starting this session again" />
                 </span>
               ) : null}
               <button
                 type="button"
                 className="btn !min-h-8"
-                disabled={!p.cwd || Boolean(starting)}
+                disabled={!p.cwd || Boolean(pending[p.sessionId])}
                 onClick={() => void resume(p, false)}
               >
-                {resuming === p.sessionId ? "Resuming" : "Resume"}
+                {pending[p.sessionId] ? "Resuming" : "Resume"}
               </button>
               <button
                 type="button"
                 className="btn !min-h-8"
-                disabled={!p.cwd || Boolean(starting)}
+                disabled={!p.cwd || Boolean(pending[p.sessionId])}
                 onClick={() => void resume(p, true)}
               >
                 Fork
@@ -292,6 +339,7 @@ export function EarlierSessions() {
             </li>
           ))}
         </ul>
+        </>
       )}
       {renaming ? (
         <RenameDialog
