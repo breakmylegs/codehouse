@@ -13,9 +13,13 @@ afterEach(() => {
 })
 
 describe("linked sessions on screen", () => {
-  it("shows Linked, with the unread count, and nothing when unlinked", () => {
-    const { rerender, container } = render(<LinkedBadge session={{ linked: { links: 1, unread: 2 } }} />)
-    expect(screen.getByLabelText("Linked, 2 unread")).toBeTruthy()
+  it("shows Linked, saying what it means and with no bare number, and nothing when unlinked", () => {
+    // Owner, 17 Dec: "these notification numbers are pointless".
+    const { rerender, container } = render(<LinkedBadge session={{ linked: { links: 1, unread: 41 } }} />)
+    expect(container.textContent).toBe("Linked")
+    expect(screen.getByLabelText(/^Linked to another session\. .*Details panel/)).toBeTruthy()
+    rerender(<LinkedBadge session={{ linked: { links: 3, unread: 0 } }} />)
+    expect(screen.getByLabelText(/^Linked to 3 other sessions\./)).toBeTruthy()
     rerender(<LinkedBadge session={{}} />)
     expect(container.textContent).toBe("")
   })
@@ -49,7 +53,7 @@ describe("linked sessions on screen", () => {
     )
     render(<LinkedSessions session={{ id: "s1", cwd: "C:/dev/home-ops", project: "home-ops", state: "idle", mode: "default", pendingApprovals: 0, createdAt: "2026-12-09T09:00:00Z" } as never} />)
     expect(await screen.findByText("Family Time")).toBeTruthy()
-    expect(screen.getByLabelText("1 unread")).toBeTruthy()
+    expect(screen.getByText("1 new message in the thread")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Thread" }))
     expect(await screen.findByText("In progress")).toBeTruthy()
     expect(screen.getByText("Latest report: On it")).toBeTruthy()

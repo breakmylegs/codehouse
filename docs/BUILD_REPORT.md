@@ -2688,6 +2688,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Tests: the pack's cases in `packages/policy/test/library.test.ts` (four allowed, winget uninstall and msiexec still ask) and `apps/web/test/choices.test.ts`. Each stand-down was seen failing its case before it was added (installer admission, toolchain change, dependency-new in turn).
 - **Owner to do:** Settings, Policy choices, Install software on this computer: Allowed.
 
+### The Linked badge carries no number (fix/linked-badge-number, 17 Dec)
+
+- Owner, 17 Dec: "these notification numbers are pointless. I dont know what they are trying to tell me and that means they are of no use" (the sidebar showed Codehouse 41, Home Ops 20, Headroom 23).
+- The number was how many messages on a session's links had not been opened in its Details panel. Those messages pass between the sessions and are not for the owner, and a request that needs the owner already asks through an approval card, so it is gone. The badge says only **Linked**, and its tooltip says what that means and where to look. In Details, each link says "n new messages in the thread" in words, beside its open requests. The Host still counts them (`links.summary`), so an older window keeps working.
+- Tests: `apps/web/test/linked-sessions.test.tsx`.
+
 ### Max approval stops a run that keeps saying the same thing (feat/carry-on-repeating, 16 Dec)
 
 - Owner, 16 Dec: "codehouse needs a way to identify if the session just keeps repeating the same message and stop the session". This build session, blocked on files only the owner could supply, answered dozens of automatic turns with the same report. The existing stop ("stalled": two turns in a row with no tool call) never fired, because each turn ran one check.

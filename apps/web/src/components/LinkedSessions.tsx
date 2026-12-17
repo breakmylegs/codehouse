@@ -99,7 +99,11 @@ export function LinkedSessions({ session }: { session: SessionInfo }) {
             <li key={l.id} className="grid gap-1 rounded border border-line p-2">
               <div className="flex flex-wrap items-center gap-2">
                 <strong className="text-[13.5px]">{l.name}</strong>
-                {l.unread ? <span className="linked-unread" aria-label={`${l.unread} unread`}>{l.unread}</span> : null}
+                {l.unread ? (
+                  <span className="text-[12.5px] text-mut">
+                    {l.unread} new message{l.unread === 1 ? "" : "s"} in the thread
+                  </span>
+                ) : null}
                 <span className="text-[12.5px] text-mut">{l.open ? `${l.open} open request${l.open === 1 ? "" : "s"}` : "no open requests"}</span>
               </div>
               <span className="text-[12.5px] text-mut">{l.purpose || "No purpose given."}</span>
