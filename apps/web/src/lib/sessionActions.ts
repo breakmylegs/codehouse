@@ -55,6 +55,18 @@ export function undoOf(
   return Object.keys(out).length ? out : undefined
 }
 
+/** Owner, 17 Dec: starts a closed session again on the same conversation, in its place in the sidebar, and opens it. */
+export async function reopenSession(s: SessionInfo): Promise<void> {
+  const r = await send({ type: "reopen_session", sessionId: s.id })
+  if (!r.ok) {
+    toast.error(`${titleOf(s)}: ${r.error?.message ?? "it did not start again"}`, { id: "session" })
+    return
+  }
+  const st = useStore.getState()
+  st.selectSession(s.id)
+  st.setRoute("workspace")
+}
+
 /** Archives an open session: it stops, and leaves the sidebar. Earlier sessions on Sessions can show it again. */
 export async function archiveSession(s: SessionInfo): Promise<void> {
   if (s.state !== "ended" && s.state !== "error")

@@ -64,6 +64,19 @@ describe("the sessions Codehouse brings back after a restart", () => {
     expect(new OpenSessionsStore(f).list()).toEqual([])
   })
 
+  // Owner, 17 Dec: a restart left most sessions closed. Windows ends each Claude Code (exit 0x40010004) before Codehouse
+  // closes, and each was taken for a failure and dropped.
+  it("keeps one Windows closed as it restarted, carrying on if it was working; a real failure still leaves", async () => {
+    const f = file()
+    const store = new OpenSessionsStore(f)
+    store.note(info(A, { state: "running", sdkSessionId: "sdk-a" }))
+    store.note(info(B, { sdkSessionId: "sdk-b" }))
+    store.note(info(A, { state: "error", error: "Claude Code was closed by Windows", closedByWindows: { wasRunning: true } }))
+    store.note(info(B, { state: "error", error: "Claude Code stopped suddenly" }))
+    await store.flush()
+    expect(new OpenSessionsStore(f).list()).toEqual([expect.objectContaining({ id: A, sdkSessionId: "sdk-a", running: true })])
+  })
+
   it("keeps the sessions Codehouse itself closes on the way out", async () => {
     const f = file()
     const store = new OpenSessionsStore(f)

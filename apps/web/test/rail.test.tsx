@@ -116,6 +116,19 @@ describe("the sidebar", () => {
     )
   })
 
+  it("reopens a closed session from its menu, where an open one offers Close session (owner, 17 Dec)", async () => {
+    useStore.getState().handleEvent({ type: "session", info: { ...session("s3", "D:\\work\\api"), state: "ended" } })
+    render(<App />)
+    const rail = screen.getByRole("navigation", { name: "Sidebar" })
+    const ended = within(rail).queryByRole("button", { name: /Actions for api/ })
+    // Ended sessions may be hidden by default; show them so the row is there.
+    if (!ended) await userEvent.click(within(rail).getByRole("button", { name: /^Show/ }))
+    await userEvent.click(within(rail).getByRole("button", { name: /Actions for api/ }))
+    expect(screen.queryByRole("menuitem", { name: "Close session" })).toBeNull()
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Reopen" }))
+    await vi.waitFor(() => expect(sent).toContainEqual({ type: "reopen_session", sessionId: "s3" }))
+  })
+
   it("puts a session that needs you above newer ones", () => {
     const older = { ...session("s1", "C:/dev/old", "waiting"), createdAt: "2026-10-30T09:00:00Z" }
     const newer = { ...session("s2", "C:/dev/new", "running"), createdAt: "2026-10-30T11:00:00Z" }

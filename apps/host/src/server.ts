@@ -1313,6 +1313,8 @@ export class HostServer {
         return undefined
       case "force_stop":
         return { info: (await a.manager.forceStop(cmd.sessionId)).info() }
+      case "reopen_session":
+        return { info: (await a.manager.reopen(cmd.sessionId)).info() }
       case "set_mode":
         await this.#session(cmd.sessionId).setMode(cmd.mode)
         return undefined

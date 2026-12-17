@@ -173,7 +173,7 @@ import { SearchPane } from "../components/SearchPane"
 import { GitPane } from "../components/GitPane"
 import { PictureViewer } from "../components/PictureViewer"
 import { RenameDialog } from "../components/RenameDialog"
-import { archiveSession, copyConversation, setSessionMeta, titleOf } from "../lib/sessionActions"
+import { archiveSession, copyConversation, reopenSession, setSessionMeta, titleOf } from "../lib/sessionActions"
 import { useShallow } from "zustand/react/shallow"
 import { CopyButton } from "../components/CopyButton"
 import { ReadAloud } from "../components/ReadAloud"
@@ -994,12 +994,14 @@ function SessionPane({
       onSelect: () => setView({ ...view, detail: d }),
     })),
     { kind: "separator" },
-    {
-      label: "Close session",
-      danger: true,
-      disabled: session.state === "ended",
-      onSelect: () => void send({ type: "close_session", sessionId: session.id }),
-    },
+    // Owner, 17 Dec: a closed session can be opened again, on the same conversation.
+    session.state === "ended"
+      ? { label: "Reopen", onSelect: () => void reopenSession(session) }
+      : {
+          label: "Close session",
+          danger: true,
+          onSelect: () => void send({ type: "close_session", sessionId: session.id }),
+        },
     { label: "Archive", danger: true, onSelect: () => void archiveSession(session) },
   ]
 

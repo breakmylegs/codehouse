@@ -31,6 +31,7 @@ import { canFork, forkSession, handOff } from "../lib/fork"
 import {
   archiveEnded,
   archiveSession,
+  reopenSession,
   copyConversation,
   copySessionId,
   setSessionMeta,
@@ -566,12 +567,14 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
                                 }),
                             },
                             { kind: "separator" },
-                            {
-                              label: "Close session",
-                              danger: true,
-                              disabled: s.state === "ended",
-                              onSelect: () => void send({ type: "close_session", sessionId: s.id }),
-                            },
+                            // Owner, 17 Dec: a closed session can be opened again, on the same conversation.
+                            s.state === "ended"
+                              ? { label: "Reopen", onSelect: () => void reopenSession(s) }
+                              : {
+                                  label: "Close session",
+                                  danger: true,
+                                  onSelect: () => void send({ type: "close_session", sessionId: s.id }),
+                                },
                             {
                               label: "Archive",
                               danger: true,

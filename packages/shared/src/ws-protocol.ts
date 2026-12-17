@@ -148,6 +148,8 @@ export const ClientCommand = z.discriminatedUnion("type", [
   z.object({ type: z.literal("force_stop"), sessionId: Id }),
   /** Starts a session again that Codehouse paused at the plan limit, before the limit resets. */
   z.object({ type: z.literal("resume_session"), sessionId: Id }),
+  /** Owner, 17 Dec: starts a closed (ended) session again on the same conversation, under the same id. */
+  z.object({ type: z.literal("reopen_session"), sessionId: Id }),
   /** Owner, 5 Nov: limit protection off for this session for so many minutes (at most a day), or null for on again. */
   z.object({
     type: z.literal("set_limit_protection"),
@@ -645,6 +647,11 @@ export const SessionInfo = z.object({
   /** O35: when its state last changed (a turn began, waited on you or ended). Absent from older Hosts: use createdAt. */
   activeAt: z.string().optional(),
   error: z.string().optional(),
+  /**
+   * Owner, 17 Dec: its Claude Code was closed by Windows (restarting, shutting down or signing out; exit 0x40010004),
+   * not failed. It stays among the sessions to bring back, and carries on if it was working.
+   */
+  closedByWindows: z.object({ wasRunning: z.boolean() }).optional(),
   /** Yours: a title, a pin, archived. */
   title: z.string().optional(),
   pinned: z.boolean().optional(),

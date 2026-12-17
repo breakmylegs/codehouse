@@ -116,7 +116,7 @@ import { planLimits, type PlanUsage } from "./plan-usage.js"
 import { composeInstructions, type ProjectStore } from "./projects.js"
 import type { ArtifactStore } from "./artifacts.js"
 import type { MemoryStore } from "./memory.js"
-import { CRASH_RESUME_PROMPT, CrashRestarts, describeStop, isProcessCrash } from "./crash.js"
+import { closedByWindows, CRASH_RESUME_PROMPT, CrashRestarts, describeStop, isProcessCrash } from "./crash.js"
 import { withoutMacAppEnv } from "./env-mac.js" // Mac fork
 import { withDirenvMac } from "./direnv-mac.js" // Mac fork
 
@@ -429,6 +429,8 @@ export interface SessionInfo {
    * whether a turn was cut off.
    */
   restarted?: { wasRunning: boolean; forced?: boolean; crashed?: boolean; addedDir?: string }
+  /** Owner, 17 Dec: its Claude Code was closed by Windows (restarting or shutting down), not failed: brought back. */
+  closedByWindows?: { wasRunning: boolean }
   /** What is still working in the background after the turn ended, by description. */
   background?: string[]
   /** O21: the same work with when each began. */
@@ -1237,6 +1239,7 @@ export class Session extends EventEmitter<SessionEvents> {
   readonly #toolGrants = new Set<string>()
   #sdkSessionId: string | undefined
   #error: string | undefined
+  #closedByWindows: { wasRunning: boolean } | undefined
   #running = false
   readonly #opts: StartSessionOptions
   readonly #onBrokerChange: () => void
@@ -1335,6 +1338,7 @@ export class Session extends EventEmitter<SessionEvents> {
       createdAt: this.createdAt,
       activeAt: this.#activeAt,
       ...(this.#error !== undefined ? { error: this.#error } : {}),
+      ...(this.#closedByWindows ? { closedByWindows: this.#closedByWindows } : {}),
       ...(this.#opts.resume !== undefined ? { historyFrom: this.#opts.resume } : {}),
       ...(this.#opts.resumeAt !== undefined ? { historyUntil: this.#opts.resumeAt } : {}),
       ...(this.#opts.replaces !== undefined ? { replaces: this.#opts.replaces } : {}),
@@ -2270,6 +2274,8 @@ export class Session extends EventEmitter<SessionEvents> {
     const wasRunning = this.#running || this.#background.size > 0
     // In words a person can use (owner, 1 Nov); the log keeps what Claude Code said.
     this.#error = describeStop(e.message)
+    // Closed by Windows as it restarts or shuts down: kept to bring back, carrying on if it was working (owner, 17 Dec).
+    if (before !== "error" && before !== "ended" && closedByWindows(e.message)) this.#closedByWindows = { wasRunning }
     this.#deps.log(`session ${this.id} (${this.project}) stopped with an error: ${e.message}`)
     this.#deps.broker.cancelSession(this.id, "The session stopped with an error")
     this.#setState("error")
@@ -4421,6 +4427,27 @@ export class SessionManager extends EventEmitter<ManagerEvents> {
     await s.close()
     this.#sessions.delete(id)
     return await this.start({ ...again, extraDirs: [...(again.extraDirs ?? []), checked.dir], restore: { id, createdAt, wasRunning: false, addedDir: checked.dir } })
+  }
+
+  /**
+   * Owner, 17 Dec: "for sessions that have been closed I want to be able to reopen them". A session you closed (or that
+   * stopped with an error) starts again on the same conversation under the same id, so it keeps its place in the
+   * sidebar and its transcript, as Add folder and Start again do. Not one that is still open.
+   */
+  async reopen(id: string): Promise<Session> {
+    const s = this.#sessions.get(id)
+    if (!s) {
+      // One that could not come back after a restart: Start again's path.
+      if (this.#coming.get(id)?.opts.restore) return await this.forceStop(id)
+      throw new Error("That session is not open")
+    }
+    const state = s.info().state
+    if (state !== "ended" && state !== "error") throw new Error("That session is still open.")
+    const again = s.restartOptions()
+    const createdAt = s.createdAt
+    await s.close()
+    this.#sessions.delete(id)
+    return await this.start({ ...again, restore: { id, createdAt, wasRunning: false } })
   }
 
   async forceStop(id: string): Promise<Session> {

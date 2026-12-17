@@ -2652,6 +2652,19 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **The server must be rebuilt at 1.5.0** for any of this (VM 105: `git -C /opt/gatehouse pull`, then `cd /opt/gatehouse/docker/cnw && docker compose --progress plain up -d --build`).
 - Tests: `apps/cnw/test/pairings.test.ts`, end to end against a real CNW server.
 
+### A Windows restart no longer closes the sessions (feat/reopen-session, 17 Dec)
+
+- Owner, 17 Dec: "My laptop rebooted and most of the sessions that were in my left menu were closed/archived when codehouse restarted", and the session that was working "wasnt even finished".
+- Cause, from host.log: at 22:59:24 on 16 Dec seven sessions' Claude Code processes all exited within 0.1 s with code 1073807364 (0x40010004, Windows closing a process as it restarts, shuts down or signs out), before Codehouse itself closed and froze `open-sessions.json`. Each was taken as "stopped with an error", and `OpenSessionsStore.note` drops a session that fails, so only the three whose processes outlived Codehouse came back.
+- Fixed: `closedByWindows()` in `crash.ts` names that exit; the session's info carries `closedByWindows: { wasRunning }`; `OpenSessionsStore.note` keeps such a session on the list (with whether it was working) instead of dropping it, so it comes back after the restart and carries on if it was working. It is still never started again by itself while Codehouse runs (Windows is closing it), and a real failure still leaves the list.
+- Tests: `apps/host/test/open-sessions.test.ts` (1 new; break check: without the keep it fails), `apps/host/test/crash-restart.test.ts` (1 new).
+
+### Reopen a closed session (feat/reopen-session, 17 Dec)
+
+- Owner, 17 Dec: "for sessions that have been closed I want to be able to reopen them". An ended session's menu, in the sidebar and on the session itself, now offers **Reopen** where an open one offers Close session (which was only greyed out for an ended one).
+- `SessionManager.reopen` (the `reopen_session` command) starts a closed or failed session again on the same conversation under the same id, from its `restartOptions()` with a `restore`, as Add folder and Start again do, so it keeps its place in the sidebar and its transcript; one that could not come back after a restart takes Start again's path; one still open is refused.
+- Tests: `apps/host/test/reopen-session.test.ts` (2), `apps/web/test/rail.test.tsx` (1). Gated on Windows.
+
 ### Earlier sessions: resume several at once, and in bulk (fix/resume-in-parallel, 17 Dec)
 
 - Owner, 17 Dec: "When I click to resume a session it locks the button for resuming other sessions until the first resume is completed. I want to be able to resume multiple in parallel", and "the option to select one or more to resume in bulk".

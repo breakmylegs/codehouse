@@ -137,6 +137,16 @@ export class OpenSessionsStore {
   /** A session's latest state, from the manager's session events. */
   note(info: SessionInfo): void {
     if (this.#frozen) return
+    // Owner, 17 Dec: closed by Windows as it restarts or shuts down, not failed. It stays, so it comes back, carrying
+    // on if it was working. Before, a restart left most sessions closed (their processes end before Codehouse does).
+    if (info.state === "error" && info.closedByWindows) {
+      const kept = this.#entries.get(info.id)
+      if (kept) {
+        this.#entries.set(info.id, { ...kept, running: info.closedByWindows.wasRunning })
+        this.#later()
+      }
+      return
+    }
     if (info.state === "ended" || info.state === "error") this.#entries.delete(info.id)
     else
       this.#entries.set(info.id, {

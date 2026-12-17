@@ -121,4 +121,20 @@ describe("after Claude Code crashes", () => {
     expect(s.sdk.queries.length).toBe(before)
     expect(session.info().error).toBe("Claude Code process exited with code 1")
   })
+
+  // Owner, 17 Dec: a restart left most sessions closed. Windows ends each Claude Code with 0x40010004 as it restarts.
+  it("marks one Windows closed, with whether it was working, and does not start it again while Windows closes", async () => {
+    const { session } = await working()
+    const before = s.sdk.queries.length
+    s.sdk.queries.at(-1)?.crash("Claude Code process exited with code 1073807364")
+    await vi.waitFor(() => expect(session.info().state).toBe("error"))
+    await new Promise((r) => setTimeout(r, 300))
+    expect(s.sdk.queries.length).toBe(before)
+    expect(session.info().closedByWindows).toEqual({ wasRunning: true })
+    // A crash is not marked so: only Windows closing it.
+    const other = await working()
+    s.sdk.queries.at(-1)?.crash("Claude Code process exited with code 1")
+    await vi.waitFor(() => expect(other.session.info().state).toBe("error"))
+    expect(other.session.info().closedByWindows).toBeUndefined()
+  })
 })

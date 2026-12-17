@@ -22,6 +22,17 @@ const KNOWN: Record<number, string> = {
 /** Stopped on purpose by someone or by Windows, not crashed: never started again by itself. */
 const DELIBERATE = new Set([0xc000013a, 0x40010004])
 
+/** The code Windows gives a process it closes when restarting, shutting down or signing out. */
+export const CLOSED_BY_WINDOWS = 0x40010004
+
+/**
+ * Owner, 17 Dec (a restart left most sessions closed): Claude Code closed by Windows itself, not failed. On 16 Dec at
+ * 22:59:24 seven sessions' processes all exited this way within 0.1 s as the laptop restarted.
+ */
+export function closedByWindows(message: string): boolean {
+  return exitCodeOf(message) === CLOSED_BY_WINDOWS
+}
+
 /** A process exit the SDK reported, as its code, or undefined when the message is not one. */
 export function exitCodeOf(message: string): number | undefined {
   const m = /process exited with code (-?\d+)/i.exec(message)
