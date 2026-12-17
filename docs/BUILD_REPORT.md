@@ -2694,6 +2694,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - The number was how many messages on a session's links had not been opened in its Details panel. Those messages pass between the sessions and are not for the owner, and a request that needs the owner already asks through an approval card, so it is gone. The badge says only **Linked**, and its tooltip says what that means and where to look. In Details, each link says "n new messages in the thread" in words, beside its open requests. The Host still counts them (`links.summary`), so an older window keeps working.
 - Tests: `apps/web/test/linked-sessions.test.tsx`.
 
+### A bypass ends by itself once the limit resets (fix/linked-badge-number, 17 Dec)
+
+- Owner, 17 Dec: "When a bypass is put in but then the limit is reset then this message should disappear automatically" (the bar read "Limits bypassed: $14.46 of $300.00" after the limit had reset).
+- A bypass ended only at its time or its spending. Now the limit pauser (`limit-pause.ts`) also notes, for each bypass, whether it has seen a limit over during it (the plan's 5-hour limit at or past the pause point, or the day's spending cap reached). Once it has, the first look at which no limit is over (the window reset, midnight, or the limit raised in Settings) ends the bypass as `reset`. The bar goes, the session carries on under the limits as usual, and its transcript says "The limit has reset, so the bypass is no longer needed and has ended." It is audited like the other endings (`limit_bypass_end`, by `reset`).
+- A bypass made while nothing was over, or while the plan limit cannot be read, is left to its time and spending as before.
+- Tests: `apps/host/test/limit-pause.test.ts` (the 5-hour reset, the spending cap at midnight, and a bypass never seen over or unreadable left alone). Breaking the new ending fails it.
+
 ### Max approval stops a run that keeps saying the same thing (feat/carry-on-repeating, 16 Dec)
 
 - Owner, 16 Dec: "codehouse needs a way to identify if the session just keeps repeating the same message and stop the session". This build session, blocked on files only the owner could supply, answered dozens of automatic turns with the same report. The existing stop ("stalled": two turns in a row with no tool call) never fired, because each turn ran one check.
