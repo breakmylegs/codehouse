@@ -263,6 +263,64 @@ describe("extra usage and the bypass (owner, 5 and 9 Nov)", () => {
     expect(b.calls).toEqual(["bypass ended spend 10", `pause 90 ${RESET}`])
   })
 
+  it("ends a bypass by itself once the limit it went past resets, but not one the limits were never seen over (owner, 17 Dec)", async () => {
+    // "When a bypass is put in but then the limit is reset then this message should disappear automatically".
+    let percent = 92
+    let spentToday = 0
+    const a = target("a")
+    a.bypass = { since: 1, maxUsd: 300, spentUsd: 14.46 }
+    const pauser = new LimitPauser({
+      sessions: () => [a],
+      planUsage: async () => usage(percent),
+      now: () => Date.parse("2026-12-17T12:00:00"),
+      pauseAt: () => 85,
+      spendToday: () => spentToday,
+      spendCap: () => 50,
+      log: () => undefined,
+    })
+    await pauser.check()
+    expect(a.calls).toEqual([])
+    // The 5-hour window resets: the bypass ends and nothing pauses the session.
+    percent = 3
+    await pauser.check()
+    expect(a.calls).toEqual(["bypass ended reset 14.46"])
+    expect(a.paused).toBeUndefined()
+    // The same for the day's spending cap, at midnight.
+    const b = target("b")
+    b.bypass = { since: 2, maxUsd: 300, spentUsd: 0 }
+    spentToday = 60
+    const spend = new LimitPauser({
+      sessions: () => [b],
+      planUsage: async () => usage(3),
+      now: () => Date.parse("2026-12-17T23:00:00"),
+      pauseAt: () => 85,
+      spendToday: () => spentToday,
+      spendCap: () => 50,
+      log: () => undefined,
+    })
+    await spend.check()
+    expect(b.calls).toEqual([])
+    spentToday = 0
+    await spend.check()
+    expect(b.calls).toEqual(["bypass ended reset 0"])
+    // A bypass made while nothing was over, or with the limit unreadable, is left to its time and spending.
+    const c = target("c")
+    c.bypass = { since: 3, maxUsd: 300, spentUsd: 0 }
+    let known = true
+    const calm = new LimitPauser({
+      sessions: () => [c],
+      planUsage: async () => (known ? usage(10) : undefined),
+      now: () => Date.parse("2026-12-17T12:00:00"),
+      pauseAt: () => 85,
+      log: () => undefined,
+    })
+    await calm.check()
+    known = false
+    await calm.check()
+    expect(c.calls).toEqual([])
+    expect(c.bypass).toBeDefined()
+  })
+
   it("starts a session a limit paused when you bypass it, and a bypass with no limit pauses nothing more", async () => {
     const a = target("a")
     a.paused = { percent: 90, wasRunning: true, until: RESET }

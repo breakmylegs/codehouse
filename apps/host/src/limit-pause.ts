@@ -47,8 +47,8 @@ export interface PauseTarget {
   bypass?: LimitBypass
   pause(percent: number, until?: string, reason?: "spend" | "risk" | "heartbeat" | "phone" | "battery" | "storm" | "tripwire"): Promise<void>
   resume(by: "limit-reset"): Promise<boolean>
-  /** The bypass ran out: its time, or its spending. */
-  endBypass(why: "time" | "spend", spentUsd: number): Promise<void>
+  /** The bypass ran out: its time, its spending, or the limit it went past reset. */
+  endBypass(why: "time" | "spend" | "reset", spentUsd: number): Promise<void>
 }
 
 export interface LimitPauserDeps {
@@ -157,6 +157,8 @@ export class LimitPauser {
   readonly #quiet = new Map<string, number>()
   /** Each bypass's account extra usage when it was first seen, by session and when it was set. */
   readonly #extraAtBypass = new Map<string, number>()
+  /** Each bypass during which a limit was seen over, so the limit falling back ends it (owner, 17 Dec). */
+  readonly #overDuringBypass = new Set<string>()
   #timer: NodeJS.Timeout | undefined
   #busy: Promise<void> | undefined
 
@@ -235,26 +237,48 @@ export class LimitPauser {
           list.some((s) => (s.paused && !s.paused.reason) || s.bypass?.maxUsd !== undefined),
         ),
       )
+    // B20: what was really spent today, against the cap in Settings: pay-as-you-go sessions and extra usage.
+    const cap = this.#d.spendCap?.()
+    let spent = this.#d.spendToday?.() ?? 0
+    for (const [account, u] of usageOf)
+      if (u?.extra && this.#d.extraToday) spent += this.#d.extraToday(account, u.extra.used)
+    const overSpend = cap !== undefined && spent >= cap
+    const at = this.#d.pauseAt ? this.#d.pauseAt() : PAUSE_AT_PERCENT
+    // Whether a limit would pause this account's sessions now; undefined when the plan limit cannot be read.
+    const overNow = (account: string): boolean | undefined => {
+      if (overSpend) return true
+      if (at === undefined) return false
+      const limit = fiveHour(usageOf.get(account))
+      return limit ? limit.percent >= at : undefined
+    }
     // Owner, 9 Nov: a bypass lasts until its time or its spending runs out, whichever comes first; then the limits in
-    // Settings apply to the session again, in this same look.
+    // Settings apply to the session again, in this same look. Owner, 17 Dec: "When a bypass is put in but then the
+    // limit is reset then this message should disappear automatically". A bypass this pauser has seen the limits over
+    // during ends too once they are not (the 5-hour window reset, midnight, or the limit raised in Settings).
     const live = new Set<string>()
     for (const s of this.#d.sessions()) {
       const b = s.bypass
       if (!b) continue
-      const spent = this.bypassSpent(s, usageOf.get(s.account))
+      const key = `${s.id}:${b.since}`
+      const over = overNow(s.account)
+      if (over) this.#overDuringBypass.add(key)
+      const bypassSpent = this.bypassSpent(s, usageOf.get(s.account))
       const why =
         b.until !== undefined && now >= b.until
           ? "time"
-          : b.maxUsd !== undefined && spent >= b.maxUsd
+          : b.maxUsd !== undefined && bypassSpent >= b.maxUsd
             ? "spend"
-            : undefined
+            : over === false && this.#overDuringBypass.has(key)
+              ? "reset"
+              : undefined
       if (why)
         await s
-          .endBypass(why, spent)
+          .endBypass(why, bypassSpent)
           .catch((e: Error) => this.#d.log(`session ${s.id}: the bypass could not end: ${e.message}`))
-      else live.add(`${s.id}:${b.since}`)
+      else live.add(key)
     }
     for (const key of this.#extraAtBypass.keys()) if (!live.has(key)) this.#extraAtBypass.delete(key)
+    for (const key of this.#overDuringBypass) if (!live.has(key)) this.#overDuringBypass.delete(key)
     // A session with a bypass running is left alone, and one a limit had paused carries on.
     const bypassed = (s: PauseTarget) => s.bypass !== undefined
     for (const s of this.#d.sessions())
@@ -267,13 +291,7 @@ export class LimitPauser {
     const sessions = () => this.#d.sessions().filter((s) => !bypassed(s))
     const byAccount = new Map<string, PauseTarget[]>()
     for (const s of sessions()) byAccount.set(s.account, [...(byAccount.get(s.account) ?? []), s])
-    // B20: what was really spent today, against the cap in Settings: pay-as-you-go sessions and extra usage.
-    const cap = this.#d.spendCap?.()
-    let spent = this.#d.spendToday?.() ?? 0
-    for (const [account, u] of usageOf)
-      if (u?.extra && this.#d.extraToday) spent += this.#d.extraToday(account, u.extra.used)
-    const overSpend = cap !== undefined && spent >= cap
-    if (overSpend) {
+    if (overSpend && cap !== undefined) {
       const midnight = new Date(now)
       midnight.setHours(24, 0, 0, 0)
       for (const s of sessions())
@@ -283,7 +301,6 @@ export class LimitPauser {
             .catch(() => undefined)
     }
     // Off pauses nothing new; a session paused already still starts again at the reset.
-    const at = this.#d.pauseAt ? this.#d.pauseAt() : PAUSE_AT_PERCENT
     for (const [account, list] of byAccount) {
       // A pause for spending is lifted at midnight or when the cap is raised or removed, not by the plan limit.
       const spendPaused = list.filter((s) => s.paused?.reason === "spend")

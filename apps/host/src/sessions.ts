@@ -3214,8 +3214,11 @@ export class Session extends EventEmitter<SessionEvents> {
     this.emit("state", this.info())
   }
 
-  /** The bypass ran out (the limit pauser): its time, or its spending. The limits apply again from this look. */
-  async endBypass(why: "time" | "spend", spentUsd: number): Promise<void> {
+  /**
+   * The bypass ran out (the limit pauser): its time, its spending, or the limit it went past is no longer over (owner,
+   * 17 Dec). The limits apply again from this look.
+   */
+  async endBypass(why: "time" | "spend" | "reset", spentUsd: number): Promise<void> {
     const b = this.#bypass
     if (!b) return
     this.#clearBypass()
@@ -3225,7 +3228,9 @@ export class Session extends EventEmitter<SessionEvents> {
       { by: why, spentUsd: Math.round(spentUsd * 100) / 100, ...(b.maxUsd !== undefined ? { maxUsd: b.maxUsd } : {}) },
       why === "time"
         ? "The time you gave the bypass of the limits ran out, so the limits in Settings apply to this session again."
-        : "The bypass of the limits reached the most you allowed it to spend, so the limits in Settings apply to this session again.",
+        : why === "reset"
+          ? "The limit the bypass went past has reset, so the bypass is no longer needed and has ended."
+          : "The bypass of the limits reached the most you allowed it to spend, so the limits in Settings apply to this session again.",
       "rules",
     )
     this.emit("event", { type: "bypass_ended", data: { why, spentUsd } })

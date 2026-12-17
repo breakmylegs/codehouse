@@ -1016,7 +1016,9 @@ export function describeEvent(event: string, data: Record<string, unknown>): str
     case "bypass_ended":
       return data.why === "time"
         ? "The time you gave the bypass ran out, so the limits in Settings apply to this session again."
-        : `The bypass reached the most you allowed it to spend (${Number(data.spentUsd ?? 0).toFixed(2)}), so the limits in Settings apply to this session again.`
+        : data.why === "reset"
+          ? "The limit has reset, so the bypass is no longer needed and has ended."
+          : `The bypass reached the most you allowed it to spend (${Number(data.spentUsd ?? 0).toFixed(2)}), so the limits in Settings apply to this session again.`
     case "resumed":
       return data.by === "you"
         ? "You started this session again."
