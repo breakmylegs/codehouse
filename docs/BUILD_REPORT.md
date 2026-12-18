@@ -2733,6 +2733,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - Contrast (personas 7, 8): the kill switch's key hint (3.96:1) and the welcome page's step numbers (3.86:1, faded by opacity) now pass 4.5:1.
 - **Not reproduced:** the crawl once stayed on Marketplace after choosing MCP servers, Doctor and Settings in the palette; driven again, the palette worked from Marketplace each time.
 
+### What leaves this computer, in one place (feat/what-leaves, 18 Dec)
+
+- From the persona review's missing features (personas 18, 3: "what leaves this computer, and switch it off"). Settings, Privacy now opens with **What leaves this computer**: Claude (always, to Anthropic through Claude Code), phone notifications by ntfy and Slack (the project, tool, risk and a redacted summary), the phone app (sealed end to end through the relay), Neighbourhood Watch, updates (a look at github.com, nothing about you), local models (nothing while they run; downloads from Ollama's library) and telemetry (this computer only). Each says whether it is on now, where it goes and where it is changed.
+- Worked out by the Host from the settings as they are (`apps/host/src/what-leaves.ts`, `GET /api/what-leaves`), so it cannot drift from them; it changes nothing. Its wording follows invariants 8 and 9. Connectors are not listed: their settings are kept apart, and they are off until switched on and named; a later round can add them.
+- Test: `apps/host/test/what-leaves.test.ts` (a fresh install sends only to Claude and the update check; each setting is followed and named; a paired phone and CNW on and paired count).
+
 ### A warning before the plan limit pauses sessions (feat/plan-warning, 18 Dec)
 
 - From the persona review's missing features (personas 1, 12, 13: "warnings before a pause, not after"). The meter only changed colour at 80%, and the first anyone heard was sessions pausing.

@@ -1,4 +1,5 @@
 import { LooseningConfirm, LooseningList, looseningIn, type LooseningAsk } from "../components/LooseningConfirm"
+import { WhatLeaves } from "../components/WhatLeaves"
 import { ApprovalDrillsSetting } from "../components/ApprovalDrill"
 import { SecretHoldsPanel } from "../components/SecretHoldsPanel"
 import { PriceSheetImport } from "../components/PriceSheetImport"
@@ -2127,6 +2128,14 @@ export function Settings() {
                   />
                 </Field>
               ) : null}
+            </Group>
+
+            <Group section="privacy" title="What leaves this computer" gap="gap-2">
+              <p className="m-0 text-[13px] text-mut">
+                Everything Codehouse itself sends away, where to, and whether it is on now, worked out from your settings.
+                What your sessions reach is below.
+              </p>
+              <WhatLeaves />
             </Group>
 
             <Group section="privacy" title="Where sessions connect" gap="gap-2" changed={differs(v, ["egressStrict", "egressHosts"])}>

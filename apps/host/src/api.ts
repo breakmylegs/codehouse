@@ -1,4 +1,5 @@
 import { changeSize, reviewMinutes } from "@gatehouse/shared/contracts"
+import { registerWhatLeavesRoutes } from "./what-leaves.js"
 import { OWN_RECORDS } from "@gatehouse/shared/audit-own"
 import { registerSecretExceptionRoutes } from "./secret-exceptions-routes.js"
 import { readLaunch } from "./launch-config.js"
@@ -1575,6 +1576,12 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
   const doctor = registerDoctorRoutes(app, {
     ...ctx,
     ...(cnw ? { cnwStatus: () => { const s = cnw.status(); return { paired: s.paired, on: s.on, state: s.state } } } : {}),
+  })
+  // UX audit, 18 Dec: what leaves this computer, worked out from the settings (Settings, Privacy).
+  registerWhatLeavesRoutes(app, {
+    config: ctx.config,
+    ...(cnw ? { cnw: () => { const s = cnw.status(); return { paired: s.paired, on: s.on } } } : {}),
+    ...(ctx.health ? { phoneDevices: () => ctx.health!().relay.devices } : {}),
   })
   // E-099: the health score, for the dashboard's tile and Doctor.
   registerHealthScoreRoutes(app, {
