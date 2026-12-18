@@ -2733,6 +2733,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - Contrast (personas 7, 8): the kill switch's key hint (3.96:1) and the welcome page's step numbers (3.86:1, faded by opacity) now pass 4.5:1.
 - **Not reproduced:** the crawl once stayed on Marketplace after choosing MCP servers, Doctor and Settings in the palette; driven again, the palette worked from Marketplace each time.
 
+### CNW carries the same security headers (fix/cnw-security-headers, 18 Dec)
+
+- Found by Home Ops while updating CNW to 2.0.871 (R-52): the Host's answers had gained security headers in round 1, but CNW's (through edge and direct on VM 105) still carried none. CNW faces the internet, so it needs them more.
+- The set now lives in `@gatehouse/shared/security-headers` (`SECURITY_HEADERS`, `addSecurityHeaders`), used by both: `nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: SAMEORIGIN`, a CSP of `frame-ancestors 'self'; object-src 'none'; base-uri 'none'`, and `Cross-Origin-Opener-Policy: same-origin-allow-popups`, each only where the route set none. Home Ops confirmed CNW's page frames nothing, so nothing breaks. Edge's own HSTS, nosniff and referrer policy are unchanged.
+- Tests: `apps/cnw/test/security-headers.test.ts` (the page, the API and a refused cross-origin request); without the hook it fails. **CNW must be rebuilt** for it (Home Ops' cnw-update).
+
 ### UX audit, round 5: one name for each page, and the plan on Usage (fix/ux-audit-5, 18 Dec)
 
 - **Two names for one page** (personas 2, 10, 16; review finding 12): the Phone and notifications page was headed "Devices and pairing", and Needs you was "Approvals" in the palette, the page list and the guide. Both now have one name everywhere ("approvals" stays a search word). The window title builds "Needs you · Codehouse" itself, as the old helper took a page called Needs you for an earlier status, and does not say it twice when the status is on.

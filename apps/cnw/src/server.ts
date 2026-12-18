@@ -1,4 +1,5 @@
 import crypto from "node:crypto"
+import { addSecurityHeaders } from "@gatehouse/shared/security-headers"
 import tls from "node:tls"
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify"
 import websocket from "@fastify/websocket"
@@ -215,6 +216,12 @@ export async function createCnw(o: CnwOptions) {
 
   const app = Fastify({ bodyLimit: 1024 * 1024 })
   await app.register(websocket, { options: { maxPayload: 4 * 1024 * 1024 } })
+
+  // Home Ops, 18 Dec: CNW's answers carried no security headers; the same set as the Host's, unless a route set its own.
+  app.addHook("onSend", async (_req, reply, payload) => {
+    addSecurityHeaders(reply)
+    return payload
+  })
 
   // Another site's page can never drive CNW: a change must come from CNW's own origin and carry the CSRF token.
   app.addHook("onRequest", async (req, reply) => {

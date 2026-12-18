@@ -1,4 +1,5 @@
 import { processesUnder, stopUnder, taskkill, windowsSnapshot } from "./session-procs.js"
+import { addSecurityHeaders } from "@gatehouse/shared/security-headers"
 import type { LocalRuntimeConfig } from "./providers/local-runtime.js"
 import { AdversaryStore, adversaryOf, applyChange, BREAKER_PROMPT } from "./adversary.js"
 import { reviewerRuntime, sessionDiff } from "./review.js"
@@ -383,7 +384,7 @@ export class HostServer {
     // (an artifact's preview keeps its stricter policy). Framing only by this origin, so the window can still frame its
     // own previews and no other site can frame Codehouse.
     app.addHook("onSend", async (_req, reply, payload) => {
-      for (const [name, value] of SECURITY_HEADERS) if (!reply.hasHeader(name)) reply.header(name, value)
+      addSecurityHeaders(reply)
       return payload
     })
     app.get("/ws", { websocket: true }, (socket) => this.#onSocket(socket))
@@ -3414,14 +3415,7 @@ function resolveResult(r: ReturnType<Broker["resolve"]>): unknown {
   )
 }
 
-/** Sent with every answer unless the route set its own (UX audit, 18 Dec). */
-export const SECURITY_HEADERS: ReadonlyArray<[string, string]> = [
-  ["x-content-type-options", "nosniff"],
-  ["referrer-policy", "no-referrer"],
-  ["x-frame-options", "SAMEORIGIN"],
-  ["content-security-policy", "frame-ancestors 'self'; object-src 'none'; base-uri 'none'"],
-  ["cross-origin-opener-policy", "same-origin-allow-popups"],
-]
+export { SECURITY_HEADERS } from "@gatehouse/shared/security-headers"
 
 /** A message's first line, at most 200 characters, for the log. */
 const firstLine = (m: string) => (m.split(/\r?\n/)[0] ?? "").slice(0, 200)
