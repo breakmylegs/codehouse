@@ -54,6 +54,20 @@ export function describeStop(message: string): string {
 }
 
 /**
+ * Owner, 18 Dec ("Ask - didnt work"): Claude Code refuses to start a session while it is still loading the
+ * organisation's settings ("Claude Code is still loading your organization's settings. ACN - Premium requires them
+ * before a session can start; this usually takes a few seconds."). A session asked a question straight after it
+ * started, as Ask does, can meet it. It passes by itself, so the session is started again and asked again.
+ */
+export function settingsStillLoading(message: string): boolean {
+  return /still loading your organi[sz]ation's settings/i.test(message)
+}
+
+/** How long to wait before starting such a session again, and how many times at most. */
+export const SETTINGS_WAIT_MS = 5_000
+export const SETTINGS_TRIES = 3
+
+/**
  * A crash of the process itself: a Windows error code (0xC0000000 and up), other than being stopped on purpose. A
  * plain exit code, such as 1, can be Claude Code refusing to go on (a sign-in problem, say), so it is not one.
  */

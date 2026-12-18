@@ -116,7 +116,16 @@ import { planLimits, type PlanUsage } from "./plan-usage.js"
 import { composeInstructions, type ProjectStore } from "./projects.js"
 import type { ArtifactStore } from "./artifacts.js"
 import type { MemoryStore } from "./memory.js"
-import { closedByWindows, CRASH_RESUME_PROMPT, CrashRestarts, describeStop, isProcessCrash } from "./crash.js"
+import {
+  closedByWindows,
+  CRASH_RESUME_PROMPT,
+  CrashRestarts,
+  describeStop,
+  isProcessCrash,
+  SETTINGS_TRIES,
+  SETTINGS_WAIT_MS,
+  settingsStillLoading,
+} from "./crash.js"
 import { withoutMacAppEnv } from "./env-mac.js" // Mac fork
 import { withDirenvMac } from "./direnv-mac.js" // Mac fork
 
@@ -547,6 +556,8 @@ export interface SessionEvents {
   ]
   /** Its Claude Code process crashed (not a stop Codehouse made), and whether it was working then. */
   crashed: [{ wasRunning: boolean; message: string }]
+  /** Owner, 18 Dec: Claude Code was still loading the organisation's settings; your message, to ask again. */
+  settingsLoading: [{ text: string }]
   /** You sent a message. For the Host only (Chat's store, CH-03): it goes to no screen and no phone. */
   prompted: [string]
 }
@@ -770,6 +781,8 @@ export interface StartSessionOptions {
     paused?: NonNullable<SessionInfo["paused"]>
     /** C-004: you started again a session suspended to free memory, so the memory governor is asked first. */
     wake?: boolean
+    /** Owner, 18 Dec: started again because Claude Code was still loading the organisation's settings; asked again. */
+    ask?: string
   }
   /** How much of this computer it may use; High (no limits) when not given. */
   resources?: ResourceLevel
@@ -894,6 +907,8 @@ export class Session extends EventEmitter<SessionEvents> {
   /** The session's total cost after its last turn, so a run counts only what it spends. */
   #lastCost = 0
   #lastResult = ""
+  /** Owner, 18 Dec: your last message while no result has answered it, to ask again if Claude Code was not ready. */
+  #unanswered: string | undefined
   /** You asked to compact while a turn ran: it compacts when the turn ends. */
   #compactAfterTurn = false
   /** Paused at the plan limit: nothing carries on by itself until it starts again. */
@@ -2035,6 +2050,15 @@ export class Session extends EventEmitter<SessionEvents> {
       this.emit("state", this.info())
       return
     }
+    // Owner, 18 Dec: started again because Claude Code was still loading the organisation's settings: your message again.
+    if (this.#opts.restore?.ask !== undefined) {
+      try {
+        this.prompt(this.#opts.restore.ask)
+      } catch (e) {
+        this.#deps.log(`session ${this.id}: the message could not be sent again: ${(e as Error).message}`)
+      }
+      return
+    }
     // Brought back mid-run in Extreme approval: it carries on where it was, as you asked it to.
     if (this.#opts.restore?.wasRunning && !this.#opts.restore.forced) {
       this.#carry.started()
@@ -2154,6 +2178,7 @@ export class Session extends EventEmitter<SessionEvents> {
       }
       // E-052: the turn's final words, kept before it goes idle so a waiting session reads this turn's result.
       if (typeof m.result === "string") this.#lastResult = m.result
+      this.#unanswered = undefined
       this.#running = false
       this.#stuck.stop()
       this.#setState("idle")
@@ -2283,6 +2308,12 @@ export class Session extends EventEmitter<SessionEvents> {
     this.#input.end()
     // Only the process crashing: never a stop Codehouse made for safety, nor one after it had already ended or failed.
     if (before === "error" || before === "ended") return
+    // Owner, 18 Dec: Claude Code was still loading the organisation's settings. It passes in seconds: started again and
+    // asked again by the manager, with your message as you wrote it.
+    if (settingsStillLoading(e.message) && this.#unanswered !== undefined) {
+      this.emit("settingsLoading", { text: this.#unanswered })
+      return
+    }
     if (e instanceof SafetyError || e instanceof OrgGuardError || !isProcessCrash(e.message)) return
     this.emit("crashed", { wasRunning, message: e.message })
   }
@@ -2507,6 +2538,7 @@ export class Session extends EventEmitter<SessionEvents> {
     // ADR 0088: your own words, and the reply they answer, for a link this turn may make with your consent.
     this.#ownerTurn = { text, lastReply: this.#lastResult ?? "", used: false }
     this.#ownerSending = true
+    this.#unanswered = text
     try {
       this.#send(text)
     } finally {
@@ -4133,6 +4165,10 @@ export class SessionManager extends EventEmitter<ManagerEvents> {
       if (hidden()) void this.#dropWarm("its Claude Code stopped")
       else void this.#afterCrash(session, c)
     })
+    session.on("settingsLoading", (c: { text: string }) => {
+      if (hidden()) void this.#dropWarm("its Claude Code was not ready")
+      else void this.#afterSettingsLoading(session, c.text)
+    })
   }
 
   /** What a plain chat is started with now; a warm chat started with anything else is not used. */
@@ -4486,6 +4522,40 @@ export class SessionManager extends EventEmitter<ManagerEvents> {
    * minutes, never with the kill switch engaged, and only once it is in the audit log. One that was not working, or
    * that has crashed too often, stays stopped with the reason in words, and Start again is yours.
    */
+  /** Owner, 18 Dec: how many times each session was started again for settings still loading, in the last 10 minutes. */
+  readonly #settingsTries = new Map<string, number[]>()
+
+  /**
+   * Owner, 18 Dec ("Ask - didnt work"): Claude Code refused to start because it was still loading the organisation's
+   * settings. After a few seconds the session is started again on the same id and asked your message again, up to
+   * three times in ten minutes; then it stays stopped with Claude Code's reason, and Start again.
+   */
+  async #afterSettingsLoading(s: Session, text: string): Promise<void> {
+    const now = Date.now()
+    const tries = (this.#settingsTries.get(s.id) ?? []).filter((t) => now - t < 10 * 60_000)
+    if (tries.length >= SETTINGS_TRIES) {
+      this.#deps.log(`session ${s.id} (${s.project}): Claude Code is still loading the organisation's settings; not tried again`)
+      return
+    }
+    this.#settingsTries.set(s.id, [...tries, now])
+    await new Promise((r) => setTimeout(r, SETTINGS_WAIT_MS))
+    // You may have closed it, or engaged the kill switch, meanwhile.
+    if (this.#deps.kill.isEngaged() || this.#sessions.get(s.id) !== s) return
+    const opts: StartSessionOptions = {
+      ...s.restartOptions(),
+      restore: { id: s.id, createdAt: s.createdAt, wasRunning: false, ask: text },
+    }
+    this.#sessions.delete(s.id)
+    await s.close()
+    this.expect(opts)
+    try {
+      await this.start(opts)
+      this.#deps.log(`session ${s.id} (${s.project}) started again: Claude Code had been loading the organisation's settings`)
+    } catch (e) {
+      this.#deps.log(`session ${s.id} could not start again after the settings loaded: ${(e as Error).message}`)
+    }
+  }
+
   async #afterCrash(s: Session, c: { wasRunning: boolean; message: string }): Promise<void> {
     if (!c.wasRunning || this.#deps.kill.isEngaged() || this.#sessions.get(s.id) !== s) return
     if (!this.#crashes.take(s.id)) {
