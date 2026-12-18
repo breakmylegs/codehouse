@@ -5,6 +5,21 @@ import { variablesOf, type SavedPrompt } from "../lib/prompts"
 import { titleOf } from "../lib/sessionActions"
 import { useSessionList } from "../store"
 
+/** A prompts file as Export writes it, or nothing: titles and texts only, in the limits the library keeps. */
+export function parsePromptFile(raw: string): Array<{ title: string; text: string }> | undefined {
+  try {
+    const j = JSON.parse(raw) as { kind?: unknown; prompts?: unknown }
+    if (j.kind !== "codehouse-prompts" || !Array.isArray(j.prompts)) return undefined
+    return j.prompts
+      .filter((p): p is { title: string; text: string } => !!p && typeof (p as { title?: unknown }).title === "string" && typeof (p as { text?: unknown }).text === "string")
+      .map((p) => ({ title: p.title.trim().slice(0, 80), text: p.text.slice(0, 20000) }))
+      .filter((p) => p.title && p.text.trim())
+      .slice(0, 500)
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * Your prompt library (W1-14): prompts you use again, with {{blanks}} filled in when you use them from the + menu.
  * Promote makes one a skill in a session's project, so Claude Code offers it there by name.
@@ -16,6 +31,8 @@ export function Prompts() {
     text: "",
   })
   const sessions = useSessionList().filter((s) => s.kind !== "chat" && s.state !== "ended")
+  // UX audit, 18 Dec (personas 19, 11): prompts shared as a file; what is new is shown before anything is added.
+  const [incoming, setIncoming] = useState<Array<{ title: string; text: string }>>()
   const load = useCallback(async () => {
     const r = await api<{ prompts: SavedPrompt[] }>("GET", "/api/prompts")
     setList(r.ok && r.data ? r.data.prompts : [])
@@ -28,6 +45,30 @@ export function Prompts() {
     if (!r.ok) return toast.error(r.error ?? "Not saved", { id: "prompts" })
     toast(draft.id ? "Prompt changed." : "Prompt saved.", { id: "prompts" })
     setDraft({ title: "", text: "" })
+    await load()
+  }
+  function exportAll() {
+    const body = JSON.stringify({ kind: "codehouse-prompts", version: 1, prompts: (list ?? []).map((p) => ({ title: p.title, text: p.text })) }, null, 2)
+    const a = document.createElement("a")
+    a.href = URL.createObjectURL(new Blob([body], { type: "application/json" }))
+    a.download = "codehouse-prompts.json"
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
+  async function readFile(file: File) {
+    const found = parsePromptFile(await file.text())
+    if (!found) return toast.error("That is not a Codehouse prompts file.", { id: "prompts" })
+    const key = (p: { title: string; text: string }) => JSON.stringify([p.title, p.text])
+    const have = new Set((list ?? []).map(key))
+    const fresh = found.filter((p) => !have.has(key(p)))
+    if (!fresh.length) return toast("You have every prompt in that file already.", { id: "prompts" })
+    setIncoming(fresh)
+  }
+  async function addIncoming() {
+    let added = 0
+    for (const p of incoming ?? []) if ((await api("PUT", "/api/prompts", p)).ok) added++
+    toast(`Added ${added} prompt${added === 1 ? "" : "s"}.`, { id: "prompts" })
+    setIncoming(undefined)
     await load()
   }
   async function remove(p: SavedPrompt) {
@@ -48,12 +89,52 @@ export function Prompts() {
   return (
     <div className="grid max-w-[900px] gap-5 p-6">
       <div>
-        <h1 className="m-0">Prompts</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="m-0 mr-auto">Prompts</h1>
+          <button type="button" className="btn" disabled={!list?.length} onClick={exportAll}>
+            Export
+          </button>
+          <label className="btn cursor-pointer">
+            Import
+            <input
+              type="file"
+              accept="application/json,.json"
+              className="sr-only"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                e.target.value = ""
+                if (file) void readFile(file)
+              }}
+            />
+          </label>
+        </div>
         <p className="m-0 mt-1 text-mut">
           Prompts you use again. Use one from the + beside any prompt box. Write {"{{name}}"} for a
           blank to fill in each time.
         </p>
       </div>
+      {incoming ? (
+        <section aria-label="Prompts to add" className="panel grid gap-2 p-4">
+          <h2 className="m-0 text-[16px]">Add {incoming.length} prompt{incoming.length === 1 ? "" : "s"} from the file?</h2>
+          <p className="m-0 text-[13px] text-mut">Read them first: a prompt is sent to Claude as written when you use it.</p>
+          <ul className="m-0 grid list-none gap-1 p-0">
+            {incoming.map((p, i) => (
+              <li key={i} className="grid gap-0.5 rounded border border-line p-2">
+                <strong className="text-[13.5px]">{p.title}</strong>
+                <span className="line-clamp-3 whitespace-pre-wrap text-[13px] text-mut">{p.text}</span>
+              </li>
+            ))}
+          </ul>
+          <span className="flex gap-2">
+            <button type="button" className="btn btn-primary" onClick={() => void addIncoming()}>
+              Add them
+            </button>
+            <button type="button" className="btn" onClick={() => setIncoming(undefined)}>
+              Cancel
+            </button>
+          </span>
+        </section>
+      ) : null}
       <form
         className="panel grid gap-2 p-4"
         aria-label={draft.id ? "Change a prompt" : "Add a prompt"}

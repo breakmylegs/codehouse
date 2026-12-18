@@ -2733,6 +2733,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - Contrast (personas 7, 8): the kill switch's key hint (3.96:1) and the welcome page's step numbers (3.86:1, faded by opacity) now pass 4.5:1.
 - **Not reproduced:** the crawl once stayed on Marketplace after choosing MCP servers, Doctor and Settings in the palette; driven again, the palette worked from Marketplace each time.
 
+### Share your prompts as a file (feat/prompts-share, 18 Dec)
+
+- From the persona review's missing features (personas 19, 11: "share rules and prompts with a colleague and import theirs safely"). Rules are already shared as signed rule packs (Settings, Privacy, Shared rule packs: a pack not signed by a trusted key, or changed after signing, stops the policy loading). Prompts had no way: the Prompts page now has **Export** (a `codehouse-prompts` JSON file of titles and texts) and **Import**, which reads only such a file, takes only titles and texts within the library's limits (at most 500), skips any you already have, and shows what is new with "Read them first: a prompt is sent to Claude as written when you use it" before **Add them**.
+- Test: `apps/web/test/prompts-share.test.tsx` (`parsePromptFile`).
+- Note: a NUL character used as a separator went through the shell into the source as a real NUL (git took the file for binary); found and replaced before commit, and the file checked for none left.
+
 ### "?" opens the keyboard shortcuts (feat/shortcut-question, 18 Dec)
 
 - From the persona review's missing features (personas 5, 11: "a shortcut sheet on ?"). The sheet already opened with Ctrl+/ and from the palette; "?" now opens it too, as in most apps, never while you type in a box. Doctor's "Copy the report" (also on the review's list) was already there. Test: `apps/web/test/shortcut-question.test.tsx`.
