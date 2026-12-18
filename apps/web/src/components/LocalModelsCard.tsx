@@ -17,6 +17,9 @@ interface Status {
   models: Array<{ name: string; digest?: string }>
   pull?: { model: string; done: number; total: number; error?: string }
   suggested: ReadonlyArray<{ name: string; gb: number; what: string }>
+  /** Owner, 18 Dec: a program on this computer, or Ollama's container in Podman. Absent from older Hosts: native. */
+  via?: "native" | "podman"
+  podman?: { ready: boolean; why?: string; image: boolean; cpuOnly?: boolean }
 }
 
 const gb = (bytes: number) => (bytes / 1e9).toFixed(1)
@@ -87,8 +90,9 @@ export function LocalModelsCard({ gpuGb, onChanged }: { gpuGb?: number; onChange
     else if (done) toast(done, { id: "local-runtime" })
   }
 
-  if (!s || s.phase === "unsupported") return null
+  if (!s || (s.phase === "unsupported" && !s.podman?.ready)) return null
   const running = s.phase === "running"
+  const inPodman = s.via === "podman"
   const pulling = s.pull && !s.pull.error ? s.pull : undefined
   const have = new Set(s.models.map((m) => m.name))
 
@@ -97,14 +101,36 @@ export function LocalModelsCard({ gpuGb, onChanged }: { gpuGb?: number; onChange
       <h3 className="m-0 text-sm font-semibold">Local models</h3>
       <p className="m-0 text-xs text-mut">
         Codehouse can install Ollama {s.version} for you and run models on this computer, using its graphics card. It
-        listens on this computer only, nothing you type leaves it, and the download is checked against the copy
-        Codehouse pins before anything runs.
+        listens on this computer only, nothing you type leaves it, and {inPodman ? "Ollama's own image is used at that version" : "the download is checked against the copy Codehouse pins before anything runs"}.
       </p>
+
+      {s.podman?.ready || inPodman ? (
+        <fieldset className="m-0 grid gap-1 border-0 p-0">
+          <legend className="text-sm">Where it runs</legend>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="radio" name="local-runtime-via" checked={inPodman} disabled={busy || running || !s.podman?.ready} onChange={() => void act("/api/local-runtime/via", { via: "podman" })} />
+            In a Podman container (recommended: kept apart from your files)
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="radio" name="local-runtime-via" checked={!inPodman} disabled={busy || running} onChange={() => void act("/api/local-runtime/via", { via: "native" })} />
+            As a program on this computer
+          </label>
+          {running ? <span className="text-xs text-mut">Stop it to change where it runs. Models downloaded in one are not seen by the other.</span> : null}
+          {inPodman && s.podman && !s.podman.ready ? (
+            <span className="flex flex-wrap items-center gap-2 text-xs text-danger">
+              {s.podman.why ?? "Podman is not ready."}
+              <button type="button" className="btn !min-h-7" disabled={busy} onClick={() => void act("/api/local-runtime/podman/check")}>
+                Check again
+              </button>
+            </span>
+          ) : null}
+        </fieldset>
+      ) : null}
 
       {s.phase === "absent" ? (
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className="btn" disabled={busy} onClick={() => void act("/api/local-runtime/install")}>
-            Install Ollama ({gb(s.downloadBytes)} GB download)
+            {inPodman ? "Download Ollama's image (about 2 GB)" : `Install Ollama (${gb(s.downloadBytes)} GB download)`}
           </button>
           {s.error ? <span className="text-xs text-danger">Last try: {s.error}</span> : null}
         </div>
@@ -112,9 +138,11 @@ export function LocalModelsCard({ gpuGb, onChanged }: { gpuGb?: number; onChange
 
       {s.phase === "downloading" || s.phase === "unpacking" ? (
         <div className="grid gap-1" role="status">
-          <progress className="w-full" max={100} value={s.phase === "unpacking" ? 100 : percent(s.done ?? 0, s.downloadBytes)} />
+          {inPodman ? <progress className="w-full" /> : <progress className="w-full" max={100} value={s.phase === "unpacking" ? 100 : percent(s.done ?? 0, s.downloadBytes)} />}
           <span className="text-xs text-mut">
-            {s.phase === "unpacking"
+            {inPodman
+              ? "Podman is downloading Ollama's image. This takes a few minutes the first time."
+              : s.phase === "unpacking"
               ? "Checked. Unpacking…"
               : `Downloading: ${gb(s.done ?? 0)} of ${gb(s.downloadBytes)} GB`}
           </span>
@@ -124,7 +152,7 @@ export function LocalModelsCard({ gpuGb, onChanged }: { gpuGb?: number; onChange
       {s.phase === "installed" || s.phase === "failed" || s.phase === "starting" || running ? (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm" role="status">
-            {running ? `Running on this computer (${s.url})` : s.phase === "starting" ? "Starting…" : s.phase === "failed" ? "Stopped with a problem" : "Installed, not running"}
+            {running ? `Running ${inPodman ? "in Podman" : "on this computer"} (${s.url})${inPodman && s.podman?.cpuOnly ? ", on the processor: Podman cannot reach the graphics card" : ""}` : s.phase === "starting" ? "Starting…" : s.phase === "failed" ? "Stopped with a problem" : "Installed, not running"}
           </span>
           {running ? (
             <button type="button" className="btn" disabled={busy} onClick={() => void act("/api/local-runtime/stop", undefined, "Local models stopped")}>

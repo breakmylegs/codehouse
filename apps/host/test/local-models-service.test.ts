@@ -10,6 +10,10 @@ import type { GatehouseConfig } from "@gatehouse/shared/node"
 import { registerLocalModelsRoutes } from "../src/providers/local-models-api.js"
 import { LocalModelsService, type RuntimeServer } from "../src/providers/local-models-service.js"
 import { runtimeDir, type InstallOptions, type ServeState } from "../src/providers/ollama-managed.js"
+import type { PodmanRun } from "../src/providers/ollama-podman.js"
+
+/** Podman not installed, so no test reaches the real one. */
+const NO_PODMAN: PodmanRun = async () => ({ code: 1, stdout: "", stderr: "spawn podman ENOENT" })
 
 const dirs: string[] = []
 afterEach(() => {
@@ -17,7 +21,7 @@ afterEach(() => {
 })
 
 function setup(
-  opts: { config?: Record<string, unknown>; recordOk?: boolean; installed?: boolean; fetchFn?: typeof fetch; older?: string; failPinned?: boolean } = {},
+  opts: { config?: Record<string, unknown>; recordOk?: boolean; installed?: boolean; fetchFn?: typeof fetch; older?: string; failPinned?: boolean; podman?: PodmanRun } = {},
 ) {
   const dataDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "codehouse-localmodels-")))
   dirs.push(dataDir)
@@ -84,6 +88,7 @@ function setup(
     },
     portFree: async () => true,
     ...(opts.fetchFn ? { fetchFn: opts.fetchFn } : {}),
+    podman: opts.podman ?? NO_PODMAN,
   })
   const file = () => JSON.parse(fs.readFileSync(configFile, "utf8")) as Record<string, any>
   return { svc, config, records, installs, servers, file, dataDir }
@@ -117,7 +122,7 @@ describe("installing the runtime for local models", () => {
   it("is not offered where Codehouse pins no build", () => {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "codehouse-localmodels-"))
     dirs.push(dataDir)
-    const svc = new LocalModelsService({ dataDir, config: () => ({}) as GatehouseConfig, audit: { record: async () => true } as never, platform: "linux", arch: "x64" })
+    const svc = new LocalModelsService({ dataDir, config: () => ({}) as GatehouseConfig, audit: { record: async () => true } as never, platform: "linux", arch: "x64", podman: NO_PODMAN })
     expect(svc.status().phase).toBe("unsupported")
   })
 })
@@ -301,5 +306,78 @@ describe("the desktop's routes for the runtime", () => {
     const app2 = Fastify()
     registerLocalModelsRoutes(app2, refused.svc)
     expect((await app2.inject({ method: "POST", url: "/api/local-runtime/install" })).statusCode).toBe(503)
+  })
+})
+
+describe("running Ollama in Podman (owner, 18 Dec)", () => {
+  /** A Podman that answers, optionally without the graphics card, and has the image once pulled. */
+  function podman(o: { gpu?: boolean; image?: boolean } = {}) {
+    const calls: string[][] = []
+    let image = o.image ?? false
+    const run: PodmanRun = async (args) => {
+      calls.push(args)
+      if (args[0] === "info") return { code: 0, stdout: "linux", stderr: "" }
+      if (args[0] === "image") return { code: image ? 0 : 1, stdout: "", stderr: "" }
+      if (args[0] === "pull") {
+        image = true
+        return { code: 0, stdout: "", stderr: "" }
+      }
+      if (args[0] === "run" && args.includes("nvidia.com/gpu=all") && o.gpu === false)
+        return { code: 125, stdout: "", stderr: 'Error: setting up CDI devices: unresolvable CDI devices nvidia.com/gpu=all' }
+      return { code: 0, stdout: "", stderr: "" }
+    }
+    return { run, calls }
+  }
+  const answering = (async () => new Response(JSON.stringify({ version: "0.40.22", models: [] }), { status: 200 })) as unknown as typeof fetch
+
+  it("offers Podman when it is ready, and pulls Ollama's image for Install", async () => {
+    const p = podman()
+    const { svc, records } = setup({ podman: p.run, fetchFn: answering })
+    await svc.refreshPodman()
+    expect(svc.status().podman).toEqual({ ready: true, image: false })
+    await svc.useRuntime("podman")
+    expect(svc.status()).toMatchObject({ via: "podman", phase: "absent" })
+    await svc.beginInstall()
+    await settle()
+    expect(p.calls.some((c) => c[0] === "pull" && c[1]?.startsWith("docker.io/ollama/ollama:"))).toBe(true)
+    expect(svc.status().phase).toBe("installed")
+    expect(records.map((r) => r.event)).toEqual(["local_runtime_via", "local_runtime_install"])
+  })
+
+  it("runs it on 127.0.0.1 only, with the graphics card, its models in a volume of their own", async () => {
+    const p = podman({ image: true })
+    const { svc, file } = setup({ podman: p.run, fetchFn: answering, config: { localRuntime: { via: "podman" } } })
+    await svc.refreshPodman()
+    const s = await svc.start()
+    const run = p.calls.find((c) => c[0] === "run")!
+    const port = file().localRuntime.port
+    expect(run).toContain(`127.0.0.1:${port}:11434`)
+    expect(run).toContain("nvidia.com/gpu=all")
+    expect(run).toContain("codehouse-ollama-models:/root/.ollama")
+    expect(run.join(" ")).not.toMatch(/--publish d+:|0.0.0.0/)
+    expect(s).toMatchObject({ phase: "running", via: "podman", url: `http://127.0.0.1:${port}` })
+    expect(s.podman?.cpuOnly).toBe(false)
+    expect(file().providers.local).toMatchObject({ kind: "ollama", url: `http://127.0.0.1:${port}` })
+    await svc.stop()
+    expect(p.calls.some((c) => c[0] === "stop" && c.includes("codehouse-ollama"))).toBe(true)
+  })
+
+  it("runs on the processor and says so when Podman cannot give it the graphics card", async () => {
+    const p = podman({ image: true, gpu: false })
+    const { svc } = setup({ podman: p.run, fetchFn: answering, config: { localRuntime: { via: "podman" } } })
+    await svc.refreshPodman()
+    const s = await svc.start()
+    expect(p.calls.filter((c) => c[0] === "run")).toHaveLength(2)
+    expect(p.calls.filter((c) => c[0] === "run")[1]).not.toContain("nvidia.com/gpu=all")
+    expect(s.podman?.cpuOnly).toBe(true)
+  })
+
+  it("is not chosen while Podman is not ready, and nothing is recorded", async () => {
+    const { svc, records } = setup()
+    await svc.refreshPodman()
+    expect(svc.status().podman).toMatchObject({ ready: false, why: "Podman is not installed." })
+    await expect(svc.useRuntime("podman")).rejects.toThrow(/not installed/)
+    expect(records).toEqual([])
+    expect(svc.status().via).toBe("native")
   })
 })

@@ -25,6 +25,7 @@ import {
   type InstallOptions,
   type ServeState,
 } from "./ollama-managed.js"
+import { imagePresent, PODMAN_IMAGE, PodmanOllama, podmanReady, podmanRunner, type PodmanRun } from "./ollama-podman.js"
 
 export type LocalRuntimePhase =
   | "unsupported"
@@ -54,6 +55,10 @@ export interface LocalRuntimeStatus {
   pull?: { model: string; done: number; total: number; error?: string }
   /** Models worth trying, with their download size, from Ollama's library (checked 16 Dec 2026). */
   suggested: ReadonlyArray<{ name: string; gb: number; what: string }>
+  /** Owner, 18 Dec: where it runs: a program on this computer, or Ollama's container in Podman. */
+  via: "native" | "podman"
+  /** Podman, as last looked at: ready to run containers, why not, and whether Ollama's image is here. */
+  podman?: { ready: boolean; why?: string; image: boolean; cpuOnly?: boolean }
 }
 
 /**
@@ -93,9 +98,11 @@ export interface LocalModelsOptions {
   portFree?: (port: number) => Promise<boolean>
   /** Tests: a stand-in for the running runtime's API. */
   fetchFn?: typeof fetch
+  /** Tests: a stand-in for the podman command. */
+  podman?: PodmanRun
 }
 
-type Saved = { on?: boolean; port?: number }
+type Saved = { on?: boolean; port?: number; via?: "native" | "podman" }
 
 export class ConflictError extends Error {}
 
@@ -108,11 +115,50 @@ export class LocalModelsService extends EventEmitter<{ status: [LocalRuntimeStat
   #lastEmit = 0
   #pull: { model: string; done: number; total: number; error?: string } | undefined
   #pullStop: AbortController | undefined
+  #podman: LocalRuntimeStatus["podman"]
 
   constructor(o: LocalModelsOptions) {
     super()
     this.#o = o
-    this.#phase = !this.#asset() ? "unsupported" : this.#binary() ? "installed" : "absent"
+    this.#phase = this.#via() === "podman" ? "absent" : this.#nativePhase()
+    void this.refreshPodman()
+  }
+
+  #nativePhase(): LocalRuntimePhase {
+    return !this.#asset() ? "unsupported" : this.#binary() ? "installed" : "absent"
+  }
+  #via(): "native" | "podman" {
+    return this.#saved().via === "podman" ? "podman" : "native"
+  }
+  #run(): PodmanRun {
+    return this.#o.podman ?? podmanRunner()
+  }
+
+  /** Looks at Podman again: whether it runs containers, and whether Ollama's image is here. */
+  async refreshPodman(): Promise<void> {
+    const run = this.#run()
+    const ready = await podmanReady(run).catch(() => ({ ok: false, why: "Podman did not answer." }))
+    const image = ready.ok ? await imagePresent(run).catch(() => false) : false
+    this.#podman = { ready: ready.ok, ...(ready.why ? { why: ready.why } : {}), image, ...(this.#podman?.cpuOnly ? { cpuOnly: true } : {}) }
+    if (this.#via() === "podman" && (this.#phase === "absent" || this.#phase === "installed"))
+      this.#phase = image ? "installed" : "absent"
+    this.emit("status", this.status())
+  }
+
+  /**
+   * Where the runtime runs: a program on this computer, or Ollama's container in Podman. Recorded first; a running
+   * runtime is stopped, and the other starts when you start it. Models downloaded in one are not seen by the other.
+   */
+  async useRuntime(via: "native" | "podman"): Promise<LocalRuntimeStatus> {
+    if (via === this.#via()) return this.status()
+    if (via === "podman" && !this.#podman?.ready) throw new RuntimeError(this.#podman?.why ?? "Podman is not ready.")
+    await this.#record("local_runtime_via", via === "podman" ? "Local models were set to run in a Podman container from the desktop." : "Local models were set to run as a program on this computer from the desktop.", { via })
+    await this.#server?.stop()
+    this.#server = undefined
+    await this.#save({ ...this.#saved(), via, on: false })
+    this.#phase = via === "podman" ? (this.#podman?.image ? "installed" : "absent") : this.#nativePhase()
+    this.emit("status", this.status())
+    return this.status()
   }
 
   #asset() {
@@ -176,6 +222,8 @@ export class LocalModelsService extends EventEmitter<{ status: [LocalRuntimeStat
       models: this.#ours()?.models ?? [],
       ...(this.#pull ? { pull: { ...this.#pull } } : {}),
       suggested: SUGGESTED_MODELS,
+      via: this.#via(),
+      ...(this.#podman ? { podman: { ...this.#podman } } : {}),
     }
   }
 
@@ -320,6 +368,7 @@ export class LocalModelsService extends EventEmitter<{ status: [LocalRuntimeStat
    * once it has started, so the window is answered at once; rejects only when it cannot start.
    */
   async beginInstall(): Promise<void> {
+    if (this.#via() === "podman") return this.#beginPodmanInstall()
     if (this.#phase === "unsupported") throw new RuntimeError("Codehouse does not install Ollama on this kind of computer.")
     if (this.#phase === "downloading" || this.#phase === "unpacking") return
     if (this.#pinnedBinary()) return this.#set(this.#phase === "running" ? "running" : "installed")
@@ -361,6 +410,24 @@ export class LocalModelsService extends EventEmitter<{ status: [LocalRuntimeStat
     )
   }
 
+  /** Podman: Ollama's image at the pinned version, pulled in the background (about 2 GB the first time). */
+  async #beginPodmanInstall(): Promise<void> {
+    if (this.#phase === "downloading") return
+    if (!this.#podman?.ready) throw new RuntimeError(this.#podman?.why ?? "Podman is not ready.")
+    await this.#record("local_runtime_install", "The runtime for local models was installed in Podman from the desktop.", { image: PODMAN_IMAGE })
+    this.#set("downloading")
+    void this.#run()(["pull", PODMAN_IMAGE], 60 * 60_000).then(async (r) => {
+      if (r.code !== 0) {
+        const why = r.stderr.trim().split("\n").at(-1)?.trim() || `exit ${r.code}`
+        this.#o.log?.(`local runtime: podman pull failed: ${why}`)
+        return this.#set("absent", `Podman could not download Ollama's image: ${why}`)
+      }
+      this.#o.log?.(`local runtime: ${PODMAN_IMAGE} pulled`)
+      this.#podman = { ...(this.#podman ?? { ready: true }), image: true }
+      this.#set("installed")
+    })
+  }
+
   /**
    * After an update while the earlier runtime ran: stop it and start the new one. If the new one does not answer, the
    * earlier one is started again and kept, so an update never leaves you without local models.
@@ -387,15 +454,18 @@ export class LocalModelsService extends EventEmitter<{ status: [LocalRuntimeStat
    */
   async start(o: { replace?: boolean; recorded?: boolean; binary?: string } = {}): Promise<LocalRuntimeStatus> {
     if (this.#phase === "running") return this.status()
-    const binary = o.binary ?? this.#binary()
-    if (!binary) throw new RuntimeError("Install the runtime first.")
+    const podman = this.#via() === "podman"
+    const binary = podman ? "podman" : (o.binary ?? this.#binary())
+    if (!binary || (podman && !this.#podman?.image)) throw new RuntimeError("Install the runtime first.")
     const local = this.#o.config().providers?.local as LocalRuntimeConfig | undefined
     if (local && !this.#isOurs(local) && !o.replace)
       throw new ConflictError("Another model runtime is set up. Replace it with the one Codehouse runs?")
     if (!o.recorded) await this.#record("local_runtime_start", "The runtime for local models was started from the desktop.", {})
     const saved = this.#saved().port
     const port = saved && (await (this.#o.portFree ?? portFree)(saved)) ? saved : await freePort()
-    const server = (this.#o.server ?? ((bin, p) => new ManagedOllama({ binary: bin, dataDir: this.#o.dataDir, port: p, ...(this.#o.log ? { onLog: (l: string) => this.#o.log?.(`ollama: ${l}`) } : {}) })))(binary, port)
+    const server = podman
+      ? new PodmanOllama({ port, run: this.#run(), ...(this.#o.fetchFn ? { fetchFn: this.#o.fetchFn } : {}), ...(this.#o.log ? { onLog: (l: string) => this.#o.log?.(l) } : {}) })
+      : (this.#o.server ?? ((bin, p) => new ManagedOllama({ binary: bin, dataDir: this.#o.dataDir, port: p, ...(this.#o.log ? { onLog: (l: string) => this.#o.log?.(`ollama: ${l}`) } : {}) })))(binary, port)
     this.#server = server
     server.on("state", (s) => {
       if (this.#server !== server) return
@@ -409,7 +479,8 @@ export class LocalModelsService extends EventEmitter<{ status: [LocalRuntimeStat
       throw e
     }
     const keep = this.#isOurs(local) ? (local?.models ?? []) : []
-    await this.#save({ on: true, port }, { kind: "ollama", url: this.#url(port), models: keep })
+    if (server instanceof PodmanOllama) this.#podman = { ...(this.#podman ?? { ready: true, image: true }), cpuOnly: server.cpuOnly }
+    await this.#save({ ...this.#saved(), on: true, port }, { kind: "ollama", url: this.#url(port), models: keep })
     // The pinned version answered, so earlier ones can go (ADR 0091: only after the new one passes its check).
     if (binary === this.#pinnedBinary()) this.#removeOlder()
     this.#set("running")
@@ -422,13 +493,14 @@ export class LocalModelsService extends EventEmitter<{ status: [LocalRuntimeStat
     await this.#server?.stop()
     this.#server = undefined
     await this.#save({ ...this.#saved(), on: false })
-    this.#set(this.#binary() ? "installed" : "absent")
+    this.#set(this.#via() === "podman" ? (this.#podman?.image ? "installed" : "absent") : this.#binary() ? "installed" : "absent")
     return this.status()
   }
 
   /** When the Host starts: on again if you left it on. Never asks to replace a runtime you set up. */
   async resume(): Promise<void> {
-    if (!this.#saved().on || !this.#binary()) return
+    if (this.#via() === "podman") await this.refreshPodman()
+    if (!this.#saved().on || (this.#via() === "podman" ? !this.#podman?.image : !this.#binary())) return
     try {
       await this.#record("local_runtime_resume", "The runtime for local models started with Codehouse, as it was left on.", {})
       await this.start({ recorded: true })

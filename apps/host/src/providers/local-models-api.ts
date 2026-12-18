@@ -57,6 +57,22 @@ export function registerLocalModelsRoutes(app: FastifyInstance, svc: LocalModels
     }
   })
 
+  // Owner, 18 Dec: where it runs, on this computer or in Podman; and Podman looked at again (after starting its machine).
+  app.post("/api/local-runtime/via", async (req, reply) => {
+    const via = (req.body as { via?: unknown } | undefined)?.via
+    if (via !== "native" && via !== "podman") return reply.code(400).send({ error: "via is native or podman" })
+    try {
+      return await svc.useRuntime(via)
+    } catch (e) {
+      return fail(e, reply)
+    }
+  })
+
+  app.post("/api/local-runtime/podman/check", async () => {
+    await svc.refreshPodman()
+    return svc.status()
+  })
+
   app.post("/api/local-runtime/stop", async (_req, reply) => {
     try {
       return await svc.stop()
