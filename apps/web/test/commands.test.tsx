@@ -111,7 +111,7 @@ describe("every menu action is in the palette", () => {
       ...labels({ theme: "dark", themeFollows: true }),
       ...labels({ themeFollows: false }),
     ])
-    await userEvent.click(screen.getByRole("button", { name: /Your profile and settings/ }))
+    await userEvent.click(screen.getByRole("button", { name: /your profile and settings/ }))
     const profile = within(screen.getByRole("menu"))
       .getAllByRole("menuitem")
       .map((i) => i.textContent?.replace(/F1$|Ctrl K$/, "").trim() ?? "")

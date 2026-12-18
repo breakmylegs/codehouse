@@ -2721,6 +2721,18 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Owner, 18 Dec: "I cant expand the pane to give me more room to see the content". The side panel (Ask, Details, Changes and the rest) was a fixed 290 px, and Ask's list of questions, whose buttons kept their titles' full width, pushed its content past the edge.
 - Its left edge drags (`SideResizer`, 240 to 960 px and at most 70% of the pane), moves 24 px with Left and Right when focused, and Home or a double click puts it back. One width for every session, kept. Ask's content now fits the panel at any width. Phones keep their sheet. Tests: `apps/web/test/side-resizer.test.tsx`.
 
+### UX audit, round 1: what a browser finds (fix/ux-audit-1, 18 Dec)
+
+- Owner, 18 Dec: "Use playwright and other tools to actually test the whole app for experience, functionality, UX, CX, GUI, security, and other ... Test with 20 different personas. And then implement alll things needed from the findings".
+- How: a Codehouse Host started from the source with its own data folder and port (nothing of the owner's touched), driven in Edge by Playwright (`C:\ClaudeDev\Codehouse\ux-audit`, outside the repository): every page by the command palette at 1440 px light and dark, 1024 px and a 390 px phone; axe (serious and critical), console and network errors, sideways overflow, unnamed and small controls, where Tab goes and whether focus shows; then the listener's rules. The 20 personas are in `ux-audit/personas.md`.
+- **Held:** a wrong or missing token (401), a foreign Origin or Host header (403); no console or network errors; focus visible on every Tab stop; every control named; no page scrolling sideways at 1440 px or on the phone.
+- **Fixed:**
+  - No security headers on any answer (personas 3, 18). Now every answer carries `nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: SAMEORIGIN`, a CSP of `frame-ancestors 'self'; object-src 'none'; base-uri 'none'` and `Cross-Origin-Opener-Policy: same-origin-allow-popups`, unless the route set its own (`SECURITY_HEADERS`, `apps/host/test/security-headers.test.ts`; without the hook it fails). A full script policy is left for a later round: it needs every inline style and preview checked first.
+  - At 1024 px (a smaller laptop, or 200% zoom) the top bar's page pills pushed Stop everything and the profile off the window and every page scrolled sideways (persona 7). The pills now shrink and scroll within the bar; below 1200 px the key hint, "Nothing running" and the profile's text give way.
+  - Four controls were named differently from what they show, so voice control could not find them by their words (personas 5, 6): the Codehouse name ("Codehouse Powered by Claude, go to Home"), Needs you (its count is read, with "waiting"), the kill switch ("Stop everything, Ctrl Shift K", the shortcut also in `aria-keyshortcuts`, "kill switch" in its tooltip) and the profile (your name and organisation first).
+  - Contrast (personas 7, 8): the kill switch's key hint (3.96:1) and the welcome page's step numbers (3.86:1, faded by opacity) now pass 4.5:1.
+- **Not reproduced:** the crawl once stayed on Marketplace after choosing MCP servers, Doctor and Settings in the palette; driven again, the palette worked from Marketplace each time.
+
 ### Local models in a Podman container, on the graphics card (fix/audit-dec-18, 18 Dec)
 
 - Owner, 18 Dec: "Podman and WSLv2 is installed on the local machine now. This section should have the ability to run local LLM models that codehouse can use".

@@ -246,13 +246,14 @@ export function CommandDeck({
         type="button"
         className="deck-brand"
         title="Home"
-        aria-label="Codehouse, Powered by Claude: go to Home"
         onClick={() => setRoute("home")}
       >
-        <strong className="sign">Codehouse</strong>
+        {/* UX audit, 18 Dec: named by what it shows, so voice control finds it by those words. */}
+        <strong className="sign">Codehouse</strong>{" "}
         <span className="deck-sub">
           Codehouse <span className="deck-claude">Powered by Claude</span>
         </span>
+        <span className="sr-only">, go to Home</span>
       </button>}
 
       {soft || !tabs ? null : <div
@@ -319,7 +320,9 @@ export function CommandDeck({
               ref={killButton}
               type="button"
               className="kill-switch"
-              aria-label="Kill switch"
+              aria-label={`Stop everything, ${keyLabel("Ctrl Shift K")}`}
+              aria-keyshortcuts="Control+Shift+K"
+              title="The kill switch: stops every session and holds every request"
               aria-expanded={confirmKill}
               onClick={() => setConfirmKill((v) => !v)}
             >
@@ -372,7 +375,7 @@ function ProfileMenu() {
     <>
       {managing ? <AccountsDialog onClose={() => setManaging(false)} /> : null}
       <Menu
-        label={`Your profile and settings: ${who}`}
+        label={`${who}${signin?.organization ? `, ${signin.organization}` : ""}: your profile and settings`}
         className="deck-profile"
         align="end"
         tone="shell"

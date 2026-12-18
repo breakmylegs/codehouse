@@ -392,8 +392,22 @@
   margin-top: 5px;
 }
 :root[data-look="soft"] .deck-soft .section-pills {
-  flex-shrink: 0;
+  /* UX audit, 18 Dec: at 1024 px the pills pushed Stop everything and your profile off the window. They shrink now and
+     scroll sideways within the bar, so the bar's own buttons always stay on screen. */
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
   padding: 0;
+}
+:root[data-look="soft"] .deck-soft .section-pills > [role="toolbar"] {
+  flex-wrap: nowrap;
+}
+@media (max-width: 1200px) {
+  :root[data-look="soft"] .deck-soft :is(.kill-switch kbd, .deck-now-empty),
+  :root[data-look="soft"] .deck-soft .deck-profile .grid {
+    display: none;
+  }
 }
 :root[data-look="soft"] .deck-tabs {
   display: flex;

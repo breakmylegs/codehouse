@@ -180,7 +180,7 @@ describe("the sidebar", () => {
 
   it("keeps the account, the theme and help in the profile menu, and no pages (O48)", async () => {
     render(<App />)
-    await userEvent.click(screen.getByRole("button", { name: /Your profile and settings: alex/ }))
+    await userEvent.click(screen.getByRole("button", { name: /^alex.*: your profile and settings/ }))
     const menu = screen.getByRole("menu")
     expect(within(menu).getByText("alex@example.com")).toBeTruthy()
     // Focus starts on the first action, your accounts, and the arrow keys move.
@@ -197,7 +197,7 @@ describe("the sidebar", () => {
 
   it("closes a menu with Esc and gives focus back to its button", async () => {
     render(<App />)
-    const profile = screen.getByRole("button", { name: /Your profile and settings/ })
+    const profile = screen.getByRole("button", { name: /your profile and settings/ })
     await userEvent.click(profile)
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" })
     expect(screen.queryByRole("menu")).toBeNull()
@@ -344,7 +344,7 @@ describe("the sections in the sidebar (O48, owner 25 Nov)", () => {
     for (const n of ["Work", "Build", "Safety", "Settings"]) expect(sections().getByRole("button", { name: n })).toBeTruthy()
     expect(sections().queryByRole("button", { name: "Ask about code" })).toBeNull()
     // The name sits under the buttons, small.
-    expect(screen.getByRole("button", { name: /^Codehouse, Powered by Claude/ })).toBeTruthy()
+    expect(screen.getByRole("button", { name: /^Codehouse Powered by Claude/ })).toBeTruthy()
     // Projects, Memory and Prompts, the old section's other pages, are Work's now.
     await userEvent.click(sections().getByRole("button", { name: "Build" }))
     expect(useStore.getState().route).toBe("mcp")

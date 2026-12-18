@@ -109,7 +109,7 @@ describe("switching accounts", () => {
     const rail = screen.getByRole("navigation", { name: "Sidebar" })
     expect(within(rail).queryByText("hobby")).toBeNull()
     expect(within(rail).getByText("atlas")).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: /Your profile and settings/ }))
+    fireEvent.click(screen.getByRole("button", { name: /your profile and settings/ }))
     fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Personal, peter@home\.example/ }))
     expect(useStore.getState().activeAccount).toBe("0a1b2c3d")
     expect(within(rail).getByText("hobby")).toBeTruthy()

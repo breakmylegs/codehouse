@@ -314,7 +314,8 @@
   background: color-mix(in srgb, var(--c-sev) 20%, var(--c-bg));
 }
 :root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .kill-switch kbd {
-  background: color-mix(in srgb, var(--c-sev) 16%, transparent);
+  /* UX audit, 18 Dec: the key hint read at 3.96:1 on a 16% tint; on 10% it passes 4.5:1 in light and dark. */
+  background: color-mix(in srgb, var(--c-sev) 10%, transparent);
   color: inherit;
 }
 :root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) :is(.deck-profile, .rail-profile) {

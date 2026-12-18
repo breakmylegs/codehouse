@@ -234,9 +234,10 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
             </ul>
           </div>
           {/* The name, small, on one line under the buttons (owner, 1 Dec: it took too much room beside them). */}
-          <button type="button" className="rail-brand" aria-label="Codehouse, Powered by Claude: go to Home" onClick={() => go("home")}>
-            <strong>Codehouse</strong>
+          <button type="button" className="rail-brand" onClick={() => go("home")}>
+            <strong>Codehouse</strong>{" "}
             <span className="rail-brand-sub">Powered by Claude</span>
+            <span className="sr-only">, go to Home</span>
           </button>
         </>
       ) : null}
@@ -268,15 +269,15 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
             <button
               className="rail-item rail-needs"
               aria-current={route === "approvals" ? "page" : undefined}
-              aria-label={`Needs you, ${pendingCount} waiting`}
               onClick={() => go("approvals")}
             >
               <span className="rail-item-label">
                 <Icon name="needs-you" />
                 Needs you
               </span>
-              <span className="rail-count" data-on={pendingCount > 0 ? "" : undefined} aria-hidden="true">
+              <span className="rail-count" data-on={pendingCount > 0 ? "" : undefined}>
                 {pendingCount}
+                <span className="sr-only"> waiting</span>
               </span>
             </button>
           </li>

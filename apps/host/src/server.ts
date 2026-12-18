@@ -379,6 +379,13 @@ export class HostServer {
           protocols.has(WS_SUBPROTOCOL) ? WS_SUBPROTOCOL : false,
       },
     })
+    // UX audit, 18 Dec: the page and every answer carried no security headers. Each is set unless a route set its own
+    // (an artifact's preview keeps its stricter policy). Framing only by this origin, so the window can still frame its
+    // own previews and no other site can frame Codehouse.
+    app.addHook("onSend", async (_req, reply, payload) => {
+      for (const [name, value] of SECURITY_HEADERS) if (!reply.hasHeader(name)) reply.header(name, value)
+      return payload
+    })
     app.get("/ws", { websocket: true }, (socket) => this.#onSocket(socket))
     app.get("/api/state", async () => this.#snapshot())
     // O56 (30 Nov): whether this request came through Neighbourhood Watch, and from whom: its own sender only.
@@ -3406,6 +3413,15 @@ function resolveResult(r: ReturnType<Broker["resolve"]>): unknown {
     r.detail ?? "The answer was not accepted",
   )
 }
+
+/** Sent with every answer unless the route set its own (UX audit, 18 Dec). */
+export const SECURITY_HEADERS: ReadonlyArray<[string, string]> = [
+  ["x-content-type-options", "nosniff"],
+  ["referrer-policy", "no-referrer"],
+  ["x-frame-options", "SAMEORIGIN"],
+  ["content-security-policy", "frame-ancestors 'self'; object-src 'none'; base-uri 'none'"],
+  ["cross-origin-opener-policy", "same-origin-allow-popups"],
+]
 
 /** A message's first line, at most 200 characters, for the log. */
 const firstLine = (m: string) => (m.split(/\r?\n/)[0] ?? "").slice(0, 200)

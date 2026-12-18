@@ -2814,7 +2814,6 @@ tr:has(> .audit-cell[data-outcome="deny"]) {
 .setup-step-n {
   font: 600 10.5px var(--font-code);
   letter-spacing: 0.04em;
-  opacity: 0.8;
 }
 .setup-card {
   display: grid;
