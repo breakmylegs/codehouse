@@ -126,6 +126,8 @@ export interface CompanionDeps {
   secrets?: SecretClient
   /** O60: raising the session's own resource level for a heavy run. Absent: the resource tools are not offered. */
   resources?: ResourceClient
+  /** R-34 (18 Dec): deleting a scratch folder of the session's own. Absent: delete_scratch is not offered. */
+  scratch?: ScratchClient
   /** Owner, 7 Dec: the MCP servers built in Codehouse. Absent: list_mcp_servers and start_mcp_server are not offered. */
   builtMcp?: BuiltMcpClient
   /** Owner, 9 Dec (ADR 0088): linked sessions. Absent: the link tools are not offered. */
@@ -185,6 +187,11 @@ export interface ResourceClient {
 export interface BuiltMcpClient {
   list(): Promise<ToolText>
   start(name: string): Promise<ToolText>
+}
+
+/** R-34 (18 Dec): the Host checks the folder is the session's own scratch, records it, then deletes it. */
+export interface ScratchClient {
+  delete(path: string, reason: string): Promise<ToolText>
 }
 
 export interface SecretClient {
@@ -320,6 +327,13 @@ export class CompanionHandlers {
     const why = oneLine(reason).slice(0, 300)
     if (!why) return { text: "Not raised: say what needs it.", isError: true }
     return this.#deps.resources.raise(level, why)
+  }
+
+  async deleteScratch(target: string, reason: string): Promise<ToolText> {
+    if (!this.#deps.scratch) return { text: "Scratch folders cannot be deleted from here.", isError: true }
+    const why = oneLine(reason).slice(0, 300)
+    if (!why) return { text: "Not deleted: say what the folder was for.", isError: true }
+    return this.#deps.scratch.delete(target.trim(), why)
   }
 
   async restoreResources(): Promise<ToolText> {
@@ -538,6 +552,7 @@ export interface CompanionToolDef {
     | "code_intel"
     | "request_secret"
     | "raise_resources"
+    | "delete_scratch"
     | "restore_resources"
     | "list_mcp_servers"
     | "start_mcp_server"
@@ -1057,6 +1072,24 @@ export const RESOURCE_TOOLS: readonly CompanionToolDef[] = [
     shape: {},
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     run: (h) => h.restoreResources(),
+  },
+]
+
+/**
+ * R-34 (18 Dec): the one way to delete a whole folder, for scratch a session made (the shell's recursive delete is
+ * refused by destructive-shell). The Host's checks are in apps/host/src/scratch-delete.ts.
+ */
+export const SCRATCH_TOOLS: readonly CompanionToolDef[] = [
+  {
+    name: "delete_scratch",
+    description:
+      "Delete a whole scratch folder you made: one in the system temporary folder, or one this session created inside its own folder (a work copy, downloads, a build to throw away). It is refused for anything else: your project, a workspace folder, a git repository or any folder holding one, files git tracks, a folder older than this session, links and junctions. Its path, file count and size are recorded first. Give the folder's full path and what it was for. Close any terminal whose folder is inside it first.",
+    shape: {
+      path: z.string().min(1).max(1000),
+      reason: z.string().min(1).max(300),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    run: (h, a) => h.deleteScratch(String(a.path ?? ""), String(a.reason ?? "")),
   },
 ]
 

@@ -1,4 +1,5 @@
 import { portHolder, windowsSnapshot } from "./session-procs.js"
+import { checkScratch, removeScratch, sizeText } from "./scratch-delete.js"
 import { SecretHolds } from "./secret-holds.js"
 import { Honeytokens } from "./honeytokens.js"
 import { Scratchpad } from "./scratchpad.js"
@@ -918,6 +919,42 @@ export function createHost(opts: HostOptions = {}): Host {
                   return r === "given"
                     ? { text: `The person gave ${name}. Run exactly this command next, unchanged, and it runs with ${name} set, once: ${command}` }
                     : { text: r === "declined" ? `The person declined to give ${name}.` : `Nobody answered the request for ${name} in 10 minutes.`, isError: true }
+                },
+              },
+              // R-34 (18 Dec): a scratch folder of the session's own, deleted whole after its checks (scratch-delete.ts).
+              scratch: {
+                delete: async (target: string, reason: string) => {
+                  const s = manager.get(sessionId)
+                  if (!s) return { text: "This session is not running.", isError: true }
+                  const c = await checkScratch(target, {
+                    cwd: s.cwd,
+                    roots: store.current?.rules.workspaceRoots ?? [],
+                    startedAt: Date.parse(s.createdAt),
+                  })
+                  if (!c.ok) return { text: `Not deleted: ${c.why}`, isError: true }
+                  const t = c.target
+                  const written = await audit.record({
+                    session: sessionId,
+                    event: "scratch_deleted",
+                    channel: "host",
+                    tool: "scratch",
+                    cwd: s.cwd,
+                    input: { path: t.real, files: t.files, bytes: t.bytes, because: t.because, reason },
+                    verdict: {
+                      outcome: "allow",
+                      ruleId: "scratch-delete",
+                      reason: `The session deleted its scratch folder ${t.real} (${t.files} files, ${sizeText(t.bytes)}): ${t.because === "temp" ? "in the temporary folder" : "made by this session inside its folder"}.`,
+                      risk: 20,
+                      decidedBy: "rules",
+                      policyHash: store.current?.hash ?? "",
+                    },
+                    latencyMs: 0,
+                  })
+                  if (!written) return { text: "Not deleted: it could not be recorded in the audit log.", isError: true }
+                  const r = await removeScratch(t.real)
+                  return r.ok
+                    ? { text: `Deleted ${t.real}: ${t.files} files, ${sizeText(t.bytes)}.` }
+                    : { text: `Not all deleted: ${r.why}`, isError: true }
                 },
               },
               // O60: more resources for a heavy run, once you allowed raise_resources (rule resource-raise), and back.

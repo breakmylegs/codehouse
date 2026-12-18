@@ -72,6 +72,9 @@ escalate:
   # O60 (owner, 27 Nov): a session asks you to raise its own resource level for a heavy run (a release); the card is
   # the request. Low risk: it gives the session more of this computer, not more permission.
   - { id: resource-raise, tools: ["mcp__companion__raise_resources"], risk: 30 }
+  # R-34 (18 Dec): a session deletes a whole scratch folder of its own; the Host refuses anything else (scratch-delete.ts)
+  # and records it first. Still asked, as it cannot be undone; Max approval answers it.
+  - { id: scratch-delete-ask, tools: ["mcp__companion__delete_scratch"], risk: 40 }
   - { id: unc-path, pathUnc: true, risk: 90 }
 
 allow:
