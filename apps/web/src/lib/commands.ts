@@ -41,7 +41,7 @@ export interface CommandContext {
 export const PAGES: Array<{ route: Route; label: string; keywords?: string }> = [
   { route: "home", label: "Home", keywords: "start screen chat code projects" },
   { route: "dashboard", label: "Dashboard", keywords: "overview today" },
-  { route: "approvals", label: "Approvals", keywords: "needs you waiting requests" },
+  { route: "approvals", label: "Needs you", keywords: "approvals waiting requests" },
   { route: "sessions", label: "New session", keywords: "start earlier resume" },
   { route: "sessions", label: "All sessions", keywords: "list earlier resume" },
   { route: "board", label: "Board", keywords: "task board cards kanban columns" },

@@ -223,7 +223,7 @@ export function railOrder(
 
 /** Pages that can sit in the rail as well as in the menus. You choose which, with Edit sidebar. */
 export const RAIL_PAGES: Array<{ route: Route; label: string }> = [
-  { route: "approvals", label: "Approvals" },
+  { route: "approvals", label: "Needs you" },
   { route: "sessions", label: "All sessions" },
   { route: "board", label: "Board" },
   { route: "usage", label: "Usage" },

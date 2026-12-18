@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { APPEARANCE_EVENT, readAppearance } from "../lib/appearance"
 import { PAGES } from "../lib/commands"
-import { titleStatus, withStatus } from "../lib/titleStatus"
+import { titleStatus } from "../lib/titleStatus"
 import { useStore } from "../store"
 
 /**
@@ -62,7 +62,9 @@ export function Announcer() {
     // UX audit, 18 Dec: the page's name first, so the taskbar, Alt+Tab and a screen reader can tell pages apart. Never a
     // session, project or file name (anyone looking at the screen sees the title).
     const page = PAGES.find((p) => p.route === route)?.label ?? (route === "first-run" || route === "setup" ? "Set up" : undefined)
-    const next = withStatus(page ? `${page} · Codehouse` : "Codehouse", status)
+    // Built here rather than by withStatus, which would take a page called "Needs you" for an earlier status.
+    const base = page ? `${page} · Codehouse` : "Codehouse"
+    const next = status && status !== page ? `${status} · ${base}` : base
     if (next !== document.title) document.title = next
   }, [sessions, pending, changed, route])
   return (

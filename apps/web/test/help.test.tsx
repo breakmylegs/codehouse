@@ -14,7 +14,7 @@ describe("help for the page you are on", () => {
     render(<HelpPane />)
     expect(screen.queryByRole("complementary", { name: /help for this page/i })).toBeNull()
     act(() => useStore.getState().setHelpOpen(true))
-    expect(screen.getByRole("heading", { name: "Help: Approvals" })).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Help: Needs you" })).toBeTruthy()
     expect(screen.getAllByText(/Allow once/).length).toBeGreaterThan(0)
     act(() => useStore.setState({ route: "sessions" }))
     expect(screen.getByRole("heading", { name: "Help: Sessions" })).toBeTruthy()

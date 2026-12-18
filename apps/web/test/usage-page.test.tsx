@@ -89,6 +89,11 @@ describe("the Usage page", () => {
     expect(RAIL_PAGES.map((p) => p.route)).toContain("usage")
   })
 
+  it("shows the plan's limits at the top, not only dollars (UX audit, 18 Dec)", () => {
+    render(<Usage />)
+    expect(screen.getByRole("region", { name: "Your plan" })).toBeTruthy()
+  })
+
   it("shows what was spent in the range, and the last 24 hours", async () => {
     render(<Usage />)
     const totals = await screen.findByRole("region", { name: "Totals" })

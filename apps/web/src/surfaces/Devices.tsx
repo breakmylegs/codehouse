@@ -52,7 +52,7 @@ export function Devices({ embedded = false }: { embedded?: boolean } = {}) {
 
   return (
     <div className="mx-auto grid max-w-[760px] gap-6 p-6">
-      {embedded ? null : <h1 className="m-0">Devices and pairing</h1>}
+      {embedded ? null : <h1 className="m-0">Phone and notifications</h1>}
       <PushPanel />
       <SlackPanel />
       {info.health.state === "not-configured" ? (

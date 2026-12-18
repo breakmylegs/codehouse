@@ -2733,6 +2733,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - Contrast (personas 7, 8): the kill switch's key hint (3.96:1) and the welcome page's step numbers (3.86:1, faded by opacity) now pass 4.5:1.
 - **Not reproduced:** the crawl once stayed on Marketplace after choosing MCP servers, Doctor and Settings in the palette; driven again, the palette worked from Marketplace each time.
 
+### UX audit, round 5: one name for each page, and the plan on Usage (fix/ux-audit-5, 18 Dec)
+
+- **Two names for one page** (personas 2, 10, 16; review finding 12): the Phone and notifications page was headed "Devices and pairing", and Needs you was "Approvals" in the palette, the page list and the guide. Both now have one name everywhere ("approvals" stays a search word). The window title builds "Needs you · Codehouse" itself, as the old helper took a page called Needs you for an earlier status, and does not say it twice when the status is on.
+- **Usage showed only dollars** (personas 12, 13; finding 22): it now opens with "Your plan", the same plan meter a session shows (the 5-hour and weekly limits, extra usage and when each resets), for the account you are using.
+- Tests: `apps/web/test/announcer.test.tsx`, `help.test.tsx`, `usage-page.test.tsx`.
+- **Left for later, with their reasons** in `ux-audit/review-round2.md`: tooltips on focus for the section icons (they have them on hover), one empty-state picture per screen, the Lighter load heading's alignment, New session and All sessions as one page, the Approver page's order, and one page width for every page.
+
 ### A session can delete a scratch folder of its own (feat/delete-scratch, 18 Dec)
 
 - Asked for by the ADAPT session (R-34), within the owner's standing instruction to clean up temporary files and folders: a session made `C:\ClaudeDev\ADAPT\adapt-docs-pack-work` (a frontend copy with node_modules), and `Remove-Item -Recurse` was refused by destructive-shell, so the folder was left for the owner. This session hit the same with three test folders in the temporary folder.

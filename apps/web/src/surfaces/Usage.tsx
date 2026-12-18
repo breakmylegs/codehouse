@@ -12,6 +12,7 @@ import {
   type Report,
   type Row,
 } from "../lib/usage"
+import { PlanMeter } from "../components/PlanMeter"
 import { useStore } from "../store"
 
 const RANGES = [
@@ -33,6 +34,7 @@ const count = (v: number) =>
  * Oct). The figures come from the Host for the range you choose; every chart has a table view.
  */
 export function Usage() {
+  const activeAccount = useStore((s) => s.activeAccount)
   const [days, setDays] = useState(7)
   const [filter, setFilter] = useState<Filter>({})
   const [report, setReport] = useState<Report>()
@@ -91,6 +93,11 @@ export function Usage() {
           {allTime ? ` All time: ${money(allTime.costUsd)}.` : ""}
         </p>
       </div>
+      {/* UX audit, 18 Dec: how close the plan's limits are, here as on a session, not only dollars (personas 12, 13). */}
+      <section aria-label="Your plan" className="panel grid gap-1 p-4">
+        <h2 className="m-0 text-[16px]">Your plan</h2>
+        <PlanMeter account={activeAccount} idle />
+      </section>
       {digest ? (
         <section aria-label="Last 24 hours" className="panel grid gap-1 p-4">
           <h2 className="m-0 text-[16px]">Last 24 hours</h2>

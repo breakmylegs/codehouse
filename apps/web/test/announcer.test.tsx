@@ -106,6 +106,10 @@ describe("how much is said, and the title (T-057)", () => {
     expect(document.title).toBe("Audit log · Codehouse")
     act(() => useStore.setState({ route: "first-run" }))
     expect(document.title).toBe("Set up · Codehouse")
+    // The page called Needs you, with the status on and a request waiting, says it once.
+    act(() => saveAppearance({ ...DEFAULT_APPEARANCE, titleStatus: true }))
+    act(() => useStore.setState({ route: "approvals" }))
+    expect(document.title).toBe("Needs you · Codehouse")
   })
 
   it("puts a waiting session before a working one, and never stacks the word", () => {

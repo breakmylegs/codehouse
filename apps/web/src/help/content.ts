@@ -13,7 +13,7 @@ export interface Article {
 export const PAGE_HELP: Record<Route, Article> = {
   approvals: {
     id: "approvals",
-    title: "Approvals",
+    title: "Needs you",
     body: `This is the board of requests that need your decision. Everything the rules allow is decided for you and never appears here.
 
 **Reading the board**
@@ -420,7 +420,7 @@ Rules are files on this computer. Changes are picked up straight away. Before an
     body: `Everything that matters now, on one page, each with the place to act on it.
 
 - **Not right**: only when something is wrong, such as the Host or the Approver not running, the kill switch on, a sign-in problem, requests not reaching your phone, a session that stopped with an error, or an update waiting.
-- **What needs your attention now**: the oldest request waiting for you as its full card, with every action and its keys, and the next few on one line each, all decided in place, as on Approvals.
+- **What needs your attention now**: the oldest request waiting for you as its full card, with every action and its keys, and the next few on one line each, all decided in place, as on Needs you.
 - **Today**: what was spent and written today, how many sessions are working, and how often Codehouse asked you in the last 24 hours. Usage has the detail.
 - **Live sessions**: a tile for each open session, those waiting for you first: its code, state and model, the risk of a request it is waiting on and how long it has waited, what it is doing now, how long it has been open and what it has cost, kept up to the second. **Decide** opens the request it is waiting on; Open shows the session in the workspace.
 - **Lately** (beside the rest on a wide window): what Claude told you, turns that finished or failed, and Max approval runs that ended, newest first, since this window opened.`,
@@ -620,7 +620,7 @@ If anything goes wrong while deciding, the request waits for you or is denied. I
     title: "Several Claude accounts",
     body: `You can sign in more than one Claude account, such as your work one and a personal one, and switch between them from your name at the foot of the sidebar.
 
-- **Choosing an account** shows its sessions in the sidebar, the workspace, the Dashboard and Sessions, and new sessions and chats start on it. Sessions on your other accounts keep running, and their requests still come to Approvals.
+- **Choosing an account** shows its sessions in the sidebar, the workspace, the Dashboard and Sessions, and new sessions and chats start on it. Sessions on your other accounts keep running, and their requests still come to Needs you.
 - **Accounts...** adds one: give it a name, then sign it in through Anthropic's own page. If your browser is already signed in to another Claude account, choose **Open in a private window**, or the page may sign this one in as that one.
 - **Confirm the organisation** the account says it belongs to. Its sessions start only once you have, and only while it still says so.
 - **Remove** takes an added account off the list; its sign-in stays in its own folder.
