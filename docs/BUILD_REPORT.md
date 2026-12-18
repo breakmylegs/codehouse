@@ -2733,6 +2733,11 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - Contrast (personas 7, 8): the kill switch's key hint (3.96:1) and the welcome page's step numbers (3.86:1, faded by opacity) now pass 4.5:1.
 - **Not reproduced:** the crawl once stayed on Marketplace after choosing MCP servers, Doctor and Settings in the palette; driven again, the palette worked from Marketplace each time.
 
+### "?" opens the keyboard shortcuts (feat/shortcut-question, 18 Dec)
+
+- From the persona review's missing features (personas 5, 11: "a shortcut sheet on ?"). The sheet already opened with Ctrl+/ and from the palette; "?" now opens it too, as in most apps, never while you type in a box. Doctor's "Copy the report" (also on the review's list) was already there. Test: `apps/web/test/shortcut-question.test.tsx`.
+- Process note: the change was first made while a release was being built, which the rules forbid. It was taken out at once and kept as a patch; the release's window had been built a minute before the edit and does not contain it (checked in its built files), so 2.0.877 is as gated.
+
 ### One audit decision, explained (feat/audit-explain, 18 Dec)
 
 - From the persona review's missing features (personas 4, 3: "explain this decision"). An audit record's detail panel now also shows the policy version that decided it and its place in the hash chain (this record and the one before), and **Copy explanation** gives the whole decision as plain text for a report: when, the decision and its risk, who decided and through which channel, the rule and why, the tool, the project and session, the policy version, the chain and the redacted input, with a pointer to Export for checking the chain (`explainRecord`, `apps/web/src/surfaces/Audit.tsx`).

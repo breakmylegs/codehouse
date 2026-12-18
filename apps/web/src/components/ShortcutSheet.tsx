@@ -26,7 +26,11 @@ export function ShortcutSheet() {
       setOpen(true)
     }
     const onKey = (e: KeyboardEvent) => {
-      if (commandFor(e, keysRef.current) === "shortcuts") {
+      // UX audit, 18 Dec (personas 5, 11): "?" too, as in most apps, but never while you are typing.
+      const t = e.target as HTMLElement | null
+      const typing = !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
+      const question = e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey && !typing
+      if (commandFor(e, keysRef.current) === "shortcuts" || (question && !open)) {
         e.preventDefault()
         if (open) setOpen(false)
         else show()
