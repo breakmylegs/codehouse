@@ -71,8 +71,16 @@ export interface LimitPauserDeps {
   extraToday?: (account: string, used: number) => number
   /** B26: whether a paused session starts again by itself when the limit resets. Absent: yes (owner, 31 Oct). */
   autoResume?: () => boolean
+  /**
+   * UX audit, 18 Dec: told once a window, WARN_BEFORE points before the pause point, so a pause is never the first you
+   * hear of the limit (the meter only changed colour).
+   */
+  warn?: (account: string, percent: number, pauseAt: number, resetsAt?: string) => void
   log: (line: string) => void
 }
+
+/** How many points before the pause point you are told it is coming. */
+export const WARN_BEFORE = 10
 
 /**
  * How much extra usage each account spent today. Claude Code reports only the amount used so far this month, so the
@@ -159,6 +167,8 @@ export class LimitPauser {
   readonly #extraAtBypass = new Map<string, number>()
   /** Each bypass during which a limit was seen over, so the limit falling back ends it (owner, 17 Dec). */
   readonly #overDuringBypass = new Set<string>()
+  /** The window each account was last warned in (its reset time), so each window warns once. */
+  readonly #warned = new Map<string, string>()
   #timer: NodeJS.Timeout | undefined
   #busy: Promise<void> | undefined
 
@@ -316,6 +326,17 @@ export class LimitPauser {
       // Owner, 9 Nov: the pause point holds whether or not extra usage is left ("I had the limit set to 85% and the
       // app kept going past it anyway"). Going past it is a bypass for one session, with a time or spending limit.
       const limit = fiveHour(usage)
+      if (at !== undefined && limit && limit.percent >= at - WARN_BEFORE && limit.percent < at) {
+        const window = limit.resetsAt ?? "unknown"
+        if (this.#warned.get(account) !== window) {
+          this.#warned.set(account, window)
+          try {
+            this.#d.warn?.(account, Math.round(limit.percent), at, limit.resetsAt)
+          } catch (e) {
+            this.#d.log(`limit warning failed: ${(e as Error).message}`)
+          }
+        }
+      }
       // B26: off, a paused session waits for you to start it, even after the reset. Pausing goes on as before.
       const resumeByItself = !this.#d.autoResume || this.#d.autoResume()
       for (const s of resumeByItself ? paused : []) {

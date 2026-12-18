@@ -2733,6 +2733,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - Contrast (personas 7, 8): the kill switch's key hint (3.96:1) and the welcome page's step numbers (3.86:1, faded by opacity) now pass 4.5:1.
 - **Not reproduced:** the crawl once stayed on Marketplace after choosing MCP servers, Doctor and Settings in the palette; driven again, the palette worked from Marketplace each time.
 
+### A warning before the plan limit pauses sessions (feat/plan-warning, 18 Dec)
+
+- From the persona review's missing features (personas 1, 12, 13: "warnings before a pause, not after"). The meter only changed colour at 80%, and the first anyone heard was sessions pausing.
+- Now, once per 5-hour window, when the limit reaches ten points before the pause point in Settings (`WARN_BEFORE`), Codehouse says so on the desktop, the phone and ntfy: "The plan's 5-hour limit is at 76%. Sessions pause at 85%, and it resets at 14:20." (`LimitPauser`'s `warn`). A new window warns again; at the pause point it pauses as before, without a second message. With the pause point off, nothing is said.
+- Test: `apps/host/test/limit-pause.test.ts` (once a window, again in a new one, not at the pause); without the call it fails.
+
 ### CNW carries the same security headers (fix/cnw-security-headers, 18 Dec)
 
 - Found by Home Ops while updating CNW to 2.0.871 (R-52): the Host's answers had gained security headers in round 1, but CNW's (through edge and direct on VM 105) still carried none. CNW faces the internet, so it needs them more.

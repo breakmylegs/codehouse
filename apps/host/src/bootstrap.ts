@@ -1492,6 +1492,15 @@ export function createHost(opts: HostOptions = {}): Host {
     spendCap: () => config.spendCapUsd,
     extraToday: (account, used) => extraSpend.spent(account, used),
     autoResume: () => config.planLimitPause?.noAutoResume !== true,
+    // UX audit, 18 Dec: told before the pause, on the desktop, the phone and ntfy, once a window.
+    warn: (_account, percent, pauseAt, resetsAt) => {
+      const at = resetsAt ? new Date(resetsAt) : undefined
+      const when = at && !Number.isNaN(at.getTime()) ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : undefined
+      const body = `The plan's 5-hour limit is at ${percent}%. Sessions pause at ${pauseAt}%${when ? `, and it resets at ${when}` : ""}.`
+      notices.add({ kind: "info", title: "Plan limit", body, project: "Codehouse" })
+      void phone.notify("notify", { title: "Plan limit", body, project: "Codehouse" }).catch(() => undefined)
+      void ntfy.note("plan limit", body, "Codehouse")
+    },
     log,
   })
   // The sessions open now, so a restart or an update brings them back (owner, 30 Oct: nothing lost).

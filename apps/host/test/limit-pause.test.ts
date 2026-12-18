@@ -321,6 +321,40 @@ describe("extra usage and the bypass (owner, 5 and 9 Nov)", () => {
     expect(c.bypass).toBeDefined()
   })
 
+  it("warns once a window, ten points before the pause point, so a pause is never the first you hear (UX audit, 18 Dec)", async () => {
+    let percent = 70
+    let resetsAt = RESET
+    const warned: string[] = []
+    const a = target("a")
+    const pauser = new LimitPauser({
+      sessions: () => [a],
+      planUsage: async () => usage(percent, resetsAt),
+      now: () => Date.parse("2026-12-18T12:00:00"),
+      pauseAt: () => 85,
+      warn: (account, pct, at, resets) => warned.push(`${account} ${pct} ${at} ${resets}`),
+      log: () => undefined,
+    })
+    await pauser.check()
+    expect(warned).toEqual([])
+    percent = 76
+    await pauser.check()
+    percent = 80
+    await pauser.check()
+    expect(warned).toEqual([`main 76 85 ${RESET}`])
+    expect(a.calls).toEqual([])
+    // A new window warns again.
+    resetsAt = "2026-12-18T19:00:00+00:00"
+    percent = 77
+    await pauser.check()
+    expect(warned).toHaveLength(2)
+    // At the pause point it pauses, as before, and does not warn as well.
+    percent = 90
+    resetsAt = "2026-12-19T00:00:00+00:00"
+    await pauser.check()
+    expect(warned).toHaveLength(2)
+    expect(a.calls).toEqual(["pause 90 2026-12-19T00:00:00+00:00"])
+  })
+
   it("starts a session a limit paused when you bypass it, and a bypass with no limit pauses nothing more", async () => {
     const a = target("a")
     a.paused = { percent: 90, wasRunning: true, until: RESET }
