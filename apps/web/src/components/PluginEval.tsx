@@ -120,7 +120,7 @@ export function PluginEval({ plugin, name }: { plugin: string; name: string }) {
             className="field mono"
             value={folder}
             onChange={(e) => setFolder(e.target.value)}
-            placeholder="C:\dev\my-project"
+            placeholder="For example C:\dev\my-project"
           />
         </label>
         <button type="button" className="btn !min-h-8" onClick={() => void choose()}>

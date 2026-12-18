@@ -98,7 +98,10 @@ export function Dashboard() {
       text: health.signin.signedIn
         ? (health.signin.orgMessage ?? "This account is not in the organisation Codehouse expects.")
         : "You are not signed in to Claude.",
-      action: { label: "Check sign-in", go: () => setRoute("first-run") },
+      // UX audit, 18 Dec: the button does what the words say (an organisation is set in Settings, not by signing in).
+      action: health.signin.signedIn
+        ? { label: "Set organisation", go: () => setRoute("settings") }
+        : { label: "Check sign-in", go: () => setRoute("first-run") },
     })
   if (health) {
     const phone = notifyLine(health)

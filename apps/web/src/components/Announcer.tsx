@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { APPEARANCE_EVENT, readAppearance } from "../lib/appearance"
+import { PAGES } from "../lib/commands"
 import { titleStatus, withStatus } from "../lib/titleStatus"
 import { useStore } from "../store"
 
@@ -13,6 +14,7 @@ export function Announcer() {
   const pending = useStore((s) => s.pending)
   const notices = useStore((s) => s.notices)
   const sessions = useStore((s) => s.sessions)
+  const route = useStore((s) => s.route)
   const [said, setSaid] = useState("")
   const [changed, setChanged] = useState(0)
   useEffect(() => {
@@ -57,9 +59,12 @@ export function Announcer() {
     const status = readAppearance().titleStatus
       ? titleStatus(Object.values(sessions), Object.keys(pending).length)
       : undefined
-    const next = withStatus(document.title, status)
+    // UX audit, 18 Dec: the page's name first, so the taskbar, Alt+Tab and a screen reader can tell pages apart. Never a
+    // session, project or file name (anyone looking at the screen sees the title).
+    const page = PAGES.find((p) => p.route === route)?.label ?? (route === "first-run" || route === "setup" ? "Set up" : undefined)
+    const next = withStatus(page ? `${page} · Codehouse` : "Codehouse", status)
     if (next !== document.title) document.title = next
-  }, [sessions, pending, changed])
+  }, [sessions, pending, changed, route])
   return (
     <div role="status" aria-live="polite" className="sr-only" data-announcer>
       {said}

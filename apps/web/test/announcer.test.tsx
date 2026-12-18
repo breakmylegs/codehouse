@@ -85,16 +85,27 @@ describe("how much is said, and the title (T-057)", () => {
     expect(said(container)).toBe("New request waiting on you: Run shell command, in shop.")
   })
 
-  it("leaves the title alone until it is turned on, and never names what is waiting", () => {
+  it("leaves the status out until it is turned on, and never names what is waiting", () => {
+    useStore.setState({ route: "workspace" })
     render(<Announcer />)
-    expect(document.title).toBe("Codehouse")
+    expect(document.title).toBe("Workspace · Codehouse")
     act(() => saveAppearance({ ...DEFAULT_APPEARANCE, titleStatus: true }))
-    expect(document.title).toBe("Needs you · Codehouse")
+    expect(document.title).toBe("Needs you · Workspace · Codehouse")
     expect(document.title).not.toMatch(/git|atlas|Bash/)
     act(() => useStore.setState({ pending: {}, sessions: { s1: { state: "running" } } } as never))
-    expect(document.title).toBe("Working · Codehouse")
+    expect(document.title).toBe("Working · Workspace · Codehouse")
     act(() => saveAppearance(DEFAULT_APPEARANCE))
-    expect(document.title).toBe("Codehouse")
+    expect(document.title).toBe("Workspace · Codehouse")
+  })
+
+  it("names the page, so the taskbar and a screen reader can tell pages apart (UX audit, 18 Dec)", () => {
+    useStore.setState({ route: "settings" })
+    render(<Announcer />)
+    expect(document.title).toBe("Settings · Codehouse")
+    act(() => useStore.setState({ route: "audit" }))
+    expect(document.title).toBe("Audit log · Codehouse")
+    act(() => useStore.setState({ route: "first-run" }))
+    expect(document.title).toBe("Set up · Codehouse")
   })
 
   it("puts a waiting session before a working one, and never stacks the word", () => {

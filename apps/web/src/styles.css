@@ -142,6 +142,11 @@ textarea {
   outline: 2px solid var(--c-acc);
   outline-offset: 2px;
 }
+/* UX audit, 18 Dec: a heading or region Codehouse moves focus to (so a screen reader starts there) is not a control,
+   and a ring round it looked like a text box. Controls keep theirs. */
+:is(h1, h2, h3, main, section, [role="region"], [role="dialog"])[tabindex="-1"]:focus-visible {
+  outline: none;
+}
 .mono {
   font-family: var(--font-code);
 }

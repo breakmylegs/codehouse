@@ -253,7 +253,7 @@ export function Board() {
             <span>Folder</span>
             <input
               className="field mono"
-              placeholder="C:\dev\shop"
+              placeholder="For example C:\dev\shop"
               value={draft.folder}
               onChange={(e) => setDraft({ ...draft, folder: e.target.value })}
             />

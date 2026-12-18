@@ -282,6 +282,13 @@ export function PushPanel() {
               </option>
             ))}
           </select>
+          {/* UX audit, 18 Dec: the default is the owner's (ADR 0047); this says what it means. */}
+          {maxRisk >= 85 ? (
+            <span className="text-xs text-mut">
+              Severe requests can be approved from these notifications. Anyone who can read them can see what is asked,
+              so keep your topic name private.
+            </span>
+          ) : null}
         </label>
       </div>
       <div className="grid gap-2">

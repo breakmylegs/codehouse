@@ -123,6 +123,8 @@ export function healthScore(o: {
           : { state: "ok", detail: `Every run passed (${runs.length} in 30 days).` }),
   }
 
+  // UX audit, 18 Dec: "once" and "3 times", not "1 time(s)".
+  const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`)
   const crashTimes = of("host_crash_restart").map((r) => r.ts)
   const crashes: Factor = {
     id: "crashes",
@@ -130,7 +132,7 @@ export function healthScore(o: {
     source: "doctor",
     trend: byDay(crashTimes, now),
     ...(crashTimes.some((t) => recent(t, 1))
-      ? { state: "warn", detail: `Codehouse stopped unexpectedly ${crashTimes.filter((t) => recent(t, 1)).length} time(s) in the last day.` }
+      ? { state: "warn", detail: `Codehouse stopped unexpectedly ${times(crashTimes.filter((t) => recent(t, 1)).length)} in the last day.` }
       : { state: "ok", detail: crashTimes.length ? `${crashTimes.length} in 30 days, none in the last day.` : "None in 30 days." }),
   }
 
@@ -141,8 +143,8 @@ export function healthScore(o: {
     source: "settings",
     trend: byDay(memTimes, now),
     ...(memTimes.some((t) => recent(t, 1))
-      ? { state: "warn", detail: `A session was refused for short memory ${memTimes.filter((t) => recent(t, 1)).length} time(s) in the last day.` }
-      : { state: "ok", detail: memTimes.length ? `${memTimes.length} refusal(s) in 30 days, none in the last day.` : "No session refused for memory in 30 days." }),
+      ? { state: "warn", detail: `A session was refused for short memory ${times(memTimes.filter((t) => recent(t, 1)).length)} in the last day.` }
+      : { state: "ok", detail: memTimes.length ? `${memTimes.length} ${memTimes.length === 1 ? "refusal" : "refusals"} in 30 days, none in the last day.` : "No session refused for memory in 30 days." }),
   }
 
   const flakyTimes = (o.dev?.flaky ?? []).map((f) => Date.parse(f.at)).filter((t) => recent(t, DAYS))

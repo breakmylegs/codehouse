@@ -1221,6 +1221,7 @@ export function Settings() {
             type="search"
             className="field"
             aria-label="Search settings"
+            placeholder="Search settings"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />

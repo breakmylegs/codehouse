@@ -19,7 +19,6 @@ import { systemName } from "../lib/platform-mac" // Mac fork
 import { useNow } from "../lib/useNow"
 import { api } from "../lib/api"
 import {
-  BYPASS_NOTE,
   EFFORTS,
   MODE_OPTIONS,
   wireOf,
@@ -577,8 +576,9 @@ export function Sessions() {
           </p>
         ) : null}
         <p className="m-0 text-xs text-mut">
-          {MODE_OPTIONS.find((m) => m.id === mode)?.help}. The floor and the audit apply in every
-          mode. {BYPASS_NOTE} A missing folder is created.
+          {/* UX audit, 18 Dec: in plain words; "the floor" and "Bypass permissions" meant nothing to a new user. */}
+          {MODE_OPTIONS.find((m) => m.id === mode)?.help}. In every mode Codehouse checks each request against your
+          rules and records every decision. A missing folder is created.
         </p>
         {busy ? <StartProgress since={startedAt} /> : null}
         {shortOfMemory ? (

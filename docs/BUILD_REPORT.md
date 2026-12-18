@@ -2733,6 +2733,21 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - Contrast (personas 7, 8): the kill switch's key hint (3.96:1) and the welcome page's step numbers (3.86:1, faded by opacity) now pass 4.5:1.
 - **Not reproduced:** the crawl once stayed on Marketplace after choosing MCP servers, Doctor and Settings in the palette; driven again, the palette worked from Marketplace each time.
 
+### UX audit, round 2: a persona review of every screen (fix/ux-audit-1, 18 Dec)
+
+- A separate reviewer looked at all 37 screenshots through the 20 personas, given the screens and the crawl's data but not round 1's conclusions. Its 22 findings, 10 missing features and what needs real sessions to judge are in `ux-audit/review-round2.md`, with each one's status.
+- **Fixed now:**
+  - The window title was always "Codehouse" (personas 1, 5, 6): it names the page ("Settings · Codehouse"), before the optional status, and still never a session, project or file.
+  - The phone's "Open this on a computer" gave 127.0.0.1, which on a phone is the phone itself (persona 9): the address is shown only when it is not this computer's own, and a "Go to Needs you" button is there.
+  - The Dashboard's organisation alert said to open Settings but its button was "Check sign-in" (personas 2, 16, 17): signed in, it is "Set organisation" and opens Settings.
+  - The health score said "1 time(s)" (personas 15, 16): "once", "twice", "3 times".
+  - A heading Codehouse moves focus to (for a screen reader) wore a ring and looked like a text box (personas 5, 7, 15): headings and regions focused that way show none; controls keep theirs.
+  - The settings search had no visible placeholder; example paths looked like filled-in values (personas 2, 15): "Search settings", and "For example C:\dev\shop".
+  - Approving Severe from a notification is the default (owner, ADR 0047) with nothing saying so (personas 3, 18): at that level a line now says Severe requests can be approved from the notifications and to keep the topic private. The default is unchanged.
+  - Start a session's footnote spoke of "the floor" and "Bypass permissions" (personas 10, 16): "In every mode Codehouse checks each request against your rules and records every decision."
+- **Next rounds** (larger): Home's Chat, Code and Projects are painted in its picture rather than buttons; the level cards' examples are worked out against a made-up path and contradict their summaries; Start a session has no box for what to do; Settings, Doctor and MCP servers show a bare "Loading..."; the audit log lists Codehouse's own checks as decisions and has no date range; a page has two names in places; Usage shows no plan meter.
+- **Gate note:** `phone-browser.test.ts` "a request opened, light and high contrast" failed once in the gate under load and passed on its own straight after; nothing it checks was changed.
+
 ### Local models in a Podman container, on the graphics card (fix/audit-dec-18, 18 Dec)
 
 - Owner, 18 Dec: "Podman and WSLv2 is installed on the local machine now. This section should have the ability to run local LLM models that codehouse can use".

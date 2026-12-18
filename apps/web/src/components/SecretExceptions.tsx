@@ -153,7 +153,7 @@ export function SecretExceptions() {
         </label>
         <label className="grid gap-1 text-[13px]">
           Project folder
-          <input className="field mono" value={draft.project} onChange={(e) => setDraft({ ...draft, project: e.target.value })} placeholder="C:\dev\home-services" />
+          <input className="field mono" value={draft.project} onChange={(e) => setDraft({ ...draft, project: e.target.value })} placeholder="For example C:\dev\home-services" />
         </label>
         <label className="grid gap-1 text-[13px]">
           Files, one a line (exact paths, or * inside one folder name)
