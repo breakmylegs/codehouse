@@ -1,4 +1,5 @@
 import clsx from "clsx"
+import { CopyButton } from "../components/CopyButton"
 import { OWN_RECORDS } from "@gatehouse/shared/audit-own"
 import { takeAuditAsk } from "../lib/plainRequest"
 import { useCallback, useEffect, useMemo, useState } from "react"
@@ -24,10 +25,35 @@ interface Rec {
     reason: string
     risk: number
     decidedBy: string
+    policyHash?: string
     segments?: Array<{ text: string }>
   }
   latencyMs: number
   judgeRationale?: string
+  /** Its place in the hash chain (each record names the one before it). */
+  hash?: string
+  prevHash?: string
+}
+
+/**
+ * UX audit, 18 Dec (personas 4, 3): one decision told in plain text, to paste into a report: what, when, who decided,
+ * by which rule and policy, and where it sits in the chain the Export lets anyone check.
+ */
+export function explainRecord(r: Rec): string {
+  const short = (h?: string) => (h ? h.slice(0, 16) : "not recorded")
+  return [
+    `Codehouse audit record ${r.seq}`,
+    `When: ${new Date(r.ts).toISOString()}`,
+    `Decision: ${OUTCOME[r.verdict.outcome] ?? r.verdict.outcome}, risk ${r.verdict.risk}, decided by ${r.verdict.decidedBy} through ${CHANNEL[r.channel] ?? r.channel}`,
+    `Rule: ${r.verdict.ruleId}`,
+    `Why: ${r.verdict.reason}`,
+    `Tool: ${r.tool} (${r.event})`,
+    `Project: ${r.project ?? "none"}, session ${r.session}`,
+    `Policy version: ${short(r.verdict.policyHash)}`,
+    `Chain: this record ${short(r.hash)}, the one before ${short(r.prevHash)}`,
+    `Input as recorded (already redacted): ${r.inputJson}`,
+    "Check the whole chain with Export on the audit page (it includes the verifier).",
+  ].join("\n")
 }
 
 interface Verify {
@@ -501,7 +527,12 @@ function Detail({ r }: { r: Rec }) {
         ) : null}
         <dt className="text-mut">Took</dt>
         <dd className="m-0">{r.latencyMs} ms</dd>
+        <dt className="text-mut">Policy</dt>
+        <dd className="m-0 mono">{r.verdict.policyHash ? r.verdict.policyHash.slice(0, 16) : "not recorded"}</dd>
+        <dt className="text-mut">Chain</dt>
+        <dd className="m-0 mono [overflow-wrap:anywhere]">{r.hash ? `${r.hash.slice(0, 16)}, after ${r.prevHash?.slice(0, 16) ?? "the first"}` : "not recorded"}</dd>
       </dl>
+      <CopyButton text={() => explainRecord(r)} what="the explanation" label="Copy explanation" />
       <div>
         <p className="m-0 mb-1 text-xs text-mut">Input as recorded (already redacted)</p>
         <pre className="cmd max-h-80 overflow-auto text-xs">{input}</pre>
