@@ -67,11 +67,15 @@ function StateMark({ state }: { state: SessionInfo["state"] }) {
   )
 }
 
-function StartButton({ busy, ready, label }: { busy: boolean; ready: boolean; label: string }) {
+function StartButton({ busy, ready, label, why }: { busy: boolean; ready: boolean; label: string; why?: string }) {
+  // UX audit, 18 Dec: a greyed Start says what it is waiting for.
   return (
-    <button className="btn btn-primary" disabled={busy || !ready}>
-      {busy ? "Starting…" : label}
-    </button>
+    <span className="flex items-center gap-2">
+      <button className="btn btn-primary" disabled={busy || !ready}>
+        {busy ? "Starting…" : label}
+      </button>
+      {!busy && !ready && why ? <span className="text-xs text-mut">{why}</span> : null}
+    </span>
   )
 }
 
@@ -158,6 +162,8 @@ export function Sessions() {
   // A new project: what you want to build names its folder, in the projects folder from Settings.
   const [projects, setProjects] = useState<string>()
   const [idea, setIdea] = useState("")
+  // UX audit, 18 Dec: what to do first, sent as the new session's first message (optional).
+  const [ask, setAsk] = useState("")
   const [typedName, setTypedName] = useState<string>()
   const [naming, setNaming] = useState(false)
   useEffect(() => {
@@ -311,12 +317,18 @@ export function Sessions() {
       toast(`Your project is in ${info.cwd}`)
       setIdea("")
       setTypedName(undefined)
-    } else
+    } else {
+      if (ask.trim() && !linkPrompt) {
+        useStore.getState().addUserText(id, ask.trim())
+        void send({ type: "prompt", sessionId: id, text: ask.trim() })
+        setAsk("")
+      }
       toast(
         info.worktree
           ? `Session started in a new worktree, on the branch ${info.worktree.branch}`
           : "Session started",
       )
+    }
     selectSession(id)
     setRoute("workspace")
   }
@@ -344,6 +356,17 @@ export function Sessions() {
             </button>
           </div>
         ) : null}
+        {fresh || several || linkPrompt ? null : (
+          <label className="grid gap-1">
+            <span>What should Claude do? (optional)</span>
+            <textarea
+              className="field min-h-16"
+              value={ask}
+              placeholder="For example: fix the failing login test, or explain how the build works"
+              onChange={(e) => setAsk(e.target.value)}
+            />
+          </label>
+        )}
         <div className="flex flex-wrap items-end gap-3">
           <label className="grid min-w-[240px] flex-[1_1_320px] gap-1">
             <span>Folder</span>
@@ -423,6 +446,7 @@ export function Sessions() {
               busy={busy}
               ready={Boolean(cwd.trim()) && (!several || Boolean(runPrompt.trim()))}
               label={several ? `Start ${runs} runs` : "Start"}
+              why={!cwd.trim() ? "Choose a folder to start." : "Say what each run should do."}
             />
           )}
         </div>

@@ -115,7 +115,7 @@ export function pending(n: number, sessionCount: number): PendingView[] {
             ? { plan: "1. Read the code\n2. Change it\n3. Run the tests\n".repeat(30) }
             : i % 6 === 3
               ? {
-                  file_path: "C:\dev\ünï\\" + "deep\\".repeat(30) + "file.txt",
+                  file_path: "C:\\dev\\ünï\\" + "deep\\".repeat(30) + "file.txt",
                   content: "x".repeat(2000),
                 }
               : { command },

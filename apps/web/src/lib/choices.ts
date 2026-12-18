@@ -344,6 +344,16 @@ export function applyChoices(
 export const levelPicks = (level: Level): Partial<Record<ChoiceId, string>> =>
   LEVELS.find((l) => l.id === level)?.picks ?? {}
 
+/**
+ * A file in the example project. UX audit, 18 Dec: the paths were written with single backslashes in template strings,
+ * so "C:\dev" read as "C:dev", "\src\index.ts" ran into the folder's name and "\test" held a tab: every example
+ * file was outside the project, so every level card said reading your own file asks you.
+ */
+const inProject = (p: string, ...parts: string[]): string => {
+  const sep = p.startsWith("/") ? "/" : "\\"
+  return [p.replace(/[\\/]+$/, ""), ...parts].join(sep)
+}
+
 /** An everyday request, as a level card shows it (W1-17), checked by the real engine in a project folder. */
 export interface ExampleAsk {
   label: string
@@ -356,18 +366,18 @@ export const EXAMPLE_ASKS: ExampleAsk[] = [
   {
     label: "Read a file in your project",
     toolName: "Read",
-    input: (p) => ({ file_path: `${p}\src\index.ts` }),
+    input: (p) => ({ file_path: inProject(p, "src", "index.ts") }),
   },
   { label: "Search your project", toolName: "Grep", input: (p) => ({ pattern: "TODO", path: p }) },
   {
     label: "Change your code",
     toolName: "Edit",
-    input: (p) => ({ file_path: `${p}\src\index.ts`, old_string: "a", new_string: "b" }),
+    input: (p) => ({ file_path: inProject(p, "src", "index.ts"), old_string: "a", new_string: "b" }),
   },
   {
     label: "Add a test",
     toolName: "Write",
-    input: (p) => ({ file_path: `${p}\test\index.test.ts`, content: "" }),
+    input: (p) => ({ file_path: inProject(p, "test", "index.test.ts"), content: "" }),
   },
   { label: "Check git status", toolName: "Bash", input: () => ({ command: "git status" }) },
   { label: "Run your tests", toolName: "Bash", input: () => ({ command: "npm test" }) },
@@ -396,4 +406,4 @@ export const exampleProject = (roots: string[]): string =>
   // Mac fork: a Mac root such as /Users/you/dev stays a Mac path, not \Users\you\dev.
   roots[0]?.startsWith("/")
     ? `${roots[0].replace(/\/+$/, "")}/my-app`
-    : `${(roots[0] ?? "C:\dev").replaceAll("/", "\\").replace(/\+$/, "")}\my-app`
+    : `${(roots[0] ?? "C:\\dev").replaceAll("/", "\\").replace(/\\+$/, "")}\\my-app`

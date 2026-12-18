@@ -222,3 +222,34 @@ describe("best of several runs, each in its own worktree (G25)", () => {
     })
   })
 })
+
+describe("starting a session with what to do (UX audit, 18 Dec)", () => {
+  beforeEach(() => {
+    // Another test here answers create_session its own way; these start cleanly.
+    vi.mocked(send).mockImplementation((async (c: { type: string }) =>
+      c.type === "create_session" ? { ok: true, data: { sessionId: "c1", info: { cwd: "C:/dev/shop" } } } : { ok: true }) as never)
+  })
+
+  it("says why Start waits, and sends what you wrote as the first message once it starts", async () => {
+    render(<Sessions />)
+    expect(screen.getByRole("button", { name: "Start" })).toBeDisabled()
+    expect(screen.getByText("Choose a folder to start.")).toBeTruthy()
+    fireEvent.change(screen.getByRole("textbox", { name: /What should Claude do/ }), { target: { value: "Fix the login test" } })
+    fireEvent.change(screen.getByRole("textbox", { name: /^Folder/ }), { target: { value: "C:/dev/shop" } })
+    expect(screen.queryByText("Choose a folder to start.")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Start" }))
+    await waitFor(() => expect(sent().some((c) => c.type === "prompt")).toBe(true))
+    const prompt = sent().find((c) => c.type === "prompt")
+    expect(prompt).toMatchObject({ sessionId: "c1", text: "Fix the login test" })
+    expect(sent().findIndex((c) => c.type === "create_session")).toBeLessThan(sent().findIndex((c) => c.type === "prompt"))
+  })
+
+  it("sends nothing more when the box is left empty", async () => {
+    render(<Sessions />)
+    fireEvent.change(screen.getByRole("textbox", { name: /^Folder/ }), { target: { value: "C:/dev/shop" } })
+    fireEvent.click(screen.getByRole("button", { name: "Start" }))
+    await waitFor(() => expect(sent().some((c) => c.type === "create_session")).toBe(true))
+    await new Promise((r) => setTimeout(r, 100))
+    expect(sent().some((c) => c.type === "prompt")).toBe(false)
+  })
+})

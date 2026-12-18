@@ -2733,6 +2733,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - Contrast (personas 7, 8): the kill switch's key hint (3.96:1) and the welcome page's step numbers (3.86:1, faded by opacity) now pass 4.5:1.
 - **Not reproduced:** the crawl once stayed on Marketplace after choosing MCP servers, Doctor and Settings in the palette; driven again, the palette worked from Marketplace each time.
 
+### UX audit, round 3: level card examples, a first message when starting, and lost backslashes (fix/ux-audit-3, 18 Dec)
+
+- **The level cards contradicted themselves** (personas 3, 10, 14, 16; review finding 2). Careful said "Claude reads your project and changes code" but listed "Asks you: Read a file in your project"; Hands-off said Claude installs packages but listed it as asking. The cause was not the rules: the example requests were written with single backslashes in template strings (`` `${p}\src\index.ts` ``, `"C:\dev"`), so they read as `C:dev...my-appsrcindex.ts` and a tab for `\test`, every example file outside the project, and the real engine asked about each. Now the paths are joined properly (`inProject`), on Windows and the Mac. The damage dates from the commit that brought the repository to this laptop (`c24bbe6d`); a scan with `no-useless-escape` over all sources found only one more such path (demo data), fixed. Test: `apps/web/test/choices.test.ts`.
+- **The same thing in round 2:** the phone's loopback check was written through the shell, which drops backslashes, and arrived as `127.d+.d+.d+`, so 127.0.0.1 was not recognised and the phone still showed it. Fixed with the editing tool and pinned by `apps/web/test/phone-elsewhere.test.ts`; every regex added since this morning was checked by eye.
+- **Start a session had no box for what to do** (personas 2, 10, 11; finding 3). An optional "What should Claude do?" is now above the folder and is sent as the session's first message once it has started (not with Start several runs, a new project or a link's prompt, which have their own). A greyed Start says why ("Choose a folder to start."). Test: `apps/web/test/compare.test.tsx` (fails without the send).
+- **Home's painted buttons** (finding 1) are left as they are: the owner chose a picture, not a menu ("The start screen never had buttons", 17 Nov), and the window opens on the main screen, not on Home.
+
 ### UX audit, round 2: a persona review of every screen (fix/ux-audit-1, 18 Dec)
 
 - A separate reviewer looked at all 37 screenshots through the 20 personas, given the screens and the crawl's data but not round 1's conclusions. Its 22 findings, 10 missing features and what needs real sessions to judge are in `ux-audit/review-round2.md`, with each one's status.

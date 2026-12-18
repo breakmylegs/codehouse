@@ -312,7 +312,9 @@ export function PhoneMore() {
   )
 }
 
-const LOOPBACK = /^(127.d+.d+.d+|localhost|[::1])$/i
+/** This computer's own address, which on a phone means the phone itself. */
+export const isLoopbackHost = (host: string): boolean => LOOPBACK.test(host)
+const LOOPBACK = /^(127\.\d+\.\d+\.\d+|localhost|\[::1\])$/i
 
 /** A page made for a big screen, opened on a phone. */
 export function PhoneElsewhere({ route }: { route: Route }) {
@@ -327,9 +329,9 @@ export function PhoneElsewhere({ route }: { route: Route }) {
             ? "Rules are edited where you can see them whole, with their tests beside them."
             : "This page is made for a bigger screen, and a phone would squeeze it."}{" "}
           {/* UX audit, 18 Dec: 127.0.0.1 on a phone is the phone itself, so the address is given only when it can work. */}
-          {LOOPBACK.test(location.hostname) ? "Open Codehouse on your computer to change this." : "Open Codehouse on a computer, or this address in a wider window:"}
+          {isLoopbackHost(location.hostname) ? "Open Codehouse on your computer to change this." : "Open Codehouse on a computer, or this address in a wider window:"}
         </p>
-        {LOOPBACK.test(location.hostname) ? null : <p className="phone-address mono">{location.origin}</p>}
+        {isLoopbackHost(location.hostname) ? null : <p className="phone-address mono">{location.origin}</p>}
         <button type="button" className="btn btn-primary" onClick={() => setRoute("approvals")}>
           Go to Needs you
         </button>

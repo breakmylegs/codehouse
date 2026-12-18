@@ -6,6 +6,8 @@ import { parse } from "yaml"
 import {
   applyChoices,
   CHOICES,
+  EXAMPLE_ASKS,
+  exampleProject,
   levelPicks,
   readChoices,
   readLevel,
@@ -102,5 +104,24 @@ describe("the plain choices over your rules", () => {
     const named = CHOICES.flatMap((c) => c.options.flatMap((o) => o.packs ?? []))
     expect(named.length).toBeGreaterThan(5)
     for (const p of named) expect(shipped.has(p), p).toBe(true)
+  })
+})
+
+// UX audit, 18 Dec: written with single backslashes in template strings, "C:\dev" read as "C:dev" and "\test" held a
+// tab, so every example file was outside the project and every level card said reading your own file asks you.
+describe("the level cards' example requests", () => {
+  it("are files inside the example project, on Windows and on a Mac", () => {
+    const win = exampleProject(["C:/dev"])
+    // Built with join, so no backslash in this test can be lost on its way into the file.
+    const w = (...p: string[]) => p.join(String.fromCharCode(92))
+    expect(win).toBe(w("C:", "dev", "my-app"))
+    expect(exampleProject([])).toBe(w("C:", "dev", "my-app"))
+    const read = EXAMPLE_ASKS.find((a) => a.label === "Read a file in your project")!
+    expect(read.input(win).file_path).toBe(w("C:", "dev", "my-app", "src", "index.ts"))
+    const test = EXAMPLE_ASKS.find((a) => a.label === "Add a test")!
+    expect(test.input(win).file_path).toBe(w("C:", "dev", "my-app", "test", "index.test.ts"))
+    const mac = exampleProject(["/Users/you/dev/"])
+    expect(read.input(mac).file_path).toBe("/Users/you/dev/my-app/src/index.ts")
+    for (const a of EXAMPLE_ASKS) expect(JSON.stringify(a.input(win)), a.label).not.toMatch(/\t|C:d/)
   })
 })
