@@ -94,6 +94,11 @@ afterEach(() => {
 describe("at phone width (O55)", () => {
   beforeEach(() => media(true))
 
+  it("keeps Needs you on a phone before setup is done, rather than the setup wizard (UX audit, 18 Dec)", () => {
+    start("approvals", { setupDone: false })
+    expect(useStore.getState().route).toBe("approvals")
+  })
+
   it("draws the tab bar and none of the desktop's sidebar, resizer, pills or help column", () => {
     const { container } = start("approvals")
     expect(document.documentElement.dataset.layout).toBe("phone")

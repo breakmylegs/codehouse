@@ -222,6 +222,8 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
                       aria-label={sec.label}
                       // Owner, 16 Dec: each icon's name as its tooltip.
                       title={sec.label}
+                      // UX audit, 18 Dec: the name shows on keyboard focus too (a title only shows to a mouse).
+                      data-tip={sec.label}
                       onClick={() =>
                         sec.id === "work" ? switchSide("code", openingPage(sec)) : go(openingPage(sec))
                       }

@@ -1240,7 +1240,10 @@ export function Settings() {
                     onClick={() => setSection(id)}
                   >
                     <span>{label}</span>
-                    {sectionChanged[id] ? <span className="text-xs text-acc">Changed</span> : null}
+                    {sectionChanged[id] ? (
+                      // UX audit, 18 Dec: says what it means.
+                      <span className="text-xs text-acc" title="Some settings here are not the defaults">Not default</span>
+                    ) : null}
                   </button>
                 ))}
               </div>

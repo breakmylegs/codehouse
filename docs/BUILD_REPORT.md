@@ -2733,6 +2733,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - Contrast (personas 7, 8): the kill switch's key hint (3.96:1) and the welcome page's step numbers (3.86:1, faded by opacity) now pass 4.5:1.
 - **Not reproduced:** the crawl once stayed on Marketplace after choosing MCP servers, Doctor and Settings in the palette; driven again, the palette worked from Marketplace each time.
 
+### UX polish: the phone before setup, icon names on focus, two Settings details (fix/ux-polish, 18 Dec)
+
+- **The setup wizard took over the phone's Needs you** (persona 9; review finding 6): on a phone neither the setup wizard nor the sign-in checks replace Needs you any more; setting up is done on the computer, and the phone answers requests meanwhile. Test: `apps/web/test/phone-layout.test.tsx` (fails without it).
+- **The section icons' names showed to a mouse only** (personas 2, 5, 10; finding 13): a `title` never shows on keyboard focus, so an icon-only button with `data-tip` now shows its name under it when focused (high contrast drawn in system colours).
+- **Settings** (finding 18): the Lighter load heading fell below its own boxes (a `<legend>` does not take its place in the row's grid); it is a labelled group that lines up like every row. The unexplained "Changed" beside a section is "Not default", with a tooltip, matching the groups' "Changed from the default".
+- **Kept as they are:** the empty-state picture in the sidebar and the page (the owner's artwork), New session and All sessions as one page, the Approver page's order and one width for every page: larger layout changes for little gain, listed in `ux-audit/review-round2.md`.
+
 ### Share your prompts as a file (feat/prompts-share, 18 Dec)
 
 - From the persona review's missing features (personas 19, 11: "share rules and prompts with a colleague and import theirs safely"). Rules are already shared as signed rule packs (Settings, Privacy, Shared rule packs: a pack not signed by a trusted key, or changed after signing, stops the policy loading). Prompts had no way: the Prompts page now has **Export** (a `codehouse-prompts` JSON file of titles and texts) and **Import**, which reads only such a file, takes only titles and texts within the library's limits (at most 500), skips any you already have, and shows what is new with "Read them first: a prompt is sent to Claude as written when you use it" before **Add them**.

@@ -166,27 +166,30 @@ export function App() {
   // Settings, General, Appearance: width, code font and size, and movement (owner, 4 Nov).
   useAppearance()
 
-  // First launch: the setup wizard, once. It can be run again from Settings.
+  // O55: a phone (by the window's size) gets the phone screens; a computer's window is drawn as before.
+  const phone = usePhone()
+  usePhoneMark(phone)
+
+  // First launch: the setup wizard, once. It can be run again from Settings. UX audit, 18 Dec (persona 9): never on a
+  // phone, where it took over Needs you; setting up is done on the computer, and the phone answers requests meanwhile.
   useEffect(() => {
-    if (!setupDone && (route === "approvals" || route === START_ROUTE)) setRoute("setup")
-  }, [setupDone, route, setRoute])
+    if (!phone && !setupDone && (route === "approvals" || route === START_ROUTE)) setRoute("setup")
+  }, [phone, setupDone, route, setRoute])
 
   // First run: show the checks until the account and organisation are fine.
   useEffect(() => {
     if (
       health &&
+      !phone &&
       setupDone &&
       health.signin.checked !== false &&
       (!health.signin.signedIn || !health.signin.orgOk) &&
       (route === "approvals" || route === START_ROUTE)
     )
       setRoute("first-run")
-  }, [health, route, setRoute])
+  }, [health, phone, route, setRoute])
 
   const killed = health?.killSwitch.engaged ?? false
-  // O55: a phone (by the window's size) gets the phone screens; a computer's window is drawn as before.
-  const phone = usePhone()
-  usePhoneMark(phone)
   const elsewhere = phone && !PHONE_PAGES.has(route)
   // Owner, 1 Dec (after Chunk): in the Soft look the sidebar runs the window's full height and the top bar is the
   // content's own; Apple style keeps the bar across the top. A phone has its own layout either way.

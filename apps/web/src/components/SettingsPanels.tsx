@@ -192,11 +192,13 @@ export function AppearancePanel() {
           />
         )}
       </Row>
-      <fieldset className="settings-row m-0 border-0 p-0">
-        <legend className="grid gap-0.5 p-0">
+      {/* UX audit, 18 Dec: a legend does not take its place in the row's grid, so the heading fell below its boxes; a
+          labelled group reads the same and lines up as every other row. */}
+      <div role="group" aria-labelledby="lighter-load-heading" className="settings-row">
+        <div id="lighter-load-heading" className="grid gap-0.5">
           <span>Lighter load</span>
           <span className="text-xs text-mut">Presets that put less in front of you at once. Each can be on with the others.</span>
-        </legend>
+        </div>
         <span className="grid gap-1">
           {(
             [
@@ -219,7 +221,7 @@ export function AppearancePanel() {
             </label>
           ))}
         </span>
-      </fieldset>
+      </div>
       <Row
         label="Motion"
         help={`Reduce turns off movement and animation, whatever ${systemName()} says.`}

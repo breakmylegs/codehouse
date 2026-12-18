@@ -190,19 +190,19 @@ describe("what differs from the default", () => {
       await open(name)
       expect(screen.queryByText("Changed from the default"), name).toBeNull()
     }
-    expect(screen.queryByText("Changed")).toBeNull()
+    expect(screen.queryByText("Not default")).toBeNull()
   })
 
   it("marks the group and its section when a setting differs", async () => {
     changed = true
     render(<Settings />)
     const list = await nav()
-    expect(list.getByRole("button", { name: /^Account and plan/ }).textContent).toContain("Changed")
+    expect(list.getByRole("button", { name: /^Account and plan/ }).textContent).toContain("Not default")
     expect(list.getByRole("button", { name: /^Phone and notifications/ }).textContent).toContain(
-      "Changed",
+      "Not default",
     )
-    expect(list.getByRole("button", { name: /^Privacy/ }).textContent).toContain("Changed")
-    expect(list.getByRole("button", { name: /^Sessions/ }).textContent).not.toContain("Changed")
+    expect(list.getByRole("button", { name: /^Privacy/ }).textContent).toContain("Not default")
+    expect(list.getByRole("button", { name: /^Sessions/ }).textContent).not.toContain("Not default")
     await open(/^Account and plan/)
     expect(
       screen.getByRole("group", { name: /Organisation and workspaces/ }).textContent,
