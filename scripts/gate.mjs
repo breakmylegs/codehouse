@@ -95,7 +95,9 @@ function run(label, cmd, cmdArgs, { retryFlaky = false, stream = false } = {}) {
         stdio: ["ignore", "pipe", "pipe"],
       },
     )
-  let r = once()
+  // Audit, 18 Dec: a run that may be tried again also writes which files passed, so only the others run again.
+  const results = retryFlaky ? path.join(os.tmpdir(), `gate-results-${process.pid}.json`) : undefined
+  let r = once(results ? ["--reporter=default", "--reporter=json", `--outputFile.json=${results}`] : [])
   let out = (r.stdout ?? "") + (r.stderr ?? "")
   // This machine sometimes cannot start test workers under load. That is not a failure of the code: run once more,
   // one worker at a time, and say so.
@@ -109,10 +111,17 @@ function run(label, cmd, cmdArgs, { retryFlaky = false, stream = false } = {}) {
   ) {
     // Audit, 18 Dec: only the files that did not pass run again. Running all of them again one at a time took a
     // 176-file gate past an hour, the files that had passed included.
-    const passed = new Set(
-      [...out.matchAll(/^\s*✓\s+(\S+\.test\.[cm]?[jt]sx?)\b/gm)].map((m) => m[1].replace(/\\/g, "/")),
-    )
-    const rest = cmdArgs.filter((a) => !passed.has(a.replace(/\\/g, "/")))
+    const key = (p) => path.resolve(root, p).toLowerCase()
+    let passed = new Set()
+    try {
+      const json = JSON.parse(fs.readFileSync(results, "utf8"))
+      passed = new Set((json.testResults ?? []).filter((t) => t.status === "passed").map((t) => key(t.name)))
+    } catch {
+      // No results written: every file runs again.
+    }
+    const why = out.match(/(Failed to start forks worker|Timeout waiting for worker|Worker exited unexpectedly[^\n]*)/)?.[0]
+    if (why) say(`  (${why.slice(0, 200)})`)
+    const rest = cmdArgs.filter((a) => !/\.test\.[cm]?[jt]sx?$/.test(a) || !passed.has(key(a)))
     const again = rest.filter((a) => /\.test\.[cm]?[jt]sx?$/.test(a)).length
     say(`  the test workers did not start (machine busy); running the ${again} file(s) that did not pass again, one at a time`)
     r = spawnSync(cmd, [...rest.filter((a) => !a.startsWith("--maxWorkers")), "--maxWorkers=1"], {
@@ -122,6 +131,7 @@ function run(label, cmd, cmdArgs, { retryFlaky = false, stream = false } = {}) {
     })
     out = (r.stdout ?? "") + (r.stderr ?? "")
   }
+  if (results) fs.rmSync(results, { force: true })
   const secs = Math.round((Date.now() - started) / 1000)
   const summary = out
     .split(/\r?\n/)
