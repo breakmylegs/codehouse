@@ -107,8 +107,19 @@ function run(label, cmd, cmdArgs, { retryFlaky = false, stream = false } = {}) {
     // And "... during started state while running test file" (0x80000003, a worker that died part way, memory short).
     /Failed to start forks worker|Timeout waiting for worker|Worker exited unexpectedly with exit code \d+ during start(ing|ed) state/.test(out)
   ) {
-    say("  the test workers did not start (machine busy); running again, one at a time")
-    r = once(["--maxWorkers=1"])
+    // Audit, 18 Dec: only the files that did not pass run again. Running all of them again one at a time took a
+    // 176-file gate past an hour, the files that had passed included.
+    const passed = new Set(
+      [...out.matchAll(/^\s*✓\s+(\S+\.test\.[cm]?[jt]sx?)\b/gm)].map((m) => m[1].replace(/\\/g, "/")),
+    )
+    const rest = cmdArgs.filter((a) => !passed.has(a.replace(/\\/g, "/")))
+    const again = rest.filter((a) => /\.test\.[cm]?[jt]sx?$/.test(a)).length
+    say(`  the test workers did not start (machine busy); running the ${again} file(s) that did not pass again, one at a time`)
+    r = spawnSync(cmd, [...rest.filter((a) => !a.startsWith("--maxWorkers")), "--maxWorkers=1"], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    })
     out = (r.stdout ?? "") + (r.stderr ?? "")
   }
   const secs = Math.round((Date.now() - started) / 1000)
