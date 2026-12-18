@@ -189,6 +189,7 @@ import { PlusMenu } from "../components/PlusMenu"
 import { VoiceButton } from "../components/VoiceButton"
 import { ArtifactsPane } from "../components/ArtifactsPane"
 import { AskPane } from "../components/AskPane"
+import { SideResizer, useSideWidth } from "../components/SideResizer"
 import { onAskOpen } from "../lib/askAbout"
 import { api } from "../lib/api"
 import { describeDecision, fromRecord } from "../lib/decision"
@@ -488,6 +489,8 @@ function SessionPane({
     if (t) setOpened({ kind: "file", rel: t.rel, ...(t.line ? { line: t.line } : {}) })
   }, [follow, lastTool, session])
   const [side, setSide] = useState<Side | null>(null)
+  // Owner, 18 Dec: the side panel is as wide as you last dragged it.
+  const sideWidth = useSideWidth()
   // Owner, 12 Dec: on a phone, the session's controls in a sheet, opened from the one row under the prompt box.
   const [controlsOpen, setControlsOpen] = useState(false)
   const barFolded = useStore((s) => s.barFolded)
@@ -1010,7 +1013,7 @@ function SessionPane({
     <aside
       id={`rail-${session.id}`}
       aria-label={side ? SIDE_LABEL[side] : "Files"}
-      className="pane-rail min-h-0 grid-rows-[auto_1fr] border-l border-line bg-s1"
+      className="pane-rail relative min-h-0 min-w-0 grid-rows-[auto_1fr] border-l border-line bg-s1"
       onKeyDown={(e) => {
         if (e.key === "Escape" && side) {
           e.stopPropagation()
@@ -1018,6 +1021,7 @@ function SessionPane({
         }
       }}
     >
+      <SideResizer label={side ? SIDE_LABEL[side] : "Files"} />
       <div className="flex items-center justify-between border-b border-line px-4 py-2">
         <h2 className="m-0 text-[15px]">{side ? SIDE_LABEL[side] : "Files"}</h2>
         <button type="button" className="btn !min-h-7 !text-[13px]" onClick={closeRail}>
@@ -1782,7 +1786,7 @@ function SessionPane({
         />
       ) : null}
 
-      <div className="pane-body min-h-0">
+      <div className="pane-body min-h-0" style={{ ["--side-w" as string]: `${sideWidth}px` }}>
         <DetailView.Provider value={view.detail}>
           <OpenLocalPage.Provider value={openLocalPage}>
             <section

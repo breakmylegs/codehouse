@@ -1134,10 +1134,29 @@ mark.hidden-char {
 .pane-body {
   display: grid;
   min-height: 0;
-  grid-template-columns: minmax(0, 1fr) 290px;
+  grid-template-columns: minmax(0, 1fr) var(--side-w, 290px);
 }
 .pane[data-viewer] .pane-body {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) 290px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) var(--side-w, 290px);
+}
+/* Owner, 18 Dec: the side panel's left edge, dragged (or moved with the arrow keys) to make it wider. */
+.side-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  z-index: 5;
+  width: 6px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.side-resizer:hover,
+.side-resizer:focus-visible {
+  background: var(--c-acc);
+  opacity: 0.55;
+}
+:root[data-layout="phone"] .side-resizer {
+  display: none;
 }
 .pane-rail {
   display: grid;

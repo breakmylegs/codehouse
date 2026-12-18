@@ -29,7 +29,7 @@ export function AskPane({ session }: { session: SessionInfo }) {
   const open = chosen ? questions.find((q) => q.id === chosen) : undefined
   const canAsk = session.state !== "ended" && session.state !== "error" && !session.local
   return (
-    <section aria-label={`Ask about ${titleOf(session)}`} className="grid gap-3">
+    <section aria-label={`Ask about ${titleOf(session)}`} className="grid min-w-0 gap-3 [&>*]:min-w-0">
       {open ? (
         <AskThread chat={open} onBack={() => setChosen(undefined)} />
       ) : (
@@ -47,10 +47,10 @@ export function AskPane({ session }: { session: SessionInfo }) {
           {questions.length === 0 ? (
             <p className="m-0 text-[13px] text-mut">None yet.</p>
           ) : (
-            <ul className="m-0 grid list-none gap-1 p-0">
+            <ul className="m-0 grid min-w-0 list-none gap-1 p-0">
               {questions.map((q) => (
-                <li key={q.id}>
-                  <button type="button" className="btn w-full !justify-start !text-left !text-[13px]" onClick={() => setChosen(q.id)}>
+                <li key={q.id} className="min-w-0">
+                  <button type="button" className="btn w-full min-w-0 overflow-hidden !justify-start !text-left !text-[13px]" onClick={() => setChosen(q.id)}>
                     <span className="min-w-0 flex-1 truncate">{titleOf(q)}</span>
                     <span className="shrink-0 text-[12px] text-mut">{q.state === "running" ? "Answering" : q.state === "ended" ? "Ended" : ""}</span>
                   </button>
@@ -99,7 +99,7 @@ function NewQuestion({ session, onStarted }: { session: SessionInfo; onStarted: 
     onStarted(id)
   }
   return (
-    <form className="grid gap-1.5" onSubmit={(e) => void ask(e)}>
+    <form className="grid min-w-0 gap-1.5" onSubmit={(e) => void ask(e)}>
       <label className="grid gap-0.5 text-[12.5px]">
         New question
         <textarea
@@ -115,12 +115,12 @@ function NewQuestion({ session, onStarted }: { session: SessionInfo; onStarted: 
           }}
         />
       </label>
-      <span className="flex items-center gap-2">
+      <span className="flex min-w-0 flex-wrap items-center gap-2">
         <button type="submit" className="btn btn-primary !min-h-7" disabled={!text.trim() || busy}>
           {busy ? "Starting..." : "Ask"}
         </button>
         {error ? (
-          <span role="alert" className="text-[12.5px] text-sev">
+          <span role="alert" className="min-w-0 text-[12.5px] text-sev [overflow-wrap:anywhere]">
             {error}
           </span>
         ) : null}
@@ -150,8 +150,8 @@ function AskThread({ chat, onBack }: { chat: SessionInfo; onBack: () => void }) 
     setText("")
   }
   return (
-    <div className="grid gap-2">
-      <span className="flex items-center gap-2">
+    <div className="grid min-w-0 gap-2 [&>*]:min-w-0">
+      <span className="flex flex-wrap items-center gap-2">
         <button type="button" className="btn !min-h-7 !text-[12.5px]" onClick={onBack}>
           All questions
         </button>
@@ -167,7 +167,7 @@ function AskThread({ chat, onBack }: { chat: SessionInfo; onBack: () => void }) 
           Open in full
         </button>
       </span>
-      <h3 className="m-0 text-[14px]">{titleOf(chat)}</h3>
+      <h3 className="m-0 text-[14px] [overflow-wrap:anywhere]">{titleOf(chat)}</h3>
       <ol aria-label="The conversation" className="m-0 grid list-none gap-2 p-0">
         {said.map((i) =>
           i.kind === "user" ? (
@@ -175,7 +175,7 @@ function AskThread({ chat, onBack }: { chat: SessionInfo; onBack: () => void }) 
               {i.text}
             </li>
           ) : (
-            <li key={i.id} className="reply text-[13.5px] [overflow-wrap:anywhere] [&_pre]:overflow-auto [&_pre]:rounded-md [&_pre]:bg-s2 [&_pre]:p-2">
+            <li key={i.id} className="reply min-w-0 text-[13.5px] [overflow-wrap:anywhere] [&_pre]:overflow-auto [&_pre]:rounded-md [&_pre]:bg-s2 [&_pre]:p-2">
               <Markdown remarkPlugins={[remarkGfm]} components={LINK_PARTS}>{i.kind === "text" ? i.text : ""}</Markdown>
             </li>
           ),
