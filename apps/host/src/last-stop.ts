@@ -24,7 +24,7 @@ export function reportLastStop(dataDir: string, redact: (text: string) => string
   try {
     const [how = "", ...lines] = redact(text).split(/\r?\n/)
     const said = lines.map((l) => l.trimEnd()).filter((l) => l.trim())
-    log(`the Host's last error output before it stopped with ${how.trim() || "an unknown code"}${said.length ? ":" : ": nothing"}`)
+    log(`the Host's last lines before it stopped with ${how.trim() || "an unknown code"}${said.length ? ":" : ": nothing"}`)
     for (const l of said.slice(-30)) log(`  | ${l}`)
   } finally {
     fs.rmSync(file, { force: true })

@@ -242,3 +242,31 @@ describe("/clone and /publish (T-073)", () => {
     expect(vi.mocked(send).mock.calls.some(([c]) => (c as { type: string }).type === "prompt")).toBe(false)
   })
 })
+
+describe("a message the Host refuses (audit, 18 Dec)", () => {
+  it("leaves the transcript and goes back in the prompt box, so nothing you wrote is lost", async () => {
+    // A session paused at a limit refuses a message; it used to be cleared from the box and shown as sent.
+    vi.mocked(send).mockImplementation((async (c: { type: string }) =>
+      c.type === "prompt"
+        ? { ok: false, error: { code: "paused", message: "This session is paused at the plan limit set in Settings." } }
+        : { ok: true }) as never)
+    render(<Workspace />)
+    const box = screen.getByRole("textbox", { name: "Prompt" }) as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: "Carry on with the migration", selectionStart: 27 } })
+    fireEvent.keyDown(box, { key: "Enter" })
+    await waitFor(() => expect(vi.mocked(send).mock.calls.some(([c]) => (c as { type: string }).type === "prompt")).toBe(true))
+    await waitFor(() => expect(box.value).toBe("Carry on with the migration"))
+    expect(useStore.getState().transcripts.s1?.items.filter((i) => i.kind === "user") ?? []).toEqual([])
+    expect(useStore.getState().activity.s1).toBeUndefined()
+  })
+
+  it("keeps a message the Host took", async () => {
+    vi.mocked(send).mockImplementation((async () => ({ ok: true })) as never)
+    render(<Workspace />)
+    const box = screen.getByRole("textbox", { name: "Prompt" }) as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: "Carry on", selectionStart: 8 } })
+    fireEvent.keyDown(box, { key: "Enter" })
+    await waitFor(() => expect(useStore.getState().transcripts.s1?.items.some((i) => i.kind === "user")).toBe(true))
+    expect(box.value).toBe("")
+  })
+})

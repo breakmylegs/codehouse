@@ -30,7 +30,7 @@ describe("the last stop", () => {
     )
     const lines: string[] = []
     expect(reportLastStop(dir, redact, (l) => lines.push(l))).toBe(true)
-    expect(lines[0]).toBe("the Host's last error output before it stopped with code -1073740791 (0xC0000409):")
+    expect(lines[0]).toBe("the Host's last lines before it stopped with code -1073740791 (0xC0000409):")
     expect(lines).toContain("  | FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory")
     expect(lines.join("\n")).not.toContain("AcmeCorp")
     expect(lines.join("\n")).not.toContain("abcdefghijklmnopqrstuvwxyz0123456789")
@@ -42,7 +42,7 @@ describe("the last stop", () => {
     expect(reportLastStop(dir, redact, (l) => lines.push(l))).toBe(false)
     fs.writeFileSync(path.join(dir, LAST_STOP), "code 1 (0x00000001)\n")
     reportLastStop(dir, redact, (l) => lines.push(l))
-    expect(lines).toEqual(["the Host's last error output before it stopped with code 1 (0x00000001): nothing"])
+    expect(lines).toEqual(["the Host's last lines before it stopped with code 1 (0x00000001): nothing"])
   })
 
   it("says how much memory the Host uses against its heap limit", () => {

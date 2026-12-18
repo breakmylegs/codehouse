@@ -169,6 +169,19 @@ async function shadowTop(cwd: string, forWrite: boolean): Promise<string> {
   return top
 }
 
+/**
+ * Why a git call failed, in one line. Audit, 18 Dec: git can fail with nothing on stderr (killed, or a code and no
+ * words), which logged "git init failed: " and nothing more; then it is the error's own message, with the exit code.
+ */
+export function gitFailure(e: unknown): string {
+  const err = e as { stderr?: string; message?: string; code?: number | string; signal?: string | null }
+  const said = (err.stderr ?? "").trim().split("\n")[0]
+  if (said) return said
+  const how = err.signal ? `stopped by ${err.signal}` : err.code !== undefined ? `exit code ${err.code}` : ""
+  const msg = (err.message ?? "").trim().split("\n")[0] ?? ""
+  return [msg, how].filter(Boolean).join(", ") || "no reason given"
+}
+
 async function git(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): Promise<string> {
   try {
     const { stdout } = await run("git", args, {
@@ -179,10 +192,7 @@ async function git(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): Pr
     })
     return stdout.trim()
   } catch (e) {
-    const err = e as { stderr?: string; message: string }
-    throw new CheckpointError(
-      `git ${args[0]} failed: ${(err.stderr ?? err.message).trim().split("\n")[0]}`,
-    )
+    throw new CheckpointError(`git ${args[0]} failed: ${gitFailure(e)}`)
   }
 }
 
@@ -197,10 +207,7 @@ async function gitRaw(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}):
     })
     return stdout
   } catch (e) {
-    const err = e as { stderr?: string; message: string }
-    throw new CheckpointError(
-      `git ${args[0]} failed: ${(err.stderr ?? err.message).trim().split("\n")[0]}`,
-    )
+    throw new CheckpointError(`git ${args[0]} failed: ${gitFailure(e)}`)
   }
 }
 

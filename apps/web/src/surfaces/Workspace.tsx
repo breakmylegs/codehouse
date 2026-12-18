@@ -3421,12 +3421,13 @@ function Composer({
       toast("Held: it is sent when this turn ends.", { id: "held" })
       return
     }
-    addUserText(
+    const shown = addUserText(
       sessionId,
       [said, named].filter(Boolean).join("\n\n"),
       pictures.map((p) => ({ url: p.url, name: p.name })),
       st === "running" || st === "waiting",
     )
+    const box = { text: t, pictures, files, pasted, chips }
     setText("")
     setPictures([])
     setFiles([])
@@ -3434,6 +3435,17 @@ function Composer({
     setChips({})
     const r = await send({ type: "prompt", sessionId, text: full })
     if (!r.ok) {
+      // Audit, 18 Dec: a message the Host refused (a session paused at a limit, changed instructions, a fault) was lost:
+      // gone from the box and shown as sent. It leaves the transcript and goes back in the box, unless you have
+      // started writing something else there meanwhile.
+      useStore.getState().unsendUserText(sessionId, shown)
+      if (!area.current?.value.trim()) {
+        setText(box.text)
+        setPictures(box.pictures)
+        setFiles(box.files)
+        setPasted(box.pasted)
+        setChips(box.chips)
+      }
       // D-059: the change to the project's instructions is shown above the prompt box for you to read.
       if (r.error?.code === "instructions-changed")
         window.dispatchEvent(new CustomEvent(INSTRUCTIONS_EVENT, { detail: sessionId }))

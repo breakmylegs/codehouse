@@ -121,6 +121,7 @@ import {
   OrgGuardError,
   SessionFolderError,
   SessionLimitError,
+  LimitPausedError,
   LockedTestsChangedError,
   ManagedPolicyError,
   CanaryFailedError,
@@ -701,7 +702,14 @@ export class HostServer {
       })
     } catch (e) {
       const err = e instanceof CommandError ? e : classify(e)
-      this.#opts.app.log(`command ${parsed.data.command.type} failed: ${err.code}`)
+      // Audit, 18 Dec: a fault with no name of its own says what it was, so the log can explain it afterwards (the
+      // log is redacted as it is written).
+      // The window asks a session still coming back after a restart for its context use every 15 s until it is back:
+      // expected, so not logged.
+      if (!(parsed.data.command.type === "context_usage" && err.code === "unknown-session"))
+        this.#opts.app.log(
+          `command ${parsed.data.command.type} failed: ${err.code}${err.code === "failed" ? ` (${firstLine(err.message)})` : ""}`,
+        )
       this.#send(socket, {
         type: "reply",
         ...(parsed.data.cmdId ? { cmdId: parsed.data.cmdId } : {}),
@@ -3399,11 +3407,15 @@ function resolveResult(r: ReturnType<Broker["resolve"]>): unknown {
   )
 }
 
+/** A message's first line, at most 200 characters, for the log. */
+const firstLine = (m: string) => (m.split(/\r?\n/)[0] ?? "").slice(0, 200)
+
 function classify(e: unknown): CommandError {
   if (e instanceof OrgGuardError) return new CommandError(`org-guard.${e.code}`, e.message)
   if (e instanceof KillSwitchEngagedError) return new CommandError("kill-switch", e.message)
   if (e instanceof SessionFolderError) return new CommandError("folder-missing", e.message)
   if (e instanceof SessionLimitError) return new CommandError("session-limit", e.message)
+  if (e instanceof LimitPausedError) return new CommandError("paused", e.message)
   if (e instanceof MemoryRefusedError) return new CommandError("memory", e.message)
   if (e instanceof LockedTestsChangedError) return new CommandError("locked-tests", e.message)
   if (e instanceof InstructionsChangedError) return new CommandError("instructions-changed", e.message)

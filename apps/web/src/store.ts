@@ -208,7 +208,9 @@ export interface State {
     images?: Picture[],
     /** Sent while Claude works: Claude reads it at its next step. */
     queued?: boolean,
-  ) => void
+  ) => string
+  /** Audit, 18 Dec: a message the Host refused leaves the transcript (by the id addUserText gave it). */
+  unsendUserText: (sessionId: string, id: string) => void
   termAppend: (sessionId: string, chunk: TermChunk) => void
   termStarted: (sessionId: string, runId: string) => void
   termClear: (sessionId: string) => void
@@ -500,7 +502,8 @@ export const useStore = create<State>((set, get) => ({
     set((s) => ({
       term: { ...s.term, [sessionId]: { ...s.term[sessionId], chunks: [] } },
     })),
-  addUserText: (sessionId, text, images, queued = false) =>
+  addUserText: (sessionId, text, images, queued = false) => {
+    const id = `u${(get().transcripts[sessionId] ?? emptyTranscript()).seq}`
     set((s) => ({
       transcripts: {
         ...s.transcripts,
@@ -513,7 +516,20 @@ export const useStore = create<State>((set, get) => ({
             activity: { ...s.activity, [sessionId]: { phase: "sent" as const, since: Date.now() } },
             pulse: { ...s.pulse, [sessionId]: { last: Date.now(), done: 0, now: 0 } },
           }),
-    })),
+    }))
+    return id
+  },
+  unsendUserText: (sessionId, id) =>
+    set((s) => {
+      const t = s.transcripts[sessionId]
+      if (!t?.items.some((i) => i.id === id)) return {}
+      const { [sessionId]: was, ...activity } = s.activity
+      return {
+        transcripts: { ...s.transcripts, [sessionId]: { ...t, items: t.items.filter((i) => i.id !== id) } },
+        // "Sent" no longer holds; anything else the session reported since stays.
+        ...(was?.phase === "sent" ? { activity } : {}),
+      }
+    }),
 
   handleEvent: (e) => {
     switch (e.type) {
