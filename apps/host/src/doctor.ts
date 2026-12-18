@@ -459,14 +459,26 @@ export function registerDoctorRoutes(
   /** E-097: the checks and the report to share, for the crash bundle as for the page. */
   const run = async (where: ReturnType<FastifyInstance["server"]["address"]>) => {
     if (!ctx.health) throw new Error("The checks are not available here.")
-    if (!claude || Date.now() - claude.at > 600_000)
-      claude = { at: Date.now(), value: (await ctx.claude?.()) ?? { found: false } }
     const status = ctx.updates?.status()
     const local = ctx.config().providers
-    const diskFree = await fs.promises
-      .statfs(gatehouseDataDir(ctx.env))
-      .then((s) => s.bavail * s.bsize)
-      .catch(() => undefined)
+    // UX audit, 18 Dec: the slow facts (each starts a program, and starting one is slow on a laptop with antivirus) are
+    // gathered at once instead of one after another; the page waited 7.7 s on this laptop.
+    const [claudeValue, diskFree, powershellMode, devDrive, localRuntime] = await Promise.all([
+      !claude || Date.now() - claude.at > 600_000 ? ctx.claude?.().then((v) => v ?? { found: false as const }) : Promise.resolve(claude.value),
+      fs.promises
+        .statfs(gatehouseDataDir(ctx.env))
+        .then((s) => s.bavail * s.bsize)
+        .catch(() => undefined),
+      ctx.lockdown?.(),
+      ctx.devDrive?.(),
+      local?.multi?.enabled && local.local
+        ? checkRuntime(local.local as LocalRuntimeConfig, fetch, readItModels(managedPolicyDir(ctx.env))).then(
+            (c) => (c.ok ? { ok: true } : { ok: false, reason: c.reason }),
+            () => ({ ok: false, reason: "The runtime could not be checked." }),
+          )
+        : Promise.resolve(undefined),
+    ])
+    if (!claude || Date.now() - claude.at > 600_000) claude = { at: Date.now(), value: claudeValue ?? { found: false } }
     const facts: DoctorFacts = {
       health: ctx.health(),
       claude: claude.value,
@@ -475,8 +487,8 @@ export function registerDoctorRoutes(
       ...(ctx.canaries ? { canaries: ctx.canaries() } : {}),
       ...(stalls ? { responsiveness: stalls.check() } : {}),
       ...(ctx.groupPolicy ? { groupPolicy: ctx.groupPolicy() } : {}),
-      ...(ctx.lockdown ? { powershellMode: await ctx.lockdown() } : {}),
-      ...(ctx.devDrive ? { devDrive: await ctx.devDrive() } : {}),
+      ...(powershellMode ? { powershellMode } : {}),
+      ...(devDrive ? { devDrive } : {}),
       ...(ctx.containers ? { containers: ctx.containers() } : {}),
       ...((): { priceSheet?: DoctorCheck } => {
         const c = ctx.priceSheet?.()
@@ -492,23 +504,18 @@ export function registerDoctorRoutes(
             },
           }
         : {}),
-      ...(local?.multi?.enabled && local.local
-        ? {
-            localRuntime: await checkRuntime(
-              local.local as LocalRuntimeConfig,
-              fetch,
-              readItModels(managedPolicyDir(ctx.env)),
-            ).then(
-              (c) => (c.ok ? { ok: true } : { ok: false, reason: c.reason }),
-              () => ({ ok: false, reason: "The runtime could not be checked." }),
-            ),
-          }
-        : {}),
+      ...(localRuntime ? { localRuntime } : {}),
     }
     const checks = doctorChecks(facts)
     const at = new Date().toISOString()
     const version = status?.current ?? "unknown"
     return { version, at, checks, report: forSharing(doctorReport(checks, { version, at })) }
+  }
+  // UX audit, 18 Dec: the first look took 7 s, nearly all of it asking Claude Code its version; it is asked once in the
+  // background shortly after the Host starts, so opening Doctor answers at once.
+  if (ctx.health) {
+    const warm = setTimeout(() => void run(app.server.address()).catch(() => undefined), 20_000)
+    warm.unref()
   }
   return { report: async () => (await run(app.server.address())).report }
 }

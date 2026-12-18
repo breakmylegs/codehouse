@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./audit": "./src/audit/index.ts",
+    "./audit-own": "./src/audit-own.ts",
     "./node": "./src/node/index.ts",
     "./ws-protocol": "./src/ws-protocol.ts",
     "./contracts": "./src/contracts.ts",

@@ -96,7 +96,7 @@ export function Doctor() {
         </p>
       </div>
       <p role="status" className="m-0 font-semibold">
-        {busy && !result ? "Checking." : error ? error : result ? summary(result.checks) : ""}
+        {busy && !result ? "Checking Claude Code, sign-in, the Approver, PowerShell, disk space and the rest. This takes a few seconds." : error ? error : result ? summary(result.checks) : ""}
       </p>
       {result ? (
         <ul className="m-0 grid list-none gap-2 p-0">

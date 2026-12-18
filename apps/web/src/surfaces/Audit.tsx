@@ -1,4 +1,5 @@
 import clsx from "clsx"
+import { OWN_RECORDS } from "@gatehouse/shared/audit-own"
 import { takeAuditAsk } from "../lib/plainRequest"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { TableVirtuoso } from "react-virtuoso"
@@ -88,12 +89,18 @@ export function Audit() {
   const [verify, setVerify] = useState<Verify>()
   // E-046: a filter asked for in plain words in the palette (a time, a lowest risk, a project), until you clear it.
   const [asked, setAsked] = useState(takeAuditAsk)
-  const [f, setF] = useState({ decision: asked?.filter.decision ?? "", channel: "", rule: "", q: "" })
+  const [f, setF] = useState({ decision: asked?.filter.decision ?? "", channel: "", rule: "", q: "", from: "", to: "" })
+  // UX audit, 18 Dec: Codehouse's own record-keeping is left out unless you ask for it.
+  const [own, setOwn] = useState(false)
   const [applied, setApplied] = useState(f)
 
   const query = useCallback((a: typeof f, before?: number) => {
     const p = new URLSearchParams({ limit: "200" })
-    for (const [k, v] of Object.entries(a)) if (v.trim()) p.set(k, v.trim())
+    for (const [k, v] of Object.entries(a)) if (v.trim() && k !== "from" && k !== "to") p.set(k, v.trim())
+    // From and To are days, To included: the API takes times, To excluded.
+    if (a.from) p.set("from", `${a.from}T00:00:00`)
+    if (a.to) p.set("to", new Date(new Date(`${a.to}T00:00:00`).getTime() + 86_400_000).toISOString())
+    if (!own) p.set("hideOwn", "1")
     const x = asked?.filter
     if (x?.project) p.set("project", x.project)
     if (x?.from) p.set("from", x.from)
@@ -101,7 +108,7 @@ export function Audit() {
     if (x?.minRisk !== undefined) p.set("minRisk", String(x.minRisk))
     if (before !== undefined) p.set("before", String(before))
     return `/api/audit?${p}`
-  }, [asked])
+  }, [asked, own])
 
   const load = useCallback(
     async (a: typeof f, more?: number) => {
@@ -171,8 +178,9 @@ export function Audit() {
     if (!unfiltered) return rows
     const seen = new Set(rows.map((r) => r.seq))
     const fresh = live.filter((r) => !seen.has(r.seq))
-    return [...fresh, ...rows].sort((a, b) => b.seq - a.seq)
-  }, [rows, live, unfiltered])
+    // Records arriving live are left out like the rest of Codehouse's own record-keeping, unless you asked for it.
+    return [...fresh.filter((r) => own || !OWN_RECORDS.has(r.event)), ...rows].sort((a, b) => b.seq - a.seq)
+  }, [rows, live, unfiltered, own])
 
   return (
     <div className="grid h-full grid-rows-[auto_auto_auto_auto_1fr]">
@@ -298,7 +306,7 @@ export function Audit() {
               className="pane-tool"
               aria-pressed={on}
               onClick={() => {
-                const next = { decision: v.set.decision, channel: v.set.channel, rule: "", q: "" }
+                const next = { decision: v.set.decision, channel: v.set.channel, rule: "", q: "", from: "", to: "" }
                 setF(next)
                 setApplied(next)
               }}
@@ -361,12 +369,24 @@ export function Audit() {
             onChange={(e) => setF({ ...f, q: e.target.value })}
           />
         </label>
+        <label className="grid gap-1">
+          <span className="text-xs text-mut">From</span>
+          <input type="date" className="field" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} />
+        </label>
+        <label className="grid gap-1">
+          <span className="text-xs text-mut">To</span>
+          <input type="date" className="field" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} />
+        </label>
+        <label className="flex items-center gap-2 self-end pb-2 text-[13px]">
+          <input type="checkbox" checked={own} onChange={(e) => setOwn(e.target.checked)} />
+          Include Codehouse&apos;s own record-keeping
+        </label>
         <button className="btn btn-primary">Apply</button>
         <button
           type="button"
           className="btn"
           onClick={() => {
-            const empty = { decision: "", channel: "", rule: "", q: "" }
+            const empty = { decision: "", channel: "", rule: "", q: "", from: "", to: "" }
             setF(empty)
             setApplied(empty)
           }}

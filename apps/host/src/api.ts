@@ -1,4 +1,5 @@
 import { changeSize, reviewMinutes } from "@gatehouse/shared/contracts"
+import { OWN_RECORDS } from "@gatehouse/shared/audit-own"
 import { registerSecretExceptionRoutes } from "./secret-exceptions-routes.js"
 import { readLaunch } from "./launch-config.js"
 import { remoteOf } from "./remote-context.js"
@@ -439,6 +440,8 @@ export function queryAudit(
     from?: string
     to?: string
     minRisk?: number
+    /** UX audit, 18 Dec: leave out Codehouse's own record-keeping (OWN_RECORDS), which no one decided. */
+    hideOwn?: boolean
   },
 ): { records: AuditRecord[]; nextBefore?: number } {
   const out: AuditRecord[] = []
@@ -465,6 +468,7 @@ export function queryAudit(
       if (q.from && rec.ts < q.from) return
       if (q.to && rec.ts >= q.to) return
       if (q.minRisk !== undefined && rec.verdict.risk < q.minRisk) return
+      if (q.hideOwn && OWN_RECORDS.has(rec.event)) return
       if (
         needle &&
         !`${rec.tool}\n${rec.inputJson}\n${rec.verdict.reason}\n${rec.verdict.ruleId}\n${rec.cwd ?? ""}`
@@ -651,6 +655,7 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
       ...(q.from && !Number.isNaN(Date.parse(q.from)) ? { from: new Date(q.from).toISOString() } : {}),
       ...(q.to && !Number.isNaN(Date.parse(q.to)) ? { to: new Date(q.to).toISOString() } : {}),
       ...(q.minRisk !== undefined && Number(q.minRisk) >= 0 && Number(q.minRisk) <= 100 ? { minRisk: Number(q.minRisk) } : {}),
+      ...(q.hideOwn === "1" ? { hideOwn: true } : {}),
     })
   })
 
