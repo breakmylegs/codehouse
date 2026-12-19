@@ -366,7 +366,9 @@ export function Workspace() {
       {panes.map((id, i) => (
         // The pane you click or type in has focus; with several on screen it is marked.
         <div
-          key={`${i}:${id}`}
+          // Review, 19 Dec: keyed by the session (and which showing of it, if it is in two panes), not by place, so closing
+          // a pane leaves the others as they were (their scroll, their draft) instead of drawing them all again.
+          key={`${id}#${panes.slice(0, i).filter((p) => p === id).length}`}
           className="pane-slot grid min-h-0 min-w-0"
           data-focus={
             panes.length > 1 && i === Math.min(focusPane, panes.length - 1) ? "" : undefined

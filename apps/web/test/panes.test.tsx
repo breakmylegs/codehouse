@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Up to four sessions side by side, and the sidebar fills the pane that has focus (owner, 1 Nov).
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { forwardRef } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { MAX_PANES, useStore } from "../src/store"
@@ -106,6 +106,16 @@ describe("sessions side by side", () => {
     expect(useStore.getState().focusPane).toBe(3)
     expect(container.querySelectorAll(".pane-slot")[3]?.hasAttribute("data-focus")).toBe(true)
     expect(screen.getAllByRole("group", { name: "Side panels" })).toHaveLength(4)
+  })
+
+  it("leaves the other panes as they were when one closes (review, 19 Dec)", () => {
+    useStore.setState({ panes: ["a1", "b2", "c3"], focusPane: 0 })
+    const { container } = render(<Workspace />)
+    const before = [...container.querySelectorAll(".pane-slot")]
+    act(() => useStore.getState().closePane(0))
+    const after = [...container.querySelectorAll(".pane-slot")]
+    // The same elements, not drawn again: what was typed or scrolled in them stays.
+    expect(after).toEqual([before[1], before[2]])
   })
 })
 
