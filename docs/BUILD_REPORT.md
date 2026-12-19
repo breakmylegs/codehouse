@@ -2733,6 +2733,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - Contrast (personas 7, 8): the kill switch's key hint (3.96:1) and the welcome page's step numbers (3.86:1, faded by opacity) now pass 4.5:1.
 - **Not reproduced:** the crawl once stayed on Marketplace after choosing MCP servers, Doctor and Settings in the palette; driven again, the palette worked from Marketplace each time.
 
+### High contrast, 200% zoom and the names screen readers hear, on the demo screens (fix/ux-demo-checks, 19 Dec)
+
+- The persona checks the review said needed real sessions (Needs you cards, the workspace at 200% zoom, Windows high contrast) were run on the demo screens instead (`screens.html`, sample sessions and requests, no Host, no plan used): Needs you, the workspace, sessions and the dashboard at 1440 px, at 200% zoom (720 CSS px at scale 2) and with forced colours, with axe, overflow, live regions and screenshots (`ux-audit/demo-checks.mjs`). Nothing scrolled sideways at 200%; polite live regions are on every view.
+- **High contrast hid the most important button** (personas 6, 7): Allow once was a blank block, the "Waiting on you" tag empty, and the profile initial lost, because the browser draws a Canvas-coloured plate behind text and these set their own system pair (Canvas on LinkText or Highlight). In forced colours the main buttons, their key hints, sign-coloured tags and the initial now use the Highlight pair with the plate off. Found by eye on the screenshots: axe passes them.
+- **Contrast** (personas 7, 8): four key hints and the moderate risk badge read 4.12 to 4.36:1. Key hints on buttons keep the button's background with an outline instead of a tint; the moderate badge's amber is darker on the light theme.
+- **Names that did not start with what is shown** (personas 5, 6): the kill switch, the session tabs in both looks, Read aloud, the session pane's title, the profile and Needs you in the sidebar. They are now named by what they show (the extra words in text only a screen reader reads), and two names that ran words together ("alexExample Ltd", "billing-serviceWorking") have their space. Tests updated: `app.test.tsx` (tabs as "shop, Working"), `read-aloud.test.tsx`.
+- After the changes, all twelve views and modes have no serious or critical axe finding.
+
 ### UX: New session starts you in the form, a plainer Approver page, connectors in What leaves (fix/ux-small-2, 19 Dec)
 
 - **New session and All sessions opened the same page** (personas 20, 11; review finding 15): New session, from the sidebar or the palette, now puts you in the start form's first field ("What should Claude do?"), whether the page was already open or opens after (`askForNewSession`, `lib/newSession.ts`); All sessions leaves the focus where it was. Test: `apps/web/test/new-session-focus.test.tsx` (fails if the page does not read a request made before it opened).

@@ -40,11 +40,11 @@ describe("E-040: read aloud", () => {
   it("reads only when asked, and Stop reading stops it", () => {
     render(<ReadAloud text="All **done**." what="Claude's reply" />)
     expect(synth.speak).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole("button", { name: "Read Claude's reply aloud" }))
+    fireEvent.click(screen.getByRole("button", { name: "Read aloud: Claude's reply" }))
     expect(spoken.map((u) => u.text)).toEqual(["All done."])
-    fireEvent.click(screen.getByRole("button", { name: "Stop reading Claude's reply" }))
+    fireEvent.click(screen.getByRole("button", { name: "Stop reading: Claude's reply" }))
     expect(synth.cancel).toHaveBeenCalled()
-    expect(screen.getByRole("button", { name: "Read Claude's reply aloud" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Read aloud: Claude's reply" })).toBeTruthy()
   })
 
   it("is not offered where the system cannot speak", () => {

@@ -139,7 +139,10 @@
   box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--c-sev) 45%, transparent);
 }
 :root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .btn kbd {
-  background: color-mix(in srgb, currentColor 14%, transparent);
+  /* UX audit, 19 Dec: a tint behind a button's key hint took it under 4.5:1 (Ctrl Enter 4.25, Esc 4.33); an outline
+     keeps the key's look on the button's own background, where its text already passes. */
+  background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 40%, transparent);
   color: inherit;
 }
 :root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .field {
@@ -314,8 +317,10 @@
   background: color-mix(in srgb, var(--c-sev) 20%, var(--c-bg));
 }
 :root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .kill-switch kbd {
-  /* UX audit, 18 Dec: the key hint read at 3.96:1 on a 16% tint; on 10% it passes 4.5:1 in light and dark. */
-  background: color-mix(in srgb, var(--c-sev) 10%, transparent);
+  /* UX audit, 18 to 19 Dec: any tint took the key hint under 4.5:1 (3.96, then 4.36); an outline keeps the key's look on
+     the button's own background. */
+  background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 40%, transparent);
   color: inherit;
 }
 :root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) :is(.deck-profile, .rail-profile) {

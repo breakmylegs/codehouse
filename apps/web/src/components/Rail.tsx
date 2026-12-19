@@ -251,9 +251,10 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
           data-on={pendingCount > 0 ? "" : undefined}
           aria-current={route === "approvals" ? "page" : undefined}
           onClick={() => go("approvals")}
-          aria-label={`Approvals, ${pendingCount} waiting`}
         >
+          {/* UX audit, 19 Dec: one name, Needs you, read as shown, then the count waiting. */}
           Needs you <NumberFlow value={pendingCount} className="n" />
+          <span className="sr-only"> waiting</span>
         </button>
         <button
           type="button"

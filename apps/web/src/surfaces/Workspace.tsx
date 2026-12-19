@@ -1008,6 +1008,11 @@ function SessionPane({
     { label: "Archive", danger: true, onSelect: () => void archiveSession(session) },
   ]
 
+  const paneStateText = session.paused
+    ? "Paused"
+    : session.state === "idle" && background.length
+      ? "Working in the background"
+      : STATE_WORDS[session.state]
   // Owner, 9 Dec (ADR 0087): on a phone this is a sheet on top of the session, never a column beside it.
   const rail = (
     <aside
@@ -1254,17 +1259,14 @@ function SessionPane({
         {/* Never narrower than the name and its state: the side panel buttons wrap below instead. */}
         <span className="grid min-w-[11rem] flex-1">
           <Menu
-            label={`${titleOf(session)}: switch, open beside, rename, interrupt or close`}
+            // UX audit, 19 Dec: the name starts with what the button shows (title and state), then what it offers.
+            label={`${titleOf(session)} ${paneStateText}: switch, open beside, rename, interrupt or close`}
             className="pane-title"
             button={
               <>
-                <span className="min-w-[6ch] truncate">{titleOf(session)}</span>
+                <span className="min-w-[6ch] truncate">{titleOf(session)}</span>{" "}
                 <span className="pane-state shrink-0 text-[12.5px] font-normal text-mut" data-state={session.paused ? "paused" : session.state === "idle" && background.length ? "running" : session.state}>
-                  {session.paused
-                    ? "Paused"
-                    : session.state === "idle" && background.length
-                      ? "Working in the background"
-                      : STATE_WORDS[session.state]}
+                  {paneStateText}
                 </span>
                 <span aria-hidden="true" className="text-[12px]">
                   &#9662;

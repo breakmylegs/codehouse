@@ -81,11 +81,12 @@ function SessionTabs({ sessions, current, onOpen }: { sessions: Array<SessionInf
             data-state={s.state}
             aria-current={front ? "page" : undefined}
             style={{ ["--ribbon" as string]: sessionRibbon(s) }}
-            aria-label={`Open ${titleOf(s)}${w ? `, ${w.text}` : ""}`}
             onClick={() => onOpen(s.id)}
           >
             <i aria-hidden="true" />
+            {/* UX audit, 19 Dec: named by its title, as shown, then its state for a screen reader. */}
             <span className="deck-now-title truncate">{titleOf(s)}</span>
+            {w ? <span className="sr-only">, {w.text}</span> : null}
             {w ? (
               <span className={clsx("deck-state", w.tone)} aria-hidden="true">
                 <Icon name={w.icon} size={13} className={w.icon === "working" ? "state-spin" : undefined} />
@@ -273,7 +274,6 @@ export function CommandDeck({
               type="button"
               className="deck-chip"
               data-state={s.state}
-              aria-label={`Open ${titleOf(s)}${w ? `, ${w.text}` : ""}`}
               onClick={() => {
                 selectSession(s.id)
                 setRoute("workspace")
@@ -284,8 +284,10 @@ export function CommandDeck({
                 <i aria-hidden="true" />
                 <span className="truncate">{titleOf(s)}</span>
               </span>
+              {/* UX audit, 19 Dec: named by its title, as shown, then its state for a screen reader. */}
+              {w ? <span className="sr-only">, {w.text}</span> : null}
               {w ? (
-                <span className={clsx("deck-state", w.tone)} title={w.text}>
+                <span className={clsx("deck-state", w.tone)} title={w.text} aria-hidden="true">
                   <Icon
                     name={w.icon}
                     size={13}
@@ -320,15 +322,15 @@ export function CommandDeck({
               ref={killButton}
               type="button"
               className="kill-switch"
-              aria-label={`Stop everything, ${keyLabel("Ctrl Shift K")}`}
+              // UX audit, 19 Dec: named by what it shows (no aria-label), so voice control and a screen reader agree.
               aria-keyshortcuts="Control+Shift+K"
               title="The kill switch: stops every session and holds every request"
               aria-expanded={confirmKill}
               onClick={() => setConfirmKill((v) => !v)}
             >
               <Icon name="kill-switch" className="kill-icon" />
-              Stop everything
-              <kbd aria-hidden="true">{keyLabel("Ctrl Shift K")}</kbd>
+              Stop everything{" "}
+              <kbd>{keyLabel("Ctrl Shift K")}</kbd>
             </button>
             {confirmKill ? (
               killConfirm
@@ -375,17 +377,17 @@ function ProfileMenu() {
     <>
       {managing ? <AccountsDialog onClose={() => setManaging(false)} /> : null}
       <Menu
-        label={`${who}${signin?.organization ? `, ${signin.organization}` : ""}: your profile and settings`}
+        label={`${who}${signin?.organization ? ` ${signin.organization}` : ""}: your profile and settings`}
         className="deck-profile"
         align="end"
         tone="shell"
         button={
           <>
-            <span aria-hidden="true" className="deck-avatar">
-              {who.slice(0, 1).toUpperCase()}
-            </span>
+            {/* UX audit, 19 Dec: the initial is drawn, not text, so the name reads as the name and organisation shown. */}
+            <span aria-hidden="true" className="deck-avatar" data-letter={who.slice(0, 1).toUpperCase()} />
             <span className="grid min-w-0 text-left">
               <span className="truncate font-semibold">{who}</span>
+              {/* A space between the two lines' words, so they read as two words (the grid ignores it). */}{" "}
               {signin?.organization ? (
                 <span className="truncate text-[11.5px] text-shell-mut">{signin.organization}</span>
               ) : null}

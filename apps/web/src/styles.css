@@ -187,6 +187,10 @@ kbd {
   color: var(--c-warn);
   background: color-mix(in oklch, var(--c-warn) 10%, transparent);
 }
+/* UX audit, 19 Dec: on the light theme's tint the amber read at 4.12:1; a darker amber passes 4.5:1. */
+:root:not([data-theme="dark"]) .risk-moderate {
+  color: color-mix(in oklch, var(--c-warn) 78%, black);
+}
 .risk-high {
   color: var(--c-sev);
   background: color-mix(in oklch, var(--c-sev) 10%, transparent);
@@ -3618,5 +3622,33 @@ html.screenshare [data-screen-secret] {
     border: 1px solid CanvasText;
     background: Canvas;
     color: CanvasText;
+  }
+}
+
+/* UX audit, 19 Dec: the profile's initial, drawn from data-letter so it is no part of the button's name. */
+.deck-avatar[data-letter]::before {
+  content: attr(data-letter);
+}
+
+/* UX audit, 19 Dec: in Windows high contrast the browser draws a Canvas-coloured plate behind text, so a button that
+   sets its own system pair (Canvas text on LinkText) lost its words: Allow once was a blank block. Main buttons and the
+   profile's initial use the Highlight pair, made to contrast, with the plate off. */
+@media (forced-colors: active) {
+  .btn-primary,
+  .deck-avatar {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .btn-primary kbd {
+    forced-color-adjust: none;
+    background: transparent;
+    box-shadow: inset 0 0 0 1px HighlightText;
+    color: HighlightText;
+  }
+  /* "Waiting on you" and every tag drawn on the sign colour (Highlight with HighlightText already). */
+  .bg-sign {
+    forced-color-adjust: none;
   }
 }

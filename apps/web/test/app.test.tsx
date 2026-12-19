@@ -66,11 +66,11 @@ describe("the command deck", () => {
     })
     render(<App />)
     const strip = screen.getByRole("group", { name: "Live sessions" })
-    expect(screen.getByRole("button", { name: "Open shop, Working" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Open docs, Stopped" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "shop, Working" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "docs, Stopped" })).toBeInTheDocument()
     expect(within(strip).queryByRole("button", { name: /Open old/ })).toBeNull()
     expect(within(strip).getAllByRole("button")).toHaveLength(2)
-    await userEvent.click(screen.getByRole("button", { name: "Open shop, Working" }))
+    await userEvent.click(screen.getByRole("button", { name: "shop, Working" }))
     expect(useStore.getState().route).toBe("workspace")
     expect(useStore.getState().selectedSession).toBe("s1")
     localStorage.removeItem("codeh:look")
@@ -96,13 +96,12 @@ describe("the command deck", () => {
     // Above the work, not across the window: the sidebar is beside it, not under it.
     expect(deck.closest(".app-shell")).not.toBeNull()
     const tabs = within(deck).getByRole("group", { name: "Live sessions" })
-    expect(within(tabs).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(
-      expect.arrayContaining(["Open shop, Working", "Open docs, Needs you", "Open blog, Ready"]),
-    )
+    // UX audit, 19 Dec: each tab is named by its title, as shown, then its state.
+    for (const name of ["shop, Working", "docs, Needs you", "blog, Ready"]) expect(within(tabs).getByRole("button", { name })).toBeTruthy()
     expect(within(deck).queryByText(/and \d+ more/)).toBeNull()
-    await userEvent.click(within(tabs).getByRole("button", { name: "Open blog, Ready" }))
+    await userEvent.click(within(tabs).getByRole("button", { name: "blog, Ready" }))
     expect(useStore.getState()).toMatchObject({ route: "workspace", selectedSession: "s3" })
-    expect(within(tabs).getByRole("button", { name: "Open blog, Ready" }).getAttribute("aria-current")).toBe("page")
+    expect(within(tabs).getByRole("button", { name: "blog, Ready" }).getAttribute("aria-current")).toBe("page")
   })
 
 })
