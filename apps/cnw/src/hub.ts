@@ -298,7 +298,9 @@ export class Hub {
   commandAs(computerId: string, user: string, signedIn: boolean, data: unknown): "sent" | "offline" {
     const agent = this.#agents.get(computerId)
     if (!agent) return "offline"
-    agent.socket.send(JSON.stringify({ type: "command", from: user, signedIn, data }))
+    // Review, 19 Dec: as the window sends it, { command }. The Host reads only that shape (ClientMessage), so a bare
+    // command (the inbox's answers, a notification's Approve or Deny) was refused there as not valid.
+    agent.socket.send(JSON.stringify({ type: "command", from: user, signedIn, data: { command: data } }))
     return "sent"
   }
 

@@ -1641,6 +1641,26 @@ export async function createCnw(o: CnwOptions) {
   // O56, 3: tell an out-of-date computer to update, through its own in-app updater (signed as now). By default it gets the
   // update ready, and the person at that computer chooses when to switch; "now" also switches, which restarts Codehouse
   // there and stops its sessions until it is back.
+  // Review, 19 Dec (CNW 14): Stop everything. The kill switch on every connected computer this person sees, at once, as
+  // each computer's own kill switch: its sessions stop and nothing runs until it is re-armed there or from its page.
+  // An owner or an admin, signed in within five minutes; recorded.
+  app.post("/api/stop-everything", async (req, reply) => {
+    const a = need(req, reply, "command")
+    if (!a) return
+    if (a.kind !== "user") return reply.code(401).send({ error: "Sign in to do this." })
+    if (!roleMay(roleFor(a), "update")) return reply.code(403).send({ error: "Only an owner or an admin stops every computer." })
+    if ((o.now ?? Date.now)() - a.confirmedAt > FRESH_MS) return reply.code(428).send({ error: "Sign in again first.", reauth: true })
+    const stopped: string[] = []
+    const offline: string[] = []
+    for (const c of hub.status().filter((x) => sees(a, x.id))) {
+      if (c.online && hub.commandAs(c.id, a.user, true, { type: "kill" }) === "sent") stopped.push(c.label)
+      else offline.push(c.label)
+    }
+    for (const c of hub.status()) boardCache.delete(c.id)
+    record(a.user, "stop-everything", `kill switch sent to ${stopped.length} computer(s)${stopped.length ? `: ${stopped.join(", ")}` : ""}${offline.length ? `; not connected: ${offline.join(", ")}` : ""}`)
+    return { stopped, offline }
+  })
+
   app.post("/api/computers/:id/update", async (req, reply) => {
     const a = need(req, reply, "command")
     if (!a) return

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { WebSocket } from "ws"
 import { FRESH_MS, machineOf, order, summarise, whatOf } from "../src/board.js"
 import { createCnw } from "../src/server.js"
+import { ClientMessage } from "@gatehouse/shared/ws-protocol"
 
 const ORIGIN = "https://cnw.home.arpa"
 const PW = "a long password here"
@@ -91,7 +92,9 @@ describe("the inbox", () => {
     expect(board.inbox.map((w: { requestId: string }) => w.requestId)).toEqual(["r1"])
     const ok = await c.app.inject({ method: "POST", url: "/api/inbox/answer", headers: c.headers, payload: { computer: c.id, requestId: "r1", decision: "allow" } })
     expect(ok.statusCode).toBe(200)
-    expect(c.commands).toEqual([{ type: "command", from: "ana@example.com", signedIn: true, data: { type: "approve", requestId: "r1" } }])
+    expect(c.commands).toEqual([{ type: "command", from: "ana@example.com", signedIn: true, data: { command: { type: "approve", requestId: "r1" } } }])
+    // Review, 19 Dec: in the shape the Host reads; a bare command was refused there as not valid.
+    expect(ClientMessage.safeParse(c.commands[0]!.data).success).toBe(true)
     // One no longer waiting is said so, and nothing is sent.
     c.setPending([])
     const gone = await c.app.inject({ method: "POST", url: "/api/inbox/answer", headers: c.headers, payload: { computer: c.id, requestId: "r1", decision: "deny" } })
@@ -110,12 +113,12 @@ describe("the inbox", () => {
     expect(c.commands).toHaveLength(0)
     // Deny is always one step.
     expect((await c.app.inject({ method: "POST", url: "/api/inbox/answer", headers: c.headers, payload: { computer: c.id, requestId: "r9", decision: "deny" } })).statusCode).toBe(200)
-    expect(c.commands.at(-1)!.data).toEqual({ type: "deny", requestId: "r9" })
+    expect(c.commands.at(-1)!.data).toEqual({ command: { type: "deny", requestId: "r9" } })
     // Signing in again makes it recent; a wrong password does not.
     expect((await c.app.inject({ method: "POST", url: "/api/reauth", headers: c.headers, payload: { password: "wrong" } })).statusCode).toBe(403)
     expect((await c.app.inject({ method: "POST", url: "/api/reauth", headers: c.headers, payload: { password: PW } })).statusCode).toBe(200)
     expect((await c.app.inject({ method: "POST", url: "/api/inbox/answer", headers: c.headers, payload: { computer: c.id, requestId: "r9", decision: "allow" } })).statusCode).toBe(200)
-    expect(c.commands.at(-1)!.data).toEqual({ type: "approve", requestId: "r9" })
+    expect(c.commands.at(-1)!.data).toEqual({ command: { type: "approve", requestId: "r9" } })
     // From an allowed network, without signing in: refused.
     await c.app.inject({ method: "PUT", url: "/api/allowlist", headers: c.headers, payload: { ranges: ["127.0.0.0/8"] } })
     const n = c.commands.length
@@ -162,6 +165,23 @@ describe("the inbox", () => {
     for (let i = 0; i < 100 && c.commands.length < 3; i++) await settle()
     expect((c.commands.at(-1)!.data as { command: unknown }).command).toEqual({ type: "approve", requestId: "r9" })
     ws.terminate()
+    await c.app.close()
+  })
+
+  it("stops every connected computer at once, for someone who signed in within five minutes (review, 19 Dec)", async () => {
+    const c = await connected([])
+    c.later(FRESH_MS + 1000)
+    const stale = await c.app.inject({ method: "POST", url: "/api/stop-everything", headers: c.headers })
+    expect(stale.statusCode).toBe(428)
+    expect(c.commands).toHaveLength(0)
+    expect((await c.app.inject({ method: "POST", url: "/api/reauth", headers: c.headers, payload: { password: PW } })).statusCode).toBe(200)
+    const ok = await c.app.inject({ method: "POST", url: "/api/stop-everything", headers: c.headers })
+    expect(ok.json()).toEqual({ stopped: ["Laptop"], offline: [] })
+    expect(c.commands).toEqual([{ type: "command", from: "ana@example.com", signedIn: true, data: { command: { type: "kill" } } }])
+    expect(ClientMessage.safeParse(c.commands[0]!.data).success).toBe(true)
+    // Not from an allowed network without a sign-in.
+    await c.app.inject({ method: "PUT", url: "/api/allowlist", headers: c.headers, payload: { ranges: ["127.0.0.0/8"] } })
+    expect((await c.app.inject({ method: "POST", url: "/api/stop-everything" })).statusCode).toBe(401)
     await c.app.close()
   })
 })

@@ -444,6 +444,33 @@ const refusedText = (r) => `certificate refused by this computer ${waited(new Da
 
 function boardView() {
   main.append(el("h1", { text: "Board" }))
+  // Review, 19 Dec (CNW 14): Stop everything, for an owner or an admin signed in, when a computer is connected.
+  if ((me.role === "owner" || me.role === "admin") && me.access === "user" && board.board.some((c) => c.online)) {
+    const say = el("p", { class: "muted", role: "status" })
+    const box = el("div", {})
+    const stop = async () => {
+      const r = await call("POST", "/api/stop-everything")
+      if (r.status === 428) return void reauth(box, say, () => void stop(), "Enter your password to stop every computer.", "Confirm and stop")
+      if (!r.ok) return void (say.textContent = r.json.error ?? "Nothing was stopped.")
+      say.textContent = `Kill switch on for ${r.json.stopped.length} computer(s).${r.json.offline.length ? ` Not connected, so not stopped: ${r.json.offline.join(", ")}.` : ""} Re-arm each from its own page.`
+    }
+    main.append(
+      el(
+        "div",
+        { class: "row-actions" },
+        el("button", {
+          class: "btn danger",
+          text: "Stop everything",
+          onclick: async () => {
+            if (!(await ask("Stop every computer?", "The kill switch goes on at every connected computer you see: their sessions stop, and nothing runs until each is re-armed.", "Stop everything"))) return
+            void stop()
+          },
+        }),
+        box,
+        say,
+      ),
+    )
+  }
   // Grouped by each computer's first tag (given on You), untagged first; within a group, the board's own order.
   const groups = new Map()
   const listFor = (c) => {

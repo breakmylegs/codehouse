@@ -120,13 +120,13 @@ describe("Approve and Deny from a notification (O56, 2b)", () => {
     // Approve, from the service worker: no cookie and no CSRF token, the code alone.
     const act = (c: string, origin = "https://cnw.home.arpa") => app.inject({ method: "POST", url: "/api/push/act", headers: { origin }, payload: { code: c } })
     expect((await act(r1.codes!.allow!)).statusCode).toBe(200)
-    expect(commands).toEqual([{ type: "command", from: "ana@example.com", signedIn: false, data: { type: "approve", requestId: "r1" } }])
+    expect(commands).toEqual([{ type: "command", from: "ana@example.com", signedIn: false, data: { command: { type: "approve", requestId: "r1" } } }])
     expect((await act(r1.codes!.allow!)).statusCode).toBe(410)
     expect((await act(r1.codes!.deny)).statusCode).toBe(410)
     // Another site's page cannot use one.
     expect((await act(r2.codes!.deny, "https://evil.example")).statusCode).toBe(403)
     expect((await act(r2.codes!.deny)).statusCode).toBe(200)
-    expect(commands.at(-1)).toMatchObject({ data: { type: "deny", requestId: "r2" } })
+    expect(commands.at(-1)).toMatchObject({ data: { command: { type: "deny", requestId: "r2" } } })
 
     // A request that rose to High after its push: Approve is refused, whatever the code says.
     waiting = [req("r1", 50), req("r2", 80), req("r3", 40)]
