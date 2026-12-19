@@ -121,15 +121,26 @@ function run(label, cmd, cmdArgs, { retryFlaky = false, stream = false } = {}) {
     }
     const why = out.match(/(Failed to start forks worker|Timeout waiting for worker|Worker exited unexpectedly[^\n]*)/)?.[0]
     if (why) say(`  (${why.slice(0, 200)})`)
+    // A worker that died part way names its file, which may still be listed as passed: it always runs again.
+    const crashed = [...out.matchAll(/while running test file (\S+?\.test\.[cm]?[jt]sx?)/g)].map((m) => key(m[1]))
+    for (const c of crashed) passed.delete(c)
     const rest = cmdArgs.filter((a) => !/\.test\.[cm]?[jt]sx?$/.test(a) || !passed.has(key(a)))
     const again = rest.filter((a) => /\.test\.[cm]?[jt]sx?$/.test(a)).length
+    // 18 Dec: with no file left, vitest would have run the whole suite (a gate ran past an hour). Then the run failed
+    // for some other reason, which is reported as it is.
+    if (again === 0) {
+      say(`  the test workers stopped (machine busy), and every file had passed; nothing to run again`)
+      r = { ...r, status: 0 }
+      out = `${out}\n[gate] every file passed before the workers stopped`
+    } else {
     say(`  the test workers did not start (machine busy); running the ${again} file(s) that did not pass again, one at a time`)
-    r = spawnSync(cmd, [...rest.filter((a) => !a.startsWith("--maxWorkers")), "--maxWorkers=1"], {
-      cwd: root,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    })
-    out = (r.stdout ?? "") + (r.stderr ?? "")
+      r = spawnSync(cmd, [...rest.filter((a) => !a.startsWith("--maxWorkers")), "--maxWorkers=1"], {
+        cwd: root,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      })
+      out = (r.stdout ?? "") + (r.stderr ?? "")
+    }
   }
   if (results) fs.rmSync(results, { force: true })
   const secs = Math.round((Date.now() - started) / 1000)
