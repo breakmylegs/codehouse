@@ -141,6 +141,29 @@ describe("a session's own menu", () => {
     expect(acts()[1]).toMatchObject({ archived: true })
   })
 
+  it("asks before closing or archiving one that is working, and sends nothing when you say no (review, 19 Dec)", async () => {
+    const s1 = useStore.getState().sessions.s1!
+    useStore.setState({ sessions: { ...useStore.getState().sessions, s1: { ...s1, state: "running" } } })
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false)
+    try {
+      render(<Workspace />)
+      const acts = () => sent.filter((c) => c.type !== "context_usage")
+      open()
+      fireEvent.click(screen.getByRole("menuitem", { name: "Close session" }))
+      open()
+      fireEvent.click(screen.getByRole("menuitem", { name: "Archive" }))
+      await new Promise((r) => setTimeout(r, 20))
+      expect(ask).toHaveBeenCalledTimes(2)
+      expect(acts()).toEqual([])
+      ask.mockReturnValue(true)
+      open()
+      fireEvent.click(screen.getByRole("menuitem", { name: "Close session" }))
+      await waitFor(() => expect(acts().map((c) => c.type)).toEqual(["close_session"]))
+    } finally {
+      ask.mockRestore()
+    }
+  })
+
   it("shows how full the context is, and what fills it", async () => {
     render(<Workspace />)
     const meter = await screen.findByRole("button", {

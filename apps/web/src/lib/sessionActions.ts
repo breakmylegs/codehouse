@@ -67,10 +67,37 @@ export async function reopenSession(s: SessionInfo): Promise<void> {
   st.setRoute("workspace")
 }
 
+/** Whether a session is in the middle of something a close would cut short. */
+const busy = (s: SessionInfo): boolean =>
+  s.state === "running" || s.state === "waiting" || (s.backgroundTasks?.length ?? 0) > 0
+
+/**
+ * Review, 19 Dec (Window 11): Close session asks first while the session is working or waits on you, and once closed
+ * says so with Reopen, so a slip of the menu costs nothing.
+ */
+export async function closeSession(s: SessionInfo): Promise<boolean> {
+  if (busy(s) && !confirm(`Close ${titleOf(s)}? It is working now: its turn and any background task stop.`)) return false
+  const r = await send({ type: "close_session", sessionId: s.id })
+  if (!r.ok) {
+    toast.error(`${titleOf(s)}: ${r.error?.message ?? "it did not close"}`, { id: "session" })
+    return false
+  }
+  toast(`Closed ${titleOf(s)}.`, { id: "session", action: { label: "Reopen", onClick: () => void reopenSession(s) } })
+  return true
+}
+
 /** Archives an open session: it stops, and leaves the sidebar. Earlier sessions on Sessions can show it again. */
 export async function archiveSession(s: SessionInfo): Promise<void> {
-  if (s.state !== "ended" && s.state !== "error")
-    await send({ type: "close_session", sessionId: s.id })
+  // Review, 19 Dec (Window 14): asked first while it works, and archived only once it has stopped; before, a close
+  // that failed still hid a working session from the sidebar.
+  if (s.state !== "ended" && s.state !== "error") {
+    if (busy(s) && !confirm(`Archive ${titleOf(s)}? It is working now: it stops first.`)) return
+    const r = await send({ type: "close_session", sessionId: s.id })
+    if (!r.ok) {
+      toast.error(`${titleOf(s)} did not stop, so it was not archived: ${r.error?.message ?? "no reason given"}`, { id: "session" })
+      return
+    }
+  }
   await setSessionMeta(
     s,
     { archived: true },

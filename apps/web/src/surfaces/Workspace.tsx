@@ -173,7 +173,7 @@ import { SearchPane } from "../components/SearchPane"
 import { GitPane } from "../components/GitPane"
 import { PictureViewer } from "../components/PictureViewer"
 import { RenameDialog } from "../components/RenameDialog"
-import { archiveSession, copyConversation, reopenSession, setSessionMeta, titleOf } from "../lib/sessionActions"
+import { archiveSession, closeSession, copyConversation, reopenSession, setSessionMeta, titleOf } from "../lib/sessionActions"
 import { useShallow } from "zustand/react/shallow"
 import { CopyButton } from "../components/CopyButton"
 import { ReadAloud } from "../components/ReadAloud"
@@ -1005,7 +1005,7 @@ function SessionPane({
       : {
           label: "Close session",
           danger: true,
-          onSelect: () => void send({ type: "close_session", sessionId: session.id }),
+          onSelect: () => void closeSession(session),
         },
     { label: "Archive", danger: true, onSelect: () => void archiveSession(session) },
   ]

@@ -12,7 +12,7 @@ import {
   readHideEnded,
   saveHideEnded,
 } from "../lib/rail"
-import { type Route, send, usePendingCount, useSessionList, useStore } from "../store"
+import { type Route, usePendingCount, useSessionList, useStore } from "../store"
 import { sessionRibbon } from "../lib/codes"
 import { askAbout } from "../lib/askAbout"
 import { switchSide } from "../lib/switchSide"
@@ -32,6 +32,7 @@ import { canFork, forkSession, handOff } from "../lib/fork"
 import {
   archiveEnded,
   archiveSession,
+  closeSession,
   reopenSession,
   copyConversation,
   copySessionId,
@@ -581,7 +582,7 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
                               : {
                                   label: "Close session",
                                   danger: true,
-                                  onSelect: () => void send({ type: "close_session", sessionId: s.id }),
+                                  onSelect: () => void closeSession(s),
                                 },
                             {
                               label: "Archive",
