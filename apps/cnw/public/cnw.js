@@ -130,13 +130,16 @@ async function passkeySignIn() {
   }
 }
 
-async function passkeyAdd(say) {
+async function passkeyAdd(say, box, done) {
   const o = await call("POST", "/api/passkey/register/options")
+  // Review, 19 Dec (CNW 6): adding a passkey wants a recent sign-in, as a Severe allow does.
+  if (o.status === 428 && box) return void reauth(box, say, () => void passkeyAdd(say, box, done), "Enter your password to add a passkey.", "Confirm")
   if (!o.ok) return void (say.textContent = o.json.error ?? "Not available.")
   try {
     const cred = await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(o.json.options) })
     const v = await call("POST", "/api/passkey/register/verify", { ticket: o.json.ticket, response: cred.toJSON() })
     say.textContent = v.ok ? "Passkey added. Next time, sign in with it." : v.json.error ?? "It was not added."
+    if (v.ok) done?.()
   } catch {
     say.textContent = "No passkey was made."
   }
@@ -877,16 +880,19 @@ function inboxRow(w) {
   return wrap
 }
 
-/** A Severe allow wants a recent sign-in: the password again, then the answer is sent. */
-function reauth(pass, say, then) {
-  say.textContent = "This is Severe: enter your password to allow it."
+/**
+ * A Severe allow, and the other changes that want a recent sign-in: the password again, then it goes ahead. Review,
+ * 19 Dec: each says what it is for (a transfer and passkeys said "This is Severe").
+ */
+function reauth(pass, say, then, why = "This is Severe: enter your password to allow it.", label = "Confirm and allow") {
+  say.textContent = why
   const pw = el("input", { type: "password", autocomplete: "current-password", "aria-label": "Your password" })
   const otp = me.totp ? el("input", { inputmode: "numeric", autocomplete: "one-time-code", "aria-label": "A code from your app", placeholder: "123456" }) : null
   const box = el("div", { class: "row-actions" }, pw, otp)
   box.append(
     el("button", {
       class: "btn strong",
-      text: "Confirm and allow",
+      text: label,
       onclick: async () => {
         const r = await call("POST", "/api/reauth", { password: pw.value, ...(otp ? { code: otp.value } : {}) })
         if (!r.ok) return void (say.textContent = r.json.error ?? "That did not work.")
@@ -950,7 +956,7 @@ async function transferView() {
         const body = { from: from.value, to: to.value, kinds: boxes.filter((b) => b.i.checked).map((b) => b.k), secrets: secrets.checked }
         const s = await call("POST", "/api/transfers", body)
         // As a Severe allow: your password again (and a code), then it starts.
-        if (s.status === 428) return void reauth(panel, say, () => void go())
+        if (s.status === 428) return void reauth(panel, say, () => void go(), "A transfer can carry secrets: enter your password to start it.", "Confirm and start")
         if (!s.ok) return void (say.textContent = s.json.error ?? "Not started.")
         say.textContent = `Started. The check is ${s.json.check}: the computers show the same one.`
         setTimeout(() => show(), 4000)
@@ -963,7 +969,7 @@ async function transferView() {
       onclick: async function keep() {
         say.textContent = ""
         const s = await call("PUT", "/api/transfers/in-step", { a: from.value, b: to.value, kinds: boxes.filter((b) => b.i.checked).map((b) => b.k), on: true })
-        if (s.status === 428) return void reauth(panel, say, () => void keep())
+        if (s.status === 428) return void reauth(panel, say, () => void keep(), "Enter your password to keep these two in step.", "Confirm")
         if (!s.ok) return void (say.textContent = s.json.error ?? "Not changed.")
         say.textContent = "Kept in step. Every few minutes each sends the other what changed."
         setTimeout(() => show(), 1500)
@@ -984,7 +990,7 @@ async function transferView() {
           text: "Stop",
           onclick: async function stop() {
             const s = await call("PUT", "/api/transfers/in-step", { a: p.a, b: p.b, kinds: [], on: false })
-            if (s.status === 428) return void reauth(kept, say, () => void stop())
+            if (s.status === 428) return void reauth(kept, say, () => void stop(), "Enter your password to stop keeping these two in step.", "Confirm")
             show()
           },
         }),
@@ -1432,12 +1438,42 @@ async function youView() {
   const acct = el("section", { class: "panel" }, el("h2", { text: "Your email" }), el("p", { text: me.email ?? me.user }))
   const keys = el("section", { class: "panel" }, el("h2", { text: "Passkeys" }))
   const said = el("p", { class: "muted", "aria-live": "polite", text: "A passkey signs you in with your face, fingerprint or device PIN, and cannot be phished." })
+  // Review, 19 Dec (CNW 6): the passkeys on this account, each removable (a lost phone's, say).
+  const list = el("div", {})
+  const listKeys = async () => {
+    const r = await call("GET", "/api/passkeys")
+    list.replaceChildren()
+    if (!r.ok || !Array.isArray(r.json.passkeys)) return
+    if (!r.json.passkeys.length) return void list.append(el("p", { class: "muted", text: "No passkeys yet." }))
+    for (const k of r.json.passkeys)
+      list.append(
+        el(
+          "div",
+          { class: "row-actions", style: "align-items:center" },
+          el("span", { style: "flex:1", text: `Passkey ${k.id.slice(0, 8)}, ${k.addedAt ? `added ${day(k.addedAt)}` : "added before dates were kept"}${k.usedAt ? `, last used ${day(k.usedAt)}` : ""}` }),
+          el("button", {
+            class: "btn danger",
+            text: "Remove",
+            "aria-label": `Remove passkey ${k.id.slice(0, 8)}`,
+            onclick: async function remove() {
+              if (!(await ask("Remove this passkey?", "It stops signing you in at once. Your password still works.", "Remove it"))) return
+              const d = await call("POST", "/api/passkeys/remove", { id: k.id })
+              if (d.status === 428) return void reauth(keys, said, () => void remove(), "Enter your password to remove a passkey.", "Confirm")
+              said.textContent = d.ok ? "Passkey removed." : (d.json.error ?? "Not removed.")
+              void listKeys()
+            },
+          }),
+        ),
+      )
+  }
+  void listKeys()
   keys.append(
     said,
+    list,
     passkeysOff
       ? el("p", { class: "muted", text: passkeysOff })
       : canPasskey()
-        ? el("button", { class: "btn", text: "Add a passkey", onclick: () => passkeyAdd(said) })
+        ? el("button", { class: "btn", text: "Add a passkey", onclick: () => passkeyAdd(said, keys, listKeys) })
         : el("p", { class: "muted", text: "This browser cannot make passkeys." }),
   )
   // O52: single sign-on linked to this account, for a CNW that matches people by their subject.

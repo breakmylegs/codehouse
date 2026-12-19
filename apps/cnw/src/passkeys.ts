@@ -20,6 +20,9 @@ export interface StoredPasskey {
   id: string
   publicKey: string
   counter: number
+  /** Review, 19 Dec: when it was added and last used, to tell passkeys apart. Absent on older ones. */
+  addedAt?: string
+  usedAt?: string
 }
 
 export interface PasskeyDeps {
@@ -38,9 +41,17 @@ export interface PasskeyDeps {
   throttle: { wait(k: string): number; failed(k: string): void; succeeded(k: string): void }
   log: (line: string) => void
   now?: () => number
+  /**
+   * Review, 19 Dec (CNW 6): whether the request's person signed in (or again) in the last five minutes, which adding or
+   * removing a passkey wants, as a Severe allow does; and the audit log, where each change goes.
+   */
+  recent?: (req: FastifyRequest) => boolean
+  record?: (user: string, kind: string, detail: string) => void
 }
 
 const CHALLENGE_MS = 5 * 60_000
+/** Review, 19 Dec: the eleventh passkey used to push out the oldest without a word; now it is refused. */
+export const MAX_PASSKEYS = 10
 
 /**
  * WebAuthn needs a name as its relying party: browsers refuse a passkey for an IP address. CNW at an address keeps
@@ -52,6 +63,24 @@ export const PASSKEY_ON_IP =
 export const passkeysPossible = (rpId: string): boolean => net.isIP(rpId.replace(/^\[|\]$/g, "")) === 0
 
 export function registerPasskeyRoutes(app: FastifyInstance, d: PasskeyDeps): void {
+  // Review, 19 Dec (CNW 6): your own passkeys, listed by the start of their id and when added and used, and removable
+  // with a recent sign-in, recorded. Offered at an address too, so one made under a name can still be removed.
+  app.get("/api/passkeys", async (req, reply) => {
+    const user = d.signedIn(req)
+    if (!user) return reply.code(401).send({ error: "Sign in first." })
+    return { passkeys: d.passkeysOf(user).map((k) => ({ id: k.id, ...(k.addedAt ? { addedAt: k.addedAt } : {}), ...(k.usedAt ? { usedAt: k.usedAt } : {}) })) }
+  })
+  app.post("/api/passkeys/remove", async (req, reply) => {
+    const user = d.signedIn(req)
+    if (!user) return reply.code(401).send({ error: "Sign in first." })
+    const id = (req.body as { id?: unknown } | undefined)?.id
+    if (typeof id !== "string" || !d.passkeysOf(user).some((k) => k.id === id)) return reply.code(404).send({ error: "That passkey is not one of yours." })
+    if (d.recent && !d.recent(req)) return reply.code(428).send({ error: "Sign in again first to remove a passkey.", reauth: true })
+    d.setPasskeys(user, d.passkeysOf(user).filter((k) => k.id !== id))
+    d.log(`Passkey removed for ${user}`)
+    d.record?.(user, "passkey-removed", `passkey ${id.slice(0, 8)}`)
+    return { ok: true }
+  })
   if (!passkeysPossible(d.rpId)) {
     for (const route of ["/api/passkey/register/options", "/api/passkey/register/verify", "/api/passkey/login/options", "/api/passkey/login/verify"])
       app.post(route, async (_req, reply) => reply.code(409).send({ error: PASSKEY_ON_IP }))
@@ -75,6 +104,7 @@ export function registerPasskeyRoutes(app: FastifyInstance, d: PasskeyDeps): voi
   app.post("/api/passkey/register/options", async (req, reply) => {
     const user = d.signedIn(req)
     if (!user) return reply.code(401).send({ error: "Sign in first." })
+    if (d.recent && !d.recent(req)) return reply.code(428).send({ error: "Sign in again first to add a passkey.", reauth: true })
     const options = await generateRegistrationOptions({
       rpName: "Codehouse Neighbourhood Watch",
       rpID: d.rpId,
@@ -102,8 +132,11 @@ export function registerPasskeyRoutes(app: FastifyInstance, d: PasskeyDeps): voi
       })
       if (!v.verified || !v.registrationInfo) throw new Error("not verified")
       const cred = v.registrationInfo.credential
-      d.setPasskeys(user, [...d.passkeysOf(user), { id: cred.id, publicKey: Buffer.from(cred.publicKey).toString("base64url"), counter: cred.counter }].slice(-10))
+      const all = [...d.passkeysOf(user), { id: cred.id, publicKey: Buffer.from(cred.publicKey).toString("base64url"), counter: cred.counter, addedAt: new Date(now()).toISOString() }]
+      if (all.length > MAX_PASSKEYS) return reply.code(409).send({ error: `Ten passkeys is the most. Remove one first.` })
+      d.setPasskeys(user, all)
       d.log(`Passkey added for ${user}`)
+      d.record?.(user, "passkey-added", `passkey ${cred.id.slice(0, 8)}`)
       return { ok: true }
     } catch (e) {
       return reply.code(400).send({ error: `The passkey did not verify (${(e as Error).message.slice(0, 80)}).` })
@@ -138,7 +171,7 @@ export function registerPasskeyRoutes(app: FastifyInstance, d: PasskeyDeps): voi
         requireUserVerification: true,
       })
       if (!v.verified) throw new Error("not verified")
-      d.setPasskeys(user, d.passkeysOf(user).map((k) => (k.id === stored.id ? { ...k, counter: v.authenticationInfo.newCounter } : k)))
+      d.setPasskeys(user, d.passkeysOf(user).map((k) => (k.id === stored.id ? { ...k, counter: v.authenticationInfo.newCounter, usedAt: new Date(now()).toISOString() } : k)))
       d.throttle.succeeded(key)
       d.log(`Signed in with a passkey: ${user}`)
       return { ok: true, csrf: d.startSession(reply, user) }

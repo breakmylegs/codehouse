@@ -88,7 +88,7 @@ interface Users {
     name: string
     email?: string
     password: string
-    passkeys: Array<{ id: string; publicKey: string; counter: number }>
+    passkeys: Array<{ id: string; publicKey: string; counter: number; addedAt?: string; usedAt?: string }>
     /** Uplift phase 4: absent on an account from before roles, which is an owner. */
     role?: Role
     /** The computers this person sees; absent for every one. */
@@ -422,6 +422,11 @@ export async function createCnw(o: CnwOptions) {
     setPasskeys: (user, keys) =>
       users.update((u) => ({ ...u, users: u.users.map((x) => (x.name === user ? { ...x, passkeys: keys } : x)) })),
     ownerOf: (id) => users.read().users.find((u) => u.passkeys.some((k) => k.id === id))?.name,
+    recent: (req) => {
+      const a = access(req)
+      return a.kind === "user" && (o.now ?? Date.now)() - a.confirmedAt <= FRESH_MS
+    },
+    record: (user, kind, detail) => record(user, kind, detail),
     signedIn: (req) => {
       const a = access(req)
       return a.kind === "user" ? a.user : undefined
