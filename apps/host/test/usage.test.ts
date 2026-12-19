@@ -2,12 +2,26 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
-import { localDay, UsageStore } from "../src/usage.js"
+import { chargedSpend, localDay, UsageStore } from "../src/usage.js"
 
 const result = (cost: number, tokens = 10) => ({
   total_cost_usd: cost,
   num_turns: 1,
   usage: { input_tokens: tokens, output_tokens: tokens },
+})
+
+describe("the daily spending cap's count (review, 19 Dec, Host 6)", () => {
+  it("counts a session on a charged model after it is closed, and never a Claude session on the plan", () => {
+    const now = new Date(2026, 11, 19, 10)
+    const u = new UsageStore(undefined, () => now)
+    u.record("gateway", "p", result(2), true)
+    u.record("claude", "p", result(7))
+    const cells = u.report("2026-12-19", "2026-12-19").days["2026-12-19"]!
+    // Closed: no longer among the open sessions, still counted.
+    expect(chargedSpend(cells, [])).toBeCloseTo(2)
+    // An open local session from before the mark is counted too, once.
+    expect(chargedSpend(cells, ["gateway"])).toBeCloseTo(2)
+  })
 })
 
 describe("usage by day", () => {

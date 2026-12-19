@@ -32,6 +32,12 @@ export interface UsageCell {
   project: string
   total: UsageTotals
   models: Record<string, UsageTotals>
+  /**
+   * Review, 19 Dec (Host 6): a session on a model through a gateway or runtime, whose price may be money spent (a
+   * Claude session runs on the plan, so its reported price is not). Kept with the day, so the daily spending cap
+   * still counts it after the session is closed.
+   */
+  charged?: true
 }
 
 /** What the Usage page shows for a range of days: each day's cells, and every session's project. */
@@ -55,6 +61,16 @@ const zero = (): UsageTotals => ({
   durationMs: 0,
   results: 0,
 })
+
+/**
+ * Review, 19 Dec (Host 6): what was really spent in a day's cells: every session marked as charged, open or closed
+ * (closing one took its spend off the daily cap), and the open local ones named, for cells written before the mark.
+ */
+export function chargedSpend(cells: Record<string, UsageCell>, openLocal: readonly string[]): number {
+  const ids = new Set(Object.entries(cells).filter(([, c]) => c.charged).map(([id]) => id))
+  for (const id of openLocal) ids.add(id)
+  return [...ids].reduce((n, id) => n + (cells[id]?.total.costUsd ?? 0), 0)
+}
 
 /** The local calendar day, YYYY-MM-DD. */
 export function localDay(d: Date): string {
@@ -169,7 +185,7 @@ export class UsageStore {
    * Adds one result message for a session. Tokens come from the per-result `usage`. Cost and the per-model
    * figures are cumulative in the SDK, so only the change since the last result is added.
    */
-  record(sessionId: string, project: string, result: Record<string, unknown>): void {
+  record(sessionId: string, project: string, result: Record<string, unknown>, charged = false): void {
     const { total, byModel } = usageFromResult(result)
     const lastTotal = this.#last.get(sessionId)
     const lastModels = this.#lastModels.get(sessionId) ?? {}
@@ -200,6 +216,7 @@ export class UsageStore {
       models: {},
     })
     add(cell.total, total)
+    if (charged) cell.charged = true
     for (const [model, t] of Object.entries(modelDeltas)) add((cell.models[model] ??= zero()), t)
     this.#last.set(sessionId, { ...usageFromResult(result).total })
     this.#lastModels.set(sessionId, byModel)

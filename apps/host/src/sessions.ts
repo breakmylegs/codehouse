@@ -2163,7 +2163,7 @@ export class Session extends EventEmitter<SessionEvents> {
         this.#mutantTask = undefined
         void this.#recheckMutant(task)
       }
-      this.#deps.usage.record(this.id, this.project, m)
+      this.#deps.usage.record(this.id, this.project, m, this.#opts.localModel !== undefined)
       this.#noteCache(m)
       this.#deps.effort?.turn(this.id, this.project, m)
       if (this.#deps.aiRegister || this.#deps.residency) {

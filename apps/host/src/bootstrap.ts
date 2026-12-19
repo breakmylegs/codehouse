@@ -194,7 +194,7 @@ import { SessionManager, type SessionDeps } from "./sessions.js"
 import { TerminalManager } from "./terminal.js"
 import { SessionHistory, type SessionSdk } from "./history.js"
 import { SessionMetaStore } from "./session-meta.js"
-import { localDay, UsageStore } from "./usage.js"
+import { chargedSpend, localDay, UsageStore } from "./usage.js"
 import { EffortLog } from "./effort-log.js"
 import { AiRegister } from "./ai-register.js"
 import { ResidencyLog } from "./residency.js"
@@ -1484,10 +1484,7 @@ export function createHost(opts: HostOptions = {}): Host {
     spendToday: () => {
       const day = localDay(new Date())
       const cells = usage.report(day, day).days[day] ?? {}
-      return manager
-        .liveSessions()
-        .filter((s) => s.info().local === true)
-        .reduce((n, s) => n + (cells[s.id]?.total.costUsd ?? 0), 0)
+      return chargedSpend(cells, manager.liveSessions().filter((s) => s.info().local === true).map((s) => s.id))
     },
     spendCap: () => config.spendCapUsd,
     extraToday: (account, used) => extraSpend.spent(account, used),
