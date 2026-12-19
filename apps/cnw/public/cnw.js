@@ -507,7 +507,9 @@ function boardView() {
     if (g) main.append(el("h2", { text: g }))
     main.append(l)
   }
-  main.append(pairPanel())
+  // Review, 19 Dec (CNW 14): only an owner or an admin pairs (roles.ts, "pair"); a viewer or approver was offered a
+  // button that could only fail.
+  if (me.role === "owner" || me.role === "admin" || me.access === "allowlisted") main.append(pairPanel())
 }
 
 // O56, the fleet view (owner, 25 Nov): every session on every paired computer, from what each computer already sends for
