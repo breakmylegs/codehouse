@@ -28,7 +28,7 @@ import {
 import type { SecretHolds } from "./secret-holds.js"
 import { HONEYTOKEN_RULE } from "./honeytokens.js"
 import type { HookCallback, HookJSONOutput } from "@anthropic-ai/claude-agent-sdk"
-import { evaluateFloorWithExceptions, type Policy, type PwshWorker } from "@gatehouse/policy"
+import { evaluateFloorWithExceptions, resolvePath, type Policy, type PwshWorker } from "@gatehouse/policy"
 import type { Verdict } from "@gatehouse/shared"
 import type { ApproverClient } from "./approver-client.js"
 import type { CheckpointManager } from "./checkpoints.js"
@@ -502,6 +502,15 @@ const SELF_APPROVED: Omit<Verdict, "policyHash"> = {
 const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"])
 /** Pictures, read as images rather than words: never scanned for prompt injection. */
 const IMAGE_FILE = /\.(png|jpe?g|gif|webp|bmp|ico|tiff?)$/i
+/** A path as the policy resolves it (.., junctions, 8.3 names), forward slashes, lower case; as written if it cannot be. */
+function resolvedKey(p: string, cwd: string): string {
+  try {
+    return resolvePath(p, cwd).abs.split(String.fromCharCode(92)).join("/").toLowerCase()
+  } catch {
+    return p.split(String.fromCharCode(92)).join("/").toLowerCase()
+  }
+}
+
 /** What you pasted or attached in the prompt box: your own input, never scanned as someone else's words. */
 const OWN_ATTACHMENT = /(^|\/)\.codehouse\/attachments\//
 /** O58: the folders inside a project that hold other people's code, read as outside content. */
@@ -627,7 +636,10 @@ export function createPostToolHook(deps: SessionHookDeps): HookCallback {
           // O58 (owner, 27 Nov): the session's own files are not outside content, so they are never scanned or changed
           // (this repository's prompt-injection fixtures had a session working on it flagged and reading its own files
           // cut). What comes from outside still is: a file outside its folder, whatever its name, and a dependency's.
-          if (!ownFile(where, deps.cwd, deps.ownFolders))
+          // Review, 19 Dec: judged on the file as resolved (.., junctions, 8.3 names), not the path as written: a read of
+          // C:/proj/../Downloads/evil.md, or of a junction in the project that points out, counted as its own and was
+          // not scanned.
+          if (!ownFile(resolvedKey(file, deps.cwd), resolvedKey(deps.cwd, deps.cwd), (deps.ownFolders ?? []).map((f) => resolvedKey(f, deps.cwd))))
             scan(String(input.tool_use_id), input.tool_name, input.tool_response, `the file ${file}`)
         }
       }

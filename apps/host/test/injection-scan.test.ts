@@ -201,6 +201,8 @@ describe("the untrusted content scanner (D-061)", () => {
     // A file outside its folder, whatever its name, is scanned too; a folder whose name only starts the same is outside.
     expect(await run("C:/other/notes.ts", INJECTED)).toEqual(flagged)
     expect(await run("C:/p2/README.md", INJECTED)).toEqual(flagged)
+    // Review, 19 Dec: judged where it really is, not as written: up and out with .. is outside.
+    expect(await run("C:/p/../Downloads/evil.md", INJECTED)).toEqual(flagged)
     // A screenshot or a file you attached: your own input, never scanned.
     const picture = { type: "image", file: { base64: "QUFB".repeat(5000), type: "image/png" } }
     expect(await run("C:/elsewhere/readme-shot.png", picture)).toEqual(clean)
