@@ -39,6 +39,7 @@ import { CHANNEL_KINDS, checkChannel, checkRule, ruleAllows, ruleAllowsAlert, se
 import { checkSubscription, sendPush, Vapid, type Subscription } from "./webpush.js"
 import { base32, hashRecovery, newSecret, otpauthUri, recoveryCodes, Sealer, verifyCode } from "./totp.js"
 import { commandAllowed, httpAllowed, roleMay, roleOf, ROLES, seesComputer, type Role } from "./roles.js"
+import { plainApiPath } from "./proxy-path.js"
 
 /**
  * The CNW server (O41). Behind caddy, which ends TLS and passes the client's address in a header only caddy can set
@@ -1904,8 +1905,9 @@ export async function createCnw(o: CnwOptions) {
     const { computer } = req.params as { computer: string }
     if (!sees(a, computer)) return reply.code(404).send({ error: "That computer is not one you see." })
     if (!httpAllowed(roleFor(a), req.method)) return reply.code(403).send({ error: "Your role in Neighbourhood Watch only looks at this computer." })
-    const rest = req.url.slice(`/c/${computer}`.length)
-    if (!rest.startsWith("/api/")) return reply.code(404).send({ error: "Not found." })
+    if (!req.url.startsWith(`/c/${computer}/`)) return reply.code(404).send({ error: "Not found." })
+    const rest = plainApiPath(req.url.slice(`/c/${computer}`.length))
+    if (!rest) return reply.code(404).send({ error: "Not found." })
     const body = req.body === undefined ? undefined : typeof req.body === "string" ? req.body : JSON.stringify(req.body)
     const r = await hub.http(computer, {
       method: req.method,
