@@ -14,6 +14,10 @@ let me = {}
 let board = { board: [], inbox: [] }
 let seen = undefined
 let poll = 0
+// Review, 19 Dec (CNW 10): what the board looked like when last drawn, so a look that changed nothing redraws nothing.
+let drawn = ""
+let drawnAt = 0
+const TITLE = document.title || "Neighbourhood Watch"
 
 const el = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag)
@@ -333,6 +337,8 @@ async function refresh(tell) {
   needs.classList.toggle("on", n > 0)
   inboxCount.hidden = !n
   inboxCount.textContent = String(n)
+  // Review, 19 Dec (CNW 14): the count in the tab's title too, so a tab in the background says when something waits.
+  document.title = n ? `(${n}) ${TITLE}` : TITLE
   const ids = new Set(board.inbox.map((w) => `${w.computer}/${w.requestId}`))
   const fresh = seen ? board.inbox.filter((w) => !seen.has(`${w.computer}/${w.requestId}`)) : []
   seen = ids
@@ -346,7 +352,24 @@ async function refresh(tell) {
   // The board and the inbox follow; the Server and You pages are left alone while you type in them.
   const tab = current()
   // The fleet view follows too, unless you are typing in its search box.
-  if (tell && (tab === "board" || tab === "inbox" || (tab === "fleet" && document.activeElement?.id !== "fleet-search"))) show()
+  if (tell && (tab === "board" || tab === "inbox" || (tab === "fleet" && document.activeElement?.id !== "fleet-search"))) redraw()
+}
+
+/**
+ * Review, 19 Dec (CNW 10): the board, inbox or fleet drawn again after a look, only when what it shows changed, and
+ * never while you are typing in it (a message for an answer, your password for a Severe allow): it waits for the next
+ * look. The scroll position stays, and times are brought up to date once a minute.
+ */
+function redraw() {
+  const now = JSON.stringify(board)
+  // Once a minute regardless, so "waiting 3 min" and the like keep up.
+  if (now === drawn && Date.now() - drawnAt < 60_000) return
+  const a = document.activeElement
+  const typing = a && main.contains(a) && (a.tagName === "TEXTAREA" || a.tagName === "SELECT" || (a.tagName === "INPUT" && a.type !== "checkbox" && a.type !== "radio"))
+  if (typing || main.querySelector('input[type="password"]')) return
+  const y = window.scrollY
+  show()
+  window.scrollTo(0, y)
 }
 
 const current = () => (location.hash || "#board").slice(1)
@@ -361,6 +384,8 @@ const MORE_TABS = [
 ]
 
 function show() {
+  drawn = JSON.stringify(board)
+  drawnAt = Date.now()
   const tab = current()
   const underMore = MORE_TABS.some(([t]) => t === tab)
   for (const a of tabs.querySelectorAll("a")) {

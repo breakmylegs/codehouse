@@ -54,6 +54,8 @@ describe("CNW's page", () => {
     expect(link.getAttribute("aria-label")).toMatch(/Opens in a new tab.$/)
     expect(document.getElementById("needs")!.textContent).toBe("1 needs you")
     expect(document.getElementById("needs")!.classList.contains("on")).toBe(true)
+    // Review, 19 Dec (CNW 14): and in the tab's title.
+    expect(document.title).toMatch(/^\(1\) /)
   })
 
   // O64: Remove is on the Board too, and both name the pairing (its paired date), so two of one name are told apart.
