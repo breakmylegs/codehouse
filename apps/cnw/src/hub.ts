@@ -42,6 +42,9 @@ export interface HttpAnswer {
   body: Buffer
 }
 
+/** How long a computer has to sign its challenge before the connection is closed (review, 19 Dec). */
+export const AGENT_HELLO_MS = 10_000
+
 export interface Socket {
   send(data: string): void
   close(code?: number, reason?: string): void
@@ -119,6 +122,15 @@ export class Hub {
     const challenge = crypto.randomBytes(32).toString("base64url")
     this.#challenges.set(socket, challenge)
     socket.send(JSON.stringify({ type: "challenge", challenge }))
+    // Review, 19 Dec: /agent is open to the internet, and a connection that never proved itself stayed open for good;
+    // enough of them would use the server up. One that has not signed the challenge in time is closed.
+    const deadline = setTimeout(() => {
+      if (this.#challenges.get(socket) === challenge) {
+        this.#challenges.delete(socket)
+        socket.close(4408, "prove yourself in time")
+      }
+    }, AGENT_HELLO_MS)
+    deadline.unref?.()
   }
 
   /** A frame from a computer. Returns the computer's id once it has proved itself. */

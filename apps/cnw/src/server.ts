@@ -343,7 +343,8 @@ export async function createCnw(o: CnwOptions) {
     const ok = await verifyPassword(b.data.password, user?.password ?? "scrypt$32768$8$1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
     if (!user || !ok) {
       for (const k of keys) throttle.failed(k)
-      log(`Sign-in refused for ${login} from ${ipOf(req)}`)
+      // Review, 19 Dec: the account's name only when it is one; what was typed may be a password in the wrong box.
+      log(`Sign-in refused for ${user ? user.name : "a name with no account"} from ${ipOf(req)}`)
       return reply.code(401).send({ error: "That email and password do not match." })
     }
     for (const k of keys) throttle.succeeded(k)
@@ -487,7 +488,9 @@ export async function createCnw(o: CnwOptions) {
   })
   app.put("/api/server/sso", async (req, reply) => {
     const a = need(req, reply, "server")
-    if (!a || a.kind !== "user") return
+    if (!a) return
+    // Review, 19 Dec: the allowed network without a sign-in is answered, not left hanging.
+    if (a.kind !== "user") return reply.code(401).send({ error: "Sign in to do this." })
     const checked = checkSso(req.body, o.ssoAllowHttp === true)
     if ("error" in checked) return reply.code(422).send({ error: checked.error })
     const before = ssoStore.read()
@@ -581,7 +584,9 @@ export async function createCnw(o: CnwOptions) {
   app.get("/api/server", async (req, reply) => (need(req, reply, "server") ? await serverView() : undefined))
   app.put("/api/server", async (req, reply) => {
     const a = need(req, reply, "server")
-    if (!a || a.kind !== "user") return
+    if (!a) return
+    // Review, 19 Dec: the allowed network without a sign-in is answered, not left hanging.
+    if (a.kind !== "user") return reply.code(401).send({ error: "Sign in to do this." })
     const checked = checkSettings(req.body)
     if ("error" in checked) return reply.code(422).send({ error: checked.error })
     const before = effective(env, server.read())
@@ -837,7 +842,9 @@ export async function createCnw(o: CnwOptions) {
   app.get("/api/channels", async (req, reply) => (need(req, reply, "server") ? { channels: channelStore.read().channels.map(channelView) } : undefined))
   const saveChannel = async (req: FastifyRequest, reply: FastifyReply, id?: string) => {
     const a = need(req, reply, "server")
-    if (!a || a.kind !== "user") return
+    if (!a) return
+    // Review, 19 Dec: the allowed network without a sign-in is answered, not left hanging.
+    if (a.kind !== "user") return reply.code(401).send({ error: "Sign in to do this." })
     const b = (req.body ?? {}) as Record<string, unknown>
     const before = id ? channelStore.read().channels.find((c) => c.id === id) : undefined
     if (id && !before) return reply.code(404).send({ error: "There is no such channel." })
@@ -856,7 +863,9 @@ export async function createCnw(o: CnwOptions) {
   app.put("/api/channels/:id", async (req, reply) => saveChannel(req, reply, (req.params as { id: string }).id))
   app.delete("/api/channels/:id", async (req, reply) => {
     const a = need(req, reply, "server")
-    if (!a || a.kind !== "user") return
+    if (!a) return
+    // Review, 19 Dec: the allowed network without a sign-in is answered, not left hanging.
+    if (a.kind !== "user") return reply.code(401).send({ error: "Sign in to do this." })
     const id = (req.params as { id: string }).id
     const c = channelStore.read().channels.find((x) => x.id === id)
     if (!c) return reply.code(404).send({ error: "There is no such channel." })
@@ -866,7 +875,9 @@ export async function createCnw(o: CnwOptions) {
   })
   app.post("/api/channels/:id/test", async (req, reply) => {
     const a = need(req, reply, "server")
-    if (!a || a.kind !== "user") return
+    if (!a) return
+    // Review, 19 Dec: the allowed network without a sign-in is answered, not left hanging.
+    if (a.kind !== "user") return reply.code(401).send({ error: "Sign in to do this." })
     const c = channelStore.read().channels.find((x) => x.id === (req.params as { id: string }).id)
     if (!c) return reply.code(404).send({ error: "There is no such channel." })
     try {
@@ -915,8 +926,11 @@ export async function createCnw(o: CnwOptions) {
     if (u) {
       const token = crypto.randomBytes(24).toString("base64url")
       resets.set(sha(token), { user: u.name, until: (o.now ?? Date.now)() + 30 * 60_000 })
-      const sent = await mailTo(addr, "Neighbourhood Watch: set a new password", `Someone asked to set a new password for ${addr} on Neighbourhood Watch.\n\nOpen this link within 30 minutes to set one:\n${origin}/#reset=${token}\n\nIf it was not you, do nothing: your password stays as it is.`)
-      record(u.name, "password-reset-asked", sent ? "a link was emailed" : "no email channel, nothing was sent")
+      // Review, 19 Dec: sent without waiting, so the answer takes the same time whether or not the email has an account.
+      void mailTo(addr, "Neighbourhood Watch: set a new password", `Someone asked to set a new password for ${addr} on Neighbourhood Watch.\n\nOpen this link within 30 minutes to set one:\n${origin}/#reset=${token}\n\nIf it was not you, do nothing: your password stays as it is.`).then(
+        (sent) => record(u.name, "password-reset-asked", sent ? "a link was emailed" : "no email channel, nothing was sent"),
+        () => record(u.name, "password-reset-asked", "the email could not be sent"),
+      )
     }
     return { ok: true, message: "If that email has an account here and email is set up, a link to set a new password is on its way." }
   })
@@ -1268,7 +1282,9 @@ export async function createCnw(o: CnwOptions) {
   })
   app.post("/api/people/invite", async (req, reply) => {
     const a = need(req, reply, "people")
-    if (!a || a.kind !== "user") return
+    if (!a) return
+    // Review, 19 Dec: the allowed network without a sign-in is answered, not left hanging.
+    if (a.kind !== "user") return reply.code(401).send({ error: "Sign in to do this." })
     const b = Invite.safeParse(req.body)
     if (!b.success) return reply.code(422).send({ error: "An email and a role." })
     if (b.data.role === "owner" && !roleMay(roleOf(userOf(a.user)?.role), "owners")) return reply.code(403).send({ error: "Only an owner can invite an owner." })
@@ -1303,7 +1319,9 @@ export async function createCnw(o: CnwOptions) {
   const Change = z.object({ role: z.enum(ROLES).optional(), computers: z.array(z.string().max(100)).max(100).nullable().optional() })
   app.patch("/api/people/:name", async (req, reply) => {
     const a = need(req, reply, "people")
-    if (!a || a.kind !== "user") return
+    if (!a) return
+    // Review, 19 Dec: the allowed network without a sign-in is answered, not left hanging.
+    if (a.kind !== "user") return reply.code(401).send({ error: "Sign in to do this." })
     const name = (req.params as { name: string }).name
     const them = userOf(name)
     const b = Change.safeParse(req.body)
@@ -1337,7 +1355,9 @@ export async function createCnw(o: CnwOptions) {
     const self = access(req)
     const own = self.kind === "user" && self.user === name
     const a = need(req, reply, own ? "view" : "people")
-    if (!a || a.kind !== "user") return
+    if (!a) return
+    // Review, 19 Dec: the allowed network without a sign-in is answered, not left hanging.
+    if (a.kind !== "user") return reply.code(401).send({ error: "Sign in to do this." })
     const them = userOf(name)
     if (!them) return reply.code(404).send({ error: "There is no such person." })
     if (!own && roleOf(them.role) === "owner" && !roleMay(roleOf(userOf(a.user)?.role), "owners")) return reply.code(403).send({ error: "Only an owner can sign an owner out." })
@@ -1348,7 +1368,9 @@ export async function createCnw(o: CnwOptions) {
 
   app.delete("/api/people/:name", async (req, reply) => {
     const a = need(req, reply, "people")
-    if (!a || a.kind !== "user") return
+    if (!a) return
+    // Review, 19 Dec: the allowed network without a sign-in is answered, not left hanging.
+    if (a.kind !== "user") return reply.code(401).send({ error: "Sign in to do this." })
     const name = (req.params as { name: string }).name
     const them = userOf(name)
     if (!them) return reply.code(404).send({ error: "There is no such person." })
@@ -1504,7 +1526,9 @@ export async function createCnw(o: CnwOptions) {
   })
   app.post("/api/update/rollback", async (req, reply) => {
     const a = need(req, reply, "update")
-    if (!a || a.kind !== "user") return
+    if (!a) return
+    // Review, 19 Dec: the allowed network without a sign-in is answered, not left hanging.
+    if (a.kind !== "user") return reply.code(401).send({ error: "Sign in to do this." })
     if ((o.now ?? Date.now)() - a.confirmedAt > FRESH_MS) return reply.code(428).send({ error: "Sign in again first.", reauth: true })
     const r = await updater("POST", "/rollback")
     record(a.user, "rollback", r.ok ? "went back to the previous version" : `going back was refused: ${r.text}`)
