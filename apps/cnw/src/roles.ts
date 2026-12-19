@@ -29,8 +29,18 @@ const ANSWERS = new Set(["approve", "deny", "answer"])
 export function commandAllowed(role: Role, data: unknown): boolean {
   if (roleMay(role, "command")) return true
   if (!roleMay(role, "answer")) return false
-  const type = data && typeof data === "object" ? (data as { type?: unknown }).type : undefined
+  const type = commandOf(data)?.type
   return typeof type === "string" && ANSWERS.has(type)
+}
+
+/**
+ * The command in a frame from a computer's page. The window sends { cmdId, command } (cnwConnection.ts); a bare
+ * command is read as itself. Review, 19 Dec: the type was read from the frame, so an approver's Allow was refused.
+ */
+export function commandOf(data: unknown): { type?: unknown; requestId?: unknown } | undefined {
+  if (!data || typeof data !== "object") return undefined
+  const inner = (data as { command?: unknown }).command
+  return (inner && typeof inner === "object" ? inner : data) as { type?: unknown; requestId?: unknown }
 }
 
 /** A computer's own API through CNW: a viewer or an approver only reads it. */

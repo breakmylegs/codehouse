@@ -25,6 +25,9 @@ describe("what each role may do", () => {
     expect(commandAllowed("approver", { type: "approve", requestId: "r" })).toBe(true)
     for (const type of ["prompt", "rearm", "kill", "set_mode"]) expect(commandAllowed("approver", { type }), type).toBe(false)
     expect(commandAllowed("viewer", { type: "deny" })).toBe(false)
+    // Review, 19 Dec: as the window sends it, wrapped with its reply id.
+    expect(commandAllowed("approver", { cmdId: "n1", command: { type: "approve", requestId: "r" } })).toBe(true)
+    expect(commandAllowed("approver", { cmdId: "n1", command: { type: "prompt" } })).toBe(false)
     expect(httpAllowed("approver", "GET") && !httpAllowed("approver", "POST") && httpAllowed("admin", "PUT")).toBe(true)
   })
 })

@@ -6,6 +6,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { WebSocket } from "ws"
 import { FRESH_MS, machineOf, order, summarise, whatOf } from "../src/board.js"
 import { createCnw } from "../src/server.js"
 
@@ -121,6 +122,46 @@ describe("the inbox", () => {
     const net = await c.app.inject({ method: "POST", url: "/api/inbox/answer", payload: { computer: c.id, requestId: "r9", decision: "allow" } })
     expect(net.statusCode).toBe(401)
     expect(c.commands).toHaveLength(n)
+    await c.app.close()
+  })
+
+  it("wants the same of an Allow from the computer's own page, and answers a refusal at once (review, 19 Dec)", async () => {
+    const c = await connected([pending("r9", 90, "2026-11-18T10:00:00Z", "rm -rf build"), pending("r1", 30, "2026-11-18T10:00:00Z")])
+    // A real connection on 127.0.0.1 (injectWS sends a version header this ws refuses).
+    const at = await c.app.listen({ host: "127.0.0.1", port: 0 })
+    const ws = new WebSocket(`${at.replace("http", "ws")}/ws/${c.id}`, { headers: { cookie: c.headers.cookie, origin: ORIGIN } })
+    await new Promise((ok, no) => {
+      ws.once("open", ok)
+      ws.once("error", no)
+    })
+    const frames: Array<Record<string, unknown>> = []
+    ws.on("message", (d: Buffer) => frames.push(JSON.parse(d.toString()) as Record<string, unknown>))
+    const reply = async (cmdId: string) => {
+      for (let i = 0; i < 100 && !frames.some((f) => (f.data as { cmdId?: string } | undefined)?.cmdId === cmdId); i++) await new Promise((r) => setTimeout(r, 10))
+      return frames.find((f) => (f.data as { cmdId?: string } | undefined)?.cmdId === cmdId)?.data as { ok: boolean; error?: { code: string } } | undefined
+    }
+    const settle = () => new Promise((r) => setTimeout(r, 50))
+    c.later(FRESH_MS + 1000)
+    // As the window sends it: { cmdId, command }. Severe and not signed in recently: refused, with a reply that says so.
+    ws.send(JSON.stringify({ cmdId: "n1", command: { type: "approve", requestId: "r9" } }))
+    expect(await reply("n1")).toMatchObject({ ok: false, error: { code: "reauth" } })
+    expect(c.commands).toHaveLength(0)
+    // Below Severe, and Deny of a Severe one, go through.
+    ws.send(JSON.stringify({ cmdId: "n2", command: { type: "approve", requestId: "r1" } }))
+    ws.send(JSON.stringify({ cmdId: "n3", command: { type: "deny", requestId: "r9" } }))
+    for (let i = 0; i < 100 && c.commands.length < 2; i++) await settle()
+    expect(c.commands.map((m) => (m.data as { command: { type: string; requestId: string } }).command)).toEqual(
+      expect.arrayContaining([
+        { type: "approve", requestId: "r1" },
+        { type: "deny", requestId: "r9" },
+      ]),
+    )
+    // Signed in again: the Severe Allow goes.
+    expect((await c.app.inject({ method: "POST", url: "/api/reauth", headers: c.headers, payload: { password: PW } })).statusCode).toBe(200)
+    ws.send(JSON.stringify({ cmdId: "n4", command: { type: "approve", requestId: "r9" } }))
+    for (let i = 0; i < 100 && c.commands.length < 3; i++) await settle()
+    expect((c.commands.at(-1)!.data as { command: unknown }).command).toEqual({ type: "approve", requestId: "r9" })
+    ws.terminate()
     await c.app.close()
   })
 })
