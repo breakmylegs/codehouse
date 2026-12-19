@@ -4,7 +4,7 @@ import { Virtuoso, type VirtuosoHandle } from "react-virtuoso"
 import clsx from "clsx"
 import { ApprovalCard } from "../components/ApprovalCard"
 import { ReviewLoadMeter } from "../components/ReviewLoad"
-import { QuickDecision } from "../components/QuickDecision"
+import { preview, QuickDecision } from "../components/QuickDecision"
 import { RiskBadge } from "../components/RiskBadge"
 import { SessionCode } from "../components/SessionCode"
 import { SessionTriage } from "../components/SessionTriage"
@@ -159,6 +159,12 @@ export function Approvals() {
                             ? "Run shell command"
                             : p.request.toolName}
                     </span>
+                    {/* Review, 19 Dec: Allow once sits on the row, so the row shows what it allows. */}
+                    {p.request.kind === "permission" && preview(p).text ? (
+                      <code className="block truncate font-mono text-[12.5px] text-mut">
+                        {preview(p).text.split("\n")[0]}
+                      </code>
+                    ) : null}
                     <RiskBadge risk={p.request.verdict.risk} className="w-fit text-[12.5px]" />
                   </span>
                 </button>

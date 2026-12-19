@@ -117,6 +117,8 @@ describe("Allow once and Deny on the queue", () => {
     useStore.setState({ pending: { a, b, q } })
     render(<Approvals />)
     const rowA = screen.getByRole("group", { name: "Decide Write from Test" })
+    // Review, 19 Dec: the row shows what Allow once would allow.
+    expect(rowA.parentElement?.parentElement?.textContent).toContain("minisheet.html")
     fireEvent.click(within(rowA).getByRole("button", { name: "Allow once" }))
     // Until the Host answers, a second click cannot send a second decision.
     expect(within(rowA).getByRole("button", { name: "Deny" })).toHaveProperty("disabled", true)

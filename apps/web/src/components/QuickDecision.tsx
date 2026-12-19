@@ -14,7 +14,7 @@ const isShell = (tool: string) => tool === "Bash" || tool === "PowerShell"
 const FRICTION_MS = 2200
 
 /** What the request will do, in one or a few lines: the command for a shell, else the file or address. */
-function preview(view: PendingView): { text: string; more: boolean } {
+export function preview(view: PendingView): { text: string; more: boolean } {
   const raw = view.rawInput
   if (isShell(view.request.toolName)) {
     const all = commandText(view.request.toolName, raw)

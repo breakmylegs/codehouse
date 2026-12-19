@@ -115,6 +115,16 @@ describe("store events", () => {
     expect(s.selectedRequest).toBe("b")
   })
 
+  it("stays on a request answered elsewhere, so a click meant for it never lands on the next (review, 19 Dec)", () => {
+    const h = useStore.getState().handleEvent
+    h({ type: "approval_request", view: view("a", "2026-01-01T00:00:01Z") })
+    h({ type: "approval_request", view: view("b", "2026-01-01T00:00:02Z") })
+    useStore.getState().selectRequest("a")
+    h({ type: "approval_resolved", id: "a", sessionId: "s1", resolution: { ...resolution("Approved on iPhone at 14:02"), channel: "phone" } })
+    expect(useStore.getState().selectedRequest).toBe("a")
+    expect(useStore.getState().resolved.a?.view?.request.id).toBe("a")
+  })
+
   it("updates the phone status of a waiting request and ignores one that has gone", () => {
     const h = useStore.getState().handleEvent
     h({ type: "approval_request", view: view("a", "2026-01-01T00:00:01Z") })

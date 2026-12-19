@@ -745,8 +745,15 @@ export const useStore = create<State>((set, get) => ({
           return {
             pending: rest,
             resolved,
+            // Review, 19 Dec: move on to the next request only when you decided it here. Answered elsewhere (the phone,
+            // a push, a timeout, CNW), the answered card stays, saying so, so a click meant for it never lands on the
+            // next request instead.
             selectedRequest:
-              s.selectedRequest === e.id ? (firstPending(rest) ?? e.id) : s.selectedRequest,
+              s.selectedRequest === e.id
+                ? e.resolution.channel === "desktop"
+                  ? (firstPending(rest) ?? e.id)
+                  : e.id
+                : s.selectedRequest,
           }
         })
         return

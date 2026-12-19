@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { api } from "../lib/api"
+import { titleOf } from "../lib/sessionActions"
 import { useStore } from "../store"
 
 interface Ask {
@@ -49,7 +50,7 @@ export function SecretRequests() {
         <form
           key={a.id}
           role="dialog"
-          aria-label={`A session asks for ${a.name}`}
+          aria-label={`${titles[a.sessionId] ? titleOf(titles[a.sessionId]!) : "A session"} asks for ${a.name}`}
           className="panel grid gap-2 p-3 shadow-lg"
           onSubmit={(e) => {
             e.preventDefault()
@@ -57,7 +58,8 @@ export function SecretRequests() {
           }}
         >
           <strong className="text-sm">
-            {(titles[a.sessionId] as { title?: string } | undefined)?.title ?? "A session"} asks for {a.name}
+            {/* Review, 19 Dec: the session's name as the sidebar shows it (its title only when renamed was "A session"). */}
+            {titles[a.sessionId] ? titleOf(titles[a.sessionId]!) : "A session"} asks for {a.name}
           </strong>
           <span className="text-[13px]">{a.reason}</span>
           <span className="text-xs text-mut">For this command only, once:</span>
