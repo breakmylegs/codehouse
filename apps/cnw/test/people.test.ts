@@ -56,6 +56,19 @@ describe("people", () => {
     await o.app.close()
   })
 
+  it("refuses an invite for a name already taken, in any case, and cancels an invite before it is used (review, 19 Dec)", async () => {
+    const o = await owner()
+    expect((await o.app.inject({ method: "POST", url: "/api/people/invite", headers: o.headers, payload: { email: "ANA@example.com", role: "viewer" } })).statusCode).toBe(409)
+    const inv = await o.app.inject({ method: "POST", url: "/api/people/invite", headers: o.headers, payload: { email: "cy@example.com", role: "viewer" } })
+    const token = new URL(inv.json().link as string).hash.replace("#invite=", "")
+    expect((await o.app.inject({ method: "GET", url: "/api/people", headers: o.headers })).json().invites).toHaveLength(1)
+    expect((await o.app.inject({ method: "POST", url: "/api/people/invite/cancel", headers: o.headers, payload: { email: "cy@example.com" } })).statusCode).toBe(200)
+    expect((await o.app.inject({ method: "GET", url: "/api/people", headers: o.headers })).json().invites).toHaveLength(0)
+    expect((await o.app.inject({ method: "POST", url: "/api/invite/accept", payload: { token, password: PW } })).statusCode).toBe(403)
+    expect((await o.app.inject({ method: "POST", url: "/api/people/invite/cancel", headers: o.headers, payload: { email: "cy@example.com" } })).statusCode).toBe(404)
+    await o.app.close()
+  })
+
   it("keeps a viewer and an approver to looking and answering, and a person given some computers to those", async () => {
     const o = await owner()
     const viewer = (await o.join("vi@example.com", "viewer")).headers!

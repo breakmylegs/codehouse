@@ -2048,6 +2048,29 @@ async function peoplePanel() {
       ),
     )
   }
+  // Review, 19 Dec (CNW 12): invites not yet used, each with Cancel.
+  if (r.json.invites?.length) {
+    panel.append(el("h2", { text: "Invites not yet used" }))
+    for (const i of r.json.invites)
+      panel.append(
+        el(
+          "div",
+          { class: "row-actions", style: "align-items:center" },
+          el("span", { style: "flex:1", text: `${i.email} as ${i.role}, until ${day(i.expires)}` }),
+          el("button", {
+            class: "btn",
+            text: "Cancel invite",
+            "aria-label": `Cancel the invite for ${i.email}`,
+            onclick: async () => {
+              if (!(await ask(`Cancel the invite for ${i.email}?`, "Its link stops working at once. You can invite them again later.", "Cancel invite"))) return
+              const d = await call("POST", "/api/people/invite/cancel", { email: i.email })
+              if (!d.ok) return void (say.textContent = d.json.error ?? "Not cancelled.")
+              show()
+            },
+          }),
+        ),
+      )
+  }
   const email = el("input", { type: "email", inputmode: "email", autocomplete: "off", "aria-label": "Their email" })
   const role = el("select", { "aria-label": "Their role" })
   for (const [v, t] of roles.slice(1)) role.append(el("option", { value: v, text: t }))

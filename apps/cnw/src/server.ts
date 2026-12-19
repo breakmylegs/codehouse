@@ -1276,6 +1276,12 @@ export async function createCnw(o: CnwOptions) {
   const peopleView = () =>
     users.read().users.map((u) => ({ name: u.name, ...(u.email ? { email: u.email } : {}), role: roleOf(u.role), ...(u.computers ? { computers: u.computers } : {}), totp: Boolean(u.totp) }))
   const owners = () => users.read().users.filter((u) => roleOf(u.role) === "owner").length
+  // Review, 19 Dec (CNW 4): someone joins under their email as their name, so an email that is anyone's email or name,
+  // in any case, is taken. Joining as it would make two people one name: the second could sign in as the first.
+  const taken = (mail: string) => {
+    const m = mail.toLowerCase()
+    return users.read().users.some((u) => u.email?.toLowerCase() === m || u.name.toLowerCase() === m)
+  }
   const Invite = z.object({ email, role: z.enum(ROLES), computers: z.array(z.string().max(100)).max(100).optional() })
   app.get("/api/people", async (req, reply) => {
     if (!need(req, reply, "people")) return
@@ -1289,7 +1295,7 @@ export async function createCnw(o: CnwOptions) {
     const b = Invite.safeParse(req.body)
     if (!b.success) return reply.code(422).send({ error: "An email and a role." })
     if (b.data.role === "owner" && !roleMay(roleOf(userOf(a.user)?.role), "owners")) return reply.code(403).send({ error: "Only an owner can invite an owner." })
-    if (users.read().users.some((u) => u.email === b.data.email)) return reply.code(409).send({ error: "Someone already signs in with that email." })
+    if (taken(b.data.email)) return reply.code(409).send({ error: "Someone already signs in with that email." })
     const token = crypto.randomBytes(24).toString("base64url")
     const expires = new Date((o.now ?? Date.now)() + 7 * 24 * 3_600_000).toISOString()
     invites.update((v) => ({ invites: [...v.invites.filter((i) => i.email !== b.data.email), { hash: sha(token), email: b.data.email, role: b.data.role, ...(b.data.computers ? { computers: b.data.computers } : {}), by: a.user, expires }].slice(-100) }))
@@ -1298,6 +1304,20 @@ export async function createCnw(o: CnwOptions) {
     const emailed = await mailTo(b.data.email, "You are invited to Neighbourhood Watch", `${a.user} invited you to Codehouse Neighbourhood Watch as ${b.data.role}.\n\nOpen this link within seven days to choose a password and join:\n${link}\n`)
     return { link, expires, emailed }
   })
+  // Review, 19 Dec (CNW 12): an invite sent to the wrong address, or no longer wanted, is cancelled before it is used.
+  app.post("/api/people/invite/cancel", async (req, reply) => {
+    const a = need(req, reply, "people")
+    if (!a) return
+    if (a.kind !== "user") return reply.code(401).send({ error: "Sign in to do this." })
+    const b = z.object({ email }).safeParse(req.body)
+    if (!b.success) return reply.code(422).send({ error: "The invite's email." })
+    const inv = invites.read().invites.find((i) => i.email === b.data.email)
+    if (!inv) return reply.code(404).send({ error: "There is no invite for that email." })
+    if (inv.role === "owner" && !roleMay(roleOf(userOf(a.user)?.role), "owners")) return reply.code(403).send({ error: "Only an owner can cancel an owner's invite." })
+    invites.update((v) => ({ invites: v.invites.filter((i) => i.email !== b.data.email) }))
+    record(a.user, "invite-cancelled", b.data.email)
+    return { ok: true }
+  })
   app.post("/api/invite/accept", async (req, reply) => {
     const b = z.object({ token: z.string().min(10).max(100), password: z.string().min(12).max(500) }).safeParse(req.body)
     if (!b.success) return reply.code(422).send({ error: "A password of 12 characters or more." })
@@ -1305,7 +1325,7 @@ export async function createCnw(o: CnwOptions) {
     const wait = throttle.wait(key)
     if (wait) return reply.code(429).send({ error: `Too many tries. Wait ${Math.ceil(wait / 1000)} seconds.` })
     const inv = invites.read().invites.find((i) => i.hash === sha(b.data.token) && Date.parse(i.expires) > (o.now ?? Date.now)())
-    if (!inv || users.read().users.some((u) => u.email === inv.email)) {
+    if (!inv || taken(inv.email)) {
       throttle.failed(key)
       return reply.code(403).send({ error: "That invite is not right, has been used, or has expired." })
     }
