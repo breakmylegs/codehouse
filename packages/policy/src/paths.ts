@@ -46,6 +46,21 @@ function cleanSegment(seg: string): string {
   return s.replace(/[. ]+$/, "")
 }
 
+/**
+ * Review, 19 Dec: a drive-relative path (`C:..\Windows\x`, `C:x`) is relative to that drive's current folder, not to
+ * the session's folder. It read as relative ("C:.." cleaned to "C"), so `C:..\..\Windows\x` was judged to be inside the
+ * project and missed the floor. On the session's own drive it is resolved from the session's folder (its current folder
+ * there); on another drive, from that drive's root.
+ */
+export function fromDriveRelative(norm: string, cwd: string): string {
+  const m = /^([a-zA-Z]):(?!\/)(.*)$/.exec(norm)
+  if (!m) return norm
+  const [, letter, rest] = m as unknown as [string, string, string]
+  const here = normaliseRaw(cwd)
+  const sameDrive = here.slice(0, 2).toLowerCase() === `${letter.toLowerCase()}:`
+  return sameDrive ? `${here.replace(/\/+$/, "")}/${rest}` : `${letter}:/${rest}`
+}
+
 function isDevicePrefix(p: string): boolean {
   return /^\/\/[?.](\/|$)/.test(p)
 }
@@ -115,7 +130,7 @@ export function resolvePath(
   if (text === "~" || text.startsWith("~/") || text.startsWith("~\\")) {
     text = os.homedir() + text.slice(1)
   }
-  const norm = normaliseRaw(text)
+  const norm = fromDriveRelative(normaliseRaw(text), cwd)
 
   if (isDevicePrefix(norm)) {
     return { raw, abs: norm, key: toKey(norm), unc: false, device: true, dynamic }
@@ -159,7 +174,7 @@ export function lexicalResolve(raw: string, cwd: string): ResolvedPath {
   if (text === "~" || text.startsWith("~/") || text.startsWith("~\\")) {
     text = os.homedir() + text.slice(1)
   }
-  const norm = normaliseRaw(text)
+  const norm = fromDriveRelative(normaliseRaw(text), cwd)
   if (isDevicePrefix(norm)) {
     return { raw, abs: norm, key: toKey(norm), unc: false, device: true, dynamic: false }
   }
