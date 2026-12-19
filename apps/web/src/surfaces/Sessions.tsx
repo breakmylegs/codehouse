@@ -8,7 +8,8 @@ import { usePhone } from "../lib/phone"
 import { runModels, runsStarted } from "../lib/runs"
 import type { SessionInfo } from "@gatehouse/shared/ws-protocol"
 import NumberFlow from "@number-flow/react"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { NEW_SESSION_EVENT, takeNewSessionAsk } from "../lib/newSession"
 import { toast } from "sonner"
 import { cleanName, projectName } from "@gatehouse/shared/project-name"
 import { scratchName } from "../lib/scratch"
@@ -164,6 +165,24 @@ export function Sessions() {
   const [idea, setIdea] = useState("")
   // UX audit, 18 Dec: what to do first, sent as the new session's first message (optional).
   const [ask, setAsk] = useState("")
+  // UX audit, 18 Dec: New session (sidebar or palette) puts you in the start form's first field.
+  const startForm = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    const focus = () => {
+      if (!takeNewSessionAsk()) return
+      // After the palette has closed and given focus back, or it would take it again.
+      requestAnimationFrame(() => {
+        const form = startForm.current
+        form?.scrollIntoView?.({ block: "start" })
+        form?.querySelector<HTMLElement>("textarea, input:not([type=checkbox])")?.focus()
+      })
+    }
+    focus()
+    window.addEventListener(NEW_SESSION_EVENT, focus)
+    return () => {
+      window.removeEventListener(NEW_SESSION_EVENT, focus)
+    }
+  }, [])
   const [typedName, setTypedName] = useState<string>()
   const [naming, setNaming] = useState(false)
   useEffect(() => {
@@ -342,7 +361,7 @@ export function Sessions() {
         </span>
       </header>
 
-      <form onSubmit={create} className="panel grid gap-3 p-4" aria-label="Start a session">
+      <form ref={startForm} onSubmit={create} className="panel grid gap-3 p-4" aria-label="Start a session">
         <h2 className="m-0 text-[17px]">Start a session</h2>
         {linkPrompt ? (
           <div role="note" aria-label="A prompt from a link" className="grid gap-1 rounded-md border border-line p-2 text-[13px]">

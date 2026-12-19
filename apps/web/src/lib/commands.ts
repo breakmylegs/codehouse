@@ -1,4 +1,5 @@
 import type { Route } from "../store"
+import { askForNewSession } from "./newSession"
 import { applyLayout, LAYOUTS } from "./layouts"
 
 /**
@@ -93,7 +94,11 @@ export function buildCommands(c: CommandContext): AppCommand[] {
     group: "Pages",
     page: p.route,
     ...(p.keywords ? { keywords: p.keywords } : {}),
-    run: () => c.go(p.route),
+    run: () => {
+      // UX audit, 18 Dec: New session puts you in the start form, not just on the page.
+      if (p.label === "New session") askForNewSession()
+      c.go(p.route)
+    },
   }))
   const actions: AppCommand[] = [
     {

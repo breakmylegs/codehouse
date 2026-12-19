@@ -1,4 +1,5 @@
 import { ImportedChats } from "./ImportedChats"
+import { askForNewSession } from "../lib/newSession"
 import { toast } from "sonner"
 import { inAnHour, isSnoozed, snoozedUntil, snoozeSession, tomorrowMorning, wakeSession } from "../lib/snooze"
 import NumberFlow from "@number-flow/react"
@@ -287,7 +288,10 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
         <li>
           <button
             className="rail-item"
-            onClick={() => go("sessions")}
+            onClick={() => {
+              askForNewSession()
+              go("sessions")
+            }}
           >
             <span className="rail-item-label">
               <Icon name="new" />

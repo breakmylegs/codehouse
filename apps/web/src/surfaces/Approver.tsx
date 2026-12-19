@@ -82,9 +82,8 @@ export function Approver() {
       <header className="grid gap-1">
         <h1 className="m-0">Approver</h1>
         <p className="m-0 max-w-[72ch] text-mut">
-          The Approver is the MCP server that decides each permission request with your rules. It
-          runs on this computer next to Codehouse and answers only Codehouse. Anything it cannot be
-          sure about is sent to you.
+          The Approver decides each request a session makes, using your rules. It runs on this
+          computer, answers only Codehouse, and sends you anything it cannot be sure about.
         </p>
       </header>
 
@@ -169,27 +168,6 @@ export function Approver() {
 
       <TryIt />
 
-      <section aria-label="What it offers" className="grid gap-2">
-        <h2 className="m-0 text-[19px]">What it offers</h2>
-        <p className="m-0 text-mut">The tools the Approver answers over MCP.</p>
-        <table className="panel w-full border-separate border-spacing-0 overflow-hidden text-left">
-          <caption className="sr-only">The Approver's tools</caption>
-          <tbody>
-            {info.tools.map((t) => (
-              <tr key={t.name}>
-                <th
-                  scope="row"
-                  className="mono w-[220px] border-b border-line px-4 py-2.5 align-top text-[13px] font-normal"
-                >
-                  {t.name}
-                </th>
-                <td className="border-b border-line px-4 py-2.5">{t.purpose}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-
       <section aria-label="Recent decisions" className="grid gap-2">
         <h2 className="m-0 text-[19px]">What it decided lately</h2>
         {info.recent.length === 0 ? (
@@ -235,6 +213,27 @@ export function Approver() {
           </table>
         )}
       </section>
+      {/* UX audit, 18 Dec (personas 10, 16): for developers, last and closed. */}
+      <details className="grid gap-2">
+        <summary className="cursor-pointer text-[15px] font-semibold">For developers: what it answers over MCP</summary>
+        <p className="m-0 text-mut">The tools the Approver answers over MCP.</p>
+        <table className="panel w-full border-separate border-spacing-0 overflow-hidden text-left">
+          <caption className="sr-only">The Approver's tools</caption>
+          <tbody>
+            {info.tools.map((t) => (
+              <tr key={t.name}>
+                <th
+                  scope="row"
+                  className="mono w-[220px] border-b border-line px-4 py-2.5 align-top text-[13px] font-normal"
+                >
+                  {t.name}
+                </th>
+                <td className="border-b border-line px-4 py-2.5">{t.purpose}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
     </div>
   )
 }

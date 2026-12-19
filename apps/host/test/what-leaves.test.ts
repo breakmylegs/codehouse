@@ -29,6 +29,12 @@ describe("what leaves this computer", () => {
     expect(items.find((i) => i.id === "telemetry")?.to).toMatch(/this computer only/)
   })
 
+  it("lists the GitHub and 1Password connectors when they are on", () => {
+    const items = whatLeaves({ config: { forges: { github: true }, onePassword: true } as unknown as GatehouseConfig })
+    expect(on(items)).toEqual(["claude", "updates", "github", "1password"])
+    expect(items.find((i) => i.id === "github")?.to).toBe("github.com")
+  })
+
   it("counts a paired phone, and Neighbourhood Watch only when paired and on", () => {
     const items = whatLeaves({ config: {} as GatehouseConfig, cnw: { paired: true, on: true }, phoneDevices: 1 })
     expect(on(items)).toEqual(["claude", "phone", "cnw", "updates"])

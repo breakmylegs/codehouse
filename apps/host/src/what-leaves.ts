@@ -96,6 +96,22 @@ export function whatLeaves(o: {
       change: "Settings, Models.",
     },
     {
+      id: "github",
+      name: "GitHub connector",
+      on: (c as { forges?: { github?: boolean } }).forges?.github === true,
+      sends: "Requests to read the pull requests and checks of the repository a session works in, through the gh command line with its own sign-in. It only reads.",
+      to: "github.com",
+      change: "Settings, Connectors, GitHub.",
+    },
+    {
+      id: "1password",
+      name: "1Password connector",
+      on: (c as { onePassword?: boolean }).onePassword === true,
+      sends: "Requests for the secrets your settings name by reference (op://...), through 1Password's op command; the value is never stored.",
+      to: "your 1Password account",
+      change: "Settings, Connectors, 1Password.",
+    },
+    {
       id: "telemetry",
       name: "Telemetry",
       on: c.telemetry?.file === true || !!c.telemetry?.endpoint,

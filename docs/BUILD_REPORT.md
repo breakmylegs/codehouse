@@ -2733,6 +2733,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - Contrast (personas 7, 8): the kill switch's key hint (3.96:1) and the welcome page's step numbers (3.86:1, faded by opacity) now pass 4.5:1.
 - **Not reproduced:** the crawl once stayed on Marketplace after choosing MCP servers, Doctor and Settings in the palette; driven again, the palette worked from Marketplace each time.
 
+### UX: New session starts you in the form, a plainer Approver page, connectors in What leaves (fix/ux-small-2, 19 Dec)
+
+- **New session and All sessions opened the same page** (personas 20, 11; review finding 15): New session, from the sidebar or the palette, now puts you in the start form's first field ("What should Claude do?"), whether the page was already open or opens after (`askForNewSession`, `lib/newSession.ts`); All sessions leaves the focus where it was. Test: `apps/web/test/new-session-focus.test.tsx` (fails if the page does not read a request made before it opened).
+- **The Approver page opened with developer words** (personas 10, 16; finding 19): its first line no longer says "MCP server", and the table of the tools it answers over MCP is last, closed, under "For developers".
+- **What leaves this computer** now lists the GitHub connector (reads pull requests through gh) and the 1Password connector (reads references through op) when they are on. Test: `apps/host/test/what-leaves.test.ts`.
+
 ### UX polish: the phone before setup, icon names on focus, two Settings details (fix/ux-polish, 18 Dec)
 
 - **The setup wizard took over the phone's Needs you** (persona 9; review finding 6): on a phone neither the setup wizard nor the sign-in checks replace Needs you any more; setting up is done on the computer, and the phone answers requests meanwhile. Test: `apps/web/test/phone-layout.test.tsx` (fails without it).
