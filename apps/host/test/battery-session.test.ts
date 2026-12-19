@@ -2,7 +2,6 @@
 // reset never starts it again, mains power does (where it stopped), and a session you did not give a level starts
 // lower on battery.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
-import { LIMIT_RESUME_PROMPT } from "../src/carry-on.js"
 import { buildStack, type Stack } from "./stack.js"
 
 let s: Stack
@@ -34,7 +33,8 @@ describe("Extreme approval on battery (E-089)", () => {
     expect(extreme.info().paused).toBeDefined()
     await s.manager.resumeAfterBattery()
     expect(extreme.info().paused).toBeUndefined()
-    await vi.waitFor(() => expect(s.sdk.queries.some((q) => q.prompts.includes(LIMIT_RESUME_PROMPT))).toBe(true))
+    // Review, 19 Dec: the message says why it was paused, not the plan limit.
+    await vi.waitFor(() => expect(s.sdk.queries.some((q) => q.prompts.some((p) => p.includes("paused you to save the battery")))).toBe(true))
     const resumed = s.records().filter((r) => r.session === extreme.id && r.event === "limit_resume")
     expect(resumed.at(-1)?.verdict.reason).toMatch(/mains power/)
   })

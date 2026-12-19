@@ -302,6 +302,17 @@ async function recordInstructionsChanged(
     .catch(() => false)
 }
 
+/** Why a session was paused, for the message that carries it on (review, 19 Dec). */
+const PAUSE_WHY: Record<"spend" | "risk" | "heartbeat" | "phone" | "battery" | "storm" | "tripwire", string> = {
+  spend: "because today's spending reached the most Settings allows",
+  risk: "because its risk budget was spent",
+  heartbeat: "because nobody had been seen at the computer for a while",
+  phone: "from the phone",
+  battery: "to save the battery",
+  storm: "because it sent many requests in a short time",
+  tripwire: "because it touched a decoy credential",
+}
+
 export class LimitPausedError extends Error {
   constructor(reason?: "spend" | "risk" | "heartbeat" | "phone" | "battery" | "storm" | "tripwire") {
     super(
@@ -3186,8 +3197,13 @@ export class Session extends EventEmitter<SessionEvents> {
       this.heartbeat()
     }
     if (p.wasRunning) {
-      // Sent first: if it cannot be (the kill switch), it stays paused and is tried again.
-      this.#send(LIMIT_RESUME_PROMPT)
+      // Sent first: if it cannot be (the kill switch), it stays paused and is tried again. Review, 19 Dec: it says why
+      // it was paused; it said the plan's limit whatever the reason.
+      this.#send(
+        p.reason === undefined
+          ? LIMIT_RESUME_PROMPT
+          : `Codehouse paused you ${PAUSE_WHY[p.reason]}, which stopped your last turn part way. You may carry on now. Continue from where you were, without starting again.`,
+      )
       this.#carry.started(this.#lastCost)
     }
     await this.#endPause(by)
