@@ -792,6 +792,8 @@ export interface StartSessionOptions {
     paused?: NonNullable<SessionInfo["paused"]>
     /** C-004: you started again a session suspended to free memory, so the memory governor is asked first. */
     wake?: boolean
+    /** Review, 19 Dec (Host 7): the run's turns and spend so far, so carrying on goes on counting from them. */
+    carry?: { turns: number; spentUsd: number }
     /** Owner, 18 Dec: started again because Claude Code was still loading the organisation's settings; asked again. */
     ask?: string
   }
@@ -2072,7 +2074,8 @@ export class Session extends EventEmitter<SessionEvents> {
     }
     // Brought back mid-run in Extreme approval: it carries on where it was, as you asked it to.
     if (this.#opts.restore?.wasRunning && !this.#opts.restore.forced) {
-      this.#carry.started()
+      if (this.#opts.restore.carry) this.#carry.resumed(this.#opts.restore.carry, this.#lastCost)
+      else this.#carry.started()
       void this.#carryOnNow({
         restart: true,
         ...(this.#opts.restore.crashed ? { crashed: true } : {}),
@@ -4611,7 +4614,14 @@ export class SessionManager extends EventEmitter<ManagerEvents> {
     if (!written || this.#deps.kill.isEngaged() || this.#sessions.get(s.id) !== s) return
     const opts: StartSessionOptions = {
       ...s.restartOptions(),
-      restore: { id: s.id, createdAt: s.createdAt, wasRunning: true, crashed: true },
+      restore: {
+        id: s.id,
+        createdAt: s.createdAt,
+        wasRunning: true,
+        crashed: true,
+        // Review, 19 Dec (Host 7): the run goes on counting from where it was.
+        ...(s.info().carryOn && !s.info().carryOn!.ended ? { carry: { turns: s.info().carryOn!.turns, spentUsd: s.info().carryOn!.spentUsd } } : {}),
+      },
     }
     this.#sessions.delete(s.id)
     await s.close()

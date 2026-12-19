@@ -39,6 +39,23 @@ describe("a pause's reason across a restart (review, 19 Dec)", () => {
   })
 })
 
+describe("a Max approval run's count across a restart (review, 19 Dec, Host 7)", () => {
+  it("is kept while the run goes on, and forgotten once it ends, so a restart never gives a fresh allowance", async () => {
+    const f = file()
+    const store = new OpenSessionsStore(f)
+    store.note(info(A, { state: "running", extreme: true, carryOn: { turns: 150, spentUsd: 410.5, maxTurns: 200, maxUsd: 500 } } as never))
+    store.note(info(B, { state: "idle", extreme: true, carryOn: { turns: 12, spentUsd: 3, ended: "done" } } as never))
+    await store.flush()
+    const back = new OpenSessionsStore(f).list()
+    expect(back.find((s) => s.id === A)?.carry).toEqual({ turns: 150, spentUsd: 410.5 })
+    expect(back.find((s) => s.id === B)?.carry).toBeUndefined()
+    // A new message starts a fresh run: its count replaces the one kept.
+    store.note(info(A, { state: "running", extreme: true } as never))
+    await store.flush()
+    expect(new OpenSessionsStore(f).list().find((s) => s.id === A)?.carry).toBeUndefined()
+  })
+})
+
 describe("the sessions Codehouse brings back after a restart", () => {
   it("keeps what each open session is, and drops one you close or that fails", async () => {
     const f = file()

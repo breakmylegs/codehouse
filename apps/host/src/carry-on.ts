@@ -208,6 +208,16 @@ export class CarryOn {
     this.#ended = undefined
   }
 
+  /**
+   * Review, 19 Dec (Host 7): brought back after Codehouse restarted, or Claude Code crashed, in the middle of a run: it
+   * goes on counting from the turns and spend it had, so a restart never gives a run a fresh allowance.
+   */
+  resumed(was: { turns: number; spentUsd: number }, costSoFar = 0): void {
+    this.started(costSoFar - was.spentUsd)
+    this.#turns = was.turns
+    this.#spent = was.spentUsd
+  }
+
   /** You stopped the session: nothing carries on until you send a message. */
   stopped(): void {
     this.#ended ??= "stopped"

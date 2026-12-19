@@ -34,6 +34,17 @@ export interface OpenSession {
   research?: boolean
   /** Ask about code: the code session a chat is about. */
   about?: { id: string; title: string; cwd: string; sdkSessionId?: string }
+  /** Review, 19 Dec (Host 7): a Max approval run's turns and spend so far, so a restart carries on counting. */
+  carry?: { turns: number; spentUsd: number }
+}
+
+/** A saved run's counts, or nothing when they are not numbers Codehouse understands. */
+function readCarry(v: unknown): OpenSession["carry"] {
+  const o = v && typeof v === "object" ? (v as Record<string, unknown>) : undefined
+  const turns = o?.turns
+  const spent = o?.spentUsd
+  if (typeof turns !== "number" || typeof spent !== "number" || !Number.isFinite(turns) || !Number.isFinite(spent) || turns < 0 || spent < 0) return undefined
+  return { turns: Math.floor(turns), spentUsd: spent }
 }
 
 /** A saved link to a code session, or nothing when it is not one Codehouse understands. */
@@ -103,6 +114,7 @@ function read(e: Record<string, unknown>): OpenSession | undefined {
     ...(str(e.instructions) ? { instructions: str(e.instructions) } : {}),
     ...(e.research === true ? { research: true } : {}),
     ...(e.kind === "chat" && readAbout(e.about) ? { about: readAbout(e.about) } : {}),
+    ...(readCarry(e.carry) ? { carry: readCarry(e.carry) } : {}),
   }
 }
 
@@ -175,6 +187,8 @@ export class OpenSessionsStore {
         ...(info.instructions ? { instructions: info.instructions } : {}),
         ...(info.research ? { research: true } : {}),
         ...(info.about ? { about: info.about } : {}),
+        // Always written, so a run that ended (or a new message's fresh run) is not kept from the entry before.
+        carry: info.carryOn && !info.carryOn.ended ? { turns: info.carryOn.turns, spentUsd: info.carryOn.spentUsd } : undefined,
       })
     this.#later()
   }
@@ -262,6 +276,7 @@ export async function restoreOpenSessions(
       createdAt: o.createdAt,
       wasRunning: o.running,
       ...(o.paused ? { paused: o.paused } : {}),
+      ...(o.carry ? { carry: o.carry } : {}),
     },
   })
   // Every one is listed first, as starting; then they start a couple at a time.

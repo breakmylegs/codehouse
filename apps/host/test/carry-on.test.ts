@@ -27,6 +27,16 @@ describe("Extreme approval carrying on by itself", () => {
     expect(c.status()).toMatchObject({ turns: 2, ended: "done" })
   })
 
+  it("goes on counting from where it was after a restart, so the limits hold across it (review, 19 Dec)", () => {
+    const c = run(3, 5)
+    // Two turns and $4.50 before the restart; the new Claude Code process counts its cost from nothing.
+    c.resumed({ turns: 2, spentUsd: 4.5 }, 0)
+    expect(c.status()).toMatchObject({ turns: 2, spentUsd: 4.5 })
+    expect(c.next(ok("Next.", 0.2))).toEqual({ go: true, turn: 3, of: 3 })
+    expect(c.next(ok("Next.", 0.6))).toMatchObject({ go: false })
+    expect(c.status().spentUsd).toBeCloseTo(5.1)
+  })
+
   it("tells the phone why a run ended and when a turn may be stuck, and nothing for a queue emptied or a stop (O16)", () => {
     expect(noteFor("carry_on_end", { why: "turns", turns: 200 })).toMatchObject({
       title: "Stopped at the turn limit",
