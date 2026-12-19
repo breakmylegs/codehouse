@@ -26,6 +26,19 @@ const info = (id: string, over: Partial<SessionInfo> = {}): SessionInfo => ({
   ...over,
 })
 
+describe("a pause's reason across a restart (review, 19 Dec)", () => {
+  it("is kept, so a safety pause does not come back as a plan-limit pause that lifts by itself", async () => {
+    const f = file()
+    const store = new OpenSessionsStore(f)
+    store.note(info(A, { state: "idle", paused: { percent: 0, wasRunning: true, reason: "tripwire" } } as never))
+    store.note(info(B, { state: "idle", paused: { percent: 97, wasRunning: false, until: "2026-10-30T15:00:00Z" } } as never))
+    await store.flush()
+    const back = new OpenSessionsStore(f).list()
+    expect(back.find((s) => s.id === A)?.paused).toEqual({ percent: 0, wasRunning: true, reason: "tripwire" })
+    expect(back.find((s) => s.id === B)?.paused).toEqual({ percent: 97, wasRunning: false, until: "2026-10-30T15:00:00Z" })
+  })
+})
+
 describe("the sessions Codehouse brings back after a restart", () => {
   it("keeps what each open session is, and drops one you close or that fails", async () => {
     const f = file()

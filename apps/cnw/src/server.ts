@@ -282,7 +282,9 @@ export async function createCnw(o: CnwOptions) {
   }
   // The role a request acts with: a person's own; an allowed network's as before roles (everything but the signed-in
   // actions, which may() refuses it).
-  const roleFor = (a: Access): Role => (a.kind === "user" ? roleOf(userOf(a.user)?.role) : "owner")
+  // Review, 19 Dec: an allowed network acts as an owner, as before roles; access that is neither (a sign-in that has
+  // ended) has no rights at all. It was "owner", so a tab left open after its sign-in ended could send commands.
+  const roleFor = (a: Access): Role => (a.kind === "user" ? roleOf(userOf(a.user)?.role) : a.kind === "allowlisted" ? "owner" : "viewer")
   const sees = (a: Access, id: string) => a.kind !== "user" || seesComputer(userOf(a.user)?.computers, id)
 
   app.get("/api/me", async (req) => {
@@ -1888,6 +1890,11 @@ export async function createCnw(o: CnwOptions) {
     const s = { send: (d: string) => socket.send(d), close: (c?: number, r?: string) => socket.close(c, r) }
     const stop = hub.watch(id, s, user, a.kind === "user")
     socket.on("message", (raw: Buffer) => {
+      // Review, 19 Dec: still the same person, signed in, who may still see this computer, or the tab is closed (a
+      // sign-out, a removal, a session that timed out, or computers taken away since it opened).
+      const now = access(req)
+      const same = a.kind === "user" ? now.kind === "user" && now.user === a.user : now.kind === a.kind
+      if (!same || !may(now, "view") || !sees(now, id)) return socket.close(4401, "signed out")
       // An approver's tab sends answers only, a viewer's nothing; the role is read at each command.
       let data: unknown
       try {

@@ -3366,6 +3366,16 @@ export class Session extends EventEmitter<SessionEvents> {
       ...(this.#opts.instructions ? { instructions: this.#opts.instructions } : {}),
       ...(this.#opts.research ? { research: true } : {}),
       ...(this.#opts.about ? { about: this.#opts.about } : {}),
+      // Review, 19 Dec: what restricts or places a session comes back with it. A crash restart, an added folder, a
+      // reopen or the settings-loading retry dropped these: a role or tutor session lost its overlay, a local-model chat
+      // came back as Claude (its words going to Anthropic), and a spending cap was lost.
+      ...(this.#opts.role ? { role: this.#opts.role } : {}),
+      ...(this.#opts.tutor ? { tutor: true } : {}),
+      ...(this.#opts.breaker ? { breaker: this.#opts.breaker } : {}),
+      ...(this.#opts.localModel !== undefined ? { localModel: this.#opts.localModel } : {}),
+      ...(this.#opts.maxBudgetUsd !== undefined ? { maxBudgetUsd: this.#opts.maxBudgetUsd } : {}),
+      ...(this.#opts.inWorktree ? { inWorktree: this.#opts.inWorktree } : {}),
+      ...(this.#opts.evaluation ? { evaluation: this.#opts.evaluation } : {}),
       ...(this.#sdkSessionId !== undefined ? { resume: this.#sdkSessionId } : {}),
     }
   }

@@ -67,7 +67,17 @@ export function checkHostRequest(
     return { ok: false, status: 403, error: "forbidden" }
   }
   const pathname = (req.url ?? "").split("?")[0] ?? ""
-  const protectedPath = pathname === "/ws" || pathname === "/api" || pathname.startsWith("/api/")
+  // Review, 19 Dec: the router decodes the path before matching it, so the check reads it the same way: decoded,
+  // repeated slashes folded, cut at ";", in any case. /%61pi/state reached /api/state without the token. A path that
+  // cannot be decoded is refused. Reading more paths as protected than the router does is safe; fewer is not.
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(pathname)
+  } catch {
+    return { ok: false, status: 400, error: "bad request" }
+  }
+  const p = (decoded.split(";")[0] ?? "").replace(/\\/g, "/").replace(/\/{2,}/g, "/").toLowerCase()
+  const protectedPath = p === "/ws" || p === "/ws/" || p === "/api" || p.startsWith("/api/")
   if (protectedPath) {
     const presented = extractToken(req.headers)
     if (presented === undefined || !secretsEqual(presented, opts.token)) {

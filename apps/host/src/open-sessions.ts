@@ -63,8 +63,14 @@ function readPause(v: unknown): OpenSession["paused"] {
   const o = v && typeof v === "object" ? (v as Record<string, unknown>) : undefined
   if (!o || typeof o.percent !== "number" || typeof o.wasRunning !== "boolean") return undefined
   const until = str(o.until)
-  return { percent: o.percent, wasRunning: o.wasRunning, ...(until ? { until } : {}) }
+  // Review, 19 Dec: the reason is kept. Without it a safety pause (a decoy credential touched, the risk budget spent,
+  // the phone) came back as a plan-limit pause, which the limit pauser then lifted by itself.
+  const reason = PAUSE_REASONS.find((r) => r === o.reason)
+  return { percent: o.percent, wasRunning: o.wasRunning, ...(until ? { until } : {}), ...(reason ? { reason } : {}) }
 }
+
+/** The reasons a pause can have besides the plan limit (SessionInfo's paused.reason). */
+const PAUSE_REASONS = ["spend", "risk", "heartbeat", "phone", "battery", "storm", "tripwire"] as const
 
 /** An entry as Codehouse can use it, or undefined. Anything it does not know stays in the file for whoever wrote it. */
 function read(e: Record<string, unknown>): OpenSession | undefined {
