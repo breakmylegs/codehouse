@@ -156,7 +156,7 @@ describe("the Accounts panel", () => {
     const items = screen.getAllByRole("listitem")
     const main = items[0] as HTMLElement
     const personal = items[1] as HTMLElement
-    expect(within(main).queryByRole("button", { name: "Remove" })).toBeNull()
+    expect(within(main).queryByRole("button", { name: /^Remove/ })).toBeNull()
     expect(within(personal).getByText(/Confirm it, and its sessions can start/)).toBeTruthy()
     fireEvent.click(
       within(personal).getByRole("button", { name: "Confirm Peter's Individual Org" }),
@@ -164,9 +164,20 @@ describe("the Accounts panel", () => {
     await waitFor(() =>
       expect(sent.at(-1)).toEqual({ type: "account_confirm_org", account: "0a1b2c3d" }),
     )
-    fireEvent.click(within(personal).getByRole("button", { name: "Remove" }))
-    await waitFor(() =>
-      expect(sent.at(-1)).toEqual({ type: "account_remove", account: "0a1b2c3d" }),
-    )
+    // Review, 19 Dec: asked first; no sends nothing.
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false)
+    try {
+      const remove = within(personal).getByRole("button", { name: /^Remove / })
+      fireEvent.click(remove)
+      expect(ask).toHaveBeenCalledTimes(1)
+      expect(sent.some((c) => (c as { type?: string }).type === "account_remove")).toBe(false)
+      ask.mockReturnValue(true)
+      fireEvent.click(remove)
+      await waitFor(() =>
+        expect(sent.at(-1)).toEqual({ type: "account_remove", account: "0a1b2c3d" }),
+      )
+    } finally {
+      ask.mockRestore()
+    }
   })
 })

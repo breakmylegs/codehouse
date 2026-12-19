@@ -142,9 +142,12 @@ export function AccountsDialog({ onClose }: { onClose: () => void }) {
                   <button
                     type="button"
                     className="btn btn-deny !min-h-7"
-                    onClick={() =>
+                    aria-label={`Remove ${a.label}`}
+                    onClick={() => {
+                      // Review, 19 Dec (Window 12): it signs the account out of this computer, so it asks first.
+                      if (!confirm(`Remove ${a.label}? Its sign-in is taken off this computer, and its sessions cannot start until it is added again.`)) return
                       void act({ type: "account_remove", account: a.id }, `${a.label} was removed.`)
-                    }
+                    }}
                   >
                     Remove
                   </button>
