@@ -3652,3 +3652,10 @@ html.screenshare [data-screen-secret] {
     forced-color-adjust: none;
   }
 }
+
+/* Review, 19 Dec: a session tab's state, said to a screen reader in an sr-only span, is placed within its tab. Without
+   this the span escaped the strip's own scrolling and, with many sessions, made the page scroll sideways. */
+.deck-chip,
+.deck-now {
+  position: relative;
+}
