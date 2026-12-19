@@ -2064,10 +2064,10 @@ function SessionRequest({
   return (
     <div className="session-request grid max-h-[40vh] overflow-y-auto">
       {view.request.kind === "permission" ? (
-        <QuickDecision view={view} variant="panel" onMore={() => onOpen(view.request.id)} />
+        <QuickDecision key={view.request.id} view={view} variant="panel" onMore={() => onOpen(view.request.id)} />
       ) : (
         <div className="mb-2">
-          <ApprovalCard view={view} />
+          <ApprovalCard key={view.request.id} view={view} />
         </div>
       )}
       {more > 0 ? (

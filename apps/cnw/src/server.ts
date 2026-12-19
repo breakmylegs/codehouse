@@ -183,8 +183,14 @@ export async function createCnw(o: CnwOptions) {
   }
   const ipOf = (req: FastifyRequest) => {
     const direct = req.socket.remoteAddress ?? ""
-    const fwd = String(req.headers["x-forwarded-for"] ?? "").split(",")[0]?.trim()
-    return trusted().has(bare(direct)) && fwd ? fwd : direct
+    const proxies = trusted()
+    if (!proxies.has(bare(direct))) return direct
+    // Review, 19 Dec: the client's own address is the right-most one no trusted proxy added. A proxy such as nginx keeps
+    // whatever the client sent at the front of the list, so the left-most was the client's to choose: anyone could say
+    // they were on the allowed home network.
+    const hops = String(req.headers["x-forwarded-for"] ?? "").split(",").map((h) => h.trim()).filter(Boolean)
+    for (let i = hops.length - 1; i >= 0; i--) if (!proxies.has(bare(hops[i]!))) return hops[i]!
+    return hops[0] ?? direct
   }
   const cookieOf = (req: FastifyRequest) =>
     String(req.headers.cookie ?? "")
@@ -1302,6 +1308,12 @@ export async function createCnw(o: CnwOptions) {
     const them = userOf(name)
     const b = Change.safeParse(req.body)
     if (!them || !b.success) return reply.code(them ? 422 : 404).send({ error: them ? "A role, or the computers they see." : "There is no such person." })
+    // Review, 19 Dec: nobody changes their own role or computers (an admin set to some computers could set themselves to
+    // all), and an admin gives only computers they see themselves.
+    if (name === a.user) return reply.code(403).send({ error: "Ask another owner or admin to change your own role or computers." })
+    const mine = userOf(a.user)?.computers
+    if (mine && b.data.computers !== undefined && (b.data.computers === null || b.data.computers.some((c) => !mine.includes(c))))
+      return reply.code(403).send({ error: "You can give only the computers you see yourself." })
     const touchesOwner = roleOf(them.role) === "owner" || b.data.role === "owner"
     if (touchesOwner && !roleMay(roleOf(userOf(a.user)?.role), "owners")) return reply.code(403).send({ error: "Only an owner can change an owner." })
     if (roleOf(them.role) === "owner" && b.data.role && b.data.role !== "owner" && owners() <= 1) return reply.code(409).send({ error: "There must always be an owner." })

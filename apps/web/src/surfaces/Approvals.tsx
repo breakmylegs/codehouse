@@ -228,7 +228,8 @@ export function Approvals() {
         {phoneCard ? <PhoneBack label="Needs you" onBack={() => setPhoneOpen(false)} /> : null}
         {view ? (
           <div className="mx-auto max-w-[1100px]">
-            <ApprovalCard view={view} />
+            {/* Review, 19 Dec: a fresh card for each request, so nothing of the last one (an edited plan, the time shown) carries over. */}
+            <ApprovalCard key={view.request.id} view={view} />
             {/* Mac fork: the same keys as a Mac names them */}
             {isMac() ? (
               <p className="mt-3 text-[13px] text-mut">

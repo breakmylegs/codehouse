@@ -80,14 +80,26 @@ describe("people", () => {
     expect((await o.join("ow@example.com", "owner", admin)).status).toBe(403)
     expect((await o.app.inject({ method: "PATCH", url: "/api/people/ana@example.com", headers: admin, payload: { role: "viewer" } })).statusCode).toBe(403)
     expect((await o.app.inject({ method: "DELETE", url: "/api/people/ana@example.com", headers: admin })).statusCode).toBe(403)
-    // The owner cannot make themselves anything else while they are the only one.
-    expect((await o.app.inject({ method: "PATCH", url: "/api/people/ana@example.com", headers: o.headers, payload: { role: "admin" } })).statusCode).toBe(409)
+    // Nobody changes their own role or computers (review, 19 Dec), the only owner included.
+    expect((await o.app.inject({ method: "PATCH", url: "/api/people/ana@example.com", headers: o.headers, payload: { role: "admin" } })).statusCode).toBe(403)
     expect((await o.app.inject({ method: "PATCH", url: "/api/people/vi@example.com", headers: admin, payload: { role: "approver", computers: ["c-1"] } })).statusCode).toBe(200)
     // Removed: signed out at once.
     const vi = await o.app.inject({ method: "POST", url: "/api/login", payload: { login: "vi@example.com", password: PW } })
     const viHeaders = { cookie: String(vi.headers["set-cookie"]).split(";")[0]! }
     expect((await o.app.inject({ method: "DELETE", url: "/api/people/vi@example.com", headers: admin })).statusCode).toBe(200)
     expect((await o.app.inject({ method: "GET", url: "/api/board", headers: viHeaders })).statusCode).toBe(401)
+    await o.app.close()
+  })
+
+  it("keeps an admin set to some computers to those computers (review, 19 Dec)", async () => {
+    const o = await owner()
+    const admin = (await o.join("ad@example.com", "admin", o.headers, ["c-1"])).headers!
+    expect((await o.join("vi@example.com", "viewer", admin)).status).toBe(200)
+    // Not themselves to every computer, and not someone else to one they do not see.
+    expect((await o.app.inject({ method: "PATCH", url: "/api/people/ad@example.com", headers: admin, payload: { computers: null } })).statusCode).toBe(403)
+    expect((await o.app.inject({ method: "PATCH", url: "/api/people/vi@example.com", headers: admin, payload: { computers: ["c-2"] } })).statusCode).toBe(403)
+    expect((await o.app.inject({ method: "PATCH", url: "/api/people/vi@example.com", headers: admin, payload: { computers: null } })).statusCode).toBe(403)
+    expect((await o.app.inject({ method: "PATCH", url: "/api/people/vi@example.com", headers: admin, payload: { computers: ["c-1"] } })).statusCode).toBe(200)
     await o.app.close()
   })
 })

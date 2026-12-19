@@ -414,8 +414,12 @@ describe("a push judged only on what it sends, from the remote as it is now (O59
     expect(await scanCommit(dir, "git push -u origin feature")).toEqual([{ file: "cfg.sh", kind: "a password in a web address", line: 1, commit: real, branch: "feature" }])
     git("checkout", "--quiet", "main")
     // Stale: the remote already has a commit (pushed by address, so origin/main did not move); only what is new is read.
+    const tracked = git("rev-parse", "origin/main")
     put("old.sh", `${REAL}\n`, "already there")
     execFileSync("git", ["push", "--quiet", bare, "main"], { cwd: dir, windowsHide: true })
+    // A newer git moves origin/main on a push by address when the address is origin's; set it back, so it is stale
+    // whatever the version (19 Dec: git on the new laptop moved it, and the case failed).
+    git("update-ref", "refs/remotes/origin/main", tracked)
     expect(git("rev-parse", "origin/main")).not.toBe(git("rev-parse", "main"))
     put("docs/new.md", "new\n", "new")
     expect(await scanCommit(dir, "git push origin main")).toEqual([])

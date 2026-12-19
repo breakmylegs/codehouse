@@ -164,7 +164,7 @@ export function Dashboard() {
             </h2>
             {/* The oldest in full, as Stitch shows it, so it can be decided here; the rest as one line each. */}
             <div className="pass-wrap">
-              <ApprovalCard view={pending[0]!} />
+              <ApprovalCard key={pending[0]!.request.id} view={pending[0]!} />
             </div>
             {pending.slice(1, 5).map((v) => (
               <QuickDecision
