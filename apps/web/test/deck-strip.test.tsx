@@ -32,7 +32,8 @@ describe("the session strip (O35)", () => {
     } as never)
     render(<CommandDeck />)
     const chips = within(screen.getByRole("group", { name: "Live sessions" })).getAllByRole("button")
-    expect(chips.map((c) => c.textContent)).toEqual(["Write the guide", "blog", "shop"])
+    // The names as shown (the state after each is for a screen reader only, UX audit 19 Dec).
+    expect(chips.map((c) => c.querySelector(".truncate")?.textContent)).toEqual(["Write the guide", "blog", "shop"])
     expect(chips[0]!.textContent).not.toContain(sessionCode({ id: "docs", project: "docs" }))
   })
 

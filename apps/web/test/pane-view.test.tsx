@@ -62,7 +62,7 @@ afterEach(cleanup)
 
 const pane = () => screen.getByLabelText(/^Session shop/)
 const menu = async () =>
-  userEvent.click(screen.getByRole("button", { name: /shop: switch, open beside/ }))
+  userEvent.click(screen.getByRole("button", { name: /^shop .*: switch, open beside/ }))
 
 describe("the saved view of a session", () => {
   it("steps through the sizes and stops at the ends", () => {

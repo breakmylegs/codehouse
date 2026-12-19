@@ -100,7 +100,7 @@ beforeEach(() => {
 afterEach(cleanup)
 
 const choose = (label: RegExp) => {
-  fireEvent.click(screen.getByRole("button", { name: /shop: switch, open beside/ }))
+  fireEvent.click(screen.getByRole("button", { name: /^shop .*: switch, open beside/ }))
   fireEvent.click(screen.getByRole("menuitemcheckbox", { name: label }))
 }
 

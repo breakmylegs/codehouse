@@ -17,6 +17,8 @@
       "@gatehouse/policy": ["./packages/policy/src/index.ts"],
       "@gatehouse/shared": ["./packages/shared/src/index.ts"],
       "@gatehouse/shared/audit": ["./packages/shared/src/audit/index.ts"],
+      "@gatehouse/shared/audit-own": ["./packages/shared/src/audit-own.ts"],
+      "@gatehouse/shared/security-headers": ["./packages/shared/src/security-headers.ts"],
       "@gatehouse/shared/canonical-json": ["./packages/shared/src/canonical-json.ts"],
       "@gatehouse/shared/contracts": ["./packages/shared/src/contracts.ts"],
       "@gatehouse/shared/e2e": ["./packages/shared/src/e2e.ts"],
