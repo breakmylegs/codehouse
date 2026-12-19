@@ -11,9 +11,9 @@ const sock = () => {
   return { s, sent, closed: () => closed }
 }
 
-function paired() {
+function paired(id = "c1") {
   const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519")
-  const computer = { id: "c1", label: "Laptop", publicKey: publicKey.export({ format: "der", type: "spki" }).toString("base64url"), pairedAt: "" }
+  const computer = { id, label: "Laptop", publicKey: publicKey.export({ format: "der", type: "spki" }).toString("base64url"), pairedAt: "" }
   return { computer, sign: (c: string) => crypto.sign(null, Buffer.from(c), privateKey).toString("base64url") }
 }
 
@@ -139,5 +139,32 @@ describe("the CNW hub (O41)", () => {
     expect(hub.command("c1", tab.s, "{}")).toBe("sent")
     hub.forget("c1")
     expect(agent.closed()).toBe(4403)
+  })
+})
+
+// Review, 19 Dec (CNW 8): a page's call to a computer that drops is answered then, not after a minute, and only the
+// computer it went to can answer it.
+describe("calls to a computer's API", () => {
+  it("end when the computer drops, and take an answer only from that computer", async () => {
+    const one = paired()
+    const two = paired("c2")
+    const hub = new Hub(() => [one.computer, two.computer])
+    const a = sock()
+    const b = sock()
+    hub.agentOpened(a.s)
+    hub.agentMessage(a.s, JSON.stringify({ type: "hello", computer: "c1", protocol: PROTOCOL, signature: one.sign(a.sent[0]!.challenge as string) }))
+    hub.agentOpened(b.s)
+    hub.agentMessage(b.s, JSON.stringify({ type: "hello", computer: "c2", protocol: PROTOCOL, signature: two.sign(b.sent[0]!.challenge as string) }))
+    expect(hub.status().filter((c) => c.online)).toHaveLength(2)
+    const call = hub.http("c1", { method: "GET", path: "/api/state", user: "ana", signedIn: true })
+    const id = a.sent.find((m) => m.type === "http")!.id as string
+    // The other computer answering it is ignored.
+    hub.agentMessage(b.s, JSON.stringify({ type: "http_reply", id, status: 200, body: Buffer.from("{}").toString("base64") }))
+    let settled = false
+    void call.then(() => (settled = true))
+    await new Promise((r) => setTimeout(r, 5))
+    expect(settled).toBe(false)
+    hub.agentClosed(a.s)
+    expect((await call).status).toBe(503)
   })
 })

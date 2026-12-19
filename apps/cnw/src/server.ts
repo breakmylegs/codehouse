@@ -1013,7 +1013,11 @@ export async function createCnw(o: CnwOptions) {
     }
     return n
   }
-  const pushLook = async (): Promise<number> => {
+  // Review, 19 Dec (CNW 8): one look at a time (a slow computer held each look up to a minute, and the next started
+  // every 15 s beside it), and the computers asked at once rather than one after another.
+  let looking: Promise<number> | undefined
+  const pushLook = (): Promise<number> => (looking ??= pushLookOnce().finally(() => (looking = undefined)))
+  const pushLookOnce = async (): Promise<number> => {
     const subs = pushStore.read().subs
     // O56, 5: the activity feed needs the looks too, so they stop only when nobody is told and nothing is kept.
     const telling = subs.length > 0 || channelStore.read().channels.some((c) => c.on)
@@ -1025,9 +1029,11 @@ export async function createCnw(o: CnwOptions) {
     const at = new Date((o.now ?? Date.now)()).toISOString()
     const seen: ActivityEntry[] = []
     const rows: BoardRow[] = []
-    for (const c of hub.status()) {
-      boardCache.delete(c.id)
-      const row = await rowOf(c, "Neighbourhood Watch notifications", false)
+    const all = hub.status()
+    for (const c of all) boardCache.delete(c.id)
+    const fetched = await Promise.all(all.map((c) => rowOf(c, "Neighbourhood Watch notifications", false)))
+    for (const [i, c] of all.entries()) {
+      const row = fetched[i]!
       rows.push(row)
       const was = snaps.get(c.id)
       snaps.set(c.id, nextSnapshot(was, row))

@@ -80,7 +80,8 @@ export class Hub {
   }
   readonly #watchers = new Map<string, Set<Watcher>>()
   readonly #challenges = new WeakMap<Socket, string>()
-  readonly #http = new Map<string, { resolve: (r: HttpAnswer) => void; timer: ReturnType<typeof setTimeout> }>()
+  // Review, 19 Dec (CNW 8): with the computer each call went to, so only it answers, and its calls end when it drops.
+  readonly #http = new Map<string, { computer: string; resolve: (r: HttpAnswer) => void; timer: ReturnType<typeof setTimeout> }>()
   /** Messages arriving in parts, per computer connection: id to the parts so far. */
   readonly #parts = new WeakMap<Socket, Map<string, { of: number; got: string[]; size: number }>>()
   readonly #now: () => number
@@ -230,7 +231,7 @@ export class Hub {
     if (m.type === "http_reply" && typeof (m as { id?: unknown }).id === "string") {
       const r = m as unknown as { id: string; status: number; contentType?: string; body?: string }
       const p = this.#http.get(r.id)
-      if (p) {
+      if (p && p.computer === id) {
         clearTimeout(p.timer)
         this.#http.delete(r.id)
         p.resolve({ status: Number(r.status) || 502, contentType: String(r.contentType ?? "application/json"), body: Buffer.from(String(r.body ?? ""), "base64") })
@@ -247,6 +248,12 @@ export class Hub {
     for (const [id, a] of this.#agents)
       if (a.socket === socket) {
         this.#agents.delete(id)
+        for (const [hid, p] of this.#http)
+          if (p.computer === id) {
+            clearTimeout(p.timer)
+            this.#http.delete(hid)
+            p.resolve({ status: 503, contentType: "application/json", body: Buffer.from(JSON.stringify({ error: "That computer disconnected before it answered." })) })
+          }
         this.#note(id, "dropped")
         this.#keepSeen(id, true)
         this.#broadcast(id, { type: "computer_online", online: false })
@@ -308,7 +315,7 @@ export class Hub {
         this.#http.delete(id)
         resolve({ status: 504, contentType: "application/json", body: Buffer.from(JSON.stringify({ error: "The computer did not answer in time." })) })
       }, 60_000)
-      this.#http.set(id, { resolve, timer })
+      this.#http.set(id, { computer: computerId, resolve, timer })
       agent.socket.send(JSON.stringify({ type: "http", id, ...req }))
     })
   }
