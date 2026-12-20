@@ -3,7 +3,7 @@ import { commandFor } from "../lib/shortcuts"
 import { useShortcuts } from "../lib/useShortcuts"
 import { useEffect, useRef, useState } from "react"
 import { api } from "../lib/api"
-import { type AppCommand, buildCommands, rankCommands } from "../lib/commands"
+import { type AppCommand, buildCommands, paletteScore, rankCommands } from "../lib/commands"
 import { openConversation } from "../lib/redo"
 import { keyLabel } from "../lib/platform-mac" // Mac fork
 import { readHideEnded } from "../lib/rail"
@@ -17,6 +17,16 @@ import { EmptyState } from "./EmptyState"
  * `lib/commands.ts`. The page you are on comes first. It only moves you around and changes how Codehouse looks. It has no
  * allow, deny or kill action on purpose: a decision always happens on the card, with its own safeguards.
  */
+/** The palette's main groups, the best match first while you type; as listed when the box is empty. */
+function groupsInOrder(query: string, blocks: Array<{ key: string; values: string[]; node: React.ReactNode }>): React.ReactNode[] {
+  if (!query.trim()) return blocks.map((b) => b.node)
+  const best = (b: (typeof blocks)[number]) => Math.max(0, ...b.values.map((v) => paletteScore(v, query)))
+  return blocks
+    .map((b, i) => ({ b, i, score: best(b) }))
+    .sort((x, y) => y.score - x.score || x.i - y.i)
+    .map((x) => x.b.node)
+}
+
 export function CommandPalette() {
   const [open, setOpen] = useState(false)
   const back = useRef<HTMLElement | null>(null)
@@ -128,6 +138,7 @@ export function CommandPalette() {
       <Command
         label="Command palette"
         aria-label="Command palette"
+        filter={paletteScore}
         role="dialog"
         aria-modal="true"
         className="panel w-[560px] max-w-[92vw] overflow-hidden"
@@ -164,48 +175,76 @@ export function CommandPalette() {
               )}
             </Command.Group>
           ) : null}
-          {pending.length > 0 ? (
-            <Command.Group heading="Waiting on you" className="text-[13px] text-mut">
-              {pending.slice(0, 50).map((p) => (
-                <Item
-                  key={p.request.id}
-                  value={`request ${p.request.project} ${p.request.toolName} ${p.request.id}`}
-                  onSelect={run(() => {
-                    selectRequest(p.request.id)
-                    setRoute("approvals")
-                  })}
-                >
-                  {p.request.project}:{" "}
-                  {p.request.kind === "permission" ? p.request.toolName : p.request.kind} (risk{" "}
-                  {p.request.verdict.risk})
-                </Item>
-              ))}
-            </Command.Group>
-          ) : null}
-          {here.length > 0 ? (
-            <Command.Group heading="On this page" className="text-[13px] text-mut">
-              {commandItems(here)}
-            </Command.Group>
-          ) : null}
-          <Command.Group heading="Pages" className="text-[13px] text-mut">
-            {commandItems(rest.filter((c) => c.group === "Pages"))}
-          </Command.Group>
-          {sessions.length > 0 ? (
-            <Command.Group heading="Sessions" className="text-[13px] text-mut">
-              {sessions.slice(0, 50).map((s) => (
-                <Item
-                  key={s.id}
-                  value={sessionKeywords(s, transcripts[s.id]?.items)}
-                  onSelect={run(() => {
-                    selectSession(s.id)
-                    setRoute("workspace")
-                  })}
-                >
-                  {s.title ?? s.project} ({s.state}){s.worktree ? ` on ${s.worktree.branch}` : ""}
-                </Item>
-              ))}
-            </Command.Group>
-          ) : null}
+          {
+            // Persona round, 20 Dec: while you type, the group with the best match comes first. cmdk 1.1.1 sorts items
+            // within a group but never reorders the groups (it looks a group up by its id, the element carries its
+            // heading), so On this page stayed first and "Board" opened "Hide settings under the prompt box".
+            groupsInOrder(query, [
+              {
+                key: "pending",
+                values: pending.slice(0, 50).map((p) => `request ${p.request.project} ${p.request.toolName} ${p.request.id}`),
+                node:
+                  pending.length > 0 ? (
+                    <Command.Group key="pending" heading="Waiting on you" className="text-[13px] text-mut">
+                      {pending.slice(0, 50).map((p) => (
+                        <Item
+                          key={p.request.id}
+                          value={`request ${p.request.project} ${p.request.toolName} ${p.request.id}`}
+                          onSelect={run(() => {
+                            selectRequest(p.request.id)
+                            setRoute("approvals")
+                          })}
+                        >
+                          {p.request.project}:{" "}
+                          {p.request.kind === "permission" ? p.request.toolName : p.request.kind} (risk{" "}
+                          {p.request.verdict.risk})
+                        </Item>
+                      ))}
+                    </Command.Group>
+                  ) : null,
+              },
+              {
+                key: "here",
+                values: here.map((c) => `${c.label} ${c.keywords ?? ""}`),
+                node:
+                  here.length > 0 ? (
+                    <Command.Group key="here" heading="On this page" className="text-[13px] text-mut">
+                      {commandItems(here)}
+                    </Command.Group>
+                  ) : null,
+              },
+              {
+                key: "pages",
+                values: rest.filter((c) => c.group === "Pages").map((c) => `${c.label} ${c.keywords ?? ""}`),
+                node: (
+                  <Command.Group key="pages" heading="Pages" className="text-[13px] text-mut">
+                    {commandItems(rest.filter((c) => c.group === "Pages"))}
+                  </Command.Group>
+                ),
+              },
+              {
+                key: "sessions",
+                values: sessions.slice(0, 50).map((x) => sessionKeywords(x, transcripts[x.id]?.items)),
+                node:
+                  sessions.length > 0 ? (
+                    <Command.Group key="sessions" heading="Sessions" className="text-[13px] text-mut">
+                      {sessions.slice(0, 50).map((x) => (
+                        <Item
+                          key={x.id}
+                          value={sessionKeywords(x, transcripts[x.id]?.items)}
+                          onSelect={run(() => {
+                            selectSession(x.id)
+                            setRoute("workspace")
+                          })}
+                        >
+                          {x.title ?? x.project} ({x.state}){x.worktree ? ` on ${x.worktree.branch}` : ""}
+                        </Item>
+                      ))}
+                    </Command.Group>
+                  ) : null,
+              },
+            ])
+          }
           {said.length > 0 ? (
             // T-030: the words you typed are in each value, so the list's own filter keeps them.
             <Command.Group heading="Said in sessions" className="text-[13px] text-mut">

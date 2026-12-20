@@ -9,6 +9,7 @@ import {
   BINDINGS,
   buildCommands,
   PAGES,
+  paletteScore,
   rankCommands,
   type CommandContext,
 } from "../src/lib/commands"
@@ -167,6 +168,21 @@ describe("the page you are on ranks its commands first", () => {
     const groups = [...dialog.querySelectorAll("[cmdk-group-heading]")].map((h) => h.textContent)
     expect(groups[0]).toContain("On this page")
     expect(within(dialog).getByText("Hide settings under the prompt box")).toBeTruthy()
+  })
+
+  it("puts a name you typed above letters scattered across another (persona round, 20 Dec)", async () => {
+    // "Board" against "Hide settings under the prompt box" (b-o-a-r-d across box, bar and fold in its words).
+    const hide = "Hide settings under the prompt box session bar fold model effort mode"
+    expect(paletteScore("Board", "Board")).toBeGreaterThan(paletteScore(hide, "Board"))
+    expect(paletteScore(hide, "Board")).toBeGreaterThan(0)
+    expect(paletteScore("Audit log", "log")).toBeGreaterThan(paletteScore("Dialog box", "lg"))
+    expect(paletteScore("Settings", "zz")).toBe(0)
+    render(<App />)
+    useStore.setState({ route: "workspace", selectedSession: "s1" })
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true })
+    const dialog = await screen.findByRole("dialog", { name: "Command palette" })
+    fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "Board" } })
+    await vi.waitFor(() => expect(dialog.querySelector("[cmdk-item][aria-selected=true]")?.textContent).toBe("Board"))
   })
 
   it("lists the current page's commands before the others", () => {

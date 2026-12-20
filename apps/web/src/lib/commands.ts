@@ -183,6 +183,27 @@ export function buildCommands(c: CommandContext): AppCommand[] {
   return [...pages, ...actions]
 }
 
+/**
+ * Persona round, 20 Dec: how well an entry in the palette matches what you typed, 0 for not at all. A name that starts
+ * with it comes first, then a word that does, then the words anywhere; letters scattered across the words count, but
+ * last. cmdk's own scoring ranked "Hide settings under the prompt box" (b-o-a-r-d across "box", "bar" and "fold")
+ * above the Board page for "Board", so Enter ran the wrong thing.
+ */
+export function paletteScore(value: string, search: string): number {
+  const v = value.toLowerCase()
+  const q = search.toLowerCase().trim()
+  if (!q) return 1
+  if (v.startsWith(q)) return 1
+  const words = v.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  if (words.some((w) => w.startsWith(q))) return 0.9
+  if (v.includes(q)) return 0.75
+  const parts = q.split(/\s+/).filter(Boolean)
+  if (parts.every((p) => words.some((w) => w.startsWith(p)))) return 0.6
+  let i = 0
+  for (const ch of v) if (ch === q[i]) i++
+  return i >= q.length ? 0.1 : 0
+}
+
 /** The page you are on first: its own commands, then the rest in their order. */
 export function rankCommands(list: AppCommand[], route: Route): AppCommand[] {
   return [...list.filter((x) => x.page === route), ...list.filter((x) => x.page !== route)]
