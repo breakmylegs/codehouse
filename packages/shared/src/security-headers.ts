@@ -7,7 +7,10 @@ export const SECURITY_HEADERS: ReadonlyArray<readonly [string, string]> = [
   ["x-content-type-options", "nosniff"],
   ["referrer-policy", "no-referrer"],
   ["x-frame-options", "SAMEORIGIN"],
-  ["content-security-policy", "frame-ancestors 'self'; object-src 'none'; base-uri 'none'"],
+  // Persona round, 20 Dec (a penetration tester): scripts from the page's own address only, so an injected script
+  // cannot run even if a bug let one in. The window's start-up check is a file for this (public/boot-check.js); the
+  // artifact preview sets its own, stricter policy.
+  ["content-security-policy", "frame-ancestors 'self'; object-src 'none'; base-uri 'none'; script-src 'self'"],
   ["cross-origin-opener-policy", "same-origin-allow-popups"],
 ]
 

@@ -26,8 +26,13 @@ describe("the build's base address", () => {
 })
 
 describe("the start-up picture when the page's files do not load", () => {
+  // Persona round, 20 Dec: a file of its own, so the page allows scripts from its own address only; none inline.
   const html = fs.readFileSync(path.join(here, "..", "index.html"), "utf8")
-  const fallback = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? ""
+  const fallback = fs.readFileSync(path.join(here, "..", "public", "boot-check.js"), "utf8")
+  it("is loaded by the page, which has no inline script", () => {
+    expect(html).toContain('<script src="/boot-check.js"></script>')
+    expect(html).not.toMatch(/<script>/)
+  })
 
   function page() {
     document.body.innerHTML = '<div id="boot" role="status"><span>Codehouse</span></div><div id="root"></div>'

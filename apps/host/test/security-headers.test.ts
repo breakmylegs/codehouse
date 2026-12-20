@@ -51,6 +51,8 @@ describe("security headers on every answer", () => {
       const csp = SECURITY_HEADERS.find(([n]) => n === "content-security-policy")![1]
       expect(csp).toContain("frame-ancestors 'self'")
       expect(csp).toContain("object-src 'none'")
+      // Persona round, 20 Dec: scripts from the page's own address only.
+      expect(csp).toContain("script-src 'self'")
     } finally {
       await server.close()
     }
