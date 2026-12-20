@@ -983,6 +983,19 @@ function Group({
     setHit(now)
     report(title, now)
   })
+  // Persona round, 20 Dec: a part that loads after the page (updates, pairing, local models) is checked again when its
+  // words arrive, while you search.
+  useEffect(() => {
+    const el = ref.current
+    if (!query || !el || typeof MutationObserver === "undefined") return
+    const watch = new MutationObserver(() => {
+      const now = `${el.textContent ?? ""} ${keywords ?? ""}`.toLowerCase().includes(query)
+      setHit(now)
+      report(title, now)
+    })
+    watch.observe(el, { childList: true, subtree: true, characterData: true })
+    return () => watch.disconnect()
+  }, [query, keywords, title, report])
   return (
     <fieldset
       ref={ref}
