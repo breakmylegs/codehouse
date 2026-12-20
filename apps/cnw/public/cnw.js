@@ -489,7 +489,17 @@ function boardView() {
     return groups.get(g)
   }
   const list = listFor({})
-  if (!board.board.length) list.append(el("p", { class: "item muted", text: "No computer is paired yet. Pair one below, then enter the code in that computer's Codehouse, Settings, Neighbourhood Watch." }))
+  // Persona round, 20 Dec: a viewer or an approver cannot pair, and has no Pair below; theirs says who can.
+  const pairs = me.role === "owner" || me.role === "admin" || me.access === "allowlisted"
+  if (!board.board.length)
+    list.append(
+      el("p", {
+        class: "item muted",
+        text: pairs
+          ? "No computer is paired yet. Pair one below, then enter the code in that computer's Codehouse, Settings, Neighbourhood Watch."
+          : "No computer is shared with you yet. An owner or an admin pairs computers and chooses who sees them.",
+      }),
+    )
   for (const c of board.board) {
     const lit = c.waiting.length > 0
     const oldest = lit ? c.waiting.reduce((a, b) => (Date.parse(a.since) < Date.parse(b.since) ? a : b)) : undefined
@@ -546,7 +556,7 @@ function boardView() {
   }
   // Review, 19 Dec (CNW 14): only an owner or an admin pairs (roles.ts, "pair"); a viewer or approver was offered a
   // button that could only fail.
-  if (me.role === "owner" || me.role === "admin" || me.access === "allowlisted") main.append(pairPanel())
+  if (pairs) main.append(pairPanel())
 }
 
 // O56, the fleet view (owner, 25 Nov): every session on every paired computer, from what each computer already sends for
@@ -1120,7 +1130,29 @@ async function serverView() {
   main.append(el("h1", { text: "Server" }))
   if (me.access !== "user") return main.append(el("p", { class: "panel muted", text: "Sign in to see and change the server's settings, even on an allowed network." }))
   if (me.role !== "owner" && me.role !== "admin") return main.append(el("p", { class: "panel muted", text: "Your role looks and answers; an owner or an admin runs the server." }))
-  main.append(await healthPanel(), await serverPanel(), await ssoPanel(), await peoplePanel(), await channelsPanel(), await stalePanel(), await mqttPanel(), await allowPanel(), await updatesPanel(), backupPanel(), await offsitePanel(), await auditPanel())
+  const panels = [await healthPanel(), await serverPanel(), await ssoPanel(), await peoplePanel(), await channelsPanel(), await stalePanel(), await mqttPanel(), await allowPanel(), await updatesPanel(), backupPanel(), await offsitePanel(), await auditPanel()]
+  // Persona round, 20 Dec (a team owner, an auditor, a network engineer): twelve panels in one long page; a list of
+  // them first, each a button that goes to its panel and puts focus on its heading. Buttons, not links: the page's
+  // own tabs use the address's # part.
+  const contents = el("nav", { class: "panel", "aria-label": "On this page" })
+  const list = el("div", { class: "row-actions", style: "flex-wrap:wrap" })
+  for (const p of panels) {
+    const h = p.querySelector("h2")
+    if (!h) continue
+    h.setAttribute("tabindex", "-1")
+    list.append(
+      el("button", {
+        class: "btn",
+        text: h.textContent,
+        onclick: () => {
+          h.scrollIntoView({ block: "start" })
+          h.focus({ preventScroll: true })
+        },
+      }),
+    )
+  }
+  contents.append(list)
+  main.append(contents, ...panels)
 }
 
 /** O52: single sign-on, OpenID Connect and SAML, set here; the client secret is sealed and never shown again. */
