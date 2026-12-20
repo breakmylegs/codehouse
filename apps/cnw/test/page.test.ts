@@ -112,4 +112,27 @@ describe("CNW's page", () => {
     expect(css).toMatch(/textarea\) \{\s*font-size: 16px !important;/)
     expect(css).toMatch(/html \{\s*touch-action: manipulation;/)
   })
+
+  it("filters the inbox by computer and risk, and keeps an opened request open (persona round, 20 Dec)", async () => {
+    location.hash = "#inbox"
+    await vi.waitFor(() => expect(document.querySelector("main h1")?.textContent).toBe("Inbox"))
+    const which = document.querySelector<HTMLSelectElement>('select[aria-label="Show requests from"]')!
+    expect([...which.options].map((o) => o.textContent)).toEqual(["Every computer (1)", "Laptop (1)"])
+    const high = [...document.querySelectorAll<HTMLLabelElement>("main label")].find((l) => l.textContent?.includes("High and Severe only"))!.querySelector("input")!
+    high.click()
+    await vi.waitFor(() => expect(document.querySelector("main")?.textContent).toContain("Nothing waiting matches"))
+    document.querySelector<HTMLInputElement>("main label input")!.click()
+    const row = await vi.waitFor(() => {
+      const b = document.querySelector<HTMLButtonElement>('main [role="listitem"] button[aria-expanded]')
+      expect(b).not.toBeNull()
+      return b!
+    })
+    row.click()
+    expect(row.getAttribute("aria-expanded")).toBe("true")
+    // Drawn again (as after a look that changed something): still open.
+    location.hash = "#board"
+    await vi.waitFor(() => expect(document.querySelector("main h1")?.textContent).toBe("Board"))
+    location.hash = "#inbox"
+    await vi.waitFor(() => expect(document.querySelector('main [role="listitem"] button[aria-expanded]')?.getAttribute("aria-expanded")).toBe("true"))
+  })
 })

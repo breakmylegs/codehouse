@@ -878,20 +878,46 @@ function pairPanel() {
   return pairing
 }
 
+// Persona round, 20 Dec (a team owner): the inbox for one computer, or High and Severe only, and which requests are
+// open; kept while the page is open, so the inbox drawn again after a look keeps them.
+const inboxFilter = { computer: "", high: false }
+const inboxOpen = new Set()
+
 function inboxView() {
   main.append(el("h1", { text: "Inbox" }))
   if (!board.inbox.length) return main.append(el("p", { class: "panel muted", text: "Nothing waits on you on any computer." }))
+  const computers = [...new Map(board.inbox.map((w) => [w.computer, w.computerLabel])).entries()]
+  if (inboxFilter.computer && !computers.some(([id]) => id === inboxFilter.computer)) inboxFilter.computer = ""
+  const which = el("select", { "aria-label": "Show requests from" })
+  which.append(el("option", { value: "", text: `Every computer (${board.inbox.length})` }))
+  for (const [id, label] of computers)
+    which.append(el("option", { value: id, text: `${label} (${board.inbox.filter((w) => w.computer === id).length})` }))
+  which.value = inboxFilter.computer
+  which.addEventListener("change", () => {
+    inboxFilter.computer = which.value
+    show()
+  })
+  const high = el("input", { type: "checkbox" })
+  high.checked = inboxFilter.high
+  high.addEventListener("change", () => {
+    inboxFilter.high = high.checked
+    show()
+  })
+  main.append(el("div", { class: "row-actions", style: "align-items:center" }, which, el("label", {}, high, el("span", { text: " High and Severe only" }))))
+  const shown = board.inbox.filter((w) => (!inboxFilter.computer || w.computer === inboxFilter.computer) && (!inboxFilter.high || w.risk >= 70))
+  if (!shown.length) return main.append(el("p", { class: "panel muted", text: "Nothing waiting matches. Change the filter to see the rest." }))
   const list = el("div", { class: "list", role: "list" })
-  for (const w of board.inbox) list.append(inboxRow(w))
+  for (const w of shown) list.append(inboxRow(w))
   main.append(list)
 }
 
 function inboxRow(w) {
   const wrap = el("div", { role: "listitem" })
-  const pass = el("div", { class: "pass", hidden: true })
+  const key = `${w.computer}/${w.requestId}`
+  const pass = el("div", { class: "pass", hidden: !inboxOpen.has(key) })
   const head = el(
     "button",
-    { class: "item lit", style: "width:100%;text-align:left;border:0;font:inherit;color:inherit;cursor:pointer", "aria-expanded": "false" },
+    { class: "item lit", style: "width:100%;text-align:left;border:0;font:inherit;color:inherit;cursor:pointer", "aria-expanded": String(inboxOpen.has(key)) },
     el("span", { class: "time", text: waited(w.since) }),
     el("span", {}, el("span", { class: "name", text: `${w.computerLabel}: ${w.tool}` }), el("br"), el("span", { class: "meta", text: w.project })),
     riskBadge(w.risk),
@@ -899,6 +925,8 @@ function inboxRow(w) {
   head.addEventListener("click", () => {
     pass.hidden = !pass.hidden
     head.setAttribute("aria-expanded", String(!pass.hidden))
+    if (pass.hidden) inboxOpen.delete(key)
+    else inboxOpen.add(key)
   })
   const say = el("p", { role: "status", class: "muted" })
   const answer = async (decision) => {
