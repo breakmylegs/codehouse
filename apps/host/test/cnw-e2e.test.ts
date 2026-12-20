@@ -39,6 +39,9 @@ beforeAll(async () => {
     log: () => undefined,
   }
   host = new HostServer({ app, token: "t".repeat(40), port: 0 })
+  // Started, as at a desk, so its API answers what CNW asks of it (review, 19 Dec: an Allow from a tab is checked
+  // against the request's risk, read from the computer's /api/state).
+  await host.start()
   const lines: string[] = []
   cnw = await createCnw({ dataDir: dir, publicUrl: ORIGIN, log: (l) => void lines.push(l), webDir: path.join(dir, "none") })
   await cnw.app.listen({ port: 0, host: "127.0.0.1" })
@@ -47,6 +50,7 @@ beforeAll(async () => {
 }, 90000)
 afterAll(async () => {
   connector?.stop()
+  await host.close()
   await cnw.app.close()
   for (const x of s.manager.liveSessions()) await x.close()
   await s.stop()
@@ -80,6 +84,8 @@ describe("Neighbourhood Watch end to end (O41)", () => {
       privateKey: key.privateKey,
       version: "test",
       attach: (socket, via) => host.attachRemote(socket as never, via),
+      // As main.ts gives it: CNW reads the request's risk from the computer before passing on an Allow (review, 19 Dec).
+      localHttp: (req) => host.localHttp(req),
       log: () => undefined,
     })
     connector.start()
