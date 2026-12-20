@@ -75,8 +75,14 @@ describe("the setup wizard", () => {
     expect(screen.queryByRole("checkbox", { name: /codehouse look/i })).toBeNull()
     await user.click(screen.getByRole("radio", { name: "Codehouse dark" }))
     expect(useStore.getState().theme).toBe("dark")
+    // Persona round, 20 Dec: focus goes to the heading of the page that opens, not nowhere.
+    const page = document.createElement("main")
+    page.innerHTML = "<h1>Approvals</h1>"
+    document.body.append(page)
     await user.click(screen.getByRole("button", { name: "Skip setup" }))
     expect(useStore.getState().setupDone).toBe(true)
     expect(useStore.getState().route).toBe("approvals")
+    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe("Approvals"))
+    page.remove()
   })
 })

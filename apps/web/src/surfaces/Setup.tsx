@@ -40,6 +40,16 @@ export function Setup() {
   const finish = (to: "sessions" | "approvals") => {
     setSetupDone(true)
     setRoute(to)
+    // Persona round, 20 Dec (a screen reader user): the button pressed goes with set-up, and focus went nowhere; it
+    // moves to the heading of the page that opens, where a screen reader then starts.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const h = document.querySelector<HTMLElement>("main h1") ?? document.getElementById("main")
+        if (!h) return
+        if (!h.hasAttribute("tabindex")) h.setAttribute("tabindex", "-1")
+        h.focus()
+      }),
+    )
   }
 
   async function checkAgain() {
