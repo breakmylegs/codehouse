@@ -1,6 +1,7 @@
-import { useEffect, useId, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { toast } from "sonner"
+import { useDialog } from "../lib/useDialog"
 import { MAIN_ACCOUNT, send, useStore } from "../store"
 
 interface SignInStatus {
@@ -24,11 +25,9 @@ export function AccountsDialog({ onClose }: { onClose: () => void }) {
   const [status, setStatus] = useState<SignInStatus>()
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose()
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [onClose])
+  // Review, 19 Dec (Window 5): focus moves in and back, Tab stays inside, Esc closes.
+  const dialog = useRef<HTMLDivElement>(null)
+  const keys = useDialog(dialog, onClose)
 
   // While a sign-in is under way, ask how it is going, for the page address and the end.
   useEffect(() => {
@@ -64,9 +63,12 @@ export function AccountsDialog({ onClose }: { onClose: () => void }) {
   return createPortal(
     <div className="fixed inset-0 z-40 grid place-items-center bg-black/30">
       <div
+        ref={dialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        tabIndex={-1}
+        onKeyDown={keys.onKeyDown}
         className="panel grid max-h-[90vh] w-[600px] max-w-[94vw] gap-4 overflow-auto p-5"
       >
         <h2 id={titleId} className="m-0 text-lg font-semibold">

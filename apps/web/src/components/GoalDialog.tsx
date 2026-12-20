@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { createPortal } from "react-dom"
+import { useDialog } from "../lib/useDialog"
 
 /**
  * B25 (goal mode): the check a session carries on until it passes, such as "npm test". Extreme approval then carries on
@@ -18,10 +19,8 @@ export function GoalDialog({
 }) {
   const [value, setValue] = useState(current ?? "")
   const id = useId()
-  const box = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    box.current?.focus()
-  }, [])
+  const dialog = useRef<HTMLDivElement>(null)
+  const keys = useDialog(dialog, onClose)
   const save = () => {
     onSave(value.trim() ? value.trim() : null)
     onClose()
@@ -33,8 +32,9 @@ export function GoalDialog({
         aria-modal="true"
         aria-labelledby={`${id}-h`}
         className="panel grid w-[min(480px,92vw)] gap-3 p-4"
+        ref={dialog}
         onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.key === "Escape" && onClose()}
+        onKeyDown={keys.onKeyDown}
       >
         <h2 id={`${id}-h`} className="m-0 text-[17px]">
           Set a goal
@@ -42,7 +42,7 @@ export function GoalDialog({
         <label className="grid gap-1">
           <span>Carry on until this check passes</span>
           <input
-            ref={box}
+            data-autofocus
             className="field mono"
             aria-describedby={`${id}-help`}
             maxLength={300}

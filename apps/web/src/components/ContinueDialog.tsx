@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { useDialog } from "../lib/useDialog"
 import { toast } from "sonner"
 import { api } from "../lib/api"
 import { useStore } from "../store"
@@ -34,10 +35,15 @@ export function ContinueDialog({
   const [busy, setBusy] = useState(false)
   const selectSession = useStore((s) => s.selectSession)
   const setRoute = useStore((s) => s.setRoute)
+  // Review, 19 Dec (Window 4): focus moves in and back, Tab stays inside, Esc closes.
+  const dialog = useRef<HTMLDivElement>(null)
+  const keys = useDialog(dialog, onClose)
 
   useEffect(() => {
     let live = true
     setPreview(undefined)
+    // Review, 19 Dec (Window 4): an earlier failure is not left on screen once it is tried again.
+    setError(undefined)
     void api<Preview>("POST", "/api/chat/continue/preview", {
       conversation,
       withInstructions,
@@ -68,9 +74,11 @@ export function ContinueDialog({
 
   return (
     <div
+      ref={dialog}
       role="dialog"
       aria-modal="true"
       aria-label="Continue this chat here"
+      onKeyDown={keys.onKeyDown}
       className="fixed inset-0 z-40 grid place-items-center bg-black/30"
     >
       <div className="panel grid max-h-[85vh] w-[720px] max-w-[94vw] gap-3 overflow-auto p-5">

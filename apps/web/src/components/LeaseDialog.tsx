@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { createPortal } from "react-dom"
+import { useDialog } from "../lib/useDialog"
 
 export interface Lease {
   paths: string[]
@@ -30,10 +31,8 @@ export function LeaseDialog({
   const [paths, setPaths] = useState((current?.paths ?? []).join("\n"))
   const [commands, setCommands] = useState((current?.commands ?? []).join(", "))
   const id = useId()
-  const box = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => {
-    box.current?.focus()
-  }, [])
+  const dialog = useRef<HTMLDivElement>(null)
+  const keys = useDialog(dialog, onClose)
   const save = () => {
     const ps = lines(paths)
     onSave(ps.length ? { paths: ps, commands: lines(commands) } : null)
@@ -46,8 +45,9 @@ export function LeaseDialog({
         aria-modal="true"
         aria-labelledby={`${id}-h`}
         className="panel grid w-[min(520px,92vw)] gap-3 p-4"
+        ref={dialog}
         onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.key === "Escape" && onClose()}
+        onKeyDown={keys.onKeyDown}
       >
         <h2 id={`${id}-h`} className="m-0 text-[17px]">
           Scope lease
@@ -59,7 +59,7 @@ export function LeaseDialog({
         </span>
         <label className="grid gap-1">
           <span>Paths, one a line, from the project&apos;s folder</span>
-          <textarea ref={box} className="field mono" rows={4} placeholder="src/**" spellCheck={false} value={paths} onChange={(e) => setPaths(e.target.value)} />
+          <textarea data-autofocus className="field mono" rows={4} placeholder="src/**" spellCheck={false} value={paths} onChange={(e) => setPaths(e.target.value)} />
         </label>
         <label className="grid gap-1">
           <span>Commands, by their first word</span>
