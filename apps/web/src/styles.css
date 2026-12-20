@@ -138,9 +138,17 @@ textarea {
   font: inherit;
   color: inherit;
 }
-:focus-visible {
+:focus-visible,
+/* Persona round, 20 Dec (keyboard only): a date or time box keeps focus on its inner part (it matches only
+   :focus-within), and a long list's scroll area, which Tab reaches so the keys can scroll it, showed no ring. */
+:is(input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"]):focus-within {
   outline: 2px solid var(--c-acc);
   outline-offset: 2px;
+}
+/* react-virtuoso sets outline: none on its scroll area as an inline style, which only !important can override. */
+[data-virtuoso-scroller]:focus-visible {
+  outline: 2px solid var(--c-acc) !important;
+  outline-offset: -2px;
 }
 /* UX audit, 18 Dec: a heading or region Codehouse moves focus to (so a screen reader starts there) is not a control,
    and a ring round it looked like a text box. Controls keep theirs. */

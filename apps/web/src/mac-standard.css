@@ -153,7 +153,10 @@
   background: var(--c-s1);
   font: 13px var(--font-ui);
 }
-:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .field:focus-visible {
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) .field:focus-visible,
+/* Persona round, 20 Dec (keyboard only): a date or time box keeps focus on its day, month or hour part, so the box
+   only matches :focus-within, and showed nothing when Tab reached it. */
+:root:is([data-platform="mac"], [data-look="apple"], [data-look="soft"]) :is(input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"]).field:focus-within {
   outline: 0;
   border-color: var(--c-acc);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-acc) 35%, transparent);
