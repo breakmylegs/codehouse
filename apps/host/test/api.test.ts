@@ -1243,6 +1243,30 @@ describe("insights endpoints", () => {
         expect(many.statusCode).toBe(400)
         const floorOff = await run({ version: 1, disabled: ["secrets-files"] })
         expect(floorOff.statusCode).toBe(422)
+        // Persona round, 20 Dec: what the level cards show for installing. With packages allowed (Hands-off) the
+        // project's own packages install by themselves, and a package it does not use yet still asks. (In a project
+        // whose packages run install scripts, as this repository's do, the plain install asks too, and says so.)
+        const project = fs.mkdtempSync(path.join(os.tmpdir(), "gh-levels-"))
+        fs.writeFileSync(path.join(project, "package.json"), JSON.stringify({ name: "my-app", version: "1.0.0" }))
+        try {
+          const install = await app.inject({
+            method: "POST",
+            url: "/api/library/try",
+            payload: {
+              rules: { version: 1, packs: ["packages"] },
+              asks: [
+                { toolName: "Bash", input: { command: "npm install" }, cwd: project },
+                { toolName: "Bash", input: { command: "npm install left-pad" }, cwd: project },
+              ],
+            },
+          })
+          expect(install.json().verdicts.map((v: { outcome: string; ruleId: string }) => [v.outcome, v.ruleId])).toEqual([
+            ["allow", "packages-install"],
+            ["escalate", "dependency-new"],
+          ])
+        } finally {
+          fs.rmSync(project, { recursive: true, force: true })
+        }
       } finally {
         t.restore()
       }

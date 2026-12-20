@@ -387,8 +387,12 @@ export const EXAMPLE_ASKS: ExampleAsk[] = [
     toolName: "Bash",
     input: () => ({ command: 'git commit -m "Update"' }),
   },
+  // Persona round, 20 Dec: two examples, not one. Hands-off installs the packages your project uses; a package it
+  // does not use yet still asks at every level (dependency-new). One "Install a package" (a new one) read as Hands-off
+  // not installing, against its own summary.
+  { label: "Install your project's packages", toolName: "Bash", input: () => ({ command: "npm install" }) },
   {
-    label: "Install a package",
+    label: "Add a new package",
     toolName: "Bash",
     input: () => ({ command: "npm install left-pad" }),
   },
