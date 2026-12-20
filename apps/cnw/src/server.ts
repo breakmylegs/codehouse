@@ -427,6 +427,7 @@ export async function createCnw(o: CnwOptions) {
       return a.kind === "user" && (o.now ?? Date.now)() - a.confirmedAt <= FRESH_MS
     },
     record: (user, kind, detail) => record(user, kind, detail),
+    confirm: (req) => sessions.confirm(cookieOf(req)),
     signedIn: (req) => {
       const a = access(req)
       return a.kind === "user" ? a.user : undefined

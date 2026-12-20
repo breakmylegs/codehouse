@@ -47,6 +47,8 @@ export interface PasskeyDeps {
    */
   recent?: (req: FastifyRequest) => boolean
   record?: (user: string, kind: string, detail: string) => void
+  /** Persona round, 20 Dec: marks this sign-in as just confirmed, as signing in again with the password does. */
+  confirm?: (req: FastifyRequest) => void
 }
 
 const CHALLENGE_MS = 5 * 60_000
@@ -178,6 +180,50 @@ export function registerPasskeyRoutes(app: FastifyInstance, d: PasskeyDeps): voi
     } catch (e) {
       d.throttle.failed(key)
       return reply.code(401).send({ error: `The passkey did not verify (${(e as Error).message.slice(0, 80)}).` })
+    }
+  })
+
+  // Persona round, 20 Dec (a team owner): signing in again with a passkey, for a Severe allow and the other changes
+  // that want a recent sign-in. Only a passkey of the person signed in counts; it confirms this sign-in, nothing more.
+  app.post("/api/passkey/reauth/options", async (req, reply) => {
+    const user = d.signedIn(req)
+    if (!user) return reply.code(401).send({ error: "Sign in first." })
+    const keys = d.passkeysOf(user)
+    if (!keys.length) return reply.code(409).send({ error: "You have no passkey here. Enter your password instead." })
+    const options = await generateAuthenticationOptions({ rpID: d.rpId, userVerification: "required", allowCredentials: keys.map((k) => ({ id: k.id })) })
+    return { options, ticket: keep(options.challenge, user) }
+  })
+
+  app.post("/api/passkey/reauth/verify", async (req, reply) => {
+    const user = d.signedIn(req)
+    const key = `reauth:${user ?? "?"}`
+    const wait = d.throttle.wait(key)
+    if (wait) return reply.code(429).send({ error: `Too many tries. Wait ${Math.ceil(wait / 1000)} seconds.` })
+    const b = (req.body ?? {}) as { ticket?: unknown; response?: AuthenticationResponseJSON }
+    const c = take(b.ticket)
+    const credId = typeof b.response?.id === "string" ? b.response.id : ""
+    const stored = user ? d.passkeysOf(user).find((k) => k.id === credId) : undefined
+    if (!user || !c || c.user !== user || !stored) {
+      d.throttle.failed(key)
+      return reply.code(403).send({ error: "That passkey is not one of yours, or it took too long. Try again." })
+    }
+    try {
+      const v = await verifyAuthenticationResponse({
+        response: b.response!,
+        expectedChallenge: c.challenge,
+        expectedOrigin: d.origin,
+        expectedRPID: d.rpId,
+        credential: { id: stored.id, publicKey: Buffer.from(stored.publicKey, "base64url"), counter: stored.counter },
+        requireUserVerification: true,
+      })
+      if (!v.verified) throw new Error("not verified")
+      d.setPasskeys(user, d.passkeysOf(user).map((k) => (k.id === stored.id ? { ...k, counter: v.authenticationInfo.newCounter, usedAt: new Date(now()).toISOString() } : k)))
+      d.throttle.succeeded(key)
+      d.confirm?.(req)
+      return { ok: true }
+    } catch (e) {
+      d.throttle.failed(key)
+      return reply.code(403).send({ error: `The passkey did not verify (${(e as Error).message.slice(0, 80)}).` })
     }
   })
 }

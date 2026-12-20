@@ -983,6 +983,27 @@ function reauth(pass, say, then, why = "This is Severe: enter your password to a
       },
     }),
   )
+  // Persona round, 20 Dec (a team owner): or a passkey of yours, where passkeys work here and this browser has them.
+  if (canPasskey() && !passkeysOff)
+    box.append(
+      el("button", {
+        class: "btn",
+        text: "Use a passkey",
+        onclick: async () => {
+          const o = await call("POST", "/api/passkey/reauth/options")
+          if (!o.ok) return void (say.textContent = o.json.error ?? "Passkeys are not available. Enter your password.")
+          try {
+            const cred = await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(o.json.options) })
+            const v = await call("POST", "/api/passkey/reauth/verify", { ticket: o.json.ticket, response: cred.toJSON() })
+            if (!v.ok) return void (say.textContent = v.json.error ?? "That did not work.")
+            box.remove()
+            then()
+          } catch {
+            say.textContent = "No passkey was used. Enter your password instead."
+          }
+        },
+      }),
+    )
   pass.append(box)
   pw.focus()
 }

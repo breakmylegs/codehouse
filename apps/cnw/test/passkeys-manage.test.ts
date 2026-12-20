@@ -12,6 +12,7 @@ function setUp() {
   ]
   let fresh = false
   const records: string[] = []
+  const confirmed: string[] = []
   registerPasskeyRoutes(app, {
     rpId: "cnw.home.arpa",
     origin: "https://cnw.home.arpa",
@@ -25,8 +26,9 @@ function setUp() {
     log: () => undefined,
     recent: () => fresh,
     record: (user, kind, detail) => void records.push(`${user} ${kind} ${detail}`),
+    confirm: (req) => void confirmed.push(String(req.headers["x-user"])),
   })
-  return { app, keys: () => keys, records, signIn: () => (fresh = true) }
+  return { app, keys: () => keys, records, confirmed, signIn: () => (fresh = true) }
 }
 
 describe("managing your passkeys", () => {
@@ -58,5 +60,22 @@ describe("managing your passkeys", () => {
     expect((await add()).statusCode).toBe(428)
     s.signIn()
     expect((await add()).statusCode).toBe(200)
+  })
+
+  it("signs you in again with a passkey of yours only, and confirms nothing on a bad answer (persona round, 20 Dec)", async () => {
+    const s = setUp()
+    expect((await s.app.inject({ method: "POST", url: "/api/passkey/reauth/options" })).statusCode).toBe(401)
+    expect((await s.app.inject({ method: "POST", url: "/api/passkey/reauth/options", headers: { "x-user": "bo" } })).statusCode).toBe(409)
+    const o = await s.app.inject({ method: "POST", url: "/api/passkey/reauth/options", headers: { "x-user": "ana" } })
+    expect(o.statusCode).toBe(200)
+    // Offered only ana's own passkeys.
+    expect(o.json().options.allowCredentials.map((c: { id: string }) => c.id)).toEqual(["AAAAAAAAone", "BBBBBBBBtwo"])
+    // A ticket made for ana does not serve bo, and a made-up answer confirms nothing.
+    const asBo = await s.app.inject({ method: "POST", url: "/api/passkey/reauth/verify", headers: { "x-user": "bo" }, payload: { ticket: o.json().ticket, response: { id: "AAAAAAAAone" } } })
+    expect(asBo.statusCode).toBe(403)
+    const o2 = await s.app.inject({ method: "POST", url: "/api/passkey/reauth/options", headers: { "x-user": "ana" } })
+    const bad = await s.app.inject({ method: "POST", url: "/api/passkey/reauth/verify", headers: { "x-user": "ana" }, payload: { ticket: o2.json().ticket, response: { id: "AAAAAAAAone", rawId: "AAAAAAAAone", type: "public-key", response: {} } } })
+    expect(bad.statusCode).toBe(403)
+    expect(s.confirmed).toEqual([])
   })
 })
