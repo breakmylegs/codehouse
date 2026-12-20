@@ -41,7 +41,10 @@ export function SessionTriage() {
   const pending = usePending()
   const now = useNow()
   const [viewed, setViewed] = useState(readViewed)
-  const [at, setAt] = useState(0)
+  // Review, 19 Dec (Window 10): the selection is the session, not a place in the list, so when the list reorders (a
+  // session starts waiting, say) Enter opens the one you chose. One that leaves the list hands on to its place.
+  const [atId, setAtId] = useState<string>()
+  const lastIndex = useRef(0)
   const [peek, setPeek] = useState<string>()
   const list = useRef<HTMLUListElement>(null)
 
@@ -56,8 +59,11 @@ export function SessionTriage() {
   }, [])
 
   const rows = useMemo(() => triage(sessions, needsYou(sessions, pulse, now), viewed), [sessions, pulse, now, viewed])
-  const index = Math.min(at, Math.max(0, rows.length - 1))
+  const found = atId === undefined ? -1 : rows.findIndex((r) => r.session.id === atId)
+  const index = found >= 0 ? found : Math.min(lastIndex.current, Math.max(0, rows.length - 1))
+  lastIndex.current = index
   const current: TriageRow | undefined = rows[index]
+  const setAt = (i: number) => setAtId(rows[i]?.session.id)
 
   const open = (r: TriageRow) => {
     setViewed(markViewed(r.session.id))

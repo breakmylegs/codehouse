@@ -2,7 +2,7 @@
 // E-006 (30 Nov; ADR 0041): every session in one list, grouped Needs you, Ready for review, Working and Completed. A
 // finished session stays Ready for review until you look at it; Space peeks, Enter opens (a request on its own card),
 // V marks it reviewed.
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 import type { SessionInfo } from "@gatehouse/shared/ws-protocol"
 import { SessionTriage } from "../src/components/SessionTriage"
@@ -68,5 +68,24 @@ describe("one list of every session (E-006)", () => {
     fireEvent.keyDown(list, { key: "Enter" })
     expect(useStore.getState().selectedSession).toBe("a")
     expect(useStore.getState().route).toBe("workspace")
+  })
+  it("keeps the session you chose selected when the list reorders under it (review, 19 Dec)", () => {
+    markViewed("other")
+    const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+    useStore.setState({
+      sessions: {
+        a: s("a", { title: "Billing fix", createdAt: ago(60), activeAt: ago(2) }),
+        b: s("b", { title: "Docs pass", createdAt: ago(60), activeAt: ago(3) }),
+      },
+      transcripts: {},
+      route: "approvals",
+    })
+    render(<SessionTriage />)
+    const list = screen.getByRole("listbox")
+    fireEvent.keyDown(list, { key: "ArrowDown" })
+    expect(screen.getByRole("option", { selected: true }).id).toBe("triage-b")
+    // b starts waiting on you and moves to the top: it is still the one chosen, in its new place.
+    act(() => useStore.setState({ sessions: { ...useStore.getState().sessions, b: s("b", { title: "Docs pass", createdAt: ago(60), state: "waiting", pendingApprovals: 1, activeAt: ago(1) }) } }))
+    expect(screen.getByRole("option", { selected: true }).id).toBe("triage-b")
   })
 })
