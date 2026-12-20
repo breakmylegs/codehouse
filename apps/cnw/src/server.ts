@@ -122,7 +122,10 @@ interface Paired {
 const bare = (a: string) => a.trim().replace(/^\[|\]$/g, "").replace(/^::ffff:/i, "").toLowerCase()
 
 /** An email address as CNW takes it: one @, a dot in the domain, no spaces, at most 254 characters. */
-export const EMAIL = /^[^s@]{1,64}@[^s@.]+(.[^s@.]+)+$/
+// Persona round, 20 Dec: the backslashes were lost when this was written (`[^s@]`, `.`), so any address with the letter
+// "s" in it was refused (marcus@example.com could not set up, sign in by email or be invited), and a dot was any
+// character. The tests' addresses had no "s".
+export const EMAIL = /^[^\s@]{1,64}@[^\s@.]+(\.[^\s@.]+)+$/
 const email = z.string().trim().toLowerCase().max(254).regex(EMAIL)
 // `login` (or `email`, or `name` from an older page) is an email, or the name of an account that has no email yet.
 const Login = z.object({ login: z.string().min(1).max(254).optional(), email: z.string().max(254).optional(), name: z.string().max(60).optional(), password: z.string().min(1).max(500) })
