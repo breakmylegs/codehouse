@@ -58,6 +58,8 @@ describe("the user guide", () => {
     expect(searchGuide(all, "phone").map((a) => a.id)).toEqual(["b", "a"])
     expect(searchGuide(all, "PHONE passkey").map((a) => a.id)).toEqual(["b"])
     expect(searchGuide(all, "  ")).toHaveLength(3)
+    // Persona round, 20 Dec (a teacher): the real guide answers "tutor".
+    expect(searchGuide(GUIDE, "tutor")[0]?.title).toBe("Learning with Codehouse")
     render(<Guide />)
     fireEvent.change(screen.getByRole("searchbox", { name: "Search the guide" }), { target: { value: "zzqx nothing" } })
     expect(screen.getByRole("status").textContent).toMatch(/Nothing found/)

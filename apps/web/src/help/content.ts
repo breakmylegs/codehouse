@@ -635,6 +635,20 @@ Earlier sessions lists the past sessions of the account you are looking at, and 
     title: "Phone alerts",
     body: PAGE_HELP.devices.body,
   },
+  // Persona round, 20 Dec (a teacher): these are in each code session's menu, under Understand the code, and the
+  // guide said nothing of them, so a search for "tutor" found nothing.
+  {
+    id: "learning",
+    title: "Learning with Codehouse",
+    body: `Codehouse can help you learn the code as well as change it. Each is in a code session's menu (the session's name at the top of its pane), under **Understand the code**.
+
+- **Start a tutor session.** A session on this project where Claude gives hints rather than answers, and may change only tests, so the work stays yours. Name the topic you want to practise.
+- **Explain the change.** You explain a change in a few lines, in your own words; Codehouse lists what your explanation leaves out of the change, so you can see what you have not understood yet.
+- **Topics to learn.** Suggestions from what you accepted, undid and asked to have explained, by language and area. Only counts are kept, on this computer only, and **Delete** forgets them.
+- **Onboarding path.** For someone new to a project: its tours, its terms, drills and a first task, each linked to the files they need, with your progress kept.
+- **Codebase tours** and **How this repository does things.** Guided walks through the code, and the patterns this repository follows.
+- **Walkthrough.** What a session did, step by step, with each decision.`,
+  },
   {
     id: "relay-server",
     title: "Relay on your own server",
