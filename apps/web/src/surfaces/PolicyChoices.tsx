@@ -135,7 +135,7 @@ export function PolicyChoices({ onAdvanced }: { onAdvanced: () => void }) {
         })
         setExamples((e) => ({
           ...e,
-          [l.id]: { allow: out.allow.slice(0, 5), ask: out.ask.slice(0, 5) },
+          [l.id]: out,
         }))
       })
     return () => {
@@ -243,7 +243,7 @@ export function PolicyChoices({ onAdvanced }: { onAdvanced: () => void }) {
           aria-labelledby="level-h"
           className="grid grid-cols-3 gap-3 max-[900px]:grid-cols-1"
         >
-          {LEVELS.map((l) => (
+          {LEVELS.map((l, i) => (
             <div key={l.id} className="level-col" data-on={level === l.id ? "" : undefined}>
               <button
                 type="button"
@@ -264,7 +264,11 @@ export function PolicyChoices({ onAdvanced }: { onAdvanced: () => void }) {
                 <span className="text-[13.5px]">{l.summary}</span>
               </button>
               {/* W1-17: what this level does with everyday requests, worked out by the real engine. */}
-              <LevelExamples level={l.label} found={examples[l.id]} />
+              <LevelExamples
+                level={l.label}
+                found={examples[l.id]}
+                {...(i > 0 && examples[LEVELS[i - 1]!.id] ? { before: { label: LEVELS[i - 1]!.label, allow: examples[LEVELS[i - 1]!.id]!.allow } } : {})}
+              />
             </div>
           ))}
         </div>
@@ -684,13 +688,19 @@ function TryIt({ roots, lib }: { roots: string[]; lib: LibraryData }) {
   )
 }
 
-/** Under a level card: up to five everyday requests it lets through and five it asks you about. */
+/**
+ * Under a level card: the everyday requests it lets through and those it asks you about. Persona round, 20 Dec: each
+ * level after the first says it does all the level before it does and names only what it adds; showing the first
+ * five allowed made all three cards look the same.
+ */
 function LevelExamples({
   level,
   found,
+  before,
 }: {
   level: string
   found: { allow: string[]; ask: string[]; failed?: true } | undefined
+  before?: { label: string; allow: string[] }
 }) {
   if (!found) return <p className="level-examples m-0 text-[12.5px] text-mut">Working it out…</p>
   if (found.failed)
@@ -702,7 +712,20 @@ function LevelExamples({
   return (
     <div className="level-examples" aria-label={`What ${level} does`} role="group">
       <span className="level-ex-h">Does by itself</span>
-      {found.allow.length ? (
+      {before && before.allow.every((x) => found.allow.includes(x)) ? (
+        <>
+          <p className="m-0 text-[12.5px]">Everything {before.label} does{found.allow.length > before.allow.length ? ", and also:" : "."}</p>
+          {found.allow.length > before.allow.length ? (
+            <ul>
+              {found.allow
+                .filter((x) => !before.allow.includes(x))
+                .map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+            </ul>
+          ) : null}
+        </>
+      ) : found.allow.length ? (
         <ul>
           {found.allow.map((x) => (
             <li key={x}>{x}</li>

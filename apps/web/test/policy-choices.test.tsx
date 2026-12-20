@@ -88,7 +88,7 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe("the level cards (W1-17)", () => {
-  it("show what each level does with everyday requests, as the engine answers, at most five of each", async () => {
+  it("show what each level does with everyday requests, as the engine answers, each after the first by what it adds", async () => {
     render(<PolicyChoices onAdvanced={() => undefined} />)
     const careful = await screen.findByRole("group", { name: "What Careful does" })
     const balanced = await screen.findByRole("group", { name: "What Balanced does" })
@@ -96,12 +96,16 @@ describe("the level cards (W1-17)", () => {
     expect(within(careful).getByText("Read a file in your project")).toBeTruthy()
     const carefulAsks = within(careful).getAllByRole("list")[1]!
     expect(within(carefulAsks).getByText("Change your code")).toBeTruthy()
-    expect(within(carefulAsks).getAllByRole("listitem")).toHaveLength(5)
+    // Persona round, 20 Dec: every request it asks about, not the first five.
+    expect(within(carefulAsks).getAllByRole("listitem")).toHaveLength(10)
     await waitFor(() =>
       expect(
         within(within(balanced).getAllByRole("list")[0]!).getByText("Change your code"),
       ).toBeTruthy(),
     )
+    // Balanced names only what it adds to Careful, so the cards differ at a glance.
+    expect(within(balanced).getByText("Everything Careful does, and also:")).toBeTruthy()
+    expect(within(within(balanced).getAllByRole("list")[0]!).queryByText("Read a file in your project")).toBeNull()
     // Each level was checked by its own rules, in a project inside your workspace folder.
     expect(tries.some((t) => t.rules.packs?.includes("edit-workspace"))).toBe(true)
     expect(tries.some((t) => !t.rules.packs?.includes("edit-workspace"))).toBe(true)
