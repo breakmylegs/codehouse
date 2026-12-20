@@ -61,7 +61,11 @@ export function Announcer() {
       : undefined
     // UX audit, 18 Dec: the page's name first, so the taskbar, Alt+Tab and a screen reader can tell pages apart. Never a
     // session, project or file name (anyone looking at the screen sees the title).
-    const page = PAGES.find((p) => p.route === route)?.label ?? (route === "first-run" || route === "setup" ? "Set up" : undefined)
+    // Persona round, 20 Dec: New session and All sessions open one page, headed Sessions; the title said "New session".
+    const page =
+      (route === "sessions" ? "Sessions" : undefined) ??
+      PAGES.find((p) => p.route === route)?.label ??
+      (route === "first-run" || route === "setup" ? "Set up" : undefined)
     // Built here rather than by withStatus, which would take a page called "Needs you" for an earlier status.
     const base = page ? `${page} · Codehouse` : "Codehouse"
     const next = status && status !== page ? `${status} · ${base}` : base

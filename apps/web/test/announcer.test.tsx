@@ -106,6 +106,9 @@ describe("how much is said, and the title (T-057)", () => {
     expect(document.title).toBe("Audit log · Codehouse")
     act(() => useStore.setState({ route: "first-run" }))
     expect(document.title).toBe("Set up · Codehouse")
+    // Persona round, 20 Dec: the page New session and All sessions both open is headed Sessions.
+    act(() => useStore.setState({ route: "sessions" }))
+    expect(document.title).toBe("Sessions · Codehouse")
     // The page called Needs you, with the status on and a request waiting, says it once.
     act(() => saveAppearance({ ...DEFAULT_APPEARANCE, titleStatus: true }))
     act(() => useStore.setState({ route: "approvals" }))

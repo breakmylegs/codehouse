@@ -981,6 +981,9 @@ function Group({
     <fieldset
       ref={ref}
       hidden={query ? !hit : section !== open}
+      // Persona round, 20 Dec: while searching, a group whose title has the words comes before one that only mentions
+      // them in its help ("leaves" found Output style before What leaves this computer).
+      style={query && title.toLowerCase().includes(query) ? { order: -1 } : undefined}
       className={`m-0 grid ${gap} border-0 p-0`}
     >
       <legend className="mb-1 text-sm font-semibold">

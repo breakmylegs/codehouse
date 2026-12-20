@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { HelpPane } from "../src/components/HelpPane"
 import { GUIDE, PAGE_HELP } from "../src/help/content"
-import { Guide } from "../src/surfaces/Guide"
+import { Guide, searchGuide } from "../src/surfaces/Guide"
 import { useStore } from "../src/store"
 
 beforeEach(() => useStore.setState({ helpOpen: false, route: "approvals" }))
@@ -47,5 +47,22 @@ describe("the user guide", () => {
     for (const a of GUIDE) expect(contents.textContent).toContain(a.title)
     fireEvent.click(screen.getByRole("button", { name: "Troubleshooting" }))
     expect(screen.getByRole("heading", { name: "Troubleshooting" })).toBeTruthy()
+  })
+
+  it("finds articles by every word searched for, and opens the best (persona round, 20 Dec)", () => {
+    const all = [
+      { id: "a", title: "Approvals", body: "Answer from your phone or the desktop." },
+      { id: "b", title: "Your phone", body: "Pair it with a passkey." },
+      { id: "c", title: "Rules", body: "What is allowed." },
+    ]
+    expect(searchGuide(all, "phone").map((a) => a.id)).toEqual(["b", "a"])
+    expect(searchGuide(all, "PHONE passkey").map((a) => a.id)).toEqual(["b"])
+    expect(searchGuide(all, "  ")).toHaveLength(3)
+    render(<Guide />)
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search the guide" }), { target: { value: "zzqx nothing" } })
+    expect(screen.getByRole("status").textContent).toMatch(/Nothing found/)
+    const first = GUIDE[1]!
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search the guide" }), { target: { value: first.title } })
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(first.title)
   })
 })

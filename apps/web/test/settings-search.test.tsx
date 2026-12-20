@@ -171,6 +171,17 @@ describe("searching Settings", () => {
     expect(group("Max approval")).toBeNull()
   })
 
+  it("puts a group whose title has the words first (persona round, 20 Dec)", async () => {
+    render(<Settings />)
+    await screen.findByRole("navigation", { name: "Settings sections" })
+    await search("leaves")
+    const leaves = group("What leaves this computer")
+    expect(leaves?.style.order).toBe("-1")
+    const others = screen.getAllByRole("group").filter((g) => g.tagName === "FIELDSET" && !g.hidden && g !== leaves)
+    expect(others.length).toBeGreaterThan(0)
+    for (const g of others) expect(g.style.order).toBe("")
+  })
+
   it("says so when nothing matches, and clearing the box brings the section back", async () => {
     render(<Settings />)
     await screen.findByRole("navigation", { name: "Settings sections" })
