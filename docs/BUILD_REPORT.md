@@ -2745,6 +2745,19 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **Found by the gate:** the screen-reader text added to the Apple look's session chips escaped the strip's scrolling and widened the page with many sessions (`layout-browser.test.ts`); the chips anchor it now. The two new shared entry points were missing from tsconfig paths.
 - **Gate note:** the tsconfig change runs the whole suite. Four files fail on this laptop regardless of these changes, each checked: `bisect` and `account-history` fail on main's code too; `memory-notes` cannot make a file symlink (EPERM: Windows Developer Mode is off); `install-script` times out building its container. Everything else passed, some on a retry. Pushed on that basis; the Mac's gate runs the whole suite.
 
+### Ten personas, end to end (feat/personas-1, 20 Dec)
+
+- Owner, 19 Dec: "fully test the app end to end as 10 different personas ... The test and rebuild of all this isn't complete until all personas are happy with the application." Ten personas (`ux-audit/personas10.md`) drove an isolated Host (its own data folder and port) in Edge with Playwright: every page, real work on a session, and one real Haiku session whose request was allowed from the queue and from a phone. Each finding was fixed and the journey run again until every step passed.
+- **Bugs:**
+  - The command palette ran the wrong command: "Board" opened "Hide settings under the prompt box". cmdk's fuzzy score matched b-o-a-r-d across "box", "bar" and "fold", and cmdk 1.1.1 never reorders groups (it looks a group up by its id while the element carries its heading), so On this page stayed first. The palette now scores names itself (`paletteScore`) and orders its main groups by their best match (`commands.test.tsx` fails without it).
+  - Settings search could not find a part that loads after the page (local models, updates, pairing); a group now re-checks when its content arrives, and can carry search words.
+  - The level cards on What Claude may do showed the first five allowed requests, the same for every level, so they looked alike; and Hands-off said it installs packages while listing "Install a package" as asking (the example was a new package, which asks at every level). Each card now names what it adds to the one before, and installing is two examples, checked against the real engine (`api.test.ts`).
+  - "Claude needs your permission to use PowerShell" stayed in the transcript after the request was answered.
+  - The sidebar's folder marks were 3:1 on green and yellow (white on HSL); OKLCH gives at least 5.8:1.
+  - The tab was titled "New session" on the Sessions page.
+- **Improvements:** a session's menu (about 90 actions in one list) has its tools under six headings (`lib/menuGroups`, with a test that every tool has one); the User guide has a search; audit rows show the day for anything before today, and Codehouse's own records in words; the Local models group is named so, and the guide says Codehouse can install Ollama; CNW's inbox filters by computer and by High and Severe and keeps what you opened open; CNW accepts a passkey to sign in again for a Severe allow.
+- **For the owner:** at Careful, a harmless PowerShell command such as `echo` asks (safe-shell lists only a few read commands). Allowing more would loosen the shipped rules, so it is left for you.
+
 ### Full review of the Host, the window and CNW, round 2 (fix/review-2, 19 and 20 Dec)
 
 - The rest of the 19 Dec review (`ux-audit/review-full.md`), each finding checked in the code first.
