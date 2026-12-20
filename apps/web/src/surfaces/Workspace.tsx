@@ -173,6 +173,7 @@ import { SearchPane } from "../components/SearchPane"
 import { GitPane } from "../components/GitPane"
 import { PictureViewer } from "../components/PictureViewer"
 import { RenameDialog } from "../components/RenameDialog"
+import { groupMenu } from "../lib/menuGroups"
 import { archiveSession, closeSession, copyConversation, reopenSession, setSessionMeta, titleOf } from "../lib/sessionActions"
 import { useShallow } from "zustand/react/shallow"
 import { CopyButton } from "../components/CopyButton"
@@ -854,128 +855,132 @@ function SessionPane({
           session.pinned ? `Unpinned ${titleOf(session)}.` : `Pinned ${titleOf(session)}.`,
         ),
     },
-    { label: "Copy conversation", onSelect: () => void copyConversation(session) },
-    {
-      label: "Export...",
-      onSelect: () =>
-        openExport({
-          title: titleOf(session),
-          cwd: session.cwd,
-          sessionId: session.id,
-          ...(session.sdkSessionId ? { sdkSessionId: session.sdkSessionId } : {}),
-        }),
-    },
-    ...(chat ? [] : [{ label: "Walkthrough...", onSelect: () => setWalkthrough(true) }]),
-    ...(chat ? [] : [{ label: "Audit trail...", onSelect: () => setTimeline(true) }]),
-    ...(chat ? [] : [{ label: "Evidence...", onSelect: () => setEvidence(true) }]),
-    // D-067: a migration in waves, with each wave's behaviour captured before and compared after.
-    ...(chat ? [] : [{ label: "Plan a migration...", onSelect: () => setMigration(true) }]),
-    // D-070: what in the scripts will not run in PowerShell 7.
-    ...(chat ? [] : [{ label: "Check PowerShell for version 7...", onSelect: () => setPwsh7(true) }]),
-    // D-080: the project's ADRs, glossary and instructions as a signed pack.
-    ...(chat ? [] : [{ label: "Knowledge pack...", onSelect: () => setKnowledge(true) }]),
-    // D-094: where this session's processes connected.
-    { label: "Where it connected...", onSelect: () => setEgress(true) },
-    // D-079: codebase tours, each step linked to its symbol.
-    ...(chat ? [] : [{ label: "Codebase tours...", onSelect: () => setTours(true) }]),
-    // E-012: the database schema before and after the change, as an ER diff.
-    ...(chat ? [] : [{ label: "Schema changes...", onSelect: () => setSchema(true) }]),
-    // E-013: the migrations up and down against a throwaway database.
-    ...(chat ? [] : [{ label: "Rehearse migrations...", onSelect: () => setRehearsal(true) }]),
-    // E-014: the queries the change adds, with their plans.
-    ...(chat ? [] : [{ label: "Query plans...", onSelect: () => setPlans(true) }]),
-    // E-015: real-looking personal data in fixtures, and synthetic seed rows.
-    ...(chat ? [] : [{ label: "Test data...", onSelect: () => setTestData(true) }]),
-    // E-031 to E-036: the app probed against its OpenAPI spec, its mocks, its security gaps and its generated clients.
-    ...(chat ? [] : [{ label: "API contract...", onSelect: () => setContract(true) }]),
-    // E-038: the project's log lines, searched by words, level and time.
-    ...(chat ? [] : [{ label: "Logs...", onSelect: () => setLogsOpen(true) }]),
-    // E-040: traces the project's app sends to the receiver on this computer.
-    ...(chat ? [] : [{ label: "Traces...", onSelect: () => setTracesOpen(true) }]),
-    // E-041: a command run once with the CPU profiler.
-    ...(chat ? [] : [{ label: "Profile...", onSelect: () => setProfileOpen(true) }]),
-    // E-043: a reproduction test, confirmed failing before the fix and passing after, then locked.
-    ...(chat ? [] : [{ label: "Reproduce a bug...", onSelect: () => setReproOpen(true) }]),
-    // E-044: git bisect in a scratch worktree.
-    ...(chat ? [] : [{ label: "Find the bad commit...", onSelect: () => setBisectOpen(true) }]),
-    // E-055: ask Claude for a handover note for the next session in this folder.
-    // E-053: the project's playbooks, with a checklist verified at the end.
-    ...(chat ? [] : [{ label: "Playbooks...", onSelect: () => setPlaybooksOpen(true) }]),
-    // E-046: the project's roles, each its own session in its own worktree.
-    ...(chat ? [] : [{ label: "Team...", onSelect: () => setTeamOpen(true) }]),
-    // E-047: workflows of roles, gates and approval points.
-    ...(chat ? [] : [{ label: "Workflows...", onSelect: () => setWorkflowsOpen(true) }]),
-    // E-054: the night's tasks and the morning report.
-    ...(chat ? [] : [{ label: "Night shift...", onSelect: () => setNightOpen(true) }]),
-    // E-062: an epic broken into ledger stories.
-    ...(chat ? [] : [{ label: "Break down an epic...", onSelect: () => setEpicOpen(true) }]),
-    // E-056: Azure DevOps and Jira ids linked to the session, its commits and stories.
-    ...(chat ? [] : [{ label: "Work items...", onSelect: () => setItemsOpen(true) }]),
-    // E-057: the project's definition of done, ticked by hand where only a person can check.
-    ...(chat ? [] : [{ label: "Definition of done...", onSelect: () => setDodOpen(true) }]),
-    // E-058: whether the change is ready to release.
-    ...(chat ? [] : [{ label: "Release readiness...", onSelect: () => setReadyOpen(true) }]),
-    { label: "Effort and billing...", onSelect: () => setEffortOpen(true) },
-    { label: "Prompt cache...", onSelect: () => setCacheOpen(true) },
-    { label: "Merge conflicts...", onSelect: () => setConflictsOpen(true) },
-    { label: "Turn timings...", onSelect: () => setTimingsOpen(true) },
-    // E-048: one notice when this session's turn ends, on the desktop, the phone and the push channels.
-    {
-      label: "Tell me when this one finishes",
-      checked: session.watched === true,
-      onSelect: () => void send({ type: "watch_session", sessionId: session.id, on: session.watched !== true }),
-    },
-    { label: "Duplicate work...", onSelect: () => setDupesOpen(true) },
-    ...(chat ? [] : [{ label: "Project notes...", onSelect: () => setNotesOpen(true) }]),
-    {
-      label: "Follow the agent",
-      checked: follow,
-      onSelect: () => {
-        // From the next file on: turning it on does not jump back to one already read.
-        followed.current = lastTool?.id
-        setFollow((f) => !f)
+    // Persona round, 20 Dec: the tools under headings by what each is for (lib/menuGroups); about 90 in one list.
+    { kind: "separator" },
+    ...groupMenu([
+      { label: "Copy conversation", onSelect: () => void copyConversation(session) },
+      {
+        label: "Export...",
+        onSelect: () =>
+          openExport({
+            title: titleOf(session),
+            cwd: session.cwd,
+            sessionId: session.id,
+            ...(session.sdkSessionId ? { sdkSessionId: session.sdkSessionId } : {}),
+          }),
       },
-    },
-    { label: "Status line...", onSelect: () => setStatusOpen(true) },
-    { label: "Background tasks...", onSelect: () => setTasksOpen(true) },
-    ...(chat ? [] : [{ label: "Agents...", onSelect: () => setAgentsOpen(true) }]),
-    ...(chat ? [] : [{ label: "Memory and CLAUDE.md...", onSelect: () => setMemoryOpen(true) }]),
-    { label: "AI system register...", onSelect: () => setRegisterOpen(true) },
-    ...(chat ? [] : [{ label: "Third-party notices...", onSelect: () => setNoticesOpen(true) }]),
-    { label: "Retention and legal hold...", onSelect: () => setRetentionOpen(true) },
-    ...(chat ? [] : [{ label: "Meeting notes to backlog...", onSelect: () => setMeetingOpen(true) }]),
-    ...(chat ? [] : [{ label: "Sequence diagram from code...", onSelect: () => setSequenceOpen(true) }]),
-    { label: "Industry packs...", onSelect: () => setIndustryOpen(true) },
-    { label: "Topics to learn...", onSelect: () => setSkillsOpen(true) },
-    ...(chat ? [] : [{ label: "Explain the change...", onSelect: () => setTeachOpen(true) }]),
-    ...(chat ? [] : [{ label: "Start a tutor session...", onSelect: () => setTutorOpen(true) }]),
-    ...(chat ? [] : [{ label: "Onboarding path...", onSelect: () => setOnboardingOpen(true) }]),
-    ...(chat ? [] : [{ label: "How this repository does things...", onSelect: () => setPatternsOpen(true) }]),
-    { label: "Handover pack...", onSelect: () => setHandoverOpen(true) },
-    { label: "Policy exceptions...", onSelect: () => setExceptionsOpen(true) },
-    { label: "Today's plan...", onSelect: () => setPlanOpen(true) },
-    {
-      label: hideWhenSharing ? "Show this session while sharing" : "Hide this session while sharing",
-      onSelect: () => {
-        setHidden(session.id, !hideWhenSharing)
-        setHideWhenSharing(!hideWhenSharing)
+      ...(chat ? [] : [{ label: "Walkthrough...", onSelect: () => setWalkthrough(true) }]),
+      ...(chat ? [] : [{ label: "Audit trail...", onSelect: () => setTimeline(true) }]),
+      ...(chat ? [] : [{ label: "Evidence...", onSelect: () => setEvidence(true) }]),
+      // D-067: a migration in waves, with each wave's behaviour captured before and compared after.
+      ...(chat ? [] : [{ label: "Plan a migration...", onSelect: () => setMigration(true) }]),
+      // D-070: what in the scripts will not run in PowerShell 7.
+      ...(chat ? [] : [{ label: "Check PowerShell for version 7...", onSelect: () => setPwsh7(true) }]),
+      // D-080: the project's ADRs, glossary and instructions as a signed pack.
+      ...(chat ? [] : [{ label: "Knowledge pack...", onSelect: () => setKnowledge(true) }]),
+      // D-094: where this session's processes connected.
+      { label: "Where it connected...", onSelect: () => setEgress(true) },
+      // D-079: codebase tours, each step linked to its symbol.
+      ...(chat ? [] : [{ label: "Codebase tours...", onSelect: () => setTours(true) }]),
+      // E-012: the database schema before and after the change, as an ER diff.
+      ...(chat ? [] : [{ label: "Schema changes...", onSelect: () => setSchema(true) }]),
+      // E-013: the migrations up and down against a throwaway database.
+      ...(chat ? [] : [{ label: "Rehearse migrations...", onSelect: () => setRehearsal(true) }]),
+      // E-014: the queries the change adds, with their plans.
+      ...(chat ? [] : [{ label: "Query plans...", onSelect: () => setPlans(true) }]),
+      // E-015: real-looking personal data in fixtures, and synthetic seed rows.
+      ...(chat ? [] : [{ label: "Test data...", onSelect: () => setTestData(true) }]),
+      // E-031 to E-036: the app probed against its OpenAPI spec, its mocks, its security gaps and its generated clients.
+      ...(chat ? [] : [{ label: "API contract...", onSelect: () => setContract(true) }]),
+      // E-038: the project's log lines, searched by words, level and time.
+      ...(chat ? [] : [{ label: "Logs...", onSelect: () => setLogsOpen(true) }]),
+      // E-040: traces the project's app sends to the receiver on this computer.
+      ...(chat ? [] : [{ label: "Traces...", onSelect: () => setTracesOpen(true) }]),
+      // E-041: a command run once with the CPU profiler.
+      ...(chat ? [] : [{ label: "Profile...", onSelect: () => setProfileOpen(true) }]),
+      // E-043: a reproduction test, confirmed failing before the fix and passing after, then locked.
+      ...(chat ? [] : [{ label: "Reproduce a bug...", onSelect: () => setReproOpen(true) }]),
+      // E-044: git bisect in a scratch worktree.
+      ...(chat ? [] : [{ label: "Find the bad commit...", onSelect: () => setBisectOpen(true) }]),
+      // E-055: ask Claude for a handover note for the next session in this folder.
+      // E-053: the project's playbooks, with a checklist verified at the end.
+      ...(chat ? [] : [{ label: "Playbooks...", onSelect: () => setPlaybooksOpen(true) }]),
+      // E-046: the project's roles, each its own session in its own worktree.
+      ...(chat ? [] : [{ label: "Team...", onSelect: () => setTeamOpen(true) }]),
+      // E-047: workflows of roles, gates and approval points.
+      ...(chat ? [] : [{ label: "Workflows...", onSelect: () => setWorkflowsOpen(true) }]),
+      // E-054: the night's tasks and the morning report.
+      ...(chat ? [] : [{ label: "Night shift...", onSelect: () => setNightOpen(true) }]),
+      // E-062: an epic broken into ledger stories.
+      ...(chat ? [] : [{ label: "Break down an epic...", onSelect: () => setEpicOpen(true) }]),
+      // E-056: Azure DevOps and Jira ids linked to the session, its commits and stories.
+      ...(chat ? [] : [{ label: "Work items...", onSelect: () => setItemsOpen(true) }]),
+      // E-057: the project's definition of done, ticked by hand where only a person can check.
+      ...(chat ? [] : [{ label: "Definition of done...", onSelect: () => setDodOpen(true) }]),
+      // E-058: whether the change is ready to release.
+      ...(chat ? [] : [{ label: "Release readiness...", onSelect: () => setReadyOpen(true) }]),
+      { label: "Effort and billing...", onSelect: () => setEffortOpen(true) },
+      { label: "Prompt cache...", onSelect: () => setCacheOpen(true) },
+      { label: "Merge conflicts...", onSelect: () => setConflictsOpen(true) },
+      { label: "Turn timings...", onSelect: () => setTimingsOpen(true) },
+      // E-048: one notice when this session's turn ends, on the desktop, the phone and the push channels.
+      {
+        label: "Tell me when this one finishes",
+        checked: session.watched === true,
+        onSelect: () => void send({ type: "watch_session", sessionId: session.id, on: session.watched !== true }),
       },
-    },
-    ...(chat ? [] : [{ label: "Suggest reviewers...", onSelect: () => setReviewersOpen(true) }]),
-    ...(chat ? [] : [{ label: "Tests...", onSelect: () => setTestsOpen(true) }]),
-    ...(chat ? [] : [{ label: "Debug...", onSelect: () => setDebugOpen(true) }]),
-    ...(chat ? [] : [{ label: "Share and publish...", onSelect: () => setShareOpen(true) }]),
-    ...(chat ? [] : [{ label: "Ask for a handover note", onSelect: () => void send({ type: "handover_ask", sessionId: session.id }) }]),
-    // E-022: misconfigurations in the project's infrastructure code.
-    ...(chat ? [] : [{ label: "Infrastructure checks...", onSelect: () => setIacCheck(true) }]),
-    // E-025: the tools this computer has against what the project asks for.
-    ...(chat ? [] : [{ label: "Environment...", onSelect: () => setEnvironment(true) }]),
-    // E-029: what this session left running, with its ports.
-    ...(chat ? [] : [{ label: "Ports and processes...", onSelect: () => setProcesses(true) }]),
-    ...(chat ? [] : [{ label: "Requirements...", onSelect: () => setRequirements(true) }]),
-    ...(chat ? [] : [{ label: "Architecture...", onSelect: () => setArchitecture(true) }]),
-    ...(chat ? [] : [{ label: "Decisions...", onSelect: () => setDecisions(true) }]),
-    ...(chat || session.testsFirst ? [] : [{ label: "Tests first...", onSelect: () => setTestsFirst(true) }]),
+      { label: "Duplicate work...", onSelect: () => setDupesOpen(true) },
+      ...(chat ? [] : [{ label: "Project notes...", onSelect: () => setNotesOpen(true) }]),
+      {
+        label: "Follow the agent",
+        checked: follow,
+        onSelect: () => {
+          // From the next file on: turning it on does not jump back to one already read.
+          followed.current = lastTool?.id
+          setFollow((f) => !f)
+        },
+      },
+      { label: "Status line...", onSelect: () => setStatusOpen(true) },
+      { label: "Background tasks...", onSelect: () => setTasksOpen(true) },
+      ...(chat ? [] : [{ label: "Agents...", onSelect: () => setAgentsOpen(true) }]),
+      ...(chat ? [] : [{ label: "Memory and CLAUDE.md...", onSelect: () => setMemoryOpen(true) }]),
+      { label: "AI system register...", onSelect: () => setRegisterOpen(true) },
+      ...(chat ? [] : [{ label: "Third-party notices...", onSelect: () => setNoticesOpen(true) }]),
+      { label: "Retention and legal hold...", onSelect: () => setRetentionOpen(true) },
+      ...(chat ? [] : [{ label: "Meeting notes to backlog...", onSelect: () => setMeetingOpen(true) }]),
+      ...(chat ? [] : [{ label: "Sequence diagram from code...", onSelect: () => setSequenceOpen(true) }]),
+      { label: "Industry packs...", onSelect: () => setIndustryOpen(true) },
+      { label: "Topics to learn...", onSelect: () => setSkillsOpen(true) },
+      ...(chat ? [] : [{ label: "Explain the change...", onSelect: () => setTeachOpen(true) }]),
+      ...(chat ? [] : [{ label: "Start a tutor session...", onSelect: () => setTutorOpen(true) }]),
+      ...(chat ? [] : [{ label: "Onboarding path...", onSelect: () => setOnboardingOpen(true) }]),
+      ...(chat ? [] : [{ label: "How this repository does things...", onSelect: () => setPatternsOpen(true) }]),
+      { label: "Handover pack...", onSelect: () => setHandoverOpen(true) },
+      { label: "Policy exceptions...", onSelect: () => setExceptionsOpen(true) },
+      { label: "Today's plan...", onSelect: () => setPlanOpen(true) },
+      {
+        label: hideWhenSharing ? "Show this session while sharing" : "Hide this session while sharing",
+        onSelect: () => {
+          setHidden(session.id, !hideWhenSharing)
+          setHideWhenSharing(!hideWhenSharing)
+        },
+      },
+      ...(chat ? [] : [{ label: "Suggest reviewers...", onSelect: () => setReviewersOpen(true) }]),
+      ...(chat ? [] : [{ label: "Tests...", onSelect: () => setTestsOpen(true) }]),
+      ...(chat ? [] : [{ label: "Debug...", onSelect: () => setDebugOpen(true) }]),
+      ...(chat ? [] : [{ label: "Share and publish...", onSelect: () => setShareOpen(true) }]),
+      ...(chat ? [] : [{ label: "Ask for a handover note", onSelect: () => void send({ type: "handover_ask", sessionId: session.id }) }]),
+      // E-022: misconfigurations in the project's infrastructure code.
+      ...(chat ? [] : [{ label: "Infrastructure checks...", onSelect: () => setIacCheck(true) }]),
+      // E-025: the tools this computer has against what the project asks for.
+      ...(chat ? [] : [{ label: "Environment...", onSelect: () => setEnvironment(true) }]),
+      // E-029: what this session left running, with its ports.
+      ...(chat ? [] : [{ label: "Ports and processes...", onSelect: () => setProcesses(true) }]),
+      ...(chat ? [] : [{ label: "Requirements...", onSelect: () => setRequirements(true) }]),
+      ...(chat ? [] : [{ label: "Architecture...", onSelect: () => setArchitecture(true) }]),
+      ...(chat ? [] : [{ label: "Decisions...", onSelect: () => setDecisions(true) }]),
+      ...(chat || session.testsFirst ? [] : [{ label: "Tests first...", onSelect: () => setTestsFirst(true) }]),
+    ]),
     { kind: "separator" },
     {
       label: "Larger text",
