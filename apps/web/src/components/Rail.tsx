@@ -13,6 +13,8 @@ import {
   saveHideEnded,
 } from "../lib/rail"
 import { type Route, usePendingCount, useSessionList, useStore } from "../store"
+import { unread, useViewed } from "../lib/sessionTriage"
+import { startViewTracking } from "../lib/viewTracking"
 import { sessionRibbon } from "../lib/codes"
 import { askAbout } from "../lib/askAbout"
 import { switchSide } from "../lib/switchSide"
@@ -153,6 +155,9 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
     setRoute("workspace")
   }
   const shown = new Set(route === "workspace" ? (panes.length ? panes : [selected]) : [])
+  // Review, 19 Dec (Window 15): which sessions replied since you last looked, for the new reply mark.
+  const viewed = useViewed()
+  useEffect(() => startViewTracking(), [])
   // An ended session you have open stays in the list, so the pane you are reading never loses its entry.
   // The sidebar lists code sessions only (owner, 11 Dec: Ask about code lives in each session's side panel).
   const onSide = sessions.filter((s) => s.kind !== "chat")
@@ -471,6 +476,11 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
                           <SessionCode session={s} className="!text-[12.5px]" />
                           <span className="truncate">{titleOf(s)}</span>
                           <LinkedBadge session={s} />
+                          {!shown.has(s.id) && unread(s, viewed) ? (
+                            <span className="rail-new" title="New reply since you last looked">
+                              <span className="sr-only">New reply since you last looked</span>
+                            </span>
+                          ) : null}
                         </span>
                         {/* The state as a small icon alone, the working one turning (owner, 3 Nov); its word is the
                             tooltip and what a screen reader says. */}

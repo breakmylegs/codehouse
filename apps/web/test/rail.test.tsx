@@ -129,6 +129,18 @@ describe("the sidebar", () => {
     await vi.waitFor(() => expect(sent).toContainEqual({ type: "reopen_session", sessionId: "s3" }))
   })
 
+  it("marks a session that replied since you last looked, until you open it (review, 19 Dec)", async () => {
+    useStore.getState().handleEvent({ type: "session", info: { ...session("s3", "D:\\work\\api"), activeAt: "2026-10-30T11:00:00Z" } })
+    render(<App />)
+    const rail = screen.getByRole("navigation", { name: "Sidebar" })
+    expect(within(rail).getAllByText("New reply since you last looked")).toHaveLength(1)
+    act(() => {
+      useStore.getState().selectSession("s3")
+      useStore.getState().setRoute("workspace")
+    })
+    await vi.waitFor(() => expect(within(rail).queryByText("New reply since you last looked")).toBeNull())
+  })
+
   it("puts a session that needs you above newer ones", () => {
     const older = { ...session("s1", "C:/dev/old", "waiting"), createdAt: "2026-10-30T09:00:00Z" }
     const newer = { ...session("s2", "C:/dev/new", "running"), createdAt: "2026-10-30T11:00:00Z" }

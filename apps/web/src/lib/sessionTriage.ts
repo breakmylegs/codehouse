@@ -1,4 +1,5 @@
 import type { SessionInfo } from "@gatehouse/shared/ws-protocol"
+import { useSyncExternalStore } from "react"
 import type { NeedsYou } from "./needsYou"
 
 /**
@@ -67,6 +68,45 @@ export function readViewed(): Record<string, string> {
   }
 }
 
+/**
+ * Review, 19 Dec (Window 15): one copy of when each session was looked at, for the triage list and the sidebar's new
+ * reply mark alike, told when it changes.
+ */
+let snapshot: Record<string, string> = {}
+let snapshotOf: string | null | undefined
+const listeners = new Set<() => void>()
+/** The same object while what is stored is the same text, as useSyncExternalStore needs; read again when it changes. */
+const current = () => {
+  let raw: string | null = null
+  try {
+    raw = localStorage.getItem(KEY)
+  } catch {
+    // unavailable: what this window has
+  }
+  if (raw !== snapshotOf) {
+    snapshotOf = raw
+    snapshot = readViewed()
+  }
+  return snapshot
+}
+export function useViewed(): Record<string, string> {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    current,
+    current,
+  )
+}
+
+/** Finished work you have not looked at since: it changed after it began, and after you last opened it. */
+export function unread(s: SessionInfo, viewed: Record<string, string>): boolean {
+  if (s.state === "running" || s.state === "starting" || s.state === "waiting" || s.state === "ended") return false
+  const at = changedAt(s)
+  return at > s.createdAt && at > (viewed[s.id] ?? "")
+}
+
 /** Marks a session looked at now; keeps the newest 500. */
 export function markViewed(id: string, now = new Date()): Record<string, string> {
   const all = { ...readViewed(), [id]: now.toISOString() }
@@ -80,5 +120,6 @@ export function markViewed(id: string, now = new Date()): Record<string, string>
   } catch {
     // Full or unavailable: the list still works for this window's life.
   }
+  for (const l of listeners) l()
   return kept
 }

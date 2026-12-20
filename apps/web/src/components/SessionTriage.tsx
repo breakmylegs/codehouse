@@ -2,20 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { SessionCode } from "./SessionCode"
 import { age } from "../lib/format"
 import { needsYou } from "../lib/needsYou"
-import { GROUP_TITLE, markViewed, readViewed, triage, type TriageRow } from "../lib/sessionTriage"
+import { GROUP_TITLE, markViewed, triage, useViewed, type TriageRow } from "../lib/sessionTriage"
+import { startViewTracking } from "../lib/viewTracking"
 import { useNow } from "../lib/useNow"
 import { usePending, useStore } from "../store"
-
-// Opening a session from anywhere counts as looking at it, so it leaves Ready for review.
-let tracking = false
-function trackViews(set: (v: Record<string, string>) => void): () => void {
-  let last = useStore.getState().selectedSession
-  const stop = useStore.subscribe((s) => {
-    if (s.selectedSession && s.selectedSession !== last && s.route === "workspace") set(markViewed(s.selectedSession))
-    last = s.selectedSession
-  })
-  return stop
-}
 
 /** Claude's last words in a session, short, for peek. */
 function lastWords(items: ReadonlyArray<{ kind: string; text?: string; subagent?: unknown }> | undefined): string | undefined {
@@ -40,7 +30,8 @@ export function SessionTriage() {
   const setRoute = useStore((s) => s.setRoute)
   const pending = usePending()
   const now = useNow()
-  const [viewed, setViewed] = useState(readViewed)
+  // Opening a session from anywhere counts as looking at it, so it leaves Ready for review (lib/viewTracking).
+  const viewed = useViewed()
   // Review, 19 Dec (Window 10): the selection is the session, not a place in the list, so when the list reorders (a
   // session starts waiting, say) Enter opens the one you chose. One that leaves the list hands on to its place.
   const [atId, setAtId] = useState<string>()
@@ -48,15 +39,7 @@ export function SessionTriage() {
   const [peek, setPeek] = useState<string>()
   const list = useRef<HTMLUListElement>(null)
 
-  useEffect(() => {
-    if (tracking) return
-    tracking = true
-    const stop = trackViews(setViewed)
-    return () => {
-      stop()
-      tracking = false
-    }
-  }, [])
+  useEffect(() => startViewTracking(), [])
 
   const rows = useMemo(() => triage(sessions, needsYou(sessions, pulse, now), viewed), [sessions, pulse, now, viewed])
   const found = atId === undefined ? -1 : rows.findIndex((r) => r.session.id === atId)
@@ -66,7 +49,7 @@ export function SessionTriage() {
   const setAt = (i: number) => setAtId(rows[i]?.session.id)
 
   const open = (r: TriageRow) => {
-    setViewed(markViewed(r.session.id))
+    markViewed(r.session.id)
     const waiting = pending.find((p) => p.request.sessionId === r.session.id)
     if (waiting) {
       selectRequest(waiting.request.id)
@@ -84,7 +67,7 @@ export function SessionTriage() {
     else if (k === "ArrowUp" || k === "k") setAt(Math.max(index - 1, 0))
     else if (k === " ") setPeek((p) => (p === current?.session.id ? undefined : current?.session.id))
     else if (k === "Enter" && current) open(current)
-    else if ((k === "v" || k === "V") && current) setViewed(markViewed(current.session.id))
+    else if ((k === "v" || k === "V") && current) markViewed(current.session.id)
     else if (k === "Escape" && peek) setPeek(undefined)
     else return
     e.preventDefault()

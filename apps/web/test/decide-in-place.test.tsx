@@ -134,6 +134,36 @@ describe("Allow once and Deny on the queue", () => {
     expect(screen.getAllByRole("group", { name: /^Decide / })).toHaveLength(2)
   })
 
+  it("shows one session's requests, and denies all of them at once, asked first (review, 19 Dec)", async () => {
+    useStore.setState({
+      sessions: { s1: session, s2: { ...session, id: "s2", project: "Shop" } },
+      pending: {
+        a: view("a"),
+        b: view("b", { sessionId: "s2", project: "Shop" }),
+        c: view("c", { sessionId: "s2", project: "Shop" }),
+        q: view("q", { sessionId: "s2", project: "Shop", kind: "question", toolName: "AskUserQuestion" }),
+      },
+    })
+    render(<Approvals />)
+    expect(screen.queryByRole("button", { name: /^Deny all/ })).toBeNull()
+    fireEvent.change(screen.getByRole("combobox", { name: "Show requests from" }), { target: { value: "s2" } })
+    expect(screen.getAllByRole("group", { name: /^Decide / })).toHaveLength(2)
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false)
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Deny all from Shop" }))
+      expect(decided()).toEqual([])
+      ask.mockReturnValue(true)
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "Deny all from Shop" })))
+      // Permissions only: the question stays for you to answer.
+      expect(decided()).toEqual([
+        { type: "deny", requestId: "b" },
+        { type: "deny", requestId: "c" },
+      ])
+    } finally {
+      ask.mockRestore()
+    }
+  })
+
   it("says what the Host said when it refused, on the row itself", async () => {
     reply = async () => ({
       ok: false,

@@ -12,7 +12,9 @@ import { age } from "../lib/format"
 import { needsYou } from "../lib/needsYou"
 import { isMac, keyLabel } from "../lib/platform-mac" // Mac fork
 import { useNow } from "../lib/useNow"
-import { usePending, useStore } from "../store"
+import { send, usePending, useStore } from "../store"
+import { titleOf } from "../lib/sessionActions"
+import { toast } from "sonner"
 import { EmptyState } from "../components/EmptyState"
 import { ApprovalDrill } from "../components/ApprovalDrill"
 import { PhoneBack } from "../components/Phone"
@@ -37,6 +39,23 @@ export function Approvals() {
   // O55: on a phone the queue and the request are two screens; a row opens the request, Back returns to the queue.
   const phone = usePhone()
   const [phoneOpen, setPhoneOpen] = useState(false)
+  // Review, 19 Dec (Window 16): the queue for one session, and Deny all from it, for a session that asks for many
+  // things you do not want. Back to every session by itself once that session has nothing waiting.
+  const [only, setOnly] = useState<string>()
+  const bySession = new Map<string, number>()
+  for (const p of pending) bySession.set(p.request.sessionId, (bySession.get(p.request.sessionId) ?? 0) + 1)
+  const filter = only && bySession.has(only) ? only : undefined
+  const shown = filter ? pending.filter((p) => p.request.sessionId === filter) : pending
+  const nameOf = (id: string) => (sessions[id] ? titleOf(sessions[id]!) : "A session")
+  async function denyAll(id: string) {
+    const all = pending.filter((p) => p.request.sessionId === id && p.request.kind === "permission")
+    if (!all.length) return
+    if (!confirm(`Deny all ${all.length} waiting from ${nameOf(id)}? Questions and plans stay for you to answer.`)) return
+    const done = await Promise.all(all.map((p) => send({ type: "deny", requestId: p.request.id }).then((r) => r.ok)))
+    const n = done.filter(Boolean).length
+    if (n < all.length) toast.error(`${all.length - n} could not be denied; they are still waiting.`, { id: "deny-all" })
+    else toast(`Denied ${n} from ${nameOf(id)}.`, { id: "deny-all" })
+  }
 
   const current =
     (selected ? pending.find((p) => p.request.id === selected) : undefined) ?? pending[0]
@@ -93,6 +112,28 @@ export function Approvals() {
           <span className="sign text-[13px] font-normal text-mut">
             {pending.length} waiting, oldest first
           </span>
+          {bySession.size > 1 || filter ? (
+            <div className="flex basis-full flex-wrap items-center gap-2">
+              <select
+                className="field !min-h-8 text-[13px]"
+                aria-label="Show requests from"
+                value={filter ?? ""}
+                onChange={(e) => setOnly(e.target.value || undefined)}
+              >
+                <option value="">Every session ({pending.length})</option>
+                {[...bySession].map(([id, n]) => (
+                  <option key={id} value={id}>
+                    {nameOf(id)} ({n})
+                  </option>
+                ))}
+              </select>
+              {filter && shown.some((p) => p.request.kind === "permission") ? (
+                <button type="button" className="btn btn-deny !min-h-8 text-[13px]" onClick={() => void denyAll(filter)}>
+                  Deny all from {nameOf(filter)}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
           {/* D-089: the review the last hour's changes need, against your capacity. */}
           <div className="basis-full">
             <ReviewLoadMeter />
@@ -123,7 +164,7 @@ export function Approvals() {
             style={{ height: "100%" }}
             // Mac fork: so the queue's end can be reached in the Mac window (lib/scroll-end).
             increaseViewportBy={END_REACH}
-            data={pending}
+            data={shown}
             computeItemKey={(_, p) => p.request.id}
             itemContent={(_, p) => (
               // The row selects; Allow once and Deny sit over its foot as their own buttons, never inside it.

@@ -362,6 +362,14 @@ mark.hidden-char {
   font-weight: 600;
   box-shadow: inset 0 -2px 0 var(--c-sign);
 }
+/* Review, 19 Dec (Window 15): a session that replied since you last looked at it. */
+.rail-new {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c-sign);
+}
 
 /* What needs you: signage yellow, and nothing else is. */
 .sign-pill {
@@ -3634,6 +3642,11 @@ html.screenshare [data-screen-secret] {
    sets its own system pair (Canvas text on LinkText) lost its words: Allow once was a blank block. Main buttons and the
    profile's initial use the Highlight pair, made to contrast, with the plate off. */
 @media (forced-colors: active) {
+  /* The sidebar's new reply mark (Window 15). */
+  .rail-new {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
   .btn-primary,
   .deck-avatar {
     forced-color-adjust: none;
