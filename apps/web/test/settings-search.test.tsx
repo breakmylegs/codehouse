@@ -59,7 +59,7 @@ describe("Settings in sections", () => {
     expect(list.getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual([
       "Preferences",
       "This computer",
-      "Customize",
+      "Customise",
     ])
     expect(list.getAllByRole("button").map((b) => b.textContent)).toEqual([
       "General",

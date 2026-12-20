@@ -12,7 +12,8 @@ import { useStore, type Route } from "../src/store"
 beforeEach(() => localStorage.clear())
 afterEach(cleanup)
 
-const OWN_WAY_IN: Route[] = ["workspace", "approvals", "first-run", "setup", "home", "imported"]
+// Chat is reached from Home's Chat button, and (persona round, 20 Dec) by name in the palette; it has no section.
+const OWN_WAY_IN: Route[] = ["workspace", "approvals", "first-run", "setup", "home", "imported", "chat"]
 
 describe("the sections (O48)", () => {
   it("give every page that is a command exactly one section", () => {

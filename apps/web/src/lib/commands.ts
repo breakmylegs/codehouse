@@ -45,6 +45,8 @@ export const PAGES: Array<{ route: Route; label: string; keywords?: string }> = 
   { route: "approvals", label: "Needs you", keywords: "approvals waiting requests" },
   { route: "sessions", label: "New session", keywords: "start earlier resume" },
   { route: "sessions", label: "All sessions", keywords: "list earlier resume" },
+  // Persona round, 20 Dec (chat-first): the chat start page had no entry, so "New chat" found nothing.
+  { route: "chat", label: "New chat", keywords: "start a chat conversation ask question" },
   { route: "board", label: "Board", keywords: "task board cards kanban columns" },
   // Owner, 11 Dec: Ask about code is the Ask button on a code session, so it is not a page here.
   { route: "workspace", label: "Workspace", keywords: "session conversation panes" },

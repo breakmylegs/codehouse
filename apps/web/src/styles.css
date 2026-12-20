@@ -1123,7 +1123,10 @@ mark.hidden-char {
    beside English; code is always left to right. */
 .reply :where(p, li, h1, h2, h3, h4, blockquote, td, th),
 .composer-input,
-.composer-backdrop {
+.composer-backdrop,
+/* Persona round, 20 Dec (writes Arabic): every other box you type words into does the same: a new session's prompt,
+   a card's title, a prompt you save. Boxes for code, paths and addresses (.mono) stay left to right. */
+:is(input[type="text"], input:not([type]), input[type="search"], textarea).field:not(.mono) {
   unicode-bidi: plaintext;
   text-align: start;
 }

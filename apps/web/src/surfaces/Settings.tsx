@@ -918,7 +918,8 @@ export const SECTION_GROUPS = [
     ],
   ],
   [
-    "Customize",
+    // Persona round, 20 Dec: UK spelling (the Mac's grouping, in the house's words).
+    "Customise",
     [
       ["skills", "Skills"],
       ["connectors", "Connectors"],

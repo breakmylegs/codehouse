@@ -19,7 +19,7 @@ import { PlanPool } from "./PlanPool"
 
 /**
  * Panels for the Settings sections added on 4 Nov, after Claude's desktop app (owner: "I want this level of UI and
- * features"): Appearance, your usage limits, and the pages under Customize. Each is Codehouse's own look.
+ * features"): Appearance, your usage limits, and the pages under Customise. Each is Codehouse's own look.
  */
 
 /** One row: a label and what it does on the left, the control on the right. */

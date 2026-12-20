@@ -38,4 +38,9 @@ describe("right-to-left text (T-110)", () => {
     expect(css).toMatch(/\.reply :where\(p, li, h1, h2, h3, h4, blockquote, td, th\),[\s\S]*?unicode-bidi: plaintext;/)
     expect(css).toMatch(/\.reply :where\(pre, code\) \{\s*direction: ltr;/)
   })
+
+  it("lets every box you type words into find its direction, and keeps code boxes left to right (persona round, 20 Dec)", () => {
+    const css = fs.readFileSync(path.join(import.meta.dirname, "../src/styles.css"), "utf8")
+    expect(css).toMatch(/:is\(input\[type="text"\], input:not\(\[type\]\), input\[type="search"\], textarea\)\.field:not\(\.mono\) \{\s*unicode-bidi: plaintext;/)
+  })
 })

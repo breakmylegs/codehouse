@@ -185,6 +185,11 @@ describe("the page you are on ranks its commands first", () => {
     await vi.waitFor(() => expect(dialog.querySelector("[cmdk-item][aria-selected=true]")?.textContent).toBe("Board"))
   })
 
+  it("reaches the chat start page by its name (persona round, 20 Dec)", () => {
+    expect(PAGES.find((p) => p.label === "New chat")?.route).toBe("chat")
+    expect(paletteScore("New chat start a chat conversation ask question", "New chat")).toBe(1)
+  })
+
   it("lists the current page's commands before the others", () => {
     const list = buildCommands(ctx())
     const ranked = rankCommands(list, "usage")
