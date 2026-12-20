@@ -1257,7 +1257,9 @@ mark.hidden-char {
   height: 18px;
   margin-right: 6px;
   border-radius: 5px;
-  background: hsl(var(--mark-hue, 210) 55% 42%);
+  /* Persona round, 20 Dec: an even lightness at every hue (OKLCH), so white letters pass 4.5:1 on all of them; the
+     same lightness in HSL was 3:1 on green and yellow. */
+  background: oklch(0.48 0.12 var(--mark-hue, 210));
   color: #fff;
   font-size: 10px;
   font-weight: 700;
