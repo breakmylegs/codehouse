@@ -90,7 +90,7 @@ export function WelcomeFound({ onLeave }: { onLeave: () => void }) {
             )}
             {runtimes.map((r) => (
               <li key={r.url}>
-                <span className="font-semibold">{r.name}</span> is answering at <span className="mono">{r.url}</span>; you can chat with its models from Settings, Other AI providers.
+                <span className="font-semibold">{r.name}</span> is answering at <span className="mono">{r.url}</span>; you can chat with its models from Settings, Local models and other AI providers.
               </li>
             ))}
           </ul>

@@ -171,6 +171,13 @@ describe("searching Settings", () => {
     expect(group("Max approval")).toBeNull()
   })
 
+  it("finds a group by its search words, for a part that loads after the page (persona round, 20 Dec)", async () => {
+    render(<Settings />)
+    await screen.findByRole("navigation", { name: "Settings sections" })
+    await search("ollama")
+    expect(group("Local models and other AI providers")).toBeTruthy()
+  })
+
   it("puts a group whose title has the words first (persona round, 20 Dec)", async () => {
     render(<Settings />)
     await screen.findByRole("navigation", { name: "Settings sections" })

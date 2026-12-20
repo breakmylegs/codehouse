@@ -387,7 +387,7 @@ export function NewChat() {
         {nothingAllowed ? (
           <p role="alert" className="m-0 text-warn">
             The project {project} allows only models on this computer, and none is ready. Check
-            Settings, Other AI providers, or choose another project.
+            Settings, Local models and other AI providers, or choose another project.
           </p>
         ) : null}
         {busy ? <StartProgress since={startedAt} chat /> : null}

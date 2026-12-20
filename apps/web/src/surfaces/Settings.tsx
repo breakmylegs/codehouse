@@ -961,19 +961,25 @@ function Group({
   title,
   gap,
   changed,
+  keywords,
   children,
 }: {
   section: SectionId
   title: string
   gap: string
   changed?: boolean
+  /**
+   * Persona round, 20 Dec: words search finds the group by besides its text, for a part that loads after the page
+   * (the local models card), whose words were not there when the group was checked.
+   */
+  keywords?: string
   children: React.ReactNode
 }) {
   const { query, section: open, report } = useContext(SettingsView)
   const ref = useRef<HTMLFieldSetElement>(null)
   const [hit, setHit] = useState(true)
   useEffect(() => {
-    const now = !query || (ref.current?.textContent ?? "").toLowerCase().includes(query)
+    const now = !query || `${ref.current?.textContent ?? ""} ${keywords ?? ""}`.toLowerCase().includes(query)
     setHit(now)
     report(title, now)
   })
@@ -2280,7 +2286,12 @@ export function Settings() {
               </Field>
             </Group>
 
-            <Group section="sessions" title="Other AI providers" gap="gap-2">
+            <Group
+              section="sessions"
+              title="Local models and other AI providers"
+              gap="gap-2"
+              keywords="local models ollama podman gpu runtime offline gateway llama qwen mistral"
+            >
               <ProvidersPanel
                 onSaved={(providers) => {
                   // Saved on its own: the next save of this page keeps it rather than what was loaded.
