@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
 // Backlog G24: the task board. Space and the arrow keys move a card, each step is said, and nothing moves (so no
 // session starts) until it is dropped.
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const calls: Array<{ method: string; url: string; body?: unknown }> = []
 let cards: Array<Record<string, unknown>> = []
+let failBoard = false
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }))
 vi.mock("../src/lib/api", () => ({
   api: vi.fn(async (method: string, url: string, body?: unknown) => {
     calls.push({ method, url, body })
-    if (url === "/api/board") return { ok: true, status: 200, data: { cards } }
+    if (url === "/api/board") return failBoard ? { ok: false, status: 0, error: "The Host did not answer." } : { ok: true, status: 200, data: { cards } }
     if (url === "/api/board/move") {
       const b = body as { id: string; column: string }
       const card: Record<string, unknown> = {
@@ -25,6 +26,7 @@ vi.mock("../src/lib/api", () => ({
   }),
 }))
 const { Board, columnCards } = await import("../src/surfaces/Board")
+const { useStore } = await import("../src/store")
 
 const card = (id: string, title: string, column = "todo") => ({
   id,
@@ -37,6 +39,7 @@ const card = (id: string, title: string, column = "todo") => ({
 
 beforeEach(() => {
   calls.length = 0
+  failBoard = false
   cards = [card("a", "Add a basket"), card("b", "Fix the logo"), card("c", "Write docs", "review")]
 })
 afterEach(cleanup)
@@ -45,6 +48,19 @@ const moves = () => calls.filter((c) => c.url === "/api/board/move")
 const said = () => screen.getByRole("status").textContent
 
 describe("the task board", () => {
+  it("says when it could not load, with Retry, and follows its sessions (review, 19 Dec)", async () => {
+    failBoard = true
+    render(<Board />)
+    expect((await screen.findByRole("alert")).textContent).toContain("The Host did not answer.")
+    failBoard = false
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }))
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
+    const reads = () => calls.filter((c) => c.url === "/api/board").length
+    const before = reads()
+    act(() => useStore.setState({ sessions: { s9: { id: "s9", state: "running" } as never } }))
+    await waitFor(() => expect(reads()).toBe(before + 1))
+  })
+
   it("shows each column with its cards in order", async () => {
     render(<Board />)
     const todo = await screen.findByRole("region", { name: "To do" })

@@ -56,11 +56,26 @@ export function Board() {
   const selectSession = useStore((s) => s.selectSession)
   const setRoute = useStore((s) => s.setRoute)
 
+  // Review, 19 Dec (Window 9): a board that did not load says so, with Retry, rather than showing an empty board; the
+  // cards shown before stay.
+  const [error, setError] = useState<string>()
   const load = useCallback(async () => {
     const r = await api<{ cards: Card[] }>("GET", "/api/board")
-    setCards(r.ok && r.data ? r.data.cards : [])
+    if (r.ok && r.data) {
+      setCards(r.data.cards)
+      setError(undefined)
+    } else setError(r.error ?? "The board could not be loaded.")
   }, [])
-  useEffect(() => void load(), [load])
+  // Review, 19 Dec (Window 9): read on opening, and again when a session starts, finishes or ends, so the cards follow
+  // their sessions; not while you are moving a card.
+  const states = Object.values(sessions)
+    .map((x) => `${x.id}:${x.state}`)
+    .sort()
+    .join(",")
+  const moving = lifted !== undefined
+  useEffect(() => {
+    if (!moving) void load()
+  }, [states, moving, load])
   // A picked-up card drawn in another column is a new element: focus stays on it, so the keys keep working.
   useEffect(() => {
     if (lifted)
@@ -158,6 +173,14 @@ export function Board() {
       <div role="status" aria-live="polite" className="sr-only">
         {said}
       </div>
+      {error ? (
+        <div role="alert" className="panel flex items-center gap-3 p-3 text-sm">
+          <span className="flex-1">{error}</span>
+          <button type="button" className="btn" onClick={() => void load()}>
+            Retry
+          </button>
+        </div>
+      ) : null}
       <div className="grid grid-cols-4 gap-3 max-[900px]:grid-cols-2 max-[560px]:grid-cols-1">
         {COLUMNS.map(([column, name]) => {
           const list = cards ? columnCards(cards, column, lifted) : []
