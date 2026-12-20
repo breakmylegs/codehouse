@@ -124,6 +124,22 @@ export function Audit() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string>()
   const [selected, setSelected] = useState<Rec>()
+  // Persona round, 20 Dec (a compliance auditor): a click anywhere on a row shows why it was decided, as the panel
+  // says ("Pick a row"); only the underlined words in What did. Those words stay the keyboard's way in.
+  const selectedSeq = selected?.seq
+  const components = useMemo(
+    () => ({
+      Table: AuditTable,
+      TableRow: ({ item, ...props }: { item: Rec } & React.ComponentProps<"tr">) => (
+        <tr
+          {...props}
+          className={clsx("cursor-pointer hover:bg-s2", item.seq === selectedSeq && "bg-s2")}
+          onClick={() => setSelected(item)}
+        />
+      ),
+    }),
+    [selectedSeq],
+  )
   const [verify, setVerify] = useState<Verify>()
   // E-046: a filter asked for in plain words in the palette (a time, a lowest risk, a project), until you clear it.
   const [asked, setAsked] = useState(takeAuditAsk)
@@ -446,7 +462,7 @@ export function Audit() {
             <TableVirtuoso
               style={{ height: "100%" }}
               data={merged}
-              components={{ Table: AuditTable }}
+              components={components}
               computeItemKey={(_, r) => r.seq}
               endReached={() => next !== undefined && !loading && void load(applied, next)}
               fixedHeaderContent={() => (

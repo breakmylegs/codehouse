@@ -27,16 +27,23 @@ vi.mock("react-virtuoso", () => ({
     data: unknown[]
     fixedHeaderContent: () => ReactNode
     itemContent: (i: number, d: unknown) => ReactNode
-  }) => (
-    <table>
-      <thead>{p.fixedHeaderContent()}</thead>
-      <tbody>
-        {p.data.map((d, i) => (
-          <tr key={i}>{p.itemContent(i, d)}</tr>
-        ))}
-      </tbody>
-    </table>
-  ),
+    components?: { TableRow?: (q: { item: unknown; children: ReactNode }) => ReactNode }
+  }) => {
+    // As react-virtuoso does: each row through the row component given, with its item.
+    const Row = p.components?.TableRow ?? ((q: { children: ReactNode }) => <tr>{q.children}</tr>)
+    return (
+      <table>
+        <thead>{p.fixedHeaderContent()}</thead>
+        <tbody>
+          {p.data.map((d, i) => (
+            <Row key={i} item={d}>
+              {p.itemContent(i, d)}
+            </Row>
+          ))}
+        </tbody>
+      </table>
+    )
+  },
 }))
 
 function rec(seq: number, outcome: "allow" | "deny", risk: number) {
@@ -91,6 +98,15 @@ describe("the audit log", () => {
     fireEvent.click(screen.getByRole("button", { name: "From the phone" }))
     await waitFor(() => expect(asked.at(-1)).toContain("channel=phone"))
     fireEvent.click(await screen.findByRole("button", { name: "rm -rf /" }))
+    const detail = screen.getByRole("complementary", { name: "Decision detail" })
+    expect(within(detail).getByText("Deletes everything.")).toBeTruthy()
+  })
+
+  it("shows why when you click anywhere on a row (persona round, 20 Dec)", async () => {
+    render(<Audit />)
+    const cell = await screen.findByText("rm -rf /")
+    // The row's risk cell, not the words in What.
+    fireEvent.click(cell.closest("tr")!.querySelector("td")!)
     const detail = screen.getByRole("complementary", { name: "Decision detail" })
     expect(within(detail).getByText("Deletes everything.")).toBeTruthy()
   })
