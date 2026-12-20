@@ -50,6 +50,10 @@ describe("changing your password on You (owner, 11 Dec)", () => {
     expect(box("Your password now").getAttribute("autocomplete")).toBe("current-password")
     expect(box("New password (").getAttribute("autocomplete")).toBe("new-password")
     expect(box("A code from your app").getAttribute("autocomplete")).toBe("one-time-code")
+    // Persona round, 20 Dec: what the page leaves out (cond ? el : null) is not written as the word "null".
+    const d = document.createElement("div")
+    d.append("a", null as never, undefined as never, false as never, "b")
+    expect(d.textContent).toBe("ab")
   })
 
   it("sends nothing when the two new passwords differ or are short", () => {

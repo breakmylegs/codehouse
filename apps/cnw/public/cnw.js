@@ -19,6 +19,16 @@ let drawn = ""
 let drawnAt = 0
 const TITLE = document.title || "Neighbourhood Watch"
 
+// Persona round, 20 Dec: the DOM's own append writes null as the word "null" (the You page showed it under
+// Notifications). This page builds with `cond ? el(...) : null` throughout, as el() allows, so append here leaves out
+// null, undefined and false the same way.
+{
+  const nativeAppend = Element.prototype.append
+  Element.prototype.append = function (...kids) {
+    return nativeAppend.apply(this, kids.filter((k) => k !== null && k !== undefined && k !== false))
+  }
+}
+
 const el = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag)
   for (const [k, v] of Object.entries(props)) {
