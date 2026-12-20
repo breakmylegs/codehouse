@@ -960,8 +960,12 @@ function decisionOf(data: Record<string, unknown>): { toolUseId: string; d: Deci
 export function describeEvent(event: string, data: Record<string, unknown>): string | undefined {
   const str = (v: unknown) => (typeof v === "string" && v ? v : undefined)
   switch (event) {
-    case "notification":
-      return str(data.message) ?? str(data.title)
+    case "notification": {
+      const said = str(data.message) ?? str(data.title)
+      // Persona round, 20 Dec: Claude Code's "Claude needs your permission to use PowerShell" stayed in the transcript
+      // after you answered, reading as if it still waited. The request's own card says it while it waits.
+      return said && /^Claude needs your permission to use /i.test(said) ? undefined : said
+    }
     case "notify_user":
       return `Claude told you: ${str(data.text) ?? ""}`
     case "subagent_start":

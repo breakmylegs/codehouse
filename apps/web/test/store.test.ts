@@ -174,6 +174,8 @@ describe("store events", () => {
     })
     expect(useStore.getState().transcripts.s1?.items.map((i) => i.kind)).toEqual(["text", "system"])
     expect(describeEvent("notification", { message: "Needs input" })).toBe("Needs input")
+    // Persona round, 20 Dec: the request's card says it while it waits; the line stayed after you answered.
+    expect(describeEvent("notification", { message: "Claude needs your permission to use PowerShell" })).toBeUndefined()
     expect(describeEvent("stop", {})).toBeUndefined()
     expect(describeEvent("subagent_stop", {})).toBe("Subagent finished")
     // E-051: a conflict found before merging says so, and that nothing was merged.
