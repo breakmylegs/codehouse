@@ -2,7 +2,7 @@
 // UX audit, 18 Dec (personas 4, 3): one decision explained in plain text for a report: what, when, who decided, by
 // which rule and policy, and its place in the chain the Export lets anyone check.
 import { describe, expect, it } from "vitest"
-import { explainRecord } from "../src/surfaces/Audit"
+import { explainRecord, summary, when } from "../src/surfaces/Audit"
 
 const H = (c: string) => c.repeat(64)
 
@@ -30,5 +30,19 @@ describe("explaining one audit record", () => {
     expect(text).toContain(`Chain: this record ${"b".repeat(16)}, the one before ${"c".repeat(16)}`)
     expect(text).toContain('git push origin main')
     expect(text.split("\n").length).toBeGreaterThan(8)
+  })
+})
+
+describe("an audit row (persona round, 20 Dec)", () => {
+  const verdict = { outcome: "allow" as const, ruleId: "r", reason: "Codehouse started again after a crash.", risk: 0, decidedBy: "rules" }
+  it("says what happened in words when there is no command, path or address", () => {
+    expect(summary({ inputJson: JSON.stringify({ previousStart: "2026-12-18T16:00:00Z" }), verdict })).toBe("Codehouse started again after a crash.")
+    expect(summary({ inputJson: JSON.stringify({ command: "npm test" }), verdict })).toBe("npm test")
+  })
+  it("shows the day for anything before today, and the year for another year", () => {
+    const now = new Date(2026, 11, 20, 10, 0)
+    expect(when(new Date(2026, 11, 20, 9, 5).toISOString(), now)).not.toMatch(/Dec/)
+    expect(when(new Date(2026, 11, 18, 16, 47).toISOString(), now)).toMatch(/^18 Dec /)
+    expect(when(new Date(2025, 11, 18, 16, 47).toISOString(), now)).toMatch(/^18 Dec 2025 /)
   })
 })

@@ -95,14 +95,26 @@ const VIEWS: Array<{ id: string; label: string; set: { decision: string; channel
   { id: "phone", label: "From the phone", set: { decision: "", channel: "phone" } },
 ]
 
-function summary(r: Rec): string {
+export function summary(r: Pick<Rec, "inputJson" | "verdict">): string {
   try {
     const i = JSON.parse(r.inputJson) as Record<string, unknown>
     const main = i.command ?? i.file_path ?? i.path ?? i.pattern ?? i.url ?? i.changed
-    return typeof main === "string" ? main : JSON.stringify(i)
+    if (typeof main === "string") return main
+    // Persona round, 20 Dec: a record with no command, path or address (Codehouse's own, such as a restart after a
+    // crash) showed its raw JSON; its reason says what happened in words.
+    return r.verdict.reason || JSON.stringify(i)
   } catch {
     return r.inputJson
   }
+}
+
+/** Persona round, 20 Dec: the time for today, with the day for anything earlier (rows from three days all read 16:47). */
+export function when(iso: string, now = new Date()): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  if (d.toDateString() === now.toDateString()) return clock(iso)
+  const day = d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) })
+  return `${day} ${clock(iso)}`
 }
 
 export function Audit() {
@@ -455,7 +467,7 @@ export function Audit() {
                       <span className="font-semibold">{OUTCOME[r.verdict.outcome]}</span>
                     </span>
                   </td>
-                  <td className="audit-cell mono whitespace-nowrap text-mut">{clock(r.ts)}</td>
+                  <td className="audit-cell mono whitespace-nowrap text-mut">{when(r.ts)}</td>
                   <td className="audit-cell">{CHANNEL[r.channel] ?? r.channel}</td>
                   <td className="audit-cell mono whitespace-nowrap text-[12px]">
                     {r.verdict.ruleId}
