@@ -145,6 +145,15 @@ body {
 :is(a, button, input, select, textarea, label, summary, [role="button"]) {
   touch-action: manipulation;
 }
+/* Persona round, 20 Dec (a hand tremor): tick boxes and radio buttons were 13 px, under the 24 px a target should be
+   (WCAG 2.5.8); their label still takes a click too. */
+input:is([type="checkbox"], [type="radio"]) {
+  width: 24px;
+  height: 24px;
+  margin: 0 6px 0 0;
+  vertical-align: middle;
+  accent-color: var(--acc);
+}
 @media (max-width: 759px), (pointer: coarse) {
   :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
     font-size: 16px !important;

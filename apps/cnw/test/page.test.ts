@@ -111,6 +111,8 @@ describe("CNW's page", () => {
     expect(html).not.toMatch(/user-scalable=no|maximum-scale=1/)
     expect(css).toMatch(/textarea\) \{\s*font-size: 16px !important;/)
     expect(css).toMatch(/html \{\s*touch-action: manipulation;/)
+    // Persona round, 20 Dec: tick boxes and radio buttons are 24 px targets.
+    expect(css).toMatch(/input:is\(\[type="checkbox"\], \[type="radio"\]\) \{\s*width: 24px;\s*height: 24px;/)
   })
 
   it("filters the inbox by computer and risk, and keeps an opened request open (persona round, 20 Dec)", async () => {
