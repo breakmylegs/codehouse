@@ -23,7 +23,9 @@ function seeded(files: Record<string, string>) {
 }
 
 describe("the prohibited-pattern check", () => {
-  it("passes on this tree", () => {
+  // It reads every file in the repository. On a busy machine that took 75 s (21 Dec), past the 60 s default, and
+  // failed the gate with nothing found.
+  it("passes on this tree", { timeout: 240_000 }, () => {
     expect(scan(REPO, treeFiles(REPO))).toEqual([])
   })
 
