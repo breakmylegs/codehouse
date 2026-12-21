@@ -3929,9 +3929,14 @@ export class SessionManager extends EventEmitter<ManagerEvents> {
     if (this.#deps.kill.isEngaged()) throw new KillSwitchEngagedError()
     // O56, 8 (30 Nov): from Neighbourhood Watch, by any route (a new session, a team, a tutor, an adversary), a session
     // starts only when this computer allows it, and never in Extreme approval. Here, where every start ends up.
-    if (remoteNow()) {
-      if ((this.#deps.config() as { remoteStart?: unknown }).remoteStart !== true)
+    // Owner, 21 Dec: "On CNW I'm not permitted to start new code sessions on the host. This needs to be allowed." On
+    // unless switched off at the computer (remoteStart: false), and only for someone signed in to Neighbourhood Watch,
+    // never an allowed network on its own.
+    const via = remoteNow()
+    if (via) {
+      if ((this.#deps.config() as { remoteStart?: unknown }).remoteStart === false)
         throw new Error("This computer does not let Neighbourhood Watch start sessions. Switch it on at the computer: Settings, Neighbourhood Watch.")
+      if (!via.signedIn) throw new Error("Sign in to Neighbourhood Watch to start a session on this computer.")
       if (opts.extreme || (opts as { extremeMax?: unknown }).extremeMax)
         throw new Error("A session started from Neighbourhood Watch never runs in Extreme approval. Start it in Manual, Plan, Accept edits or Auto.")
     }

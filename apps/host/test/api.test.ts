@@ -850,14 +850,16 @@ describe("settings endpoints", () => {
     const remotePut = (body: unknown) => app.inject({ method: "PUT", url: "/api/settings", headers: { [VIA_HEADER]: JSON.stringify({ user: "ana", signedIn: true }) }, payload: body as object })
     try {
       fs.writeFileSync(path.join(root, "config.json"), JSON.stringify({ expectedOrg: "ACN - Premium" }))
-      const remote = await remotePut({ expectedOrg: "ACN - Premium", remoteStart: true })
+      // On by default (owner, 21 Dec); switching it off is the computer's, not Neighbourhood Watch's.
+      const remote = await remotePut({ expectedOrg: "ACN - Premium", remoteStart: false })
       expect(remote.statusCode).toBe(403)
       expect(remote.json().error).toMatch(/changed at this computer only/)
       expect(JSON.parse(fs.readFileSync(path.join(root, "config.json"), "utf8")).remoteStart).toBeUndefined()
       // Something else still saves through CNW, the switch left as it is.
       expect((await remotePut({ expectedOrg: "ACN - Premium", hardTimeoutMs: 60_000 })).statusCode).toBe(200)
-      expect((await put({ expectedOrg: "ACN - Premium", remoteStart: true })).statusCode).toBe(200)
-      expect(JSON.parse(fs.readFileSync(path.join(root, "config.json"), "utf8")).remoteStart).toBe(true)
+      expect((await put({ expectedOrg: "ACN - Premium", remoteStart: false })).statusCode).toBe(200)
+      expect(JSON.parse(fs.readFileSync(path.join(root, "config.json"), "utf8")).remoteStart).toBe(false)
+      // Nor can CNW switch it back on.
       expect((await remotePut({ expectedOrg: "ACN - Premium" })).statusCode).toBe(403)
     } finally {
       fs.rmSync(path.join(root, "config.json"), { force: true })

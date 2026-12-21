@@ -398,7 +398,8 @@ export function valuesOf(d: SettingsData): Values {
     holdNet: c.holdNetworkAfterInjection === true,
     decoys: c.honeytokens?.enabled === true,
     twoPerson: (c.twoPerson?.projects ?? []).join("\n"),
-    remoteStart: c.remoteStart === true,
+    // Owner, 21 Dec: on unless switched off.
+    remoteStart: c.remoteStart !== false,
     onePassword: c.onePassword === true,
     psOn: c.promptSuggestions !== false,
     cmText: modelsText(c.customModels ?? []),
@@ -724,8 +725,8 @@ export function bodyOf(d: SettingsData, v: Values): Record<string, unknown> {
     if (Object.keys(ht).length) body.honeytokens = ht
     else delete body.honeytokens
   }
-  if (v.remoteStart) body.remoteStart = true
-  else delete body.remoteStart
+  if (v.remoteStart) delete body.remoteStart
+  else body.remoteStart = false
   // E-094: saved only when a channel waits; all at once is no setting at all.
   if (v.ladPhone === "0" && v.ladPush === "0") delete body.escalationLadder
   else
@@ -833,7 +834,7 @@ export const DEFAULT_VALUES: Values = {
   holdNet: false,
   decoys: false,
   twoPerson: "",
-  remoteStart: false,
+  remoteStart: true,
   onePassword: false,
   psOn: true,
   cmText: "",
@@ -2000,10 +2001,10 @@ export function Settings() {
 
             <Group section="safety" title="Let Neighbourhood Watch start sessions" gap="gap-2" changed={remoteStartChanged}>
               <p className="m-0 text-sm text-mut">
-                Off unless you switch it on here. On, someone with an owner or admin role in Neighbourhood Watch can start a session
-                on this computer from its window there, never in Extreme approval; every one of its requests still comes to you.
-                Off, nothing starts from there by any route. Prompts to sessions already running, and answers, are not affected.
-                It can be changed only at this computer.
+                On unless you switch it off here. On, someone signed in to Neighbourhood Watch with an owner or admin role can start
+                a session on this computer from its window there, never in Max approval; every one of its requests still comes to
+                you, and an allowed network alone cannot start one. Off, nothing starts from there by any route. Prompts to
+                sessions already running, and answers, are not affected. It can be changed only at this computer.
               </p>
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={v.remoteStart} onChange={(e) => change({ remoteStart: e.target.checked }, "Let Neighbourhood Watch start sessions")} />

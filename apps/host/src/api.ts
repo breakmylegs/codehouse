@@ -2095,7 +2095,7 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
         errors: strangers.map((k) => `${k}: not a setting Codehouse knows`),
       })
     // O56, 8: whether Neighbourhood Watch may start sessions is changed only at this computer, never through CNW.
-    if (remoteOf(req.headers as Record<string, unknown>) && JSON.stringify((parsed.data as { remoteStart?: unknown }).remoteStart === true) !== JSON.stringify((onDisk as { remoteStart?: unknown } | undefined)?.remoteStart === true))
+    if (remoteOf(req.headers as Record<string, unknown>) && JSON.stringify((parsed.data as { remoteStart?: unknown }).remoteStart !== false) !== JSON.stringify((onDisk as { remoteStart?: unknown } | undefined)?.remoteStart !== false))
       return bad(reply, 403, "Whether Neighbourhood Watch may start sessions is changed at this computer only.")
     // T-067: what the organisation locked is not changed here, and no push channel is turned on with the phone off.
     const managed = ctx.store.current?.managedSettings

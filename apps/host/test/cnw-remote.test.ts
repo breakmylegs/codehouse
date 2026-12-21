@@ -120,24 +120,29 @@ describe("commands from Neighbourhood Watch (O41)", () => {
     expect(s.kill.isEngaged()).toBe(false)
   })
 
-  // O56, 8 (30 Nov): from Neighbourhood Watch a session starts only when this computer allows it, never in Extreme.
-  it("starts no session from Neighbourhood Watch unless this computer allows it, and never in Extreme approval", async () => {
+  // O56, 8 (30 Nov), and owner, 21 Dec ("This needs to be allowed"): from Neighbourhood Watch a session starts unless
+  // this computer switched it off, only for someone signed in, and never in Extreme approval.
+  it("starts a session from Neighbourhood Watch for someone signed in unless this computer switched it off, never in Extreme approval", async () => {
     const socket = new FakeSocket()
     server.attachRemote(socket as never, { user: "ana", signedIn: true })
+    const network = new FakeSocket()
+    server.attachRemote(network as never, { user: "allowed network", signedIn: false })
     const config = s.deps.config() as { remoteStart?: boolean }
     const before = s.manager.liveSessions().length
     try {
-      const off = await command(socket, { type: "create_session", cwd: s.repo })
-      expect(off).toMatchObject({ ok: false })
-      expect(JSON.stringify(off)).toMatch(/does not let Neighbourhood Watch start sessions/)
-      expect(s.manager.liveSessions()).toHaveLength(before)
-      config.remoteStart = true
-      expect(JSON.stringify(await command(socket, { type: "create_session", cwd: s.repo, extreme: true }))).toMatch(/never runs in Extreme approval/)
-      expect(s.manager.liveSessions()).toHaveLength(before)
+      // On by default, for someone signed in.
       expect(await command(socket, { type: "create_session", cwd: s.repo })).toMatchObject({ ok: true })
       expect(s.manager.liveSessions()).toHaveLength(before + 1)
-      // At the desk it never mattered.
-      delete config.remoteStart
+      // An allowed network alone cannot start one.
+      expect(JSON.stringify(await command(network, { type: "create_session", cwd: s.repo }))).toMatch(/Sign in to Neighbourhood Watch/)
+      expect(JSON.stringify(await command(socket, { type: "create_session", cwd: s.repo, extreme: true }))).toMatch(/never runs in Extreme approval/)
+      expect(s.manager.liveSessions()).toHaveLength(before + 1)
+      // Switched off at the computer: nothing starts from there.
+      config.remoteStart = false
+      const off = await command(socket, { type: "create_session", cwd: s.repo })
+      expect(JSON.stringify(off)).toMatch(/does not let Neighbourhood Watch start sessions/)
+      expect(s.manager.liveSessions()).toHaveLength(before + 1)
+      // At the desk it never matters.
       await s.manager.start({ cwd: s.repo })
       expect(s.manager.liveSessions()).toHaveLength(before + 2)
     } finally {
