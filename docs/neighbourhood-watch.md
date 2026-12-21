@@ -137,6 +137,45 @@ computer paired before that moves to the root by itself the next time it connect
 Codehouse: it shows the root's fingerprint, which you compare with the Server panel's, and keeps this computer as it is
 on CNW. Untick **Share this computer's sessions** to stop for a while, or **Unpair** to end it.
 
+## The board and the inbox
+
+![The board: each computer with what waits on it, its health, its version and when it was paired](images/cnw-board-1440-light.png)
+
+The **Board** lists every computer you see, those with something waiting first, each with its health (memory, power,
+disk, how fast its rules answer) and its version. **Stop everything** puts the kill switch on at every connected
+computer you see at once; it asks first, needs a sign-in in the last five minutes, and is re-armed at each computer.
+
+![The inbox: requests from every computer, a Severe one open with its command, rule and risk](images/cnw-inbox-1440-light.png)
+
+The **Inbox** has every request waiting on you, across computers, oldest first. Narrow it to one computer, or to High
+and Severe only; a request you open stays open while the inbox is drawn again. Each shows the command, why it waits,
+the rule and the risk. **Deny** is always one step; **Allow once** on a Severe request asks you to sign in again (your
+password or a passkey) if you did not in the last five minutes. Your answer goes to that computer, whose own rules still
+decide. The number waiting is also in the tab's title.
+
+<p>
+<img src="images/cnw-inbox-390-light.png" width="240" alt="The inbox on a phone">
+<img src="images/cnw-board-390-light.png" width="240" alt="The board on a phone">
+<img src="images/cnw-signin-390-light.png" width="240" alt="Signing in on a phone">
+</p>
+
+On a phone the tabs are along the bottom (Board, Inbox, Sessions and More), every page fits the screen, and every
+control is a target of at least 24 px.
+
+## People, roles and passkeys
+
+Server, **People** invites someone by email as an **owner**, an **admin** (runs the server and people, not owners), an
+**approver** (answers what waits, nothing else) or a **viewer** (looks only), and can give each only some computers.
+An invite is a link that works once, for seven days; **Invites not yet used** lists them, each with **Cancel invite**.
+Change anyone's role, sign them out everywhere, or remove them; nobody changes their own role, and an admin can give only
+the computers they see. A viewer or approver sees no Pair, server or people controls, and is refused if they try.
+
+On **You**, passkeys are listed by when each was added and last used, each with **Remove**; adding or removing one
+needs a sign-in in the last five minutes, and both are recorded. You also find your email, your password, a second
+factor (a code from an app), notifications and API tokens there.
+
+The **Server** page starts with a list of its panels; each button goes straight to its panel.
+
 ## Sessions: every session on every computer
 
 The **Sessions** tab lists every session on every paired computer that is online, with what needs you first, then what has stalled or stopped, then what is working, then the rest. Each row shows the session's state (Needs you, Stalled, Stopped, Working, Starting, Ready, Ended), its computer and project, its branch when it runs in a worktree, its model, how full its context is, when it last did something, and the pull requests it opened. A row opens that session on its computer in a new tab.
@@ -253,7 +292,10 @@ SAML:
 
 - Everything you can do at the computer, through the same checks: the floor, your rules and the audit log run on the
   computer. Each decision made from CNW is recorded with the channel `cnw` and the person signed in.
-- A Severe request can be approved from CNW only by someone signed in, never from an allowed network alone.
+- A Severe request can be approved from CNW only by someone signed in within the last five minutes, from the inbox or a
+  computer's own window, never from an allowed network alone.
+- Its pages run scripts from their own address only (`script-src 'self'`), and every answer carries the same security
+  headers as Codehouse's own.
 - The kill switch on the computer stops everything, and CNW cannot re-arm it.
 - No credential leaves the computer: not your Claude sign-in, not any token.
 
@@ -261,7 +303,8 @@ SAML:
 
 Under **Allowed networks** you can list address ranges, such as `192.168.1.0/24`, whose devices need no sign-in. Leave
 it empty to always sign in. Ranges wider than /8 (IPv4) or /16 (IPv6) are refused. Even on an allowed network, changing
-this list, removing a computer and approving a Severe request need someone signed in.
+this list, removing a computer, starting a session, inviting people and approving a Severe request need someone signed
+in.
 
 ## The audit log
 
@@ -287,10 +330,21 @@ pages (ADR 0032).
 
 ## Starting a session from Neighbourhood Watch
 
-A computer's window in Neighbourhood Watch can start a session there only when that computer allows it: Settings,
-Safety, **Let Neighbourhood Watch start sessions**, off unless switched on at the computer itself. A session started that
-way never runs in Extreme approval, and its requests come to you like any other. Prompts to sessions already running,
-and answers, work as before (ADR 0035).
+A computer's window in Neighbourhood Watch can start a session there unless that computer switches it off: Settings,
+Safety, **Let Neighbourhood Watch start sessions**, on unless switched off at the computer itself (owner, 21 Dec; it
+was off until switched on before). Only someone signed in can start one, never an allowed network alone. A session
+started that way never runs in Max approval, and its requests come to you like any other. Prompts to sessions already
+running, and answers, work as before (ADR 0035).
+
+In a session's Details there, **This session may link itself without asking first** and a link's **Let requests
+through without asking** can be set by someone signed in; each change is recorded with who made it.
+
+## Files and photos from your phone
+
+In a session opened through Neighbourhood Watch, **+**, **Add files or photos** opens your device's own picker: on a
+phone, its photos, camera or files. Pasting a picture or a file into the prompt box works too. A picture is made
+smaller before it is sent (its longest side 2000 px), and a file may be up to 2.5 MB through CNW; one over that is not
+attached and is named, with its size. At the computer itself any file goes as it is.
 
 ## A backup kept off the server
 

@@ -1,6 +1,18 @@
 # Policy guide
 
-This guide describes how Gatehouse decides what an agent may do. It matches the code in `packages/policy` and the seed rules in `policy/rules.yaml`. If the two ever disagree, the golden tests in `packages/policy/test/golden/` are the reference.
+This guide describes how Codehouse decides what an agent may do. It matches the code in `packages/policy` and the seed rules in `policy/rules.yaml`. If the two ever disagree, the golden tests in `packages/policy/test/golden/` are the reference.
+
+## In plain words first
+
+![What Claude may do: Careful, Balanced or Hands-off, each card naming what it adds to the one before, and a switch for each kind of action](images/policy.png)
+
+Most people never need what follows. **What Claude may do** offers three levels, each worked out by the same engine:
+
+- **Careful**: Claude reads your project and changes code, tests and docs. Almost everything else asks you first.
+- **Balanced**, for building an app: everything Careful does, and also changing any file in your folders, git, builds, tests, running your app and reading the web. Installing and sending code away ask you.
+- **Hands-off**: everything Balanced does, and also installing the packages your project already uses. A package your project does not use yet still asks at every level, and so do sending code away, risky commands and anything unusual.
+
+Each card lists what it adds to the level before and every everyday request it still asks about. Below them is a switch for each kind of action (files, git, builds, running your app, installing for the project, installing on this computer, the web, pushing), and **Advanced** has the rule library, your own rules, a test for any command, and a replay of a change against your past decisions. The rest of this guide is how those rules are applied.
 
 ## 1. How a decision is made
 

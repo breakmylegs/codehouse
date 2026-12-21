@@ -83,6 +83,15 @@ You need Node 24 and Git. Quit Codehouse from its tray icon before running it ov
 ![Ask about a code session: choose the session, ask your question, and choose a model or compare several](docs/images/chat.png)
 
 - Slash commands for the everyday: `/plan`, `/side` (a side question in Plan mode), `/clone`, `/publish`, `/mcp` and more, and the session's own commands and skills from the **+** menu.
+- **Find anything with Ctrl+K.** Every page, session, waiting request and command, best match first; **Ctrl+/** lists every key. A session's own menu groups its tools under headings: Share and export, Understand the code, Tests and debugging, Plan and review, Records and costs.
+- **A mark in the sidebar** shows which sessions replied since you last looked, and **Needs you** lists every session by what it needs: waiting on you, ready for review, working, done.
+- **The Board** keeps cards for work across sessions in To do, Running, Review and Done; moving a card to Running starts its session in its folder with its prompt.
+
+![The Board: cards in To do, Running, Review and Done, each with its folder and session](docs/images/board.png)
+
+- **Prompts you use again**, with blanks to fill in each time, from the **+** beside any prompt box; export and import them to share.
+
+![Prompts: a saved prompt with blanks, and Export and Import](docs/images/prompts.png)
 
 ### An Approver that decides by your rules
 
@@ -107,8 +116,11 @@ Shell commands are parsed properly (Bash with tree-sitter, PowerShell with its o
 - After a run of approvals faster than anyone could read them, the next high-risk one asks you to look again before it can be allowed.
 - Windows or macOS tells you when something is waiting, even with Codehouse closed to the tray, and a small wing at the top of the screen (beside the notch on a Mac) shows how many wait, with Deny and Allow once a click away.
 - **On your iPhone:** pair it once with a passkey. Requests reach it end to end encrypted through a Relay that runs inside Codehouse or on a server of yours, and your answer only counts after Codehouse has checked the passkey signature. The phone app also shows your sessions and their transcripts, and can send a prompt or interrupt one.
-- **Through ntfy or Slack:** a short, redacted summary with single-use Allow and Deny codes. Severe requests can never be allowed this way.
-- The **kill switch** denies everything and stops new sessions at once.
+- **Through ntfy or Slack:** a short, redacted summary with single-use Allow and Deny codes. How high a risk may be allowed this way is your choice, up to Severe; Deny is always offered.
+- The queue shows one line of each command on its row, can be narrowed to one session, and can **Deny all** from that session at once.
+- The **kill switch** denies everything and stops new sessions at once; it asks first, and is re-armed at the computer.
+
+![Phone and notifications: ntfy, Slack and the phone app](docs/images/devices.png)
 
 ![The dashboard: what needs you now, the oldest request in full and the rest one line each](docs/images/dashboard.png)
 
@@ -139,9 +151,23 @@ Two long-running sessions can work together: say one deploys and maintains your 
 A small server you run yourself, with Docker on a mini server at home, that shows every computer's Codehouse sessions in one place, in a desktop browser, on a tablet or on your phone. From it you can see sessions, approve requests and send prompts, as you could at the computer.
 
 - **Each computer dials out to it**, so nothing at home needs a port opened or forwarded. A computer pairs once with a ten-minute code and then proves itself with its own key.
-- **Sign in** with a username and password, and add a passkey. An IP allow list can let your home network look without signing in, but changing the list, removing a computer or approving a Severe request always needs someone signed in.
+- **Sign in** with your email and a password, with a second factor and passkeys (listed and removable on You), or your organisation's single sign-on. An IP allow list can let your home network look without signing in, but changing the list, removing a computer, starting a session or approving a Severe request always needs someone signed in, and a Severe approval or Stop everything needs a sign-in in the last five minutes (your password or a passkey).
+- **One inbox** for every computer, filtered by computer or to High and Severe, with the command, the rule and the risk; **Stop everything** puts the kill switch on at every computer at once.
+- **People and roles**: invite by email as owner, admin, approver (answers only) or viewer (looks only), choose which computers each sees, cancel an unused invite, and change or remove anyone; every change goes in CNW's own audit log, which filters and exports as CSV.
+- **From a computer's own window through CNW** you can start sessions (unless that computer switches it off), send prompts, and attach files and photos from your phone or by pasting.
+- **Usage and budgets** across computers, an activity feed, notification channels (ntfy, Telegram, email, web push, Home Assistant over MQTT), backups kept on and off the server, and moving settings and sessions from one computer to another.
 - **Update it from its own page**: it takes only a release signed with Codehouse's release key, naming the exact commit to build.
 - On each computer, the floor, the rules and the audit log still decide everything, and every command from Neighbourhood Watch is recorded with who sent it.
+
+![Neighbourhood Watch's board: two computers, each with what waits on it, its health and its version](docs/images/cnw-board-1440-light.png)
+
+![The inbox across computers, a Severe request open with its command, rule and risk](docs/images/cnw-inbox-1440-light.png)
+
+<p>
+<img src="docs/images/cnw-inbox-390-light.png" width="240" alt="The inbox on a phone">
+<img src="docs/images/cnw-board-390-light.png" width="240" alt="The board on a phone">
+<img src="docs/images/cnw-you-390-dark.png" width="240" alt="You, in the dark theme, on a phone">
+</p>
 
 [docs/neighbourhood-watch.md](docs/neighbourhood-watch.md) has the docker compose stack and the steps.
 
@@ -178,13 +204,27 @@ A small server you run yourself, with Docker on a mini server at home, that show
 
 ![Doctor: each check fine or needing a look, with what to do, and buttons to copy the report or start in safe mode](docs/images/doctor.png)
 
+### Models on this computer
+
+- **Local models**: Codehouse can install Ollama at the version it pins and run models on this computer's graphics card, as a program or, where Podman is set up, in a container kept apart from your files. Chats on them run in Plan mode with read-only tools, and every tool call goes to the Approver.
+- **Your organisation's gateway** reaches a hosted model the same way, holding the provider's credentials itself.
+- **What leaves this computer**, in Settings, Privacy, lists everything Codehouse sends away, where to and whether it is on now.
+
+### Help when you need it
+
+![The User guide, with a search across every article](docs/images/guide.png)
+
+- **F1** opens the help for the page you are on; the **User guide** has every article with a search. The same guide is here as [docs/user-guide.md](docs/user-guide.md).
+- **Doctor** checks what Codehouse needs, each with what to do.
+
 ### Make it yours
 
 ![Settings: the theme, the look, the transcript text size, reading spacing and font, and presets for a lighter load](docs/images/settings.png)
 
-- Light, dark or following the system, in the Soft look or the Apple style one.
+- Light, dark or following the system, in the Soft look or the Apple style one. Settings has a search, which finds a setting by its name or its help.
 - The transcript's text size, width, letter and line spacing, and a reading font, for long sessions and tired eyes.
 - **Lighter load** presets put less in front of you at once: plans shown a step at a time, no movement, fewer panels.
+- **For everyone:** every page works by keyboard with a visible focus, passes an accessibility check at 200% zoom, in Windows high contrast and in the dark theme, reads well to a screen reader, and takes right-to-left text such as Arabic in every box you type into.
 
 ## Updates
 
@@ -205,7 +245,7 @@ A small server you run yourself, with Docker on a mini server at home, that show
 
 ## Security, in short
 
-- Everything Codehouse listens on is bound to this computer only (127.0.0.1) and needs a token, and it refuses requests from other web pages.
+- Everything Codehouse listens on is bound to this computer only (127.0.0.1) and needs a token, and it refuses requests from other web pages. Its pages, and Neighbourhood Watch's, run scripts from their own address only.
 - Credentials are never read, logged or sent. Sign-in only ever happens in Claude Code's own flow, and the credential variables are taken out of everything a session or a server you built is started with.
 - Text is redacted (your list of client names and the like) before anything is saved or sent.
 - The phone Relay only ever holds ciphertext, and a phone answer counts only with a verified passkey signature.
@@ -226,7 +266,7 @@ npm run package:mac      on a Mac: builds dist-app/Codehouse.app
 
 `npm run release` publishes a release and `npm run release:cnw` a Neighbourhood Watch update (maintainers only: they need the release signing key and the GitHub CLI). [docs/packaging.md](docs/packaging.md) explains the package, the installer and how updates work.
 
-The code is TypeScript (a Fastify Host, the Approver as an MCP server, a React interface) with a small native window that hosts the interface (WebView2 on Windows, WebKit on a Mac). Sessions run through the Claude Agent SDK. The screenshots here come from `scripts/screenshots.ts`, which draws the interface with sample data.
+The code is TypeScript (a Fastify Host, the Approver as an MCP server, a React interface) with a small native window that hosts the interface (WebView2 on Windows, WebKit on a Mac). Sessions run through the Claude Agent SDK. The screenshots here use sample data: the window's come from `scripts/screenshots.ts`, Neighbourhood Watch's from `scripts/cnw-demo.ts`, and [docs/user-guide.md](docs/user-guide.md) is made from the in-app guide by `scripts/guide-docs.ts`.
 
 ## Contributing
 
