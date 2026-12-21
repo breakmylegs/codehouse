@@ -174,6 +174,7 @@ import { GitPane } from "../components/GitPane"
 import { PictureViewer } from "../components/PictureViewer"
 import { RenameDialog } from "../components/RenameDialog"
 import { groupMenu } from "../lib/menuGroups"
+import { readyToSend } from "../lib/remoteUpload"
 import { archiveSession, closeSession, copyConversation, reopenSession, setSessionMeta, titleOf } from "../lib/sessionActions"
 import { useShallow } from "zustand/react/shallow"
 import { CopyButton } from "../components/CopyButton"
@@ -3018,7 +3019,10 @@ function Composer({
    * checks its name against the policy and copies it into the session's attachments, and is mentioned in the prompt,
    * as Add files does.
    */
-  async function attachDropped(files: File[]): Promise<void> {
+  async function attachDropped(given: File[]): Promise<void> {
+    // R-140: through Neighbourhood Watch, pictures made smaller and anything still too big said (lib/remoteUpload).
+    const { ok: files, tooBig } = await readyToSend(given)
+    if (tooBig.length) toast.error(`Through Neighbourhood Watch a file may be up to 2.5 MB, so these were not attached: ${tooBig.join(", ")}.`)
     const picture = (f: File) => /^image\/(png|jpeg|gif|webp)$/.test(f.type)
     await attachPictures(files.filter(picture))
     const others = files.filter((f) => !picture(f)).slice(0, 20)
@@ -3046,7 +3050,9 @@ function Composer({
     if (mentions.length) addFiles(mentions)
   }
   attachRef.current = attachPictures
-  async function attachPictures(files: File[]): Promise<boolean> {
+  async function attachPictures(given: File[]): Promise<boolean> {
+    const { ok: files, tooBig } = await readyToSend(given.filter((f) => f.type.startsWith("image/")))
+    if (tooBig.length) toast.error(`Through Neighbourhood Watch a picture may be up to 2.5 MB, so these were not attached: ${tooBig.join(", ")}.`)
     const chosen = files.filter((f) => /^image\/(png|jpeg|gif|webp)$/.test(f.type))
     if (chosen.length === 0) return false
     await Promise.all(
@@ -3664,6 +3670,7 @@ function Composer({
           onInsert={insert}
           onPictures={(rels) => void addSavedPictures(rels)}
           onFiles={addFiles}
+          onDeviceFiles={(chosen) => void attachDropped(chosen)}
           onStash={() => {
             const project = useStore.getState().sessions[sessionId]?.project
             if (!stashDraft(text, files.map((x) => x.rel), project)) return false

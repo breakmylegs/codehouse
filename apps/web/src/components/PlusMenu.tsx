@@ -10,6 +10,7 @@ import { usePhone } from "../lib/phone"
 import { mentionOf } from "../lib/linkSessions"
 import { useStore } from "../store"
 import { addDir } from "../lib/addDir"
+import { REMOTE } from "../lib/remoteUpload"
 
 type Panel = "none" | "prompts" | "stash" | "commands" | "connectors" | "plugins" | "sessions"
 
@@ -23,6 +24,7 @@ export function PlusMenu({
   onInsert,
   onPictures,
   onFiles,
+  onDeviceFiles,
   onStash,
   onRestore,
   disabled,
@@ -34,6 +36,11 @@ export function PlusMenu({
   onPictures?: (rels: string[]) => void
   /** Other files it attached, shown as icons by the prompt box rather than mentioned in its text. */
   onFiles?: (rels: string[]) => void
+  /**
+   * R-140: files chosen on this device (a phone's photos, camera or files) when Codehouse is reached through Neighbourhood
+   * Watch, where a file window would open on the computer instead.
+   */
+  onDeviceFiles?: (files: File[]) => void
   /** T-043: put what is in the prompt box aside; false when there is nothing to stash. */
   onStash?: () => boolean
   /** T-043: bring a stashed draft back into the prompt box. */
@@ -45,6 +52,9 @@ export function PlusMenu({
   const [panel, setPanel] = useState<Panel>("none")
   const [busy, setBusy] = useState(false)
   const root = useRef<HTMLDivElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  // Through Neighbourhood Watch the file window must be this device's own, not one on the computer.
+  const fromDevice = REMOTE && onDeviceFiles !== undefined
 
   const close = () => {
     setOpen(false)
@@ -123,6 +133,21 @@ export function PlusMenu({
 
   return (
     <div ref={root} className="relative">
+      {fromDevice ? (
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(e) => {
+            const chosen = [...(e.target.files ?? [])]
+            e.target.value = ""
+            if (chosen.length) onDeviceFiles?.(chosen)
+          }}
+        />
+      ) : null}
       <button
         type="button"
         className="btn composer-icon"
@@ -151,7 +176,12 @@ export function PlusMenu({
               <MenuItem
                 label="Add files or photos"
                 hint="From anywhere; copied into the folder"
-                onClick={() => void addFiles()}
+                onClick={() => {
+                  if (!fromDevice) return void addFiles()
+                  // Opened while the tap is still going on, as a phone's browser needs.
+                  picker.current?.click()
+                  close()
+                }}
               />
               <MenuItem
                 label="Add a folder"

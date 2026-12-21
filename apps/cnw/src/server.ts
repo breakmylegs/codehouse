@@ -1954,7 +1954,9 @@ export async function createCnw(o: CnwOptions) {
     socket.on("close", () => hub.agentClosed(s))
   })
 
-  app.all("/c/:computer/api/*", async (req, reply) => {
+  // R-140 (owner, 21 Dec): a file or photo attached from a phone through CNW. Up to 3.5 MB here (a 2.5 MB file as
+  // base64, with room to spare), so it still fits the computer's 4 MB message (connector.ts, maxPayload).
+  app.all("/c/:computer/api/*", { bodyLimit: 3.5 * 1024 * 1024 }, async (req, reply) => {
     const a = need(req, reply, "view")
     if (!a) return
     const { computer } = req.params as { computer: string }
