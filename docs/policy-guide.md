@@ -294,7 +294,7 @@ A line in the audit file needs `tool` (or `toolName`), `input`, `cwd`, and `verd
 - The deny patterns match text, not intent. `rm -r -f /`, `rm -fr /` and `Remove-Item x -Force -Recurse` are not recognised as the destructive patterns, so they escalate to a person instead.
 - Path words are read from the command text. Anything computed at run time cannot be resolved, so it escalates as `dynamic-segment` and is never allowed automatically.
 - The checks are made before the command runs. A file that changes between the check and the run is not covered.
-- Windows managed policy may be stricter. Gatehouse can only add restrictions on top of it.
+- Windows managed policy may be stricter. Codehouse can only add restrictions on top of it.
 
 ## 12. Packs, your rules and the plain choices
 
