@@ -2576,17 +2576,21 @@ export function BypassLine({ session }: { session: SessionInfo }) {
       End the bypass
     </button>
   )
+  // Owner, 21 Dec: "Even when I fold away the limit bypassed message ... on CNW it takes up a good amount of screen
+  // space. It needs to be much more discrete." Folded, it is one small chip at the pane's edge; tapping it opens the
+  // full line, where End the bypass is.
   if (folded)
     return (
-      <div role="status" className="pane-stopped pane-stopped-folded">
-        <span>
-          <strong>Limits bypassed</strong>
-          {short.length ? `: ${short.join(", ")}` : ""}
-        </span>
-        <button type="button" className="btn !min-h-7" aria-expanded={false} onClick={() => fold(false)}>
-          Show
+      <div role="status" className="bypass-chip-row">
+        <button
+          type="button"
+          className="bypass-chip"
+          aria-expanded={false}
+          title="Limits bypassed for this session. Open to see more or end it."
+          onClick={() => fold(false)}
+        >
+          Limits bypassed{short.length ? `: ${short.join(", ")}` : ""}
         </button>
-        {end}
       </div>
     )
   return (

@@ -2050,10 +2050,26 @@ mark.hidden-char {
   font-size: 13.5px;
   overflow-wrap: anywhere;
 }
-/* A bypass's bar folded to one line (owner, 20 Nov): the same warning colour, less room. */
-.pane-stopped-folded {
-  padding: 4px 10px;
-  font-size: 13px;
+/* A bypass folded away (owner, 21 Dec: "much more discrete"): one small chip at the pane's edge, in the warning colour,
+   that opens the full line when tapped. */
+.bypass-chip-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 4px;
+}
+.bypass-chip {
+  max-width: 100%;
+  min-height: 24px;
+  padding: 1px 8px;
+  border: 1px solid color-mix(in srgb, var(--c-sev) 55%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--c-sev);
+  font: 500 12px var(--font-sign);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
 }
 
 /* A run of tool calls folded into one line. */

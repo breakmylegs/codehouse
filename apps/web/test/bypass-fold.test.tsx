@@ -18,14 +18,17 @@ describe("the bypass bar folds (owner, 20 Nov)", () => {
     const { unmount } = render(<BypassLine session={session("2026-11-20T16:00:00Z")} />)
     expect(screen.getByRole("status").textContent).toMatch(/whichever comes first/)
     fireEvent.click(screen.getByRole("button", { name: "Fold it away" }))
-    expect(screen.getByRole("status").textContent).toBe("Limits bypassed: $0.00 of $100.00ShowEnd the bypass")
-    expect(screen.getByRole("button", { name: "End the bypass" })).toBeTruthy()
+    // Owner, 21 Dec: folded, one small chip; End the bypass is in the full line it opens.
+    expect(screen.getByRole("status").textContent).toBe("Limits bypassed: $0.00 of $100.00")
+    expect(screen.getAllByRole("button")).toHaveLength(1)
     unmount()
     // Back again (a new pane, a reload): still folded for the same bypass.
     render(<BypassLine session={session("2026-11-20T16:00:00Z")} />)
-    expect(screen.getByRole("button", { name: "Show" }).getAttribute("aria-expanded")).toBe("false")
-    fireEvent.click(screen.getByRole("button", { name: "Show" }))
+    const chip = screen.getByRole("button", { name: /^Limits bypassed/ })
+    expect(chip.getAttribute("aria-expanded")).toBe("false")
+    fireEvent.click(chip)
     expect(screen.getByRole("status").textContent).toMatch(/whichever comes first/)
+    expect(screen.getByRole("button", { name: "End the bypass" })).toBeTruthy()
   })
 
   it("shows a new bypass in full, whatever was folded before", () => {
