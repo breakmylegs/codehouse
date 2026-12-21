@@ -47,16 +47,18 @@ export function registerLinkRoutes(app: FastifyInstance, d: LinkRouteDeps): void
     return { removed: id }
   })
 
-  // Lets requests on this link through without asking you: at this computer only, never from Neighbourhood Watch.
+  // Lets requests on this link through without asking you: at this computer, or (owner, 21 Dec) from Neighbourhood
+  // Watch by someone signed in, recorded with who; never an allowed network alone.
   app.put("/api/links/:id", async (req, reply) => {
     const id = String((req.params as { id: string }).id)
     const b = Change.safeParse(req.body)
     if (!b.success) return reply.code(400).send({ error: "autoRequests is true or false." })
-    if (b.data.autoRequests && remoteOf(req.headers as Record<string, unknown>))
-      return reply.code(403).send({ error: "Let a link's requests through without asking at the computer itself." })
+    const via = remoteOf(req.headers as Record<string, unknown>)
+    if (b.data.autoRequests && via && !via.signedIn)
+      return reply.code(403).send({ error: "Sign in to Neighbourhood Watch to let a link's requests through without asking." })
     const had = d.links.store.get(id)
     if (!had) return reply.code(404).send({ error: "There is no such link." })
-    if (!(await d.record({ session: "desktop", event: "link_changed", ruleId: "link-by-you", reason: `Requests on the link "${had.a.title}" and "${had.b.title}" ${b.data.autoRequests ? "go through without asking you" : "ask you again"}.`, input: { link: id, autoRequests: b.data.autoRequests } })))
+    if (!(await d.record({ session: "desktop", event: "link_changed", ruleId: "link-by-you", reason: `Requests on the link "${had.a.title}" and "${had.b.title}" ${b.data.autoRequests ? "go through without asking you" : "ask you again"}${via ? `, set from Neighbourhood Watch by ${via.user}` : ""}.`, input: { link: id, autoRequests: b.data.autoRequests } })))
       return reply.code(503).send({ error: "It could not be recorded, so nothing changed." })
     return { link: d.links.store.setAutoRequests(id, b.data.autoRequests) }
   })
@@ -66,13 +68,16 @@ export function registerLinkRoutes(app: FastifyInstance, d: LinkRouteDeps): void
     return { ok: true }
   })
 
-  // "Sessions may link themselves", for this session: at this computer only.
+  // "Sessions may link themselves", for this session: at this computer, or (owner, 21 Dec: "when I click the details
+  // menu of a session and try to ... allow session linking it doesn't work") from Neighbourhood Watch by someone
+  // signed in, recorded with who; never an allowed network alone.
   app.put("/api/links/self", async (req, reply) => {
     const b = Self.safeParse(req.body)
     const s = b.success ? d.session(b.data.session) : undefined
     if (!b.success || !s) return reply.code(400).send({ error: "Name an open session, and on or off." })
-    if (b.data.on && remoteOf(req.headers as Record<string, unknown>)) return reply.code(403).send({ error: "Let a session link itself at the computer itself." })
-    if (!(await d.record({ session: b.data.session, event: "link_self_setting", ruleId: "link-by-you", reason: `This session ${b.data.on ? "may link itself without asking you first" : "asks you before it links"}.`, input: { on: b.data.on } })))
+    const via = remoteOf(req.headers as Record<string, unknown>)
+    if (b.data.on && via && !via.signedIn) return reply.code(403).send({ error: "Sign in to Neighbourhood Watch to let a session link itself." })
+    if (!(await d.record({ session: b.data.session, event: "link_self_setting", ruleId: "link-by-you", reason: `This session ${b.data.on ? "may link itself without asking you first" : "asks you before it links"}${via ? `, set from Neighbourhood Watch by ${via.user}` : ""}.`, input: { on: b.data.on } })))
       return reply.code(503).send({ error: "It could not be recorded, so nothing changed." })
     d.links.store.setSelfLinking(endpointOf(s), b.data.on)
     return { selfLinking: b.data.on }
