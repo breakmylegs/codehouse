@@ -113,6 +113,8 @@ describe("CNW's page", () => {
     expect(css).toMatch(/html \{\s*touch-action: manipulation;/)
     // Persona round, 20 Dec: tick boxes and radio buttons are 24 px targets.
     expect(css).toMatch(/input:is\(\[type="checkbox"\], \[type="radio"\]\) \{\s*width: 24px;\s*height: 24px;/)
+    // And beside its words, not on a line above them.
+    expect(css).toMatch(/label:has\(> input:is\(\[type="checkbox"\], \[type="radio"\]\)\) \{\s*display: flex;/)
   })
 
   it("filters the inbox by computer and risk, and keeps an opened request open (persona round, 20 Dec)", async () => {
