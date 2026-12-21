@@ -7,7 +7,7 @@ import crypto from "node:crypto"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { createCnw } from "../apps/cnw/src/server.ts"
+import { createCnw } from "../apps/cnw/src/server.js"
 
 const port = 47932
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cnw-demo-"))

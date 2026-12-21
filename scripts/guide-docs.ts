@@ -3,10 +3,13 @@
 // Usage: node node_modules/tsx/dist/cli.mjs scripts/guide-docs.ts   (scripts/screenshots.ts makes the pictures)
 import fs from "node:fs"
 import path from "node:path"
-import { fileURLToPath } from "node:url"
-import { GUIDE } from "../apps/web/src/help/content.ts"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
+// Loaded by path: the web app resolves its imports as a bundler does, which the scripts' typecheck does not follow.
+const { GUIDE } = (await import(pathToFileURL(path.join(root, "apps/web/src/help/content.ts")).href)) as {
+  GUIDE: { id: string; title: string; body: string }[]
+}
 const images = path.join(root, "docs", "images")
 
 /** The picture for an article, by its id, with the words that say what it shows. */
