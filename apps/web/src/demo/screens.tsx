@@ -265,6 +265,17 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       askedYou: 9,
     })
   if (p === "/api/settings") return json(SETTINGS)
+  // Documentation round, 21 Dec: cards on the Board, so its picture shows how it is used.
+  if (p === "/api/board")
+    return json({
+      cards: [
+        { id: "c1", title: "Export invoices as CSV", prompt: "Add a Download CSV button to the invoices page.", folder: "C:\\dev\\billing-service", column: "running", sessionId: "s1", createdAt: iso(-3 * 3_600_000) },
+        { id: "c2", title: "Fix the broken docs links", prompt: "Find and fix every broken link in the docs.", folder: "C:\\dev\\docs-site", column: "review", sessionId: "s2", createdAt: iso(-5 * 3_600_000) },
+        { id: "c3", title: "Plan the move to the new backup server", prompt: "Write a plan for moving backups.", folder: "C:\\dev\\ops", column: "todo", createdAt: iso(-26 * 3_600_000) },
+        { id: "c4", title: "Rate limit the public API", prompt: "Add rate limiting to the public endpoints.", folder: "C:\\dev\\billing-service", column: "todo", createdAt: iso(-30 * 3_600_000) },
+        { id: "c5", title: "Upgrade to Node 24", prompt: "Move the project to Node 24 and fix what breaks.", folder: "C:\\dev\\docs-site", column: "done", createdAt: iso(-72 * 3_600_000) },
+      ],
+    })
   if (p.startsWith("/api/files/list")) return json({ entries: FILES, more: 0 })
   if (p === "/api/push") return json({ ntfy: { enabled: false, listening: false, sent: 0 } })
   if (p === "/api/files/attach-data") return json({ rel: ".codehouse/attachments/demo-shot.png" })

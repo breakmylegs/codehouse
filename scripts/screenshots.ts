@@ -2,7 +2,7 @@
 // Host) in Edge without a window, through the DevTools protocol, and captures it at 1440 x 900.
 //
 // Usage: start the web dev server first (the gatehouse-web-demo launch entry, or npx vite in apps/web), then
-//   node node_modules/tsx/dist/cli.mjs scripts/screenshots.ts [http://localhost:5199]
+//   node node_modules/tsx/dist/cli.mjs scripts/screenshots.ts [http://localhost:5199] [board.png,guide.png]
 import { spawn, spawnSync } from "node:child_process"
 import fs from "node:fs"
 import os from "node:os"
@@ -35,6 +35,14 @@ const SHOTS = [
   { file: "marketplace.png", view: "marketplace", theme: "light" },
   { file: "settings.png", view: "settings", theme: "light" },
   { file: "update.png", view: "update", theme: "light" },
+  // Documentation round, 21 Dec: the pages that had no picture yet.
+  { file: "board.png", view: "board", theme: "light" },
+  { file: "guide.png", view: "guide", theme: "light" },
+  { file: "prompts.png", view: "prompts", theme: "light" },
+  { file: "devices.png", view: "devices", theme: "light" },
+  { file: "approver.png", view: "approver", theme: "light" },
+  { file: "projects.png", view: "projects", theme: "light" },
+  { file: "memory.png", view: "memory", theme: "light" },
   { file: "chat.png", view: "chat", theme: "light" },
 ]
 
@@ -118,7 +126,9 @@ try {
     mobile: false,
   })
   fs.mkdirSync(out, { recursive: true })
-  for (const s of SHOTS) {
+  // An optional list of file names (board.png,guide.png) retakes only those.
+  const only = process.argv[3]?.split(",")
+  for (const s of SHOTS.filter((x) => !only || only.includes(x.file))) {
     // A view that does not say it is ready is loaded once more: the same page twice in a row sometimes kept the old one.
     let ready = false
     for (let attempt = 0; attempt < 2 && !ready; attempt++) {
