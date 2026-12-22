@@ -10,7 +10,7 @@ import { NeighbourhoodWatchPanel } from "../components/NeighbourhoodWatchPanel"
 import { MovePanel } from "../components/MovePanel"
 import { TransferPanel } from "../components/TransferPanel"
 import { SECTION_KEY } from "../lib/settingsSection"
-import { createContext, useContext, useEffect, useRef, useState } from "react"
+import { createContext, useContext, useEffect, useId, useRef, useState } from "react"
 import { UpdatesPanel } from "../components/UpdatesPanel"
 import { ChangelogPanel } from "../components/ChangelogPanel"
 import { ViewerSetting } from "../components/ViewerSetting"
@@ -947,7 +947,7 @@ const SettingsView = createContext<{
   query: string
   section: SectionId
   /** A group says whether it matches the search, so the page can say when none does. */
-  report: (title: string, hit: boolean) => void
+  report: (group: string, hit: boolean) => void
 }>({
   query: "",
   section: "general",
@@ -980,10 +980,13 @@ function Group({
   const { query, section: open, report } = useContext(SettingsView)
   const ref = useRef<HTMLFieldSetElement>(null)
   const [hit, setHit] = useState(true)
+  // Persona round, 22 Dec: each group reports under its own id. By title, the two groups called Memory overwrote each
+  // other's answer whenever a search matched one and not the other, and the page drew itself again without end.
+  const id = useId()
   useEffect(() => {
     const now = !query || `${ref.current?.textContent ?? ""} ${keywords ?? ""}`.toLowerCase().includes(query)
     setHit(now)
-    report(title, now)
+    report(id, now)
   })
   // Persona round, 20 Dec: a part that loads after the page (updates, pairing, local models) is checked again when its
   // words arrive, while you search.
@@ -993,11 +996,11 @@ function Group({
     const watch = new MutationObserver(() => {
       const now = `${el.textContent ?? ""} ${keywords ?? ""}`.toLowerCase().includes(query)
       setHit(now)
-      report(title, now)
+      report(id, now)
     })
     watch.observe(el, { childList: true, subtree: true, characterData: true })
     return () => watch.disconnect()
-  }, [query, keywords, title, report])
+  }, [query, keywords, id, report])
   return (
     <fieldset
       ref={ref}
@@ -1063,9 +1066,9 @@ export function Settings() {
   // Which groups match the search, as they report it.
   const hits = useRef(new Map<string, boolean>())
   const [, bump] = useState(0)
-  const report = (title: string, hit: boolean) => {
-    if (hits.current.get(title) === hit) return
-    hits.current.set(title, hit)
+  const report = (group: string, hit: boolean) => {
+    if (hits.current.get(group) === hit) return
+    hits.current.set(group, hit)
     bump((n) => n + 1)
   }
   const nothing = Boolean(query) && ![...hits.current.values()].some(Boolean)
