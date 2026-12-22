@@ -486,6 +486,27 @@ export function reduce(t: Transcript, message: unknown): Transcript {
  * (the live stream only echoes tool results); Claude Code's own wrappers, which start with "<", are left out.
  */
 export function reduceHistory(t: Transcript, message: unknown): Transcript {
+  // Owner, 22 Dec: on CNW every message read back showed the time it was read. What this message adds takes the time
+  // it was written, which the Host sends when Claude Code's transcript has it, or no time at all; never the time now.
+  // New items are added at the end: those after the last one there before (which may itself have been changed).
+  const last = t.items.at(-1)?.id
+  const next = historyStep(t, message)
+  let from = 0
+  if (last !== undefined) for (let k = next.items.length - 1; k >= 0; k--) if (next.items[k]!.id === last) {
+    from = k + 1
+    break
+  }
+  if (from >= next.items.length) return next
+  const at = Date.parse(str(obj(message).timestamp))
+  const items = next.items.slice()
+  for (let k = from; k < items.length; k++) {
+    const { at: _now, ...rest } = items[k]!
+    items[k] = (Number.isNaN(at) ? rest : { ...rest, at }) as Item
+  }
+  return { ...next, items }
+}
+
+function historyStep(t: Transcript, message: unknown): Transcript {
   const m = obj(message)
   if (str(m.type) === "user" && !m.parent_tool_use_id) {
     const content = obj(m.message).content
@@ -513,12 +534,12 @@ export function reduceHistory(t: Transcript, message: unknown): Transcript {
 }
 
 /**
- * An earlier conversation put before what this session has shown so far. Its items carry no time, because Codehouse did
- * not see them arrive.
+ * An earlier conversation put before what this session has shown so far. Its items carry the time each was written
+ * when Claude Code's transcript has it (reduceHistory), and none otherwise.
  */
 export function withHistory(t: Transcript | undefined, past: Transcript): Transcript {
   const now = t ?? emptyTranscript()
-  const earlier = past.items.map(({ at: _at, ...i }) => ({ ...i, id: "h" + i.id }) as Item)
+  const earlier = past.items.map((i) => ({ ...i, id: "h" + i.id }) as Item)
   let items = [...earlier, ...now.items]
   if (items.length > MAX_ITEMS) items = items.slice(items.length - MAX_ITEMS)
   return {

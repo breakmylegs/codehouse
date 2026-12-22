@@ -8,6 +8,7 @@ import {
   reduce,
   reduceHistory,
   splitPictures,
+  withHistory,
   type Item,
 } from "../src/lib/transcript"
 
@@ -354,6 +355,32 @@ describe("pictures in the transcript", () => {
       { name: "Picture Claude captured", url: `data:image/jpeg;base64,${png}` },
     ])
     expect(r?.text).toBe("[image]")
+  })
+
+  // Owner, 22 Dec: on CNW every message read back showed the time it was read.
+  it("gives each message read back the time it was written, or no time, never the time it was read", () => {
+    let t = reduceHistory(emptyTranscript(), { type: "user", timestamp: "2026-12-20T09:15:00.000Z", message: { content: "Fix the login page" } })
+    t = reduceHistory(t, {
+      type: "assistant",
+      timestamp: "2026-12-20T09:16:30.000Z",
+      message: { content: [{ type: "text", text: "Done." }, { type: "tool_use", id: "tu1", name: "Read", input: { file_path: "a.ts" } }] },
+    })
+    // A tool result changes the tool's item; it keeps the time of the call.
+    t = reduceHistory(t, {
+      type: "user",
+      timestamp: "2026-12-20T09:20:00.000Z",
+      message: { content: [{ type: "tool_result", tool_use_id: "tu1", content: "ok" }] },
+    })
+    // One without a time (an older Host) shows none.
+    t = reduceHistory(t, { type: "assistant", message: { content: [{ type: "text", text: "And that." }] } })
+    expect(t.items.map((i) => [i.kind, i.at])).toEqual([
+      ["user", Date.parse("2026-12-20T09:15:00.000Z")],
+      ["text", Date.parse("2026-12-20T09:16:30.000Z")],
+      ["tool", Date.parse("2026-12-20T09:16:30.000Z")],
+      ["text", undefined],
+    ])
+    // Put before what the session shows now, the times stay.
+    expect(withHistory(undefined, t).items[0]?.at).toBe(Date.parse("2026-12-20T09:15:00.000Z"))
   })
 
   it("shows a picture you attached as a picture again when the conversation is read back", () => {
