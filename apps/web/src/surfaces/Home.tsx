@@ -6,6 +6,8 @@
 export function Home() {
   return (
     <div className="home-screen">
+      {/* Persona round, 21 Dec (a screen reader user): every other page names itself with a heading; this one did not. */}
+      <h1 className="sr-only">Home</h1>
       <div className="home-art">
         <img
           src="./codehouse/start-screen.png"
