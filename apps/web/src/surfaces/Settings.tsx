@@ -1521,7 +1521,13 @@ export function Settings() {
               </p>
             </Group>
 
-            <Group section="sessions" title="Max approval" gap="gap-3" changed={extremeChanged}>
+            <Group
+              section="sessions"
+              title="Max approval"
+              gap="gap-3"
+              changed={extremeChanged}
+              keywords="carry on carrying on keep going automatic turns spending limit build queue"
+            >
               <p className="m-0 text-xs text-mut">
                 A session in Max approval carries on by itself until Claude says its build queue
                 is empty. It also stops when two turns in a row do no work, when you press Stop, or
@@ -2481,10 +2487,21 @@ export function Settings() {
 
             {/* ADR 0089: moving Codehouse to another computer, through Neighbourhood Watch. */}
             {/* ADR 0090: Bring in from another computer, without toggles. */}
-            <Group section="system" title="Bring in from another computer" gap="gap-2">
+            {/* Persona round, 21 Dec: these load after the page, so their search words are given here. */}
+            <Group
+              section="system"
+              title="Bring in from another computer"
+              gap="gap-2"
+              keywords="backup back up export import move migrate transfer new computer copy settings"
+            >
               <TransferPanel />
             </Group>
-            <Group section="system" title="Or move with a one-time code" gap="gap-2">
+            <Group
+              section="system"
+              title="Or move with a one-time code"
+              gap="gap-2"
+              keywords="backup back up export import move migrate transfer new computer copy settings"
+            >
               <MovePanel />
             </Group>
 

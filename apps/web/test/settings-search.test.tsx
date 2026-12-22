@@ -178,6 +178,18 @@ describe("searching Settings", () => {
     expect(group("Local models and other AI providers")).toBeTruthy()
   })
 
+  it("finds Max approval's limits by the words someone would type (persona round, 21 Dec)", async () => {
+    render(<Settings />)
+    await screen.findByRole("navigation", { name: "Settings sections" })
+    // Its help text says "carries on", which "carry on" does not match.
+    await search("carry on")
+    expect(group("Max approval")).toBeTruthy()
+    // And moving to another computer by "backup", before its panels have loaded.
+    await search("backup")
+    expect(group("Bring in from another computer")).toBeTruthy()
+    expect(group("Or move with a one-time code")).toBeTruthy()
+  })
+
   it("puts a group whose title has the words first (persona round, 20 Dec)", async () => {
     render(<Settings />)
     await screen.findByRole("navigation", { name: "Settings sections" })
