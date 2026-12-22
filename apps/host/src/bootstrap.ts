@@ -193,6 +193,7 @@ import type { HostApp } from "./server.js"
 import { SessionManager, type SessionDeps } from "./sessions.js"
 import { TerminalManager } from "./terminal.js"
 import { SessionHistory, type SessionSdk } from "./history.js"
+import { messageTimes, transcriptFile } from "./transcript-times.js"
 import { SessionMetaStore } from "./session-meta.js"
 import { chargedSpend, localDay, UsageStore } from "./usage.js"
 import { EffortLog } from "./effort-log.js"
@@ -581,6 +582,20 @@ export function createHost(opts: HostOptions = {}): Host {
       log,
     ),
     sessionMeta,
+    Date.now,
+    // Owner, 22 Dec: when each message read back was written, from the transcript of whichever account has the session.
+    (id, dir) =>
+      messageTimes(
+        [
+          transcriptFile(id, dir),
+          ...accounts
+            .all()
+            .filter((a) => a.id !== MAIN_ACCOUNT)
+            .map((a) => accounts.env(a.id).CLAUDE_CONFIG_DIR)
+            .filter((c): c is string => Boolean(c))
+            .map((c) => transcriptFile(id, dir, c)),
+        ].find(Boolean),
+      ),
   )
   // Ask about code: the linked session read from Claude Code's own record of it, and as it is now when it is open.
   const aboutDeps = (): AboutDeps => ({

@@ -1,4 +1,5 @@
 import type { SessionMeta, SessionMetaStore } from "./session-meta.js"
+import { messageTimes, transcriptFile } from "./transcript-times.js"
 
 /** The SDK's session functions Codehouse uses (docs/sdk-notes.md, Sessions). Passed in, so tests can stand them in. */
 export interface SessionSdk {
@@ -18,7 +19,7 @@ export interface SessionSdk {
   getSessionMessages: (
     id: string,
     o?: { dir?: string; limit?: number; offset?: number },
-  ) => Promise<Array<{ type: string; message: unknown; parent_tool_use_id: string | null }>>
+  ) => Promise<Array<{ type: string; message: unknown; parent_tool_use_id: string | null; uuid?: string; timestamp?: string }>>
   renameSession: (id: string, title: string, o?: { dir?: string }) => Promise<void>
 }
 
@@ -76,11 +77,28 @@ export class SessionHistory {
   readonly #sdk: SessionSdk
   readonly #meta: SessionMetaStore
   readonly #now: () => number
+  readonly #times: (sessionId: string, dir?: string) => Promise<Map<string, string>>
 
-  constructor(sdk: SessionSdk, meta: SessionMetaStore, now: () => number = Date.now) {
+  constructor(
+    sdk: SessionSdk,
+    meta: SessionMetaStore,
+    now: () => number = Date.now,
+    times: (sessionId: string, dir?: string) => Promise<Map<string, string>> = (id, dir) => messageTimes(transcriptFile(id, dir)),
+  ) {
     this.#sdk = sdk
     this.#meta = meta
     this.#now = now
+    this.#times = times
+  }
+
+  /** Owner, 22 Dec: each message read back carries when it was written (transcript-times.ts), when that is known. */
+  async #timed<M extends { uuid?: string }>(sessionId: string, dir: string | undefined, messages: M[]): Promise<Array<M & { timestamp?: string }>> {
+    const times = await this.#times(sessionId, dir).catch(() => new Map<string, string>())
+    if (!times.size) return messages
+    return messages.map((m) => {
+      const at = m.uuid ? times.get(m.uuid) : undefined
+      return at ? { ...m, timestamp: at } : m
+    })
   }
 
   /** The past sessions of one account: the main one when absent. */
@@ -100,8 +118,8 @@ export class SessionHistory {
     })
   }
 
-  messages(sessionId: string, dir?: string) {
-    return this.#sdk.getSessionMessages(sessionId, { ...(dir ? { dir } : {}), limit: 5000 })
+  async messages(sessionId: string, dir?: string) {
+    return this.#timed(sessionId, dir, await this.#sdk.getSessionMessages(sessionId, { ...(dir ? { dir } : {}), limit: 5000 }))
   }
 
   /**
@@ -120,7 +138,7 @@ export class SessionHistory {
       out.push(...page)
       if (page.length < EXPORT_PAGE) break
     }
-    return out
+    return this.#timed(sessionId, dir, out)
   }
 
   /**
