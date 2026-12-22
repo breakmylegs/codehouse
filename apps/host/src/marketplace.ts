@@ -320,6 +320,24 @@ export class Marketplace {
     return { marketplaces: markets.map((m) => m.name), plugins }
   }
 
+  #shown?: { at: number; value: Promise<{ marketplaces: string[]; plugins: CatalogueEntry[] }> }
+
+  /**
+   * Persona round, 21 Dec: the catalogue starts Claude Code twice, which took 40 to 45 s on a busy computer, each time
+   * the Marketplace page opened. The page is shown the last catalogue for five minutes, and requests that come together
+   * share one read. An install or a removal drops it, and a failed read is not kept. An install itself reads afresh.
+   */
+  shownCatalogue(now = Date.now(), maxAgeMs = 5 * 60_000): Promise<{ marketplaces: string[]; plugins: CatalogueEntry[] }> {
+    if (this.#shown && now - this.#shown.at < maxAgeMs) return this.#shown.value
+    const value = this.catalogue()
+    const shown = { at: now, value }
+    this.#shown = shown
+    value.catch(() => {
+      if (this.#shown === shown) this.#shown = undefined
+    })
+    return value
+  }
+
   async #one<T>(work: () => Promise<T>): Promise<T> {
     if (this.#busy)
       throw new MarketplaceError("busy", "Another install or removal is still running.")
@@ -328,6 +346,7 @@ export class Marketplace {
       return await work()
     } finally {
       this.#busy = false
+      this.#shown = undefined
     }
   }
 
@@ -420,7 +439,7 @@ export function registerMarketplaceRoutes(
 
   app.get("/api/marketplace", async (_req, reply) => {
     try {
-      return await market().catalogue()
+      return await market().shownCatalogue()
     } catch (e) {
       if (e instanceof MarketplaceError) return reply.code(status(e)).send({ error: e.message })
       throw e

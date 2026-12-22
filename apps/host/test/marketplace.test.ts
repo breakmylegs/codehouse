@@ -130,6 +130,25 @@ describe("the catalogue", () => {
     expect(by.escape!.refusal).toMatch(/cannot read what it holds/)
     expect(by.brings!.refusal).toMatch(/other plugins/)
   })
+
+  // Persona round, 21 Dec: each catalogue started Claude Code twice, 40 to 45 s on a busy computer, every time the
+  // page opened.
+  it("shows the page the last catalogue for five minutes, read once, and reads again after an install", async () => {
+    const claude = fakeClaude()
+    const m = new Marketplace(claude.run)
+    const lists = () => claude.calls.filter((c) => c.join(" ") === "plugin marketplace list --json").length
+    await Promise.all([m.shownCatalogue(1_000), m.shownCatalogue(1_000)])
+    await m.shownCatalogue(1_000 + 4 * 60_000)
+    expect(lists()).toBe(1)
+    await m.shownCatalogue(1_000 + 6 * 60_000)
+    expect(lists()).toBe(2)
+    // An install reads afresh for its own checks, and the page then sees what it changed.
+    await m.install("plain@test-market")
+    const after = lists()
+    const shown = await m.shownCatalogue(1_000 + 6 * 60_000)
+    expect(lists()).toBe(after + 1)
+    expect(shown.plugins.find((p) => p.name === "plain")?.installed).toBeTruthy()
+  })
 })
 
 describe("installing", () => {
