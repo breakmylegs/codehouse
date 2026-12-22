@@ -393,12 +393,20 @@ const MORE_TABS = [
   ["you", "You"],
 ]
 
+/**
+ * Persona round, 21 Dec (an approver on her phone): Server and Transfer only said "not for your role" to an approver
+ * or a viewer, so their menus leave them out. Server stays for an admin; on an allowed network, not signed in, both
+ * stay and say to sign in. The server refuses their actions whatever the menu shows.
+ */
+const notForMe = (t) => me.access === "user" && ((t === "server" && me.role !== "owner" && me.role !== "admin") || (t === "transfer" && me.role !== "owner"))
+
 function show() {
   drawn = JSON.stringify(board)
   drawnAt = Date.now()
   const tab = current()
   const underMore = MORE_TABS.some(([t]) => t === tab)
   for (const a of tabs.querySelectorAll("a")) {
+    a.hidden = notForMe(a.dataset.tab)
     if (a.dataset.tab === tab || (underMore && a.dataset.tab === "more")) a.setAttribute("aria-current", "page")
     else a.removeAttribute("aria-current")
   }
@@ -589,7 +597,7 @@ function moreView() {
     el(
       "ul",
       { class: "more-list", "aria-label": "More places" },
-      ...MORE_TABS.map(([t, label]) => el("li", {}, el("a", { href: "#" + t, class: "more-row", text: label }))),
+      ...MORE_TABS.filter(([t]) => !notForMe(t)).map(([t, label]) => el("li", {}, el("a", { href: "#" + t, class: "more-row", text: label }))),
     ),
   )
 }
