@@ -174,7 +174,8 @@ import { GitPane } from "../components/GitPane"
 import { PictureViewer } from "../components/PictureViewer"
 import { RenameDialog } from "../components/RenameDialog"
 import { groupMenu } from "../lib/menuGroups"
-import { readyToSend } from "../lib/remoteUpload"
+import { fitsOneMessage, readyToSend } from "../lib/remoteUpload"
+import { MAX_FILE_BYTES, sendFile } from "../lib/sendFile"
 import { archiveSession, closeSession, copyConversation, reopenSession, setSessionMeta, titleOf } from "../lib/sessionActions"
 import { useShallow } from "zustand/react/shallow"
 import { CopyButton } from "../components/CopyButton"
@@ -3022,39 +3023,37 @@ function Composer({
   async function attachDropped(given: File[]): Promise<void> {
     // R-140: through Neighbourhood Watch, pictures made smaller and anything still too big said (lib/remoteUpload).
     const { ok: files, tooBig } = await readyToSend(given)
-    if (tooBig.length) toast.error(`Through Neighbourhood Watch a file may be up to 2.5 MB, so these were not attached: ${tooBig.join(", ")}.`)
-    const picture = (f: File) => /^image\/(png|jpeg|gif|webp)$/.test(f.type)
+    if (tooBig.length) toast.error(`A file may be up to ${MAX_FILE_BYTES / 1024 / 1024} MB, so these were not attached: ${tooBig.join(", ")}.`)
+    const picture = (f: File) => /^image\/(png|jpeg|gif|webp)$/.test(f.type) && fitsOneMessage(f)
     await attachPictures(files.filter(picture))
-    const others = files.filter((f) => !picture(f)).slice(0, 20)
+    await attachAsFiles(files.filter((f) => !picture(f)).slice(0, 20))
+  }
+  /**
+   * Owner, 24 Dec: files (a video, say) sent to the session, in parts when large, with how far each has got; each is
+   * then named to Claude with @ like Add files.
+   */
+  async function attachAsFiles(given: File[]): Promise<void> {
     const mentions: string[] = []
-    for (const f of others) {
-      if (f.size > 20 * 1024 * 1024) {
-        toast.error(`${f.name}: over 20 MB, so it was not attached.`)
-        continue
-      }
-      const data = await new Promise<string>((resolve) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "")
-        reader.readAsDataURL(f)
+    for (const f of given) {
+      const id = f.size > 2 * 1024 * 1024 ? toast.loading(`Sending ${f.name}...`) : undefined
+      const r = await sendFile(sessionId, f, (done) => {
+        if (id !== undefined) toast.loading(`Sending ${f.name}: ${Math.round(done * 100)}%`, { id })
       })
-      const r = await api<{ rel: string }>("POST", "/api/files/attach-data", {
-        session: sessionId,
-        kind: "file",
-        name: f.name,
-        type: f.type || "application/octet-stream",
-        data,
-      })
-      if (r.ok && r.data) mentions.push(r.data.rel)
-      else toast.error(`${f.name}: ${r.error ?? "it was not attached"}`)
+      if (id !== undefined) toast.dismiss(id)
+      if ("rel" in r) mentions.push(r.rel)
+      else toast.error(`${f.name}: ${r.error}`)
     }
     if (mentions.length) addFiles(mentions)
   }
   attachRef.current = attachPictures
   async function attachPictures(given: File[]): Promise<boolean> {
     const { ok: files, tooBig } = await readyToSend(given.filter((f) => f.type.startsWith("image/")))
-    if (tooBig.length) toast.error(`Through Neighbourhood Watch a picture may be up to 2.5 MB, so these were not attached: ${tooBig.join(", ")}.`)
-    const chosen = files.filter((f) => /^image\/(png|jpeg|gif|webp)$/.test(f.type))
-    if (chosen.length === 0) return false
+    if (tooBig.length) toast.error(`A file may be up to ${MAX_FILE_BYTES / 1024 / 1024} MB, so these were not attached: ${tooBig.join(", ")}.`)
+    // A picture too large for one message (a long GIF through CNW) goes in parts as a file instead.
+    const large = files.filter((f) => !fitsOneMessage(f))
+    if (large.length) await attachAsFiles(large)
+    const chosen = files.filter((f) => fitsOneMessage(f) && /^image\/(png|jpeg|gif|webp)$/.test(f.type))
+    if (chosen.length === 0) return large.length > 0
     await Promise.all(
       chosen.map(async (f) => {
         const id = `p${++pictureSeq}`
