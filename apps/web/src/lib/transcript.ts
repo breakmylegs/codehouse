@@ -551,6 +551,18 @@ export function withHistory(t: Transcript | undefined, past: Transcript): Transc
   }
 }
 
+/**
+ * A line put in an earlier conversation read back (a restart cut a turn off), with no time: it was not seen to happen,
+ * and the time it was read is not when it did.
+ */
+export function addHistoryNote(t: Transcript, text: string): Transcript {
+  const next = addSystem(t, text)
+  const last = next.items.at(-1)
+  if (!last) return next
+  const { at: _now, ...rest } = last
+  return { ...next, items: [...next.items.slice(0, -1), rest as Item] }
+}
+
 export function addSystem(t: Transcript, text: string): Transcript {
   return push(t, [{ id: `s${t.seq}`, kind: "system", text }])
 }

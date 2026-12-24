@@ -24,6 +24,7 @@ import { isMac } from "./lib/platform-mac" // Mac fork: the Dock has its own bad
 import { Connection, type ConnState, type Reply, takeToken } from "./lib/connection"
 import { CnwConnection, cnwComputer } from "./lib/cnwConnection"
 import {
+  addHistoryNote,
   addSystem,
   addUser,
   emptyTranscript,
@@ -873,7 +874,7 @@ function loadRemoteHistory(info: SessionInfo): void {
     if (!r.ok || !Array.isArray(r.data)) return
     let past = emptyTranscript()
     for (const m of r.data as unknown[]) past = reduceHistory(past, m)
-    if (info.restarted) past = addSystem(past, restartLine(info))
+    if (info.restarted) past = addHistoryNote(past, restartLine(info))
     useStore.setState((s) => ({ transcripts: { ...s.transcripts, [info.id]: past } }))
   })
 }
@@ -906,7 +907,7 @@ function loadHistory(info: SessionInfo): void {
       // A fork carries on from this message: what came after it belongs to the version left behind.
       if (info.historyUntil && (m as { uuid?: unknown }).uuid === info.historyUntil) break
     }
-    if (info.restarted) past = addSystem(past, restartLine(info))
+    if (info.restarted) past = addHistoryNote(past, restartLine(info))
     useStore.setState((s) => ({
       transcripts: { ...s.transcripts, [info.id]: withHistory(s.transcripts[info.id], past) },
     }))
