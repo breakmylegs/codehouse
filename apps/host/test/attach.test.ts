@@ -195,3 +195,48 @@ describe("attachments for the composer", () => {
     expect((await post("/api/files/pick-files", { session: "nobody" })).statusCode).toBe(404)
   })
 })
+
+// Owner, 24 Dec: "I tried to add a video to a session through CNW and it says it needs to be under 2.5MB." A larger
+// file comes in parts of up to 2 MB, each small enough for one message through Neighbourhood Watch.
+describe("a file sent in parts", () => {
+  const MB = 1024 * 1024
+  const video = Buffer.alloc(5 * MB)
+  for (let i = 0; i < video.length; i += 4096) video[i] = (i / 4096) % 251
+  const parts = [video.subarray(0, 2 * MB), video.subarray(2 * MB, 4 * MB), video.subarray(4 * MB)]
+  const part = (upload: string, index: number, extra: object = {}) =>
+    post("/api/files/attach-part", { session: "s1", upload, index, total: 3, data: parts[index]!.toString("base64"), ...extra })
+
+  it("is put together in the session's attachments, recorded by name, and named like any attachment", async () => {
+    audited.length = 0
+    expect((await part("upload-one-1", 0, { name: "holiday.mp4", type: "video/mp4" })).json()).toEqual({ received: 0 })
+    expect((await part("upload-one-1", 1)).json()).toEqual({ received: 1 })
+    const done = (await part("upload-one-1", 2)).json() as { rel: string }
+    expect(done.rel).toMatch(/^\.codehouse\/attachments\/[0-9a-f]{6}-holiday\.mp4$/)
+    expect(fs.readFileSync(path.join(ws, done.rel)).equals(video)).toBe(true)
+    expect(JSON.stringify(audited)).toContain("holiday.mp4")
+    // Nothing is left half sent.
+    expect(fs.readdirSync(path.join(ws, ".codehouse", "attachments", ".incoming"))).toEqual([])
+  })
+
+  it("refuses a secrets file before anything is written, a part out of order, and a part over 2 MB", async () => {
+    const env = await part("upload-env-1", 0, { name: ".env" })
+    expect(env.statusCode).toBe(403)
+    expect((await part("upload-env-1", 1)).statusCode).toBe(409)
+    // A part skipped: the upload is dropped and must start again.
+    await part("upload-gap-1", 0, { name: "clip.mov" })
+    expect((await part("upload-gap-1", 2)).statusCode).toBe(409)
+    expect((await part("upload-gap-1", 1)).statusCode).toBe(409)
+    const big = await post("/api/files/attach-part", { session: "s1", upload: "upload-big-1", index: 0, total: 1, name: "a.mp4", data: Buffer.alloc(2 * MB + 1).toString("base64") })
+    expect(big.statusCode).toBe(413)
+    // Another session cannot add to this one's upload, and a session that is not running cannot start one.
+    await part("upload-mix-1", 0, { name: "clip.mov" })
+    expect((await post("/api/files/attach-part", { session: "c1", upload: "upload-mix-1", index: 1, total: 3, data: parts[1]!.toString("base64") })).statusCode).toBe(409)
+    expect((await part("upload-none-1", 0, { name: "a.mp4", session: "nobody" })).statusCode).toBe(404)
+    expect(fs.readdirSync(path.join(ws, ".codehouse", "attachments")).some((n) => n.includes(".env"))).toBe(false)
+  })
+
+  it("refuses a file over 250 MB by its number of parts, before taking any", async () => {
+    const r = await post("/api/files/attach-part", { session: "s1", upload: "upload-huge-1", index: 0, total: 126, name: "film.mp4", data: parts[0]!.toString("base64") })
+    expect(r.statusCode).toBe(413)
+  })
+})

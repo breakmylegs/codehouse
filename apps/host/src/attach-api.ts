@@ -14,6 +14,15 @@ import { insideRoot } from "./files-api.js"
  */
 const MAX_ATTACH = 20 * 1024 * 1024
 const PICTURE = /^image\/(png|jpeg|gif|webp)$/
+/**
+ * Owner, 24 Dec: "I tried to add a video to a session through CNW and it says it needs to be under 2.5MB. That needs
+ * fixed." Through Neighbourhood Watch one request reaches the computer in one message of at most 4 MB, so a larger file
+ * comes in parts (attach-part), each at most PART_BYTES before base64, in order, and is put together here.
+ */
+export const PART_BYTES = 2 * 1024 * 1024
+export const MAX_PARTS_FILE = 250 * 1024 * 1024
+const UPLOAD_IDLE_MS = 10 * 60_000
+const MAX_UPLOADS = 4
 
 const bad = (reply: FastifyReply, status: number, error: string) =>
   reply.code(status).header("cache-control", "no-store").send({ error })
@@ -189,5 +198,65 @@ export function registerAttachRoutes(
       picture && b.source === "screen-capture",
     )
     return { rel }
+  })
+
+  // A file sent in parts: part 0 names it (checked against the policy before anything is written), each part comes in
+  // order, and the last puts it in the attachments folder and records it. An upload left idle for ten minutes, or
+  // one that goes wrong, is removed.
+  const uploads = new Map<string, { session: string; cwd: string; name: string; file: string; next: number; total: number; bytes: number; at: number }>()
+  const drop = (id: string) => {
+    const u = uploads.get(id)
+    uploads.delete(id)
+    if (u) fs.rmSync(u.file, { force: true })
+  }
+  const sweep = (now: number) => {
+    for (const [id, u] of uploads) if (now - u.at > UPLOAD_IDLE_MS) drop(id)
+  }
+  app.post("/api/files/attach-part", { bodyLimit: Math.ceil(PART_BYTES * 1.4) + 64 * 1024 }, async (req, reply) => {
+    const b = (req.body ?? {}) as Record<string, unknown>
+    const now = Date.now()
+    sweep(now)
+    const id = typeof b.upload === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(b.upload) ? b.upload : undefined
+    const index = typeof b.index === "number" && Number.isInteger(b.index) && b.index >= 0 ? b.index : -1
+    const total = typeof b.total === "number" && Number.isInteger(b.total) && b.total >= 1 ? b.total : 0
+    if (!id || index < 0 || !total || index >= total) return bad(reply, 400, "Give the upload, its part and how many parts there are.")
+    if (total > Math.ceil(MAX_PARTS_FILE / PART_BYTES)) return bad(reply, 413, `A file may be up to ${MAX_PARTS_FILE / 1024 / 1024} MB.`)
+    const data = typeof b.data === "string" ? Buffer.from(b.data, "base64") : Buffer.alloc(0)
+    if (data.length === 0 || data.length > PART_BYTES) return bad(reply, 413, "Each part must hold up to 2 MB.")
+    let u = uploads.get(id)
+    if (index === 0) {
+      if (u) drop(id)
+      const cwd = rootOf(b.session)
+      if (!cwd) return bad(reply, 404, "That session is not running.")
+      const given = typeof b.name === "string" ? path.basename(b.name.trim()) : ""
+      if (!given) return bad(reply, 400, "A file needs its name.")
+      if (await blocked(path.join(cwd, given), cwd)) return bad(reply, 403, "That file is blocked by the policy and was not attached.")
+      if (uploads.size >= MAX_UPLOADS) return bad(reply, 429, "Several files are being sent already. Try again when they are done.")
+      const dir = path.join(cwd, ".codehouse", "attachments", ".incoming")
+      fs.mkdirSync(dir, { recursive: true })
+      u = { session: String(b.session), cwd, name: given, file: path.join(dir, `${id}.part`), next: 0, total, bytes: 0, at: now }
+      fs.writeFileSync(u.file, Buffer.alloc(0))
+      uploads.set(id, u)
+    }
+    if (!u || u.session !== b.session || u.total !== total) return bad(reply, 409, "That upload is not under way. Send the file again.")
+    if (index !== u.next) {
+      drop(id)
+      return bad(reply, 409, "A part came out of order. Send the file again.")
+    }
+    if (u.bytes + data.length > MAX_PARTS_FILE) {
+      drop(id)
+      return bad(reply, 413, `A file may be up to ${MAX_PARTS_FILE / 1024 / 1024} MB.`)
+    }
+    fs.appendFileSync(u.file, data)
+    u.bytes += data.length
+    u.next++
+    u.at = now
+    if (index < total - 1) return { received: index }
+    uploads.delete(id)
+    const dir = path.join(u.cwd, ".codehouse", "attachments")
+    const dest = path.join(dir, safeName(u.name))
+    fs.renameSync(u.file, dest)
+    await audit(u.session, u.cwd, [path.basename(dest)])
+    return { rel: path.relative(u.cwd, dest).split(path.sep).join("/") }
   })
 }
