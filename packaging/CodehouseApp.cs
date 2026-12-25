@@ -40,15 +40,17 @@ internal sealed class MainForm : Form
     private static extern bool FlashWindowEx(ref FlashInfo info);
 
     // Keep the computer awake while a session works (owner, 4 Nov). ES_CONTINUOUS | ES_SYSTEM_REQUIRED keeps it from
-    // sleeping; ES_CONTINUOUS alone lets it sleep again. The display may still turn off, and the lid still sleeps.
+    // sleeping; ES_CONTINUOUS alone lets it sleep again. The lid still sleeps. Owner, 25 Dec: ES_DISPLAY_REQUIRED too,
+    // unless switched off, so the display does not turn off for being idle and the screen does not lock.
     [DllImport("kernel32.dll")]
     private static extern uint SetThreadExecutionState(uint flags);
     private const uint EsContinuous = 0x80000000;
     private const uint EsSystemRequired = 0x00000001;
+    private const uint EsDisplayRequired = 0x00000002;
 
-    private void KeepAwake(bool on)
+    private void KeepAwake(bool on, bool screen)
     {
-        SetThreadExecutionState(on ? EsContinuous | EsSystemRequired : EsContinuous);
+        SetThreadExecutionState(on ? EsContinuous | EsSystemRequired | (screen ? EsDisplayRequired : 0) : EsContinuous);
     }
 
     private readonly bool check;
@@ -289,7 +291,7 @@ internal sealed class MainForm : Form
                 else if (Hosting.ApplyLine.IsMatch(ev.Data)) { string line = ev.Data; OnUi(delegate { ApplyUpdate(line); }); }
                 else if (Hosting.RestartLine.IsMatch(ev.Data)) OnUi(delegate { Restart(); });
                 else if (Hosting.ProgressLine.IsMatch(ev.Data)) { string text = Hosting.JsonField(ev.Data, "text"); OnUi(delegate { Step(text); }); }
-                else if (Hosting.AwakeLine.IsMatch(ev.Data)) { bool on = Hosting.AwakeLine.Match(ev.Data).Groups[1].Value == "true"; OnUi(delegate { KeepAwake(on); }); }
+                else if (Hosting.AwakeLine.IsMatch(ev.Data)) { bool on = Hosting.AwakeLine.Match(ev.Data).Groups[1].Value == "true"; bool screen = on && Hosting.AwakeScreen.IsMatch(ev.Data); OnUi(delegate { KeepAwake(on, screen); }); }
                 else Remember(ev.Data);
             };
             host.ErrorDataReceived += delegate(object s, DataReceivedEventArgs ev) { if (ev.Data != null) { Remember(ev.Data); KeepError(ev.Data); } };
@@ -564,7 +566,7 @@ internal sealed class MainForm : Form
     private void OnHostExited()
     {
         // Whatever the Host last said, nothing is working now.
-        KeepAwake(false);
+        KeepAwake(false, false);
         if (quitting) return;
         if (check) { Say("Check failed: the Host stopped.\r\n" + Tail()); Finish(1); return; }
         // How it ended, kept in host.log: a process ended by Windows (out of memory, a native crash) leaves no line of

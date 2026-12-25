@@ -12,7 +12,8 @@ enum HostEvent {
   case settled(String)
   case restart
   case progress(String)
-  case awake(Bool)
+  /// Keep the computer awake while a session works, and (owner, 25 Dec) the screen on too, so it does not lock.
+  case awake(Bool, screen: Bool)
   case applyUpdate(updater: String, plan: String)
   case other(String)
 
@@ -29,7 +30,9 @@ enum HostEvent {
       return .settled(id)
     case "restart": return .restart
     case "progress": return .progress(j["text"] as? String ?? "")
-    case "awake": return .awake(j["on"] as? Bool ?? false)
+    case "awake":
+      let on = j["on"] as? Bool ?? false
+      return .awake(on, screen: on && (j["screen"] as? Bool ?? false))
     case "apply-update":
       guard let updater = j["updater"] as? String, let plan = j["plan"] as? String else { return .other(line) }
       return .applyUpdate(updater: updater, plan: plan)

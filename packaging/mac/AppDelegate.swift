@@ -114,7 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     case .settled(let id): settle(id)
     case .restart: restart("Starting again")
     case .progress(let text): step(text)
-    case .awake(let on): keepAwake(on)
+    case .awake(let on, let screen): keepAwake(on, screen: screen)
     case .applyUpdate(let updater, let plan): startUpdater(updater, plan)
     case .other(let line): remember(line)
     }
@@ -617,16 +617,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 
   // MARK: keep the computer awake while a session works
 
-  /// No idle sleep while a session works (owner, 4 Nov). The display may still turn off, and closing the lid still
-  /// sleeps, as on Windows.
-  private func keepAwake(_ on: Bool) {
-    if on && awake == 0 {
-      IOPMAssertionCreateWithName(
-        kIOPMAssertionTypePreventUserIdleSystemSleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
-        "Codehouse: a session is working" as CFString, &awake)
-    } else if !on && awake != 0 {
+  /// No idle sleep while a session works (owner, 4 Nov). Closing the lid still sleeps, as on Windows. Owner, 25 Dec:
+  /// unless switched off, no idle display sleep either, so the screen does not lock; the display assertion also keeps
+  /// the system awake. Changing between the two lets go of the one held and takes the other.
+  private var awakeScreen = false
+  private func keepAwake(_ on: Bool, screen: Bool = false) {
+    if awake != 0 && (!on || screen != awakeScreen) {
       IOPMAssertionRelease(awake)
       awake = 0
+    }
+    if on && awake == 0 {
+      let kind = screen ? kIOPMAssertionTypePreventUserIdleDisplaySleep : kIOPMAssertionTypePreventUserIdleSystemSleep
+      IOPMAssertionCreateWithName(
+        kind as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
+        "Codehouse: a session is working" as CFString, &awake)
+      awakeScreen = screen
     }
   }
 

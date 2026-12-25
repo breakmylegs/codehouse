@@ -60,6 +60,8 @@ internal static class Hosting
     internal static readonly Regex ProgressLine = new Regex(@"""event""\s*:\s*""progress""");
     /// <summary>Keep the computer awake while a session works (owner, 4 Nov): {"event":"awake","on":true}.</summary>
     internal static readonly Regex AwakeLine = new Regex(@"""event""\s*:\s*""awake"".*?""on""\s*:\s*(true|false)");
+    /// <summary>Owner, 25 Dec: and the screen kept on, so it does not lock: {"event":"awake","on":true,"screen":true}.</summary>
+    internal static readonly Regex AwakeScreen = new Regex(@"""screen""\s*:\s*true");
 
     /// <summary>A string field from a one-line JSON object, with JSON's escapes undone.</summary>
     internal static string JsonField(string line, string name)

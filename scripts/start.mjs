@@ -154,8 +154,9 @@ lines.on("line", (line) => {
 
 /**
  * Keep the computer awake while a session works. On Windows the window app does it when the Host says; with no
- * window on a Mac, this launcher does, with caffeinate -i (no idle sleep; the display may still turn off and
- * closing the lid still sleeps, as on Windows). -w ends it with the Host, whatever happens to this launcher.
+ * window on a Mac, this launcher does, with caffeinate -i (no idle sleep), and -d (the display kept on, so the screen
+ * does not lock) unless that is switched off. Closing the lid still sleeps, as on Windows. -w ends it with the Host,
+ * whatever happens to this launcher.
  */
 let caffeinate
 function awakeEvent(line) {
@@ -167,10 +168,21 @@ function awakeEvent(line) {
   }
   if (j?.event !== "awake") return false
   if (process.platform !== "darwin") return true
-  if (j.on && !caffeinate) {
-    caffeinate = spawn("/usr/bin/caffeinate", ["-i", "-w", String(host.pid)], { stdio: "ignore" })
-    caffeinate.on("exit", () => (caffeinate = undefined))
-  } else if (!j.on && caffeinate) caffeinate.kill()
+  // Owner, 25 Dec: -d as well, unless switched off, so the display stays on and the screen does not lock. A change
+  // between the two ends the one running and starts the other.
+  const flags = j.on ? (j.screen ? "-di" : "-i") : ""
+  if (caffeinate && caffeinate.flags !== flags) {
+    caffeinate.process.kill()
+    caffeinate = undefined
+  }
+  if (flags && !caffeinate) {
+    const process_ = spawn("/usr/bin/caffeinate", [flags, "-w", String(host.pid)], { stdio: "ignore" })
+    const mine = { process: process_, flags }
+    caffeinate = mine
+    process_.on("exit", () => {
+      if (caffeinate === mine) caffeinate = undefined
+    })
+  }
   return true
 }
 
