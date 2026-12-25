@@ -121,6 +121,7 @@ interface Config {
   globalInstructions?: string
   profile?: { callMe?: string; work?: string }
   keepAwake?: boolean
+  keepScreenOn?: boolean
   phoneAlerts?: "all" | "decisions" // Mac fork
   recapByClaude?: boolean
   extremeRiskLimit?: number
@@ -290,6 +291,8 @@ interface Values {
   work: string
   /** Keep the computer awake while a session works. */
   awake: boolean
+  /** And the screen on, so it does not lock (owner, 25 Dec). */
+  screenOn: boolean
   /** Mac fork: what the phone is told through the Relay. */
   phoneAlerts: "all" | "decisions"
   /** While you were away, written by Claude. */
@@ -442,6 +445,7 @@ export function valuesOf(d: SettingsData): Values {
     callMe: c.profile?.callMe ?? "",
     work: c.profile?.work ?? "",
     awake: c.keepAwake !== false,
+    screenOn: c.keepScreenOn !== false,
     phoneAlerts: c.phoneAlerts === "decisions" ? "decisions" : "all", // Mac fork
     recap: c.recapByClaude !== false,
     titles: c.titleByClaude !== false,
@@ -498,6 +502,8 @@ export function bodyOf(d: SettingsData, v: Values): Record<string, unknown> {
   else delete body.phoneAlerts
   if (v.awake) delete body.keepAwake
   else body.keepAwake = false
+  if (v.screenOn) delete body.keepScreenOn
+  else body.keepScreenOn = false
   if (v.recap) delete body.recapByClaude
   else body.recapByClaude = false
   // E-086: the house style (UK spelling, no dashes, no lists) is saved as no setting; a newer version's fields stay.
@@ -875,6 +881,7 @@ export const DEFAULT_VALUES: Values = {
   callMe: "",
   work: "",
   awake: true,
+  screenOn: true,
   phoneAlerts: "all", // Mac fork
   recap: true,
   titles: true,
@@ -2424,7 +2431,7 @@ export function Settings() {
               section="system"
               title="Keep the computer awake"
               gap="gap-2"
-              changed={differs(v, ["awake"])}
+              changed={differs(v, ["awake", "screenOn"])}
             >
               <label className="flex items-center gap-2">
                 <input
@@ -2434,9 +2441,19 @@ export function Settings() {
                 />
                 Keep the computer awake while a session works
               </label>
+              {/* Owner, 25 Dec: "keep the device codehouse is running on from locking the screen". */}
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={v.awake && v.screenOn}
+                  disabled={!v.awake}
+                  onChange={(e) => change({ screenOn: e.target.checked }, "Keep the screen on")}
+                />
+                Keep the screen on too, so it does not lock
+              </label>
               <p className="m-0 text-xs text-mut">
                 {/* Mac fork */}
-                {onMac("So a long build is not cut off when Windows would sleep. The display can still turn off, and closing the lid still puts the computer to sleep. In the Codehouse window only.", "So a long build is not cut off when the Mac would sleep. The display can still turn off, and closing the lid still puts the Mac to sleep. In the Codehouse app, and with npm start.")}
+                {onMac("So a long build is not cut off when Windows would sleep, and, with the second box, the screen does not turn off and lock while a session works. Anyone at the computer can then use it, so lock it yourself (Windows key and L) when you leave it. Your organisation's own policy may still lock it. Closing the lid still puts the computer to sleep. In the Codehouse window only.", "So a long build is not cut off when the Mac would sleep, and, with the second box, the display does not sleep and lock while a session works. Anyone at the Mac can then use it, so lock it yourself (Control, Command and Q) when you leave it. A screen saver set to start sooner may still lock it. Closing the lid still puts the Mac to sleep. In the Codehouse app, and with npm start.")}
               </p>
             </Group>
 
