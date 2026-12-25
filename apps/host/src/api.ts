@@ -2823,6 +2823,7 @@ const LIVE_SETTINGS = [
   "globalInstructions",
   "profile",
   "keepAwake",
+  "keepScreenOn",
   "phoneAlerts", // Mac fork: relay/service.ts reads it at each notification
   "recapByClaude",
   "extremeRiskLimit",

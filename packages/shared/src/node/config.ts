@@ -178,6 +178,8 @@ function build(loose: boolean) {
     globalInstructions: z.string().max(8000).optional(),
     /** Keep the computer awake while a session works (owner, 4 Nov). Absent is on; false turns it off. */
     keepAwake: z.boolean().optional(),
+    /** Owner, 25 Dec: and keep the screen on while a session works, so it does not lock. Absent is on; false is off. */
+    keepScreenOn: z.boolean().optional(),
     /**
      * Mac fork (owner, 12 Nov): what the phone is told through the Relay. "decisions": only requests waiting for you
      * (permissions, plans, questions), as ntfy is; sessions finishing, notes from Claude, the digest and alerts are

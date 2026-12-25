@@ -100,9 +100,12 @@ if (mac) host.app.broker.on("resolved", ({ id }) => process.stdout.write(JSON.st
 // Keep the computer awake while a session works (owner, 4 Nov): the window app asks Windows not to sleep while this
 // says on. Checked again each minute, so turning the setting off lets go without waiting for a session to change.
 // Mac fork (owner, 25 Nov): not while the battery is low, so an unattended run does not drain it (power.ts).
+// Owner, 25 Dec: and the screen kept on, so it does not lock, unless keepScreenOn is false. "screen" comes after "on",
+// so a window app from before reads the line as it did.
 const awake = new AwakeWatch(
   () => host.config.keepAwake !== false && !host.power.low,
-  (on) => process.stdout.write(JSON.stringify({ event: "awake", on }) + "\n"),
+  (on, screen) => process.stdout.write(JSON.stringify({ event: "awake", on, screen }) + "\n"),
+  () => host.config.keepScreenOn !== false,
 )
 host.app.manager.on("session", (info) => awake.note(info))
 setInterval(() => awake.check(), 60_000).unref()

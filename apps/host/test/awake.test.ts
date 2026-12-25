@@ -12,11 +12,16 @@ it("prints the line the window app reads, so the two cannot drift apart", () => 
   const verbatim = /AwakeLine = new Regex\(@"((?:[^"]|"")*)"\)/.exec(cs)?.[1]
   expect(verbatim).toBeTruthy()
   const re = new RegExp(verbatim!.replace(/""/g, '"'))
-  const on = re.exec(JSON.stringify({ event: "awake", on: true }))
-  const off = re.exec(JSON.stringify({ event: "awake", on: false }))
+  const on = re.exec(JSON.stringify({ event: "awake", on: true, screen: true }))
+  const off = re.exec(JSON.stringify({ event: "awake", on: false, screen: false }))
   expect(on?.[1]).toBe("true")
   expect(off?.[1]).toBe("false")
   expect(re.test(JSON.stringify({ event: "attention" }))).toBe(false)
+  // Owner, 25 Dec: the screen field, which a window app from before passes over.
+  const screen = /AwakeScreen = new Regex\(@"((?:[^"]|"")*)"\)/.exec(cs)?.[1]
+  const sr = new RegExp(screen!.replace(/""/g, '"'))
+  expect(sr.test(JSON.stringify({ event: "awake", on: true, screen: true }))).toBe(true)
+  expect(sr.test(JSON.stringify({ event: "awake", on: true, screen: false }))).toBe(false)
 })
 
 describe("keeping the computer awake", () => {
@@ -49,5 +54,29 @@ describe("keeping the computer awake", () => {
     enabled = false
     w.check()
     expect(told).toEqual([true, false])
+  })
+
+  // Owner, 25 Dec: "When a codehouse session is running keep the device codehouse is running on from locking the screen."
+  it("keeps the screen on while a session works unless that is switched off, and says so when it changes", () => {
+    let screen = true
+    const told: Array<[boolean, boolean]> = []
+    const w = new AwakeWatch(
+      () => true,
+      (on, s) => told.push([on, s]),
+      () => screen,
+    )
+    w.note({ id: "a", state: "running" })
+    expect([w.on, w.screen]).toEqual([true, true])
+    screen = false
+    w.check()
+    screen = true
+    w.check()
+    w.note({ id: "a", state: "idle" })
+    expect(told).toEqual([
+      [true, true],
+      [true, false],
+      [true, true],
+      [false, false],
+    ])
   })
 })
