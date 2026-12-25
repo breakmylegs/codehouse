@@ -8,6 +8,8 @@ import { Announcer } from "./components/Announcer"
 import { CommandDeck } from "./components/CommandDeck"
 import { useLook } from "./lib/look"
 import { ExportDialog } from "./components/ExportDialog"
+import { ReauthDialog } from "./components/ReauthDialog"
+import { REMOTE } from "./lib/remoteUpload"
 import { CommandPalette } from "./components/CommandPalette"
 import { Approvals } from "./surfaces/Approvals"
 import { Devices } from "./surfaces/Devices"
@@ -322,6 +324,8 @@ export function App() {
       <CommandPalette />
       <Announcer />
       <ExportDialog />
+      {/* Owner, 25 Dec: through Neighbourhood Watch, a Severe Allow asks you to confirm it is you here. */}
+      {REMOTE ? <ReauthDialog /> : null}
       <ShortcutSheet />
       {/* T-135: a secret a session asks for, desktop only. */}
       <SecretRequests />
