@@ -10,7 +10,8 @@ import { useSessionList } from "../store"
  * each link with a line saying what it is for; each side addresses the other by its link name. The thread shows each
  * request with its reference and state. Requests ask you each time unless you let a link's through.
  */
-type RequestState = "sent" | "delivered" | "in_progress" | "done" | "blocked" | "needs_info"
+// Owner, 26 Dec (R-222): queued (held by a busy session) is not received; "delivered" is what a Host before it says.
+type RequestState = "sent" | "queued" | "received" | "delivered" | "in_progress" | "done" | "blocked" | "needs_info"
 interface LinkView {
   id: string
   name: string
@@ -27,7 +28,9 @@ interface LinkView {
   }
 }
 export const STATE_WORD: Record<RequestState, string> = {
-  sent: "Sent",
+  sent: "Sent, not yet received",
+  queued: "Queued, not yet received",
+  received: "Received",
   delivered: "Delivered",
   in_progress: "In progress",
   done: "Done",
