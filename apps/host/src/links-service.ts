@@ -31,8 +31,15 @@ export interface LinkSession {
   readonly id: string
   readonly cwd: string
   info(): { title?: string; project: string; state: string; kind?: string }
-  /** Delivers a note: "now" if it started a turn, "held" until its turn ends. */
-  receiveLinked(note: string): "now" | "held"
+  /**
+   * Delivers a note: "now" if it started a turn, "held" until its turn ends. taken runs once it is in the session's
+   * conversation (owner, 26 Dec: received, not only held).
+   */
+  receiveLinked(note: string, seqs?: number[], taken?: () => void): "now" | "held"
+  /** Whether a link message is already queued in this session. */
+  holdsLinked?(seq: number): boolean
+  /** How many linked notes wait in this session for its turn to end. */
+  readonly linkedQueued?: number
   /** Whether your own message starting this turn said yes to linking to this name, after the reply asked about it. */
   linkConsent(name: string): boolean
   useLinkConsent(): void
@@ -56,6 +63,13 @@ export type LinkGateVerdict = Pick<Verdict, "outcome" | "ruleId" | "reason" | "r
 type Gate = LinkGateVerdict
 
 const titleOf = (s: LinkSession) => s.info().title?.trim() || s.info().project
+/** A time a session reads: the date and time here. */
+const stamp = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+/** How long ago, in words. */
+const waited = (iso: string, now = Date.now()) => {
+  const m = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000))
+  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`
+}
 export const endpointOf = (s: LinkSession): Endpoint => ({ cwd: s.cwd, title: titleOf(s) })
 const open = (s: LinkSession) => s.info().state !== "ended" && s.info().state !== "error" && s.info().kind !== "chat"
 
@@ -144,9 +158,12 @@ export class LinkService {
         if (!s) return not
         const mine = this.#d.store.forEndpoint(endpointOf(s))
         const live = this.#d.sessions().filter((x) => x.id !== s.id && open(x))
-        const lines = mine.map(({ link, name, other }) => {
+        const lines = mine.map(({ link, name, other, side }) => {
           const up = live.some((x) => endpointKey(endpointOf(x)) === endpointKey(other))
-          return `- ${name}: ${link.purpose || "no purpose given"}. ${up ? "Open" : "Closed (messages wait for it)"}; ${this.#d.store.open(link.id)} open request(s)${link.autoRequests ? "; requests go through without asking the person" : ""}.`
+          // Owner, 26 Dec (R-222): yours it has not taken in yet, and the oldest one's wait.
+          const waiting = this.#d.store.notReceived(link.id, side)
+          const notYet = waiting.length ? `; ${waiting.length} of yours not yet received (${waiting.map((m) => m.ref).join(", ")}; the oldest ${waited(waiting[0]!.queuedAt ?? waiting[0]!.at)})` : ""
+          return `- ${name}: ${link.purpose || "no purpose given"}. ${up ? "Open" : "Closed (messages wait for it)"}; ${this.#d.store.open(link.id)} open request(s)${notYet}${link.autoRequests ? "; requests go through without asking the person" : ""}.`
         })
         const unlinked = live.filter((x) => !mine.some((m) => endpointKey(m.other) === endpointKey(endpointOf(x)))).map((x) => `- ${titleOf(x)} (${x.info().project})`)
         return {
@@ -182,13 +199,20 @@ export class LinkService {
           reason: `${kind === "report" ? `A report on ${msg.ref} (${STATE_WORDS[msg.status ?? "in_progress"]})` : `Request ${msg.ref}`} to the linked session ${hit.side === "a" ? hit.link.nameForA : hit.link.nameForB}.`,
           input: { link: hit.link.id, ref: msg.ref, kind, ...(msg.status ? { status: msg.status } : {}), text: clean },
         })
+        this.#lastAhead = 0
         const where = this.deliver(hit.link, hit.side === "a" ? "b" : "a")
         const said = kind === "report" ? `Report on ${msg.ref} sent` : `Request ${msg.ref} sent`
+        const toName = hit.side === "a" ? hit.link.nameForA : hit.link.nameForB
+        // Owner, 26 Dec (R-222): queued is not received. Say which it is, so it is never reported as received too soon.
+        const line = (n: number) => (n === 0 ? "first in line" : `with ${n} note${n === 1 ? "" : "s"} ahead of it`)
+        const tail = kind === "request" ? ` When it has, it reports back on ${msg.ref}.` : ""
         return {
           text:
             where === "closed"
-              ? `${said}. The other session is closed, so it waits on the link and is delivered when that session opens; the person has been told.`
-              : `${said}${where === "held" ? "; the other session is busy, so it gets it when its turn ends" : " and delivered"}.${kind === "request" ? ` It reports back on ${msg.ref}.` : ""}`,
+              ? `${said}, not yet received: ${toName} is closed, so it waits on the link and is handed over when that session opens; the person has been told. read_linked_thread shows when it is received.${tail}`
+              : where === "held"
+                ? `${said} and queued, not yet received: ${toName} is in the middle of a turn and takes it in when that turn ends (${line(this.#lastAhead)}). Do not report it as received until read_linked_thread says received.${tail}`
+                : `${said} and received: ${toName} took it into its conversation now.${tail}`,
         }
       },
       thread: async (link: string) => {
@@ -198,9 +222,14 @@ export class LinkService {
         if (!hit) return { text: `Not linked to "${cleanName(link)}".`, isError: true }
         const t = this.#d.store.thread(hit.link.id)
         if (!t.messages.length) return { text: "Nothing on this link yet." }
+        // Owner, 26 Dec (R-222): when each was queued and received, and how long one not yet received has waited.
+        const when = (r: (typeof t.requests)[number]) =>
+          r.receivedAt
+            ? ` Received ${stamp(r.receivedAt)}.`
+            : ` Not yet received: ${r.queuedAt ? `queued since ${stamp(r.queuedAt)}` : `sent ${stamp(r.at)}`}, ${waited(r.queuedAt ?? r.at)}.`
         return {
           text: t.requests
-            .map((r) => `${r.ref} from ${r.from === hit.side ? "you" : "them"}: ${STATE_WORDS[r.state]}. ${r.text.slice(0, 300)}${r.summary ? `\n  Latest report: ${r.summary.slice(0, 300)}` : ""}`)
+            .map((r) => `${r.ref} from ${r.from === hit.side ? "you" : "them"}: ${STATE_WORDS[r.state]}.${when(r)} ${r.text.slice(0, 300)}${r.summary ? `\n  Latest report: ${r.summary.slice(0, 300)}` : ""}`)
             .join("\n"),
         }
       },
@@ -278,15 +307,54 @@ export class LinkService {
       void this.#d.record({ session: sender?.id ?? "host", event: "linked_message_waiting", ruleId: LINK_REQUEST_RULE, reason: `"${target.title}" is closed, so ${pending.length} message(s) wait on the link until it opens.`, input: { link: link.id, refs: pending.map((m) => m.ref) }, outcome: "allow" })
       return "closed"
     }
-    const note = pending.map((m) => linkNote(fromName, m, this.#d.strip)).join("\n\n")
-    // Marked first (owner, 12 Dec: a report arrived twice): handing it over starts a turn, whose state change delivers
-    // what is pending for that session (deliverFor), and it must find nothing left to send again.
-    this.#d.store.markDelivered(pending.map((m) => m.seq))
-    const how = s.receiveLinked(note)
-    s.emit("event", { type: "linked_message", data: { link: link.id, from: fromName, refs: pending.map((m) => m.ref), kinds: pending.map((m) => m.kind), held: how === "held" } })
+    // Owner, 26 Dec (R-222): what that session already holds, or is being handed now, is not handed over again (owner,
+    // 12 Dec: a report arrived twice). After a restart nothing is held, so what was queued is handed over again.
+    const fresh = pending.filter((m) => !this.#inFlight.has(m.seq) && !s.holdsLinked?.(m.seq))
+    if (!fresh.length) return "held"
+    const seqs = fresh.map((m) => m.seq)
+    const ahead = s.linkedQueued ?? 0
+    const note = fresh.map((m) => linkNote(fromName, m, this.#d.strip)).join("\n\n")
+    for (const q of seqs) this.#inFlight.add(q)
+    let how: "now" | "held"
+    try {
+      how = s.receiveLinked(note, seqs, () => this.#received(link, to, seqs, s))
+    } finally {
+      for (const q of seqs) this.#inFlight.delete(q)
+    }
+    if (how === "held") this.#d.store.markQueued(seqs)
+    s.emit("event", { type: "linked_message", data: { link: link.id, from: fromName, refs: fresh.map((m) => m.ref), kinds: fresh.map((m) => m.kind), held: how === "held", ahead } })
+    this.#lastAhead = ahead
     // The Linked badge's unread count changed on both ends.
-    for (const x of this.#d.sessions()) if (endpointKey(endpointOf(x)) === endpointKey(link.a) || endpointKey(endpointOf(x)) === endpointKey(link.b)) x.emit("state", x.info())
+    this.#touch(link)
     return how
+  }
+
+  /** Link messages being handed to a session right now (the turn that starts delivers again; see deliver). */
+  readonly #inFlight = new Set<number>()
+  /** How many notes were waiting ahead of the last one queued, for the send tool's answer. */
+  #lastAhead = 0
+
+  #touch(link: Link): void {
+    for (const x of this.#d.sessions()) if (endpointKey(endpointOf(x)) === endpointKey(link.a) || endpointKey(endpointOf(x)) === endpointKey(link.b)) x.emit("state", x.info())
+  }
+
+  /** Taken into the other session's conversation: received, recorded, and the sender's screen told. */
+  #received(link: Link, to: Side, seqs: number[], by: LinkSession): void {
+    const done = this.#d.store.markReceived(seqs)
+    if (!done.length) return
+    const name = titleOf(by)
+    void this.#d.record({
+      session: by.id,
+      event: "linked_message_received",
+      ruleId: LINK_REQUEST_RULE,
+      reason: `"${name}" took ${done.map((m) => m.ref).join(", ")} into its conversation.`,
+      input: { link: link.id, refs: done.map((m) => m.ref) },
+      outcome: "allow",
+    })
+    const senderEnd = to === "a" ? link.b : link.a
+    const sender = this.#d.sessions().find((x) => open(x) && endpointKey(endpointOf(x)) === endpointKey(senderEnd))
+    sender?.emit("event", { type: "linked_received", data: { link: link.id, by: name, refs: done.map((m) => m.ref) } })
+    this.#touch(link)
   }
 
   /** A session opened or changed: what waits for it on any of its links is delivered. */

@@ -166,7 +166,7 @@ describe("linked sessions (ADR 0088)", () => {
     b.prompt("work")
     await vi.waitFor(() => expect(b.info().state).toBe("running"))
     const r = await client(a).send("family-time", "request", `Acme Bank login fails; also see [[session:${c.id}]]`)
-    expect(r.text).toMatch(/busy/)
+    expect(r.text).toMatch(/queued, not yet received/)
     expect(promptsOf(b).some((p) => p.includes("Linked session"))).toBe(false)
     release()
     await vi.waitFor(() => expect(promptsOf(b).some((p) => p.includes("Linked session"))).toBe(true), { timeout: 15_000 })
@@ -300,6 +300,68 @@ describe("linked sessions (ADR 0088)", () => {
     await c.close()
   }, 120_000)
 
+  // Owner, 26 Dec (R-222): "delivered" was taken for "received" when it only meant held for a busy session, and a held
+  // request was lost if that session restarted before its turn ended.
+  it("says queued, not received, while the other session works; received, with the time, once it is taken in", async () => {
+    const a = await start(homeOps)
+    const b = await start(familyTime)
+    const l = link(a, b)
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((r) => (release = r))
+    turns.set(b.cwd, async () => {
+      await gate
+    })
+    b.prompt("work")
+    await vi.waitFor(() => expect(b.info().state).toBe("running"))
+    const told: Array<{ type: string; data?: Record<string, unknown> }> = []
+    a.on("event", (e) => told.push(e))
+    const r = await client(a).send("family-time", "request", "rotate the deploy key")
+    expect(r.text).toMatch(/queued, not yet received.*first in line/s)
+    const ref = svc.store.thread(l.id).requests.at(-1)!.ref
+    const mine = () => svc.store.thread(l.id).requests.find((x) => x.ref === ref)!
+    expect(mine().state).toBe("queued")
+    expect(mine().queuedAt).toBeDefined()
+    expect((await client(a).thread("family-time")).text).toMatch(new RegExp(`${ref} from you: queued, not yet received\\. Not yet received: queued since`))
+    expect((await client(a).list()).text).toMatch(new RegExp(`1 of yours not yet received \\(${ref}`))
+    release()
+    await vi.waitFor(() => expect(mine().state).toBe("received"), { timeout: 15_000 })
+    expect(Date.parse(mine().receivedAt!)).toBeGreaterThanOrEqual(Date.parse(mine().queuedAt!))
+    expect((await client(a).thread("family-time")).text).toMatch(new RegExp(`${ref} from you: received\\. Received `))
+    expect(told.some((e) => e.type === "linked_received" && (e.data?.refs as string[]).includes(ref))).toBe(true)
+    await vi.waitFor(() => expect(s.records().some((x) => x.event === "linked_message_received")).toBe(true))
+    await idle(b)
+    await a.close()
+    await b.close()
+  }, 90_000)
+
+  it("hands a queued request over again when the session it waited in was closed before taking it in", async () => {
+    const a = await start(homeOps)
+    const b = await start(familyTime)
+    const l = link(a, b)
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((r) => (release = r))
+    turns.set(b.cwd, async () => {
+      await gate
+    })
+    b.prompt("work")
+    await vi.waitFor(() => expect(b.info().state).toBe("running"))
+    await client(a).send("family-time", "request", "renew the certificate")
+    const ref = svc.store.thread(l.id).requests.at(-1)!.ref
+    // Closed mid-turn: what it held is gone with it, and the request is still not received.
+    turns.delete(b.cwd)
+    const closing = b.close()
+    release()
+    await closing
+    expect(svc.store.thread(l.id).requests.find((x) => x.ref === ref)!.state).not.toBe("received")
+    const b2 = await start(familyTime)
+    await vi.waitFor(() => expect(promptsOf(b2).some((p) => p.includes("renew the certificate"))).toBe(true), { timeout: 15_000 })
+    await vi.waitFor(() => expect(svc.store.thread(l.id).requests.find((x) => x.ref === ref)!.state).toBe("received"))
+    expect(promptsOf(b2).filter((p) => p.includes("renew the certificate"))).toHaveLength(1)
+    await idle(b2)
+    await a.close()
+    await b2.close()
+  }, 90_000)
+
   // End to end: Home Ops asks Family Time for a fix, you approve it, Family Time reports done, Home Ops hears of it.
   it("request out, approved; report back; the thread closed", async () => {
     const a = await start(homeOps)
@@ -317,7 +379,7 @@ describe("linked sessions (ADR 0088)", () => {
     expect(req).toMatchObject({ executed: true })
     await vi.waitFor(() => expect(promptsOf(b).some((p) => p.includes("R-") && p.includes("empty password"))).toBe(true), { timeout: 15_000 })
     const ref = svc.store.thread(l.id).requests.at(-1)!.ref
-    expect(svc.store.thread(l.id).requests.at(-1)!.state).toBe("delivered")
+    expect(svc.store.thread(l.id).requests.at(-1)!.state).toBe("received")
     // The link is the pair's, kept across these tests: this request is one of its open ones.
     const openBefore = svc.store.open(l.id)
     await idle(b)

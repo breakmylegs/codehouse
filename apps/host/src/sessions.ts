@@ -2221,15 +2221,18 @@ export class Session extends EventEmitter<SessionEvents> {
           this.emit("state", this.info())
         }
       }
-      // ADR 0088: what a linked session sent while this one worked is delivered now, as its next turn.
+      // ADR 0088: what a linked session sent while this one worked is delivered now, as its next turn. Owner, 26 Dec:
+      // each is marked received once it is in; if it cannot be sent it stays queued for the next turn's end, not lost.
+      // They stay in the inbox while being sent, so the turn this starts does not hand them over again (owner, 12 Dec).
       if (this.#linkInbox.length) {
-        const note = this.#linkInbox.join("\n\n")
-        this.#linkInbox = []
+        const held = [...this.#linkInbox]
         try {
-          this.#send(note)
+          this.#send(held.map((h) => h.note).join("\n\n"))
+          this.#linkInbox = this.#linkInbox.filter((h) => !held.includes(h))
+          for (const h of held) h.taken?.()
           return
         } catch (e) {
-          this.#deps.log(`linked message to ${this.id} not delivered: ${(e as Error).message}`)
+          this.#deps.log(`linked message to ${this.id} not taken in yet, kept queued: ${(e as Error).message}`)
         }
       }
       if (this.#extreme) void this.#afterTurn(m)
@@ -2818,8 +2821,11 @@ export class Session extends EventEmitter<SessionEvents> {
     return this.#memoryDirs
   }
 
-  /** ADR 0088: notes from linked sessions that came while this one worked, delivered when its turn ends. */
-  #linkInbox: string[] = []
+  /**
+   * ADR 0088: notes from linked sessions that came while this one worked, delivered when its turn ends. Owner, 26 Dec:
+   * with the link messages each carries, and what to do once it is taken in (they are then marked received).
+   */
+  #linkInbox: Array<{ note: string; seqs: number[]; taken?: () => void }> = []
   /** While info() asks for the Linked badge, whose summary reads info() again for the title. */
   #inLinkSummary = false
   /** ADR 0088: your own message that started this turn, and the reply before it; undefined once anything else did. */
@@ -2830,18 +2836,29 @@ export class Session extends EventEmitter<SessionEvents> {
    * ADR 0088: a note from a linked session, never as if you typed it. Idle, it starts a turn now; working, it is held
    * and delivered when the turn ends.
    */
-  receiveLinked(note: string): "now" | "held" {
+  receiveLinked(note: string, seqs: number[] = [], taken?: () => void): "now" | "held" {
     if (this.#running || this.#state === "starting") {
-      this.#linkInbox.push(note)
+      this.#linkInbox.push({ note, seqs, ...(taken ? { taken } : {}) })
       return "held"
     }
     try {
       this.#send(note)
+      taken?.()
       return "now"
     } catch {
-      this.#linkInbox.push(note)
+      this.#linkInbox.push({ note, seqs, ...(taken ? { taken } : {}) })
       return "held"
     }
+  }
+
+  /** Owner, 26 Dec: whether a link message is already queued here, so it is not handed over twice. */
+  holdsLinked(seq: number): boolean {
+    return this.#linkInbox.some((h) => h.seqs.includes(seq))
+  }
+
+  /** How many linked notes wait here for this turn to end. */
+  get linkedQueued(): number {
+    return this.#linkInbox.length
   }
 
   /**
