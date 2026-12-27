@@ -104,7 +104,7 @@ export class LinkService {
     const refuse = (reason: string): Gate => ({ outcome: "deny", ruleId: LINK_REFUSED_RULE, reason, risk: 0 })
     if (toolName === SEND_TOOL) {
       if (!self) return refuse("This session is not running.")
-      const hit = this.#d.store.resolve(endpointOf(self), String(input.link ?? ""))
+      const hit = this.#resolve(self, String(input.link ?? ""))
       if (!hit) return refuse(`This session is not linked to "${cleanName(String(input.link ?? ""))}". It can message only the sessions you linked it to, by link name (list_linked_sessions).`)
       const text = this.#d.redact(this.#d.strip(String(input.text ?? "")))
       const to = hit.side === "a" ? hit.link.nameForA : hit.link.nameForB
@@ -156,10 +156,10 @@ export class LinkService {
       list: async () => {
         const s = me()
         if (!s) return not
-        const mine = this.#d.store.forEndpoint(endpointOf(s))
+        const mine = this.#linksOf(s)
         const live = this.#d.sessions().filter((x) => x.id !== s.id && open(x))
         const lines = mine.map(({ link, name, other, side }) => {
-          const up = live.some((x) => endpointKey(endpointOf(x)) === endpointKey(other))
+          const up = this.#openAt(other) !== undefined
           // Owner, 26 Dec (R-222): yours it has not taken in yet, and the oldest one's wait.
           const waiting = this.#d.store.notReceived(link.id, side)
           const notYet = waiting.length ? `; ${waiting.length} of yours not yet received (${waiting.map((m) => m.ref).join(", ")}; the oldest ${waited(waiting[0]!.queuedAt ?? waiting[0]!.at)})` : ""
@@ -180,7 +180,7 @@ export class LinkService {
       send: async (link: string, kind: string, text: string, answers?: string, status?: string) => {
         const s = me()
         if (!s) return not
-        const hit = this.#d.store.resolve(endpointOf(s), link)
+        const hit = this.#resolve(s, link)
         if (!hit) return { text: `Not linked to "${cleanName(link)}".`, isError: true }
         const clean = this.#d.redact(this.#d.strip(text))
         let msg
@@ -218,7 +218,7 @@ export class LinkService {
       thread: async (link: string) => {
         const s = me()
         if (!s) return not
-        const hit = this.#d.store.resolve(endpointOf(s), link)
+        const hit = this.#resolve(s, link)
         if (!hit) return { text: `Not linked to "${cleanName(link)}".`, isError: true }
         const t = this.#d.store.thread(hit.link.id)
         if (!t.messages.length) return { text: "Nothing on this link yet." }
@@ -299,10 +299,10 @@ export class LinkService {
     const pending = this.#d.store.pendingFor(link.id, to)
     if (!pending.length) return "none"
     const target = to === "a" ? link.a : link.b
-    const s = this.#d.sessions().find((x) => open(x) && endpointKey(endpointOf(x)) === endpointKey(target))
+    const s = this.#openAt(target)
     const fromName = to === "a" ? link.nameForA : link.nameForB
     if (!s) {
-      const sender = this.#d.sessions().find((x) => open(x) && endpointKey(endpointOf(x)) === endpointKey(to === "a" ? link.b : link.a))
+      const sender = this.#openAt(to === "a" ? link.b : link.a)
       sender?.emit("event", { type: "link_waiting", data: { link: link.id, other: target.title, count: pending.length } })
       void this.#d.record({ session: sender?.id ?? "host", event: "linked_message_waiting", ruleId: LINK_REQUEST_RULE, reason: `"${target.title}" is closed, so ${pending.length} message(s) wait on the link until it opens.`, input: { link: link.id, refs: pending.map((m) => m.ref) }, outcome: "allow" })
       return "closed"
@@ -329,6 +329,40 @@ export class LinkService {
     return how
   }
 
+  /**
+   * The open session at a link's end: the one with its folder and title; else, when its title changed (owner, 27 Dec:
+   * "Home ops is running now. You maybe have wrong linking": it came back as "Home Services", and every message to "Home
+   * Ops" waited as if it were closed), the one code session open in that folder, if there is exactly one.
+   */
+  #openAt(e: Endpoint): LinkSession | undefined {
+    const live = this.#d.sessions().filter(open)
+    const exact = live.find((x) => endpointKey(endpointOf(x)) === endpointKey(e))
+    if (exact) return exact
+    const folder = (p: string) => endpointKey({ cwd: p, title: "" })
+    const here = live.filter((x) => folder(x.cwd) === folder(e.cwd))
+    return here.length === 1 ? here[0] : undefined
+  }
+
+  /** A session's links, each with its side, the name it uses and the other end: by its title, or its folder (#openAt). */
+  #linksOf(s: LinkSession): Array<{ link: Link; side: Side; name: string; other: Endpoint }> {
+    // Its own by title first, so a name both kinds use means the one made with this session's title.
+    const out: Array<{ link: Link; side: Side; name: string; other: Endpoint }> = [...this.#d.store.forEndpoint(endpointOf(s))]
+    for (const link of this.#d.store.list()) {
+      if (out.some((x) => x.link.id === link.id)) continue
+      if (this.#openAt(link.a) === s) out.push({ link, side: "a", name: link.nameForA, other: link.b })
+      else if (this.#openAt(link.b) === s) out.push({ link, side: "b", name: link.nameForB, other: link.a })
+    }
+    return out
+  }
+
+  /** The link a session means by a name, among its own (#linksOf). */
+  #resolve(s: LinkSession, name: string): { link: Link; side: Side; other: Endpoint } | undefined {
+    const n = cleanName(name).toLowerCase()
+    if (!n) return undefined
+    const hit = this.#linksOf(s).find((x) => x.name.trim().toLowerCase() === n)
+    return hit ? { link: hit.link, side: hit.side, other: hit.other } : undefined
+  }
+
   /** Link messages being handed to a session right now (the turn that starts delivers again; see deliver). */
   readonly #inFlight = new Set<number>()
   /** How many notes were waiting ahead of the last one queued, for the send tool's answer. */
@@ -352,7 +386,7 @@ export class LinkService {
       outcome: "allow",
     })
     const senderEnd = to === "a" ? link.b : link.a
-    const sender = this.#d.sessions().find((x) => open(x) && endpointKey(endpointOf(x)) === endpointKey(senderEnd))
+    const sender = this.#openAt(senderEnd)
     sender?.emit("event", { type: "linked_received", data: { link: link.id, by: name, refs: done.map((m) => m.ref) } })
     this.#touch(link)
   }
@@ -360,7 +394,7 @@ export class LinkService {
   /** A session opened or changed: what waits for it on any of its links is delivered. */
   deliverFor(s: LinkSession): void {
     if (!open(s)) return
-    for (const { link, side } of this.#d.store.forEndpoint(endpointOf(s))) if (this.#d.store.pendingFor(link.id, side).length) this.deliver(link, side)
+    for (const { link, side } of this.#linksOf(s)) if (this.#d.store.pendingFor(link.id, side).length) this.deliver(link, side)
   }
 
   /** A card answered: Don't link, from a person (not a timeout), stops that pair being suggested again. */
@@ -378,7 +412,10 @@ export class LinkService {
     return this.#d.record(e)
   }
 
-  /** The Linked badge: how many links, and the messages on them you have not seen. Cheap: read on every info(). */
+  /**
+   * The Linked badge: how many links, and the messages on them you have not seen. Cheap: read on every info(), so by
+   * exact title only; the folder fallback (#openAt) would read every session's info() from inside one.
+   */
   summary(sessionId: string): { links: number; unread: number } | undefined {
     const s = this.#session(sessionId)
     if (!s) return undefined
@@ -390,7 +427,7 @@ export class LinkService {
   view(sessionId: string) {
     const s = this.#session(sessionId)
     if (!s) return []
-    return this.#d.store.forEndpoint(endpointOf(s)).map(({ link, name, other, side }) => ({
+    return this.#linksOf(s).map(({ link, name, other, side }) => ({
       id: link.id,
       name,
       other,

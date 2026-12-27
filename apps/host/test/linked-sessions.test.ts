@@ -362,6 +362,34 @@ describe("linked sessions (ADR 0088)", () => {
     await b2.close()
   }, 90_000)
 
+  // Owner, 27 Dec: "Home ops is running now. You maybe have wrong linking." It came back under another title, and
+  // every message to it waited as if it were closed.
+  it("reaches the one session open in the link's folder when its title changed, and that session can answer", async () => {
+    const kept = path.join(s.dir, "kept-app")
+    fs.mkdirSync(kept, { recursive: true })
+    execFileSync("git", ["init", "-q"], { cwd: kept })
+    const a = await start(homeOps)
+    const b = await start(kept)
+    // The link was made when the session there had another title.
+    const l = svc.store.add({ cwd: homeOps, title: "home-ops" }, { cwd: kept, title: "Kept App, before" }, "fixes", "you")
+    const name = l.nameForA
+    try {
+      const r = await client(a).send(name, "request", "check the calendar sync")
+      expect(r.text).not.toMatch(/closed/)
+      await vi.waitFor(() => expect(promptsOf(b).some((p) => p.includes("check the calendar sync"))).toBe(true), { timeout: 15_000 })
+      expect((await client(b).list()).text).toMatch(new RegExp(`${l.nameForB}: .*Open`))
+      const ref = svc.store.thread(l.id).requests.at(-1)!.ref
+      await idle(b)
+      const rep = (await client(b).send(l.nameForB, "report", "On it.", ref, "in_progress")) as { isError?: boolean; text: string }
+      expect(rep.isError, rep.text).toBeFalsy()
+    } finally {
+      svc.store.remove(l.id)
+      await idle(a).catch(() => undefined)
+      await a.close()
+      await b.close()
+    }
+  }, 90_000)
+
   // End to end: Home Ops asks Family Time for a fix, you approve it, Family Time reports done, Home Ops hears of it.
   it("request out, approved; report back; the thread closed", async () => {
     const a = await start(homeOps)
