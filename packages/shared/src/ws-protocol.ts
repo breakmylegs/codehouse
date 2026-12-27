@@ -568,6 +568,13 @@ export const ClientCommand = z.discriminatedUnion("type", [
     cwd: z.string().min(1).max(4096).optional(),
     /** The whole conversation from its start, for an export (W1-13), not the first page. */
     all: z.boolean().optional(),
+    /**
+     * Owner, 27 Dec: "Frequently when I open CNW it doesn't show any conversation history. And it can take 1-2 mins."
+     * Through Neighbourhood Watch: only the latest messages, and each tool's output cut to this many characters. A Host
+     * from before reads them as it did and sends the whole.
+     */
+    recent: z.number().int().min(1).max(5000).optional(),
+    trim: z.number().int().min(200).max(100_000).optional(),
   }),
   /** Past sessions whose words contain the query. */
   z.object({ type: z.literal("search_history"), query: z.string().min(2).max(200), account: z.string().max(20).optional() }),

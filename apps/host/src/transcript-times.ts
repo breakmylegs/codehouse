@@ -35,24 +35,57 @@ export function transcriptFile(
   return undefined
 }
 
+/**
+ * Owner, 27 Dec (CNW took 1 to 2 minutes to show a long conversation): each file's times are kept, and a later read
+ * takes only what was added since (Claude Code only adds to the end). A file that got shorter is read again from the
+ * start. At most a few files are kept.
+ */
+const kept = new Map<string, { size: number; times: Map<string, string> }>()
+const KEEP_FILES = 8
+// Claude Code writes an entry's uuid and its timestamp next to each other, at its top level; a line where they are not
+// is read as JSON, unless it is very long (a large tool result), where no entry of ours is lost by passing it over.
+const PAIR = /"uuid":"([0-9a-f-]{36})","timestamp":"([^"]{10,40})"/
+const MAX_PARSE = 256 * 1024
+
 /** Each entry's uuid and when it was written, read a line at a time. A line that is not JSON is passed over. */
 export async function messageTimes(file: string | undefined): Promise<Map<string, string>> {
-  const out = new Map<string, string>()
-  if (!file) return out
+  if (!file) return new Map()
+  let size: number
   try {
-    const lines = readline.createInterface({ input: fs.createReadStream(file, "utf8"), crlfDelay: Infinity })
-    for await (const line of lines) {
-      if (!line.includes('"timestamp"')) continue
-      try {
-        const o = JSON.parse(line) as { uuid?: unknown; timestamp?: unknown }
-        if (typeof o.uuid === "string" && typeof o.timestamp === "string" && !Number.isNaN(Date.parse(o.timestamp)))
-          out.set(o.uuid, o.timestamp)
-      } catch {
-        // a line being written, or not an entry
-      }
-    }
+    size = fs.statSync(file).size
   } catch {
-    // unreadable: the messages go without their times
+    return new Map()
   }
-  return out
+  const had = kept.get(file)
+  const times = had && had.size <= size ? had.times : new Map<string, string>()
+  // From a little before where the last read ended, so a line that was still being written then is read whole now.
+  const start = had && had.size <= size ? Math.max(0, had.size - 64 * 1024) : 0
+  if (start < size && !(had && had.size === size)) {
+    try {
+      const lines = readline.createInterface({ input: fs.createReadStream(file, { encoding: "utf8", start }), crlfDelay: Infinity })
+      for await (const line of lines) {
+        if (!line.includes('"timestamp"')) continue
+        const m = PAIR.exec(line)
+        if (m && !Number.isNaN(Date.parse(m[2]!))) {
+          times.set(m[1]!, m[2]!)
+          continue
+        }
+        if (line.length > MAX_PARSE) continue
+        try {
+          const o = JSON.parse(line) as { uuid?: unknown; timestamp?: unknown }
+          if (typeof o.uuid === "string" && typeof o.timestamp === "string" && !Number.isNaN(Date.parse(o.timestamp)))
+            times.set(o.uuid, o.timestamp)
+        } catch {
+          // a line being written, or not an entry
+        }
+      }
+    } catch {
+      // unreadable: the messages go without their times
+      return times
+    }
+  }
+  kept.delete(file)
+  kept.set(file, { size, times })
+  while (kept.size > KEEP_FILES) kept.delete(kept.keys().next().value!)
+  return times
 }

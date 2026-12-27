@@ -468,6 +468,8 @@ function SessionPane({
   const closePane = useStore((s) => s.closePane)
   const transcript =
     useStore((s) => (selected ? s.transcripts[selected] : undefined)) ?? emptyTranscript()
+  // Owner, 27 Dec: while the earlier conversation is read, the page says so rather than "Nothing yet".
+  const historyLoading = useStore((s) => Boolean(selected && s.historyLoading[selected]))
   const allPending = usePending()
   const pending = useMemo(
     () => allPending.filter((p) => p.request.sessionId === selected),
@@ -1866,8 +1868,8 @@ function SessionPane({
                       aria-label="Conversation"
                     >
                       {shownItems.length === 0 ? (
-                        <li className="mx-auto max-w-[var(--transcript-width,860px)] p-6 text-mut">
-                          Nothing yet. Write a prompt below to start the work.
+                        <li className="mx-auto max-w-[var(--transcript-width,860px)] p-6 text-mut" role="status">
+                          {historyLoading ? "Loading this conversation..." : "Nothing yet. Write a prompt below to start the work."}
                         </li>
                       ) : null}
                       {shownItems.map((it, index) => (
@@ -1910,8 +1912,8 @@ function SessionPane({
                       itemContent={itemAt}
                       components={{
                         EmptyPlaceholder: () => (
-                          <p className="mx-auto max-w-[var(--transcript-width,860px)] p-6 text-mut">
-                            Nothing yet. Write a prompt below to start the work.
+                          <p className="mx-auto max-w-[var(--transcript-width,860px)] p-6 text-mut" role="status">
+                            {historyLoading ? "Loading this conversation..." : "Nothing yet. Write a prompt below to start the work."}
                           </p>
                         ),
                       }}

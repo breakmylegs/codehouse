@@ -122,6 +122,8 @@ export interface State {
   usage?: Usage
   expectedOrg?: string
   transcripts: Record<string, Transcript>
+  /** Owner, 27 Dec: sessions whose earlier conversation is being read, so the page says so instead of "Nothing yet". */
+  historyLoading: Record<string, true>
   /** What each running session is doing now, for the line under its transcript. */
   activity: Record<string, Activity>
   /** When anything last arrived in each running turn, and its tokens. */
@@ -366,6 +368,7 @@ export const useStore = create<State>((set, get) => ({
   pending: {},
   resolved: {},
   transcripts: {},
+  historyLoading: {},
   suggestions: {},
   activity: {},
   pulse: {},
@@ -866,12 +869,33 @@ const historyAsked = new Set<string>()
  * connection dropped), so each session's whole conversation is read from the computer and replaces what the page had.
  * What was missed is in it, and nothing is shown twice. Read once per greeting from the computer.
  */
+/**
+ * Owner, 27 Dec: "Frequently when I open CNW it doesn't show any conversation history. And it can take 1-2 mins." A
+ * long session's whole conversation, tool output and all, is tens of megabytes through CNW to a phone, and when it took
+ * over a minute it was given up and not asked again until the page reconnected. Now the latest REMOTE_RECENT messages,
+ * each tool's output cut to REMOTE_TRIM characters (what you and Claude wrote is whole); the page says it is loading;
+ * and a read that fails is asked again on the session's next change.
+ */
+export const REMOTE_RECENT = 400
+export const REMOTE_TRIM = 4000
+const loading = (id: string, on: boolean) =>
+  useStore.setState((s) => {
+    const historyLoading = { ...s.historyLoading }
+    if (on) historyLoading[id] = true
+    else delete historyLoading[id]
+    return { historyLoading }
+  })
 function loadRemoteHistory(info: SessionInfo): void {
   const from = info.sdkSessionId ?? info.historyFrom
   if (!from || historyAsked.has(info.id)) return
   historyAsked.add(info.id)
-  void send({ type: "history_messages", sdkSessionId: from, cwd: info.cwd }, 60_000).then((r) => {
-    if (!r.ok || !Array.isArray(r.data)) return
+  loading(info.id, true)
+  void send({ type: "history_messages", sdkSessionId: from, cwd: info.cwd, recent: REMOTE_RECENT, trim: REMOTE_TRIM }, 120_000).then((r) => {
+    loading(info.id, false)
+    if (!r.ok || !Array.isArray(r.data)) {
+      historyAsked.delete(info.id)
+      return
+    }
     let past = emptyTranscript()
     for (const m of r.data as unknown[]) past = reduceHistory(past, m)
     if (info.restarted) past = addHistoryNote(past, restartLine(info))

@@ -66,6 +66,38 @@ export function messageText(m: { type: string; message: unknown }): string {
     .join("\n")
 }
 
+/** A message you wrote: from the user, with no tool result in it. */
+function isYours(m: { type: string; message: unknown }): boolean {
+  if (m.type !== "user") return false
+  const content = obj(m.message).content
+  return typeof content === "string" || (Array.isArray(content) && !content.some((c) => obj(c).type === "tool_result"))
+}
+
+const CUT = "\n[Cut short for Neighbourhood Watch. All of it is in the session at the computer.]"
+/** A string, or each string in an object or array, cut to n characters; a picture left out. */
+function cut(v: unknown, n: number): unknown {
+  if (typeof v === "string") return v.length > n ? v.slice(0, n) + CUT : v
+  if (Array.isArray(v)) return v.map((x) => cut(x, n))
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>
+    if (o.type === "image") return { type: "text", text: "[A picture, left out for Neighbourhood Watch.]" }
+    return Object.fromEntries(Object.entries(o).map(([k, x]) => [k, cut(x, n)]))
+  }
+  return v
+}
+/** A message with each tool's input and output cut to n characters; text and thinking as they were. */
+export function trimTools<M extends { message: unknown }>(m: M, n: number): M {
+  const msg = obj(m.message)
+  if (!Array.isArray(msg.content)) return m
+  const content = msg.content.map((c) => {
+    const b = obj(c)
+    if (b.type === "tool_result") return { ...b, content: cut(b.content, n) }
+    if (b.type === "tool_use") return { ...b, input: cut(b.input, n) }
+    return c
+  })
+  return { ...m, message: { ...msg, content } }
+}
+
 function snippet(text: string, at: number, length: number): string {
   const start = Math.max(0, at - SNIPPET / 2)
   const end = Math.min(text.length, at + length + SNIPPET / 2)
@@ -118,8 +150,21 @@ export class SessionHistory {
     })
   }
 
-  async messages(sessionId: string, dir?: string) {
-    return this.#timed(sessionId, dir, await this.#sdk.getSessionMessages(sessionId, { ...(dir ? { dir } : {}), limit: 5000 }))
+  /**
+   * Owner, 27 Dec (CNW took 1 to 2 minutes to show a long conversation): with recent, only the latest messages,
+   * starting at one of yours so no tool result comes without its call; with trim, each tool's input and output cut to
+   * that many characters. What you and Claude wrote is never cut.
+   */
+  async messages(sessionId: string, dir?: string, o: { recent?: number; trim?: number } = {}) {
+    let all = await this.#sdk.getSessionMessages(sessionId, { ...(dir ? { dir } : {}), limit: 5000 })
+    if (o.recent && all.length > o.recent) {
+      let from = all.length - o.recent
+      const yours = all.findIndex((m, i) => i >= from && isYours(m))
+      if (yours >= 0) from = yours
+      all = all.slice(from)
+    }
+    if (o.trim) all = all.map((m) => trimTools(m, o.trim!))
+    return this.#timed(sessionId, dir, all)
   }
 
   /**

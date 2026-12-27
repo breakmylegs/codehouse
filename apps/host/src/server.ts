@@ -3285,7 +3285,10 @@ export class HostServer {
       case "history_messages":
         return cmd.all
           ? await this.#history().allMessages(cmd.sdkSessionId, cmd.cwd)
-          : await this.#history().messages(cmd.sdkSessionId, cmd.cwd)
+          : await this.#history().messages(cmd.sdkSessionId, cmd.cwd, {
+              ...(cmd.recent ? { recent: cmd.recent } : {}),
+              ...(cmd.trim ? { trim: cmd.trim } : {}),
+            })
       case "search_history":
         return await this.#history().search(cmd.query, cmd.account)
       case "stop_task": {
