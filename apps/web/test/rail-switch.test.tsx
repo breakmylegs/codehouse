@@ -95,6 +95,19 @@ describe("the sidebar lists code sessions only (owner, 11 Dec)", () => {
   })
 })
 
+// Owner, 27 Dec: "Codehouse session is running but its not in the left hand sessions menu". It was archived.
+describe("an archived session in the sidebar", () => {
+  it("shows while it works or waits on you, and leaves again when it is idle", async () => {
+    const { groupByFolder } = await import("../src/lib/rail")
+    const code = (id: string, state: string) =>
+      ({ id, cwd: `C:/ClaudeDev/${id}`, project: id, mode: "default", state, pendingApprovals: 0, createdAt: "2026-12-27T08:00:00Z", archived: true }) as never
+    const ids = (state: string) => groupByFolder([code("Codehouse", state)], { ended: false, working: true }).flatMap((g) => g.sessions.map((s) => s.id))
+    expect(ids("running")).toEqual(["Codehouse"])
+    expect(ids("waiting")).toEqual(["Codehouse"])
+    expect(ids("idle")).toEqual([])
+  })
+})
+
 describe("chats grouped for the Chat side", () => {
   it("puts pinned first, then each project by name, then chats in no project, newest first, without archived ones", () => {
     const list = [

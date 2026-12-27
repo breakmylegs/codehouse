@@ -156,8 +156,9 @@ export function groupByFolder(
 ): FolderGroup[] {
   const groups = new Map<string, FolderGroup>()
   for (const s of list) {
-    // Archived sessions leave the sidebar; Earlier sessions on Sessions still shows them.
-    if (s.archived) continue
+    // Archived sessions leave the sidebar; Earlier sessions on Sessions still shows them. Owner, 27 Dec ("Codehouse
+    // session is running but its not in the left hand sessions menu"): not while one is working or waiting on you.
+    if (s.archived && s.state !== "running" && s.state !== "waiting") continue
     if (hide?.ended && isHiddenEnded(s, hide.keep)) continue
     if (s.pinned) {
       const g = groups.get(PINNED) ?? { folder: PINNED, label: "Pinned", sessions: [] }

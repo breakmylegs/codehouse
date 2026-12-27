@@ -2745,6 +2745,10 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **Found by the gate:** the screen-reader text added to the Apple look's session chips escaped the strip's scrolling and widened the page with many sessions (`layout-browser.test.ts`); the chips anchor it now. The two new shared entry points were missing from tsconfig paths.
 - **Gate note:** the tsconfig change runs the whole suite. Four files fail on this laptop regardless of these changes, each checked: `bisect` and `account-history` fail on main's code too; `memory-notes` cannot make a file symlink (EPERM: Windows Developer Mode is off); `install-script` times out building its container. Everything else passed, some on a retry. Pushed on that basis; the Mac's gate runs the whole suite.
 
+### A working session that was archived is still in the sidebar (fix/rail-archived-working, 27 Dec)
+
+- Owner, 27 Dec: "Codehouse session is running but its not in the left hand sessions menu", with a screenshot. Its saved details (`sessions.json`) say `archived: true`, and archived sessions leave the sidebar (they stay on Sessions, Earlier). How it came to be archived is not known. A session that is working or waiting on you now shows in the sidebar whether archived or not; once idle, an archived one leaves again. Test: `apps/web/test/rail-switch.test.tsx`. The 2.0.981 release, with the out-of-memory fix, went out first; the push step's error (the branch did not exist; the commit had gone to main, which GitHub already held) stopped a release run that was then started again on the same commit, nothing having been published.
+
 ### Codehouse ran out of memory after 2.0.980 (fix/host-memory-times, 27 Dec)
 
 - Owner, 27 Dec, a screenshot of safe mode: "This happened after the last update." `host.log`: three starts in a row ran out of memory (the 4 GB heap) about two and a half minutes in, as the sessions came back; every start from 18 to 26 Dec had been clean.
