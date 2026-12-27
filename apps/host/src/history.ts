@@ -151,11 +151,26 @@ export class SessionHistory {
   }
 
   /**
+   * Owner, 27 Dec (Codehouse ran out of memory after 2.0.980): one conversation is read at a time. Reading one of 354
+   * MB takes about 330 MB while it lasts, and a page that connects asks for every session's at once.
+   */
+  #reading: Promise<unknown> = Promise.resolve()
+  #oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.#reading.then(work, work)
+    this.#reading = run.catch(() => undefined)
+    return run
+  }
+
+  /**
    * Owner, 27 Dec (CNW took 1 to 2 minutes to show a long conversation): with recent, only the latest messages,
    * starting at one of yours so no tool result comes without its call; with trim, each tool's input and output cut to
    * that many characters. What you and Claude wrote is never cut.
    */
-  async messages(sessionId: string, dir?: string, o: { recent?: number; trim?: number } = {}) {
+  messages(sessionId: string, dir?: string, o: { recent?: number; trim?: number } = {}) {
+    return this.#oneAtATime(() => this.#messages(sessionId, dir, o))
+  }
+
+  async #messages(sessionId: string, dir: string | undefined, o: { recent?: number; trim?: number }) {
     let all = await this.#sdk.getSessionMessages(sessionId, { ...(dir ? { dir } : {}), limit: 5000 })
     if (o.recent && all.length > o.recent) {
       let from = all.length - o.recent
@@ -172,7 +187,11 @@ export class SessionHistory {
    * long session). The SDK's offset skips from the start. Stops at a short page, or at a ceiling no real session
    * reaches.
    */
-  async allMessages(sessionId: string, dir?: string) {
+  allMessages(sessionId: string, dir?: string) {
+    return this.#oneAtATime(() => this.#allMessages(sessionId, dir))
+  }
+
+  async #allMessages(sessionId: string, dir?: string) {
     const out: Awaited<ReturnType<SessionSdk["getSessionMessages"]>> = []
     for (let offset = 0; offset < EXPORT_CEILING; offset += EXPORT_PAGE) {
       const page = await this.#sdk.getSessionMessages(sessionId, {

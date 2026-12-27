@@ -86,6 +86,30 @@ describe("when each message was written", () => {
     expect(await history.messages(id, "C:/work")).toHaveLength(6)
   })
 
+  // Owner, 27 Dec: Codehouse ran out of memory three times after 2.0.980; a page that connects asks for every session's
+  // conversation at once, and reading a large one takes hundreds of megabytes while it lasts.
+  it("reads one conversation at a time, however many are asked for at once", async () => {
+    let now = 0
+    let most = 0
+    const sdk = {
+      getSessionMessages: async () => {
+        most = Math.max(most, ++now)
+        await new Promise((r) => setTimeout(r, 20))
+        now--
+        return [{ type: "user", uuid: "u1", message: { content: "x" }, parent_tool_use_id: null }]
+      },
+    } as unknown as SessionSdk
+    const history = new SessionHistory(sdk, { get: () => ({}) } as never, Date.now, async () => new Map())
+    const all = await Promise.all([history.messages(id), history.messages(id), history.allMessages(id), history.messages(id)])
+    expect(all.map((x) => x.length)).toEqual([1, 1, 1, 1])
+    expect(most).toBe(1)
+    // A read that fails does not stop the next.
+    const failing = { getSessionMessages: async () => Promise.reject(new Error("unreadable")) } as unknown as SessionSdk
+    const h2 = new SessionHistory(failing, { get: () => ({}) } as never, Date.now, async () => new Map())
+    await expect(h2.messages(id)).rejects.toThrow("unreadable")
+    await expect(h2.messages(id)).rejects.toThrow("unreadable")
+  })
+
   it("goes with each message the Host reads back, and a message it has no time for goes as it was", async () => {
     const sdk = {
       getSessionMessages: async () => [

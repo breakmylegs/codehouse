@@ -46,6 +46,8 @@ const KEEP_FILES = 8
 // is read as JSON, unless it is very long (a large tool result), where no entry of ours is lost by passing it over.
 const PAIR = /"uuid":"([0-9a-f-]{36})","timestamp":"([^"]{10,40})"/
 const MAX_PARSE = 256 * 1024
+/** A string that does not keep the one it was cut from alive. */
+const own = (s: string): string => Buffer.from(s, "utf8").toString("utf8")
 
 /** Each entry's uuid and when it was written, read a line at a time. A line that is not JSON is passed over. */
 export async function messageTimes(file: string | undefined): Promise<Map<string, string>> {
@@ -67,7 +69,10 @@ export async function messageTimes(file: string | undefined): Promise<Map<string
         if (!line.includes('"timestamp"')) continue
         const m = PAIR.exec(line)
         if (m && !Number.isNaN(Date.parse(m[2]!))) {
-          times.set(m[1]!, m[2]!)
+          // Copies of their own (owner, 27 Dec: Codehouse ran out of memory three times after 2.0.980). A match is a
+          // slice of its line, and V8 keeps the whole line, tool output and all, alive behind a slice; kept, the times
+          // of one 354 MB conversation held 719 MB.
+          times.set(own(m[1]!), own(m[2]!))
           continue
         }
         if (line.length > MAX_PARSE) continue
