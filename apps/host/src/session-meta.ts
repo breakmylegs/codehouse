@@ -147,7 +147,8 @@ export async function unarchiveWhenWorking(
   info: { archived?: boolean; sdkSessionId?: string; state: string },
   meta: Pick<SessionMetaStore, "set">,
 ): Promise<boolean> {
-  if (!info.archived || !info.sdkSessionId || (info.state !== "running" && info.state !== "waiting")) return false
+  // Starting too (owner, 27 Dec: sessions coming back after an update showed Starting, and an archived one was missing).
+  if (!info.archived || !info.sdkSessionId || !["starting", "running", "waiting"].includes(info.state)) return false
   await meta.set(info.sdkSessionId, { archived: false })
   return true
 }

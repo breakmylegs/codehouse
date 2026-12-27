@@ -104,6 +104,8 @@ describe("an archived session in the sidebar", () => {
     const ids = (state: string) => groupByFolder([code("Codehouse", state)], { ended: false, working: true }).flatMap((g) => g.sessions.map((s) => s.id))
     expect(ids("running")).toEqual(["Codehouse"])
     expect(ids("waiting")).toEqual(["Codehouse"])
+    // Coming back after an update, before it works (owner, 27 Dec).
+    expect(ids("starting")).toEqual(["Codehouse"])
     expect(ids("idle")).toEqual([])
   })
 })

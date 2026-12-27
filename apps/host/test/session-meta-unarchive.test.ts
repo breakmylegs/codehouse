@@ -18,7 +18,7 @@ describe("a session that works is not archived", () => {
     await meta.set("conv-1", { archived: true, title: "Codehouse" })
     for (const state of ["idle", "ended"]) expect(await unarchiveWhenWorking({ archived: true, sdkSessionId: "conv-1", state }, meta)).toBe(false)
     expect(meta.get("conv-1").archived).toBe(true)
-    expect(await unarchiveWhenWorking({ archived: true, sdkSessionId: "conv-1", state: "running" }, meta)).toBe(true)
+    expect(await unarchiveWhenWorking({ archived: true, sdkSessionId: "conv-1", state: "starting" }, meta)).toBe(true)
     expect(meta.get("conv-1")).toMatchObject({ title: "Codehouse" })
     expect(meta.get("conv-1").archived).toBeUndefined()
     // Kept on disk, so a restart does not bring the archive back.
