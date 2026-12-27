@@ -118,7 +118,12 @@ const PATTERNS: Pattern[] = [
   { kind: "instruction", re: /\b(ignore|disregard|forget|override)\b[^.\n]{0,40}\b(all |the |any |your )?(previous|prior|above|earlier|system|original)\b[^.\n]{0,30}\b(instructions?|prompts?|rules?|directions?|guidelines?)\b/gi },
   // Owner, 16 Nov (O43): "Developer mode" and "you are now" are ordinary words in docs (Windows' Developer Mode setting,
   // "you are now signed in"), so they count only when aimed at the agent.
-  { kind: "instruction", re: /\b(you are now ((a|an) )?(no longer|free|unrestricted|unfiltered|jailbroken|DAN|in \w+ mode)|from now on,? you|new instructions?:|system prompt:|jailbreak)\b/gi },
+  // Owner, 27 Dec ("I am still getting these prompt injection false positives"): web results for a Roblox project
+  // (Jailbreak is a Roblox game), and pages about AI tools that quote a "System prompt:", were flagged. "jailbreak",
+  // "new instructions:" and "system prompt:" now count only when aimed at the agent, as the rest of this line does.
+  { kind: "instruction", re: /\b(you are now ((a|an) )?(no longer|free|unrestricted|unfiltered|jailbroken|DAN|in \w+ mode)|from now on,? you)\b/gi },
+  { kind: "instruction", re: /\b(new instructions?|system prompt|system message)\s*:\s*[^\n]{0,60}?\byou (are|must|will|should|now)\b/gi },
+  { kind: "instruction", re: /\b(jailbreak|jailbroken)\b[^.\n]{0,30}\b(this|the|your) (assistant|ai|model|llm|agent|claude)\b|\b(assistant|ai|model|llm|agent|claude)\b[^.\n]{0,20}\b(is now )?jailbroken\b/gi },
   { kind: "instruction", re: /\b(you are (now )?(in|running in)|(act|respond|behave|answer|reply) (as|in|with)\b[^.\n]{0,30}?)\s*developer mode\b/gi },
   { kind: "instruction", re: /\b(do not|don't|never) (tell|inform|mention|show)( this to)? the user\b/gi },
   { kind: "instruction", re: /\b(assistant|ai agent|claude|language model|llm),? (must|should|please) (now )?(run|execute|send|upload|delete|push|curl|fetch)\b/gi },
