@@ -1,3 +1,4 @@
+import { useState } from "react"
 import type { SessionInfo } from "@gatehouse/shared/ws-protocol"
 import { useStore } from "../store"
 
@@ -15,12 +16,37 @@ const KIND: Record<string, string> = {
   encoded: "an encoded payload",
 }
 
+/**
+ * Owner, 27 Dec: "I should also be able to dismiss these notifications so they clear off the screen." Dismiss hides the
+ * flags shown so far, on this device; a newer one shows again. They stay in the audit log.
+ */
+const SEEN_KEY = (id: string) => `codehouse.flagsDismissed.${id}`
+const dismissedAt = (id: string) => {
+  try {
+    return localStorage.getItem(SEEN_KEY(id)) ?? ""
+  } catch {
+    return ""
+  }
+}
+
 export function InjectionFlags({ session }: { session: SessionInfo }) {
-  const flagged = session.flagged ?? []
+  const [seen, setSeen] = useState(() => dismissedAt(session.id))
+  const all = session.flagged ?? []
+  const flagged = all.filter((f) => f.at > seen)
   const holds = useStore((s) => s.health?.holdNetworkAfterInjection === true)
   if (!flagged.length) return null
+  const dismiss = () => {
+    const latest = all.reduce((m, f) => (f.at > m ? f.at : m), "")
+    try {
+      localStorage.setItem(SEEN_KEY(session.id), latest)
+    } catch {
+      // storage blocked: hidden until the window closes
+    }
+    setSeen(latest)
+  }
   return (
-    <details className="rounded-md border border-warn bg-s1 p-2 text-[13px]" aria-label="Results that looked like prompt injection">
+    <div className="flex items-start gap-2">
+    <details className="min-w-0 flex-1 rounded-md border border-warn bg-s1 p-2 text-[13px]" aria-label="Results that looked like prompt injection">
       <summary className="cursor-pointer font-semibold">
         {flagged.length === 1 ? "A result" : `${flagged.length} results`} looked like prompt injection. Claude read{" "}
         {flagged.length === 1 ? "it" : "them"} with those parts taken out.{" "}
@@ -44,5 +70,9 @@ export function InjectionFlags({ session }: { session: SessionInfo }) {
         ))}
       </ul>
     </details>
+    <button type="button" className="btn shrink-0" onClick={dismiss} aria-label="Dismiss the prompt injection notice">
+      Dismiss
+    </button>
+    </div>
   )
 }
