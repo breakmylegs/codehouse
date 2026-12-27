@@ -194,7 +194,7 @@ import { SessionManager, type SessionDeps } from "./sessions.js"
 import { TerminalManager } from "./terminal.js"
 import { SessionHistory, type SessionSdk } from "./history.js"
 import { messageTimes, transcriptFile } from "./transcript-times.js"
-import { SessionMetaStore } from "./session-meta.js"
+import { SessionMetaStore, unarchiveWhenWorking } from "./session-meta.js"
 import { chargedSpend, localDay, UsageStore } from "./usage.js"
 import { EffortLog } from "./effort-log.js"
 import { AiRegister } from "./ai-register.js"
@@ -1533,6 +1533,10 @@ export function createHost(opts: HostOptions = {}): Host {
       ...(info.resources !== undefined ? { resources: info.resources } : {}),
     })
   })
+  // Owner, 27 Dec ("this session ... is running [but] doesn't show in the sessions list on CNW or the desktop app"):
+  // the archive is kept by the Claude Code conversation, which an ended copy and the running one share, so archiving the
+  // ended copy hid the running one. A session that works is in use: its conversation is no longer archived.
+  manager.on("session", (info) => void unarchiveWhenWorking(info, sessionMeta).catch((e: Error) => log(`session meta: ${e.message}`)))
 
   // Codehouse's own Windows work needs no PowerShell (owner, 4 Nov: "Why do I need powershell at all?"): DPAPI and the
   // file windows go through Codehouse-Helper.exe, found once when first needed. PowerShell is only the fallback where

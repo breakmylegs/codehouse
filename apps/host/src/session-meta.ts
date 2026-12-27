@@ -136,3 +136,18 @@ export class SessionMetaStore {
       delete this.#all[id]
   }
 }
+
+/**
+ * Owner, 27 Dec ("this session ... is running [but] doesn't show in the sessions list on CNW or the desktop app"): the
+ * archive is kept by the Claude Code conversation, which an ended copy and the running one share, so archiving the
+ * ended copy hid the running one. A session that is working, or waiting on you, is in use: its conversation is no
+ * longer archived. Resolves true when it un-archived one.
+ */
+export async function unarchiveWhenWorking(
+  info: { archived?: boolean; sdkSessionId?: string; state: string },
+  meta: Pick<SessionMetaStore, "set">,
+): Promise<boolean> {
+  if (!info.archived || !info.sdkSessionId || (info.state !== "running" && info.state !== "waiting")) return false
+  await meta.set(info.sdkSessionId, { archived: false })
+  return true
+}
