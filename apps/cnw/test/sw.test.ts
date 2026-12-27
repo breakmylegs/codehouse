@@ -56,3 +56,53 @@ describe("the service worker (O56, 2b)", () => {
     expect(w.opened).toEqual(["/#fleet", "https://github.com/acme/billing/pull/42", "/#inbox", "/#inbox", "/#inbox"])
   })
 })
+
+// Owner, 27 Dec: CNW as an iPhone Home Screen app. Opened with no connection it says so; a push sets the number on its
+// icon. Still nothing is kept: only the app's own pages, only when the network fails.
+describe("the service worker for the Home Screen app", () => {
+  function app(online: boolean) {
+    const listeners: Record<string, (e: unknown) => void> = {}
+    const badges: Array<number | "clear"> = []
+    const self = {
+      addEventListener: (type: string, fn: (e: unknown) => void) => void (listeners[type] = fn),
+      registration: { showNotification: async () => undefined },
+      clients: { matchAll: async () => [], openWindow: async () => undefined, claim: async () => undefined },
+      skipWaiting: () => undefined,
+      location: { origin: "https://cnw.home.arpa" },
+      navigator: { setAppBadge: async (n: number) => void badges.push(n), clearAppBadge: async () => void badges.push("clear") },
+    }
+    const fetch = vi.fn(async () => {
+      if (!online) throw new TypeError("offline")
+      return new Response("the page")
+    })
+    new Function("self", "fetch", source)(self, fetch)
+    const answer = async (request: { mode: string; url: string }) => {
+      let r: Promise<Response> | undefined
+      listeners.fetch!({ request, respondWith: (p: Promise<Response>) => void (r = p) })
+      return r ? await (await r).text() : undefined
+    }
+    const push = async (data: unknown) => {
+      let wait: Promise<unknown> = Promise.resolve()
+      listeners.push!({ data: { json: () => data }, waitUntil: (p: Promise<unknown>) => void (wait = p) })
+      await wait
+    }
+    return { answer, push, badges, fetch }
+  }
+
+  it("shows that it is offline for its own pages, and leaves every other request alone", async () => {
+    const off = app(false)
+    expect(await off.answer({ mode: "navigate", url: "https://cnw.home.arpa/#board" })).toMatch(/You are offline/)
+    expect(await off.answer({ mode: "cors", url: "https://cnw.home.arpa/api/board" })).toBeUndefined()
+    expect(await off.answer({ mode: "navigate", url: "https://other.example/" })).toBeUndefined()
+    const on = app(true)
+    expect(await on.answer({ mode: "navigate", url: "https://cnw.home.arpa/#board" })).toBe("the page")
+  })
+
+  it("sets the number on the icon from a push, and clears it at nought", async () => {
+    const w = app(true)
+    await w.push({ title: "Laptop needs you", badge: 3 })
+    await w.push({ title: "x", badge: 0 })
+    await w.push({ title: "x", badge: "lots" })
+    expect(w.badges).toEqual([3, "clear"])
+  })
+})

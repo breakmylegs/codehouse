@@ -1065,6 +1065,8 @@ export async function createCnw(o: CnwOptions) {
           const band = w.risk >= 85 ? "Severe" : w.risk >= 70 ? "High" : w.risk >= 40 ? "Moderate" : "Low"
           // O56, 2b: a person whose role answers gets Deny on the notification, and Approve too under High.
           const codes = roleMay(roleOf(u.role), "answer") ? pushCodes.issue(s.user, c.id, w.requestId, w.risk) : undefined
+          // Owner, 27 Dec: the number for the app's icon, what waits on this person on every computer they see.
+          const badge = fetched.reduce((n, row, k) => n + (seesComputer(u.computers, all[k]!.id) ? row.waiting.length : 0), 0)
           const r = await sendPush(
             s.sub,
             {
@@ -1072,6 +1074,7 @@ export async function createCnw(o: CnwOptions) {
               body: `${w.tool} in ${w.project}, ${band} ${w.risk}`,
               tag: `${c.id}/${w.requestId}`,
               url: "/#inbox",
+              badge,
               ...(codes ? { actions: [...(codes.allow ? [{ action: "allow", title: "Approve" }] : []), { action: "deny", title: "Deny" }], codes } : {}),
             },
             vapid,

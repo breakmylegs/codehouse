@@ -19,6 +19,27 @@ let drawn = ""
 let drawnAt = 0
 const TITLE = document.title || "Neighbourhood Watch"
 
+/**
+ * Owner, 27 Dec: "CNW can be added as an iPhone Home Screen app and have all the benefits that comes with that." Opened
+ * from the Home Screen it runs as an app of its own, where a new tab would leave it for the browser, so a computer opens
+ * in the app instead. In a browser it still opens in a tab of its own (owner, 25 Nov).
+ */
+const APP = (typeof matchMedia === "function" && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+const elsewhere = (label) => (APP ? { "aria-label": label } : { target: "_blank", rel: "noopener", "aria-label": `${label}. Opens in a new tab.` })
+// The service worker: the number on the app's icon, notifications, and a page that says so when offline. Where the
+// browser does not trust this server's certificate it is refused, and CNW works as before.
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => undefined)
+/** The number on the app's icon: what waits on you, where the phone or browser shows one. */
+function appBadge(n) {
+  try {
+    if (n > 0 && typeof navigator.setAppBadge === "function") void navigator.setAppBadge(n).catch(() => undefined)
+    else if (n === 0 && typeof navigator.clearAppBadge === "function") void navigator.clearAppBadge().catch(() => undefined)
+  } catch {
+    // not offered here
+  }
+}
+
 // Persona round, 20 Dec: the DOM's own append writes null as the word "null" (the You page showed it under
 // Notifications). This page builds with `cond ? el(...) : null` throughout, as el() allows, so append here leaves out
 // null, undefined and false the same way.
@@ -349,6 +370,7 @@ async function refresh(tell) {
   inboxCount.textContent = String(n)
   // Review, 19 Dec (CNW 14): the count in the tab's title too, so a tab in the background says when something waits.
   document.title = n ? `(${n}) ${TITLE}` : TITLE
+  appBadge(n)
   const ids = new Set(board.inbox.map((w) => `${w.computer}/${w.requestId}`))
   const fresh = seen ? board.inbox.filter((w) => !seen.has(`${w.computer}/${w.requestId}`)) : []
   seen = ids
@@ -526,10 +548,9 @@ function boardView() {
         {
           class: `item${lit ? " lit" : ""}`,
           href: `/app/?computer=${encodeURIComponent(c.id)}`,
-          // Owner, 25 Nov: each computer opens in a tab of its own, so the board stays open beside it.
-          target: "_blank",
-          rel: "noopener",
-          "aria-label": `${c.label}: ${c.online ? "online" : "offline"}${lit ? `, ${c.waiting.length} waiting on you` : ""}. Opens in a new tab.`,
+          // Owner, 25 Nov: each computer opens in a tab of its own, so the board stays open beside it; in the app,
+          // in the app (owner, 27 Dec).
+          ...elsewhere(`${c.label}: ${c.online ? "online" : "offline"}${lit ? `, ${c.waiting.length} waiting on you` : ""}`),
         },
         el("span", { class: "time", text: lit ? waited(oldest.since) : "-" }),
         el(
@@ -599,6 +620,29 @@ function moreView() {
       { class: "more-list", "aria-label": "More places" },
       ...MORE_TABS.filter(([t]) => !notForMe(t)).map(([t, label]) => el("li", {}, el("a", { href: "#" + t, class: "more-row", text: label }))),
     ),
+    installPanel(),
+  )
+}
+
+/**
+ * Owner, 27 Dec: on an iPhone or iPad in the browser, how to make CNW an app on the Home Screen, and what that gives.
+ * Not shown once it runs as one, nor on other devices (their browsers offer Install themselves).
+ */
+function installPanel() {
+  if (APP || !IOS) return null
+  return el(
+    "section",
+    { class: "panel" },
+    el("h2", { text: "Add to your Home Screen" }),
+    el("p", { class: "muted", text: "As an app, Neighbourhood Watch opens full screen from its own icon, shows how many requests wait on you on that icon, and can notify you on a locked phone, with Approve and Deny on the notification." }),
+    el(
+      "ol",
+      {},
+      el("li", { text: "In Safari, tap Share (the square with an arrow)." }),
+      el("li", { text: "Tap Add to Home Screen, then Add." }),
+      el("li", { text: "Open CNW from its new icon and sign in there once: the app keeps its own sign-in, apart from Safari's." }),
+      el("li", { text: "In the app, go to You and choose Notify this device." }),
+    ),
   )
 }
 
@@ -640,7 +684,7 @@ async function activityView() {
         { class: "usage-row", role: "listitem" },
         el("span", { class: "usage-figs", text: e.at.slice(11, 16) }),
         e.session && e.kind !== "waiting"
-          ? el("a", { class: "usage-name", href: `/app/?computer=${encodeURIComponent(e.computer)}&session=${encodeURIComponent(e.session)}`, target: "_blank", rel: "noopener", text: what })
+          ? el("a", { class: "usage-name", href: `/app/?computer=${encodeURIComponent(e.computer)}&session=${encodeURIComponent(e.session)}`, ...(APP ? {} : { target: "_blank", rel: "noopener" }), text: what })
           : el("span", { class: "usage-name", text: what }),
       ),
     )
@@ -875,9 +919,7 @@ function fleetRow(s) {
       {
         class: "fleet-open",
         href: `/app/?computer=${encodeURIComponent(s.computer)}&session=${encodeURIComponent(s.sessionId)}`,
-        target: "_blank",
-        rel: "noopener",
-        "aria-label": `${s.title} on ${s.computerLabel}: ${FLEET_WORDS[s.state]}${s.waiting ? `, ${s.waiting} waiting on you` : ""}. Opens in a new tab.`,
+        ...elsewhere(`${s.title} on ${s.computerLabel}: ${FLEET_WORDS[s.state]}${s.waiting ? `, ${s.waiting} waiting on you` : ""}`),
       },
       el("span", { class: `fleet-state ${s.state}`, text: FLEET_WORDS[s.state] }),
       el("span", {}, el("span", { class: "name", text: s.title }), el("br"), el("span", { class: "meta", text: meta.join(", ") })),
