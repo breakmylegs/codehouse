@@ -9,6 +9,9 @@ import { Workspace } from "../src/surfaces/Workspace"
 
 type ListProps = {
   onWheel: (e: { deltaY: number }) => void
+  onTouchStart: (e: { touches: Array<{ clientY: number }> }) => void
+  onTouchMove: (e: { touches: Array<{ clientY: number }> }) => void
+  atBottomStateChange: (atBottom: boolean) => void
   totalListHeightChanged: () => void
   followOutput: (atBottom: boolean) => unknown
 }
@@ -69,6 +72,24 @@ describe("the conversation following its latest output", () => {
     act(() => list.totalListHeightChanged())
     expect(scrollToIndex).toHaveBeenCalledTimes(2)
     // At once, never a smooth scroll that could still be heading for an earlier end (owner, 4 Dec).
+    expect(list.followOutput(true)).toBe("auto")
+  })
+
+  // Owner, 27 Dec: "The CNW iOS screen jumps around when I am scrolling back up through a running session."
+  it("stops following as soon as a finger drags back up through it, and follows again at the end", () => {
+    render(<Workspace />)
+    act(() => list.totalListHeightChanged())
+    expect(scrollToIndex).toHaveBeenCalledTimes(1)
+    // A drag down the screen scrolls the conversation back up: following stops before the 80 px "at the end" is left.
+    act(() => list.onTouchStart({ touches: [{ clientY: 400 }] }))
+    act(() => list.onTouchMove({ touches: [{ clientY: 420 }] }))
+    act(() => list.totalListHeightChanged())
+    expect(scrollToIndex).toHaveBeenCalledTimes(1)
+    expect(list.followOutput(true)).toBe(false)
+    // A drag the other way (on towards the latest) does not stop it; reaching the end follows again.
+    act(() => list.atBottomStateChange(true))
+    act(() => list.onTouchStart({ touches: [{ clientY: 400 }] }))
+    act(() => list.onTouchMove({ touches: [{ clientY: 380 }] }))
     expect(list.followOutput(true)).toBe("auto")
   })
 

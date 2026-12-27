@@ -687,6 +687,8 @@ function SessionPane({
   const [atEnd, setAtEnd] = useState(true)
   // Read by the list's own callbacks, which keep the first render's values.
   const following = useRef(true)
+  // Where a finger first touched the conversation, to tell a drag back up through it (owner, 27 Dec).
+  const touchY = useRef<number | undefined>(undefined)
   const toLatest = (smooth = false) => {
     following.current = true // Mac fork: going to the latest follows it again (the list's onWheel)
     scroller.current?.scrollToIndex({
@@ -1891,6 +1893,17 @@ function SessionPane({
                       onWheel={(e) => {
                         if (e.deltaY < 0) following.current = false
                         else if (e.deltaY > 0 && atEnd) following.current = true
+                      }}
+                      // Owner, 27 Dec: "The CNW iOS screen jumps around when I am scrolling back up through a running
+                      // session." A finger sends no wheel, so the list went on following new output, pulling the view
+                      // back down, until the drag had gone 80 px up. Dragging the conversation down (to read what came
+                      // before) stops following at once, as the wheel does; reaching the end again follows again.
+                      onTouchStart={(e) => {
+                        touchY.current = e.touches[0]?.clientY
+                      }}
+                      onTouchMove={(e) => {
+                        const y = e.touches[0]?.clientY
+                        if (touchY.current !== undefined && y !== undefined && y - touchY.current > 4) following.current = false
                       }}
                       // Mac fork (owner, 9 Dec: "i can't get to the bottom of the pane"): Safari's engine scrolls only as far
                       // as the messages drawn, not over the space the list keeps for those not drawn yet, so at the end it
