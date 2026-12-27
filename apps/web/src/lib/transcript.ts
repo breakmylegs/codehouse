@@ -498,10 +498,16 @@ export function reduceHistory(t: Transcript, message: unknown): Transcript {
   }
   if (from >= next.items.length) return next
   const at = Date.parse(str(obj(message).timestamp))
+  // Owner, 27 Dec ("It keeps moving me back to the bottom on an active session"): through CNW the conversation is read
+  // again on each reconnect and replaces what is shown, and each item's id came from its place in that read, so every
+  // id changed and the list started over at its end. An item read back takes its id from the message's own uuid, the
+  // same in every read, so the list keeps your place.
+  const uuid = str(obj(message).uuid)
   const items = next.items.slice()
   for (let k = from; k < items.length; k++) {
     const { at: _now, ...rest } = items[k]!
-    items[k] = (Number.isNaN(at) ? rest : { ...rest, at }) as Item
+    const stable = uuid ? { ...rest, id: `m:${uuid}:${k - from}` } : rest
+    items[k] = (Number.isNaN(at) ? stable : { ...stable, at }) as Item
   }
   return { ...next, items }
 }

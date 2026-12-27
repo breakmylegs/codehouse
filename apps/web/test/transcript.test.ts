@@ -383,6 +383,21 @@ describe("pictures in the transcript", () => {
     expect(withHistory(undefined, t).items[0]?.at).toBe(Date.parse("2026-12-20T09:15:00.000Z"))
   })
 
+  // Owner, 27 Dec: "It keeps moving me back to the bottom on an active session." Read again on each CNW reconnect, every
+  // item's id changed, so the list started over at its end.
+  it("gives an item read back the same id in every read, from its message's uuid, wherever the read starts", () => {
+    const msgs = [
+      { type: "user", uuid: "u-1", message: { content: "first" } },
+      { type: "assistant", uuid: "a-1", message: { content: [{ type: "text", text: "one" }, { type: "tool_use", id: "t1", name: "Read", input: { file_path: "a" } }] } },
+      { type: "user", uuid: "u-2", message: { content: "second" } },
+    ]
+    const read = (list: unknown[]) => list.reduce<ReturnType<typeof emptyTranscript>>((t, m) => reduceHistory(t, m), emptyTranscript())
+    const all = read(msgs).items.map((i) => i.id)
+    const later = read(msgs.slice(2)).items.map((i) => i.id)
+    expect(all).toEqual(["m:u-1:0", "m:a-1:0", "m:a-1:1", "m:u-2:0"])
+    expect(later).toEqual(["m:u-2:0"])
+  })
+
   it("shows a picture you attached as a picture again when the conversation is read back", () => {
     const t = reduceHistory(emptyTranscript(), {
       type: "user",

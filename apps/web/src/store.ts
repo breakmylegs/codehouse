@@ -885,17 +885,24 @@ const loading = (id: string, on: boolean) =>
     else delete historyLoading[id]
     return { historyLoading }
   })
+/** Owner, 27 Dec: when a read failed, so it is asked again after a minute, not on every change of a running session. */
+const historyFailed = new Map<string, number>()
+export const HISTORY_RETRY_MS = 60_000
 function loadRemoteHistory(info: SessionInfo): void {
   const from = info.sdkSessionId ?? info.historyFrom
   if (!from || historyAsked.has(info.id)) return
+  const failed = historyFailed.get(info.id)
+  if (failed !== undefined && Date.now() - failed < HISTORY_RETRY_MS) return
   historyAsked.add(info.id)
   loading(info.id, true)
   void send({ type: "history_messages", sdkSessionId: from, cwd: info.cwd, recent: REMOTE_RECENT, trim: REMOTE_TRIM }, 120_000).then((r) => {
     loading(info.id, false)
     if (!r.ok || !Array.isArray(r.data)) {
       historyAsked.delete(info.id)
+      historyFailed.set(info.id, Date.now())
       return
     }
+    historyFailed.delete(info.id)
     let past = emptyTranscript()
     for (const m of r.data as unknown[]) past = reduceHistory(past, m)
     if (info.restarted) past = addHistoryNote(past, restartLine(info))
