@@ -3734,7 +3734,7 @@ function Composer({
           rows={1}
           maxLength={100_000}
           disabled={disabled}
-          title={`${sendKey === "enter" ? "Enter sends, Shift+Enter adds a line" : "Ctrl+Enter sends, Enter adds a line"}, / for commands, @ for files`}
+          title={`${sendKey === "enter" ? "Enter sends, Shift+Enter adds a line" : sendKey === "button" ? "Return adds a line; the Send button sends" : "Ctrl+Enter sends, Enter adds a line"}, / for commands, @ for files`}
           placeholder={
             disabled
               ? "This session has ended"
@@ -3866,7 +3866,7 @@ function Composer({
             type="button"
             className="btn composer-icon composer-send"
             aria-label="Send"
-            title="Send (Enter)"
+            title={sendKey === "button" ? "Send" : sendKey === "enter" ? "Send (Enter)" : "Send (Ctrl+Enter)"}
             disabled={
               disabled ||
               (!text.trim() && pictures.length === 0 && files.length === 0 && pasted.length === 0)

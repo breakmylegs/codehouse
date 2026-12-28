@@ -8,6 +8,7 @@ import { emptyTranscript } from "../lib/transcript"
 import { titleOf } from "../lib/sessionActions"
 import { accountForNew, send, useSessionList, useStore } from "../store"
 import { START_WAIT_MS } from "../surfaces/Sessions"
+import { getSendKey } from "../lib/sendKey"
 
 /**
  * Owner, 11 Dec: "Instead of ask about the code being a completely separate section it should be an option along the
@@ -108,7 +109,8 @@ function NewQuestion({ session, onStarted }: { session: SessionInfo; onStarted: 
           placeholder="How far has it got? What did it change? How does this work?"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
+            // In Neighbourhood Watch, Return adds a line and only the button sends (owner, 28 Dec).
+            if (e.key === "Enter" && !e.shiftKey && getSendKey() !== "button") {
               e.preventDefault()
               e.currentTarget.form?.requestSubmit()
             }
@@ -195,7 +197,7 @@ function AskThread({ chat, onBack }: { chat: SessionInfo; onBack: () => void }) 
             placeholder="Ask a follow-up"
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
+              if (e.key === "Enter" && !e.shiftKey && getSendKey() !== "button") {
                 e.preventDefault()
                 e.currentTarget.form?.requestSubmit()
               }

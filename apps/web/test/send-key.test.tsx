@@ -63,6 +63,22 @@ describe("the send key (T-053)", () => {
     expect(sends(key({ metaKey: true }), "mod-enter")).toBe(true)
   })
 
+  it("in Neighbourhood Watch no key sends: Return adds a line and only the Send button sends (owner, 28 Dec)", async () => {
+    for (const k of [key({}), key({ ctrlKey: true }), key({ metaKey: true }), key({ shiftKey: true })]) expect(sends(k, "button")).toBe(false)
+    vi.stubEnv("VITE_CODEHOUSE_REMOTE", "cnw")
+    vi.resetModules()
+    try {
+      const cnw = await import("../src/lib/sendKey")
+      localStorage.setItem("gatehouse.sendKey", "mod-enter")
+      expect(cnw.getSendKey()).toBe("button")
+    } finally {
+      vi.unstubAllEnvs()
+      vi.resetModules()
+    }
+    // The desktop window keeps its own choice.
+    expect(getSendKey()).toBe("mod-enter")
+  })
+
   it("is the choice the prompt box follows, kept in the window", () => {
     render(<Workspace />)
     const box = screen.getByRole("textbox", { name: "Prompt" }) as HTMLTextAreaElement

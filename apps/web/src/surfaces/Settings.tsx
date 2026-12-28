@@ -3054,6 +3054,13 @@ function Field({
 /** T-053: which key sends a prompt; kept in this window, like the appearance. */
 function SendKeyChoice() {
   const k = useSendKey()
+  // Owner, 28 Dec: in Neighbourhood Watch, Return adds a line and only the Send button sends.
+  if (k === "button")
+    return (
+      <Field label="Send a prompt with" help="Here in Neighbourhood Watch, Return adds a line and only the Send button sends.">
+        <span className="text-sm">The Send button</span>
+      </Field>
+    )
   return (
     <Field label="Send a prompt with" help="Shift+Enter adds a line when Enter sends. With Ctrl+Enter, Enter adds a line, for long prompts.">
       <select className="field w-72" value={k} onChange={(e) => setSendKey(e.target.value as SendKey)}>
