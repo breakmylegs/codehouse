@@ -287,10 +287,14 @@ export class RoutineStore {
       const { tokenHash: _given, ...rest } = ok.trigger
       ok.trigger = { ...rest, ...(had?.kind === "webhook" && had.tokenHash ? { tokenHash: had.tokenHash } : {}) }
     }
+    // R-304 (Everworld): a one-off given a new time runs again at it. Otherwise the day it last ran is kept, so an edit
+    // never makes a routine run twice in a day.
+    const was = at >= 0 ? this.#all[at]! : undefined
+    const rearmed = Boolean(ok.once) && ok.once !== was?.once
     const next: Routine = {
-      id: at >= 0 ? this.#all[at]!.id : crypto.randomUUID(),
+      id: was ? was.id : crypto.randomUUID(),
       ...ok,
-      ...(at >= 0 && this.#all[at]!.lastRun ? { lastRun: this.#all[at]!.lastRun } : {}),
+      ...(was?.lastRun && !rearmed ? { lastRun: was.lastRun } : {}),
     }
     if (at >= 0) this.#all[at] = next
     else this.#all.push(next)

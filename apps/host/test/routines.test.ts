@@ -47,6 +47,25 @@ describe("a routine", () => {
     expect(() => checkRoutine({ ...morning, days: [] })).toThrow(/day/)
   })
 
+  it("a one-off that has run runs again once given a new time, and an edit that keeps its time does not re-arm it (R-304)", async () => {
+    const store = new RoutineStore(path.join(dir, "rearm.json"))
+    const first = await store.put({ ...morning, id: undefined, days: [], once: "2026-11-04T09:00" })
+    await store.ran(first.id, at(9, 1))
+    expect(isDue(store.list()[0]!, at(9, 30))).toBe(false)
+    // A new prompt alone: still done.
+    await store.put({ ...store.list()[0]!, prompt: "Another prompt." })
+    expect(store.list()[0]!.lastRun).toBe("2026-11-04")
+    // A new time: due at it, the same day.
+    await store.put({ ...store.list()[0]!, once: "2026-11-04T11:37" })
+    expect(store.list()[0]!.lastRun).toBeUndefined()
+    expect(isDue(store.list()[0]!, at(11, 40))).toBe(true)
+    // A routine on days keeps its day whatever is changed, so an edit never runs it twice a day.
+    const daily = await store.put({ ...morning, id: undefined, name: "Daily" })
+    await store.ran(daily.id, at(7, 31))
+    await store.put({ ...store.list().find((r) => r.id === daily.id)!, time: "08:00" })
+    expect(store.list().find((r) => r.id === daily.id)!.lastRun).toBe("2026-11-04")
+  })
+
   it("starts once at its time, is not tried again that day if the start fails, and is kept on disk", async () => {
     const file = path.join(dir, "routines.json")
     fs.writeFileSync(file, JSON.stringify({ version: 1, routines: [], newer: { kept: true } }))
