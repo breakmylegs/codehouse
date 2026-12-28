@@ -4,6 +4,11 @@
 - { t: Read, p: "${WS}/SRC/A.TS", o: allow, r: read-workspace }
 - { t: Read, p: "src/../src/a.ts", o: allow, r: read-workspace }
 - { t: Read, p: "../out/notes.md", o: escalate, r: no-rule }
+# R-289: a Glob whose pattern is a full path or climbs out lists that folder, whatever `path` says.
+- { t: Glob, g: "../out/**", o: escalate, r: no-rule }
+- { t: Glob, g: "C:/Windows/*.ini", o: escalate, r: no-rule }
+- { t: Glob, g: "${WS}/src/**/*.ts", o: allow, r: read-workspace }
+- { t: Glob, g: "src/../src/*.ts", o: allow, r: read-workspace }
 - { t: Read, p: "//server/share/file", o: escalate, r: unc-path }
 - { t: Read, p: '\\server\share\f', o: escalate, r: unc-path }
 - { t: Read, p: '\\?\C:\dev\x', o: escalate, r: unc-path }

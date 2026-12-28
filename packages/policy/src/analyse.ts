@@ -281,8 +281,19 @@ export async function analyse(
     case "Grep":
     case "Glob": {
       const p = strField(input, "path")
-      features.targets.push(resolvePath(p ?? ctx.cwd, ctx.cwd))
+      const searched = resolvePath(p ?? ctx.cwd, ctx.cwd)
+      features.targets.push(searched)
       const pattern = strField(input, tool === "Glob" ? "pattern" : "glob")
+      // Owner, 28 Dec (R-289, found by Everworld's denial test): a Glob pattern that is a full path, or climbs out with
+      // "..", lists another folder than `path` names, so the folder it starts in is a target too. Grep's glob only
+      // filters names inside `path`, so it is left as it was.
+      if (tool === "Glob" && pattern !== undefined) {
+        const parts = pattern.replace(/\\/g, "/").split("/")
+        const firstGlob = parts.findIndex((s) => GLOB_CHARS.test(s))
+        const lead = (firstGlob === -1 ? parts.slice(0, -1) : parts.slice(0, firstGlob)).join("/")
+        const absolute = /^([A-Za-z]:)?\//.test(lead) || /^[A-Za-z]:$/.test(lead)
+        if (lead && (absolute || lead.split("/").includes(".."))) features.targets.push(resolvePath(lead, searched.abs))
+      }
       if (pattern !== undefined) {
         features.scanTokens.push({ value: pattern, dynamic: false })
         const base = pattern.replace(/\\/g, "/")
