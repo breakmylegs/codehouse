@@ -10,18 +10,12 @@ const KEY = "gatehouse.sendKey"
 const EVENT = "codeh:send-key"
 
 /**
- * Owner, 28 Dec: "Return on the keyboard in CNW should be a carriage return for a new line and not a send. Only clicking
- * the send button on the screen sends messages." In CNW's copy of this window, no key sends.
+ * Owner, 28 Dec: "Return on the keyboard should not send a message on CNW or codehouse. Only pressing the send button
+ * does that. This is the priority." No key sends, in this window or CNW's copy of it; Return adds a line. An earlier
+ * choice kept in the window (Enter or Ctrl+Enter) is no longer read.
  */
-const IN_CNW = import.meta.env.VITE_CODEHOUSE_REMOTE === "cnw"
-
 export function getSendKey(): SendKey {
-  if (IN_CNW) return "button"
-  try {
-    return localStorage.getItem(KEY) === "mod-enter" ? "mod-enter" : "enter"
-  } catch {
-    return "enter"
-  }
+  return "button"
 }
 
 export function setSendKey(k: SendKey): void {

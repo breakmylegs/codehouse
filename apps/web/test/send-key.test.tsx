@@ -48,8 +48,7 @@ afterEach(cleanup)
 const prompts = () => vi.mocked(send).mock.calls.filter(([c]) => (c as { type?: string }).type === "prompt")
 
 describe("the send key (T-053)", () => {
-  it("sends on Enter as before, Ctrl+Enter too, but not Shift+Enter or while composing", () => {
-    expect(getSendKey()).toBe("enter")
+  it("with Enter as the send key, sends on Enter, Ctrl+Enter too, but not Shift+Enter or while composing", () => {
     expect(sends(key({}), "enter")).toBe(true)
     expect(sends(key({ ctrlKey: true }), "enter")).toBe(true)
     expect(sends(key({ shiftKey: true }), "enter")).toBe(false)
@@ -63,32 +62,27 @@ describe("the send key (T-053)", () => {
     expect(sends(key({ metaKey: true }), "mod-enter")).toBe(true)
   })
 
-  it("in Neighbourhood Watch no key sends: Return adds a line and only the Send button sends (owner, 28 Dec)", async () => {
+  it("no key sends, in this window or CNW: Return adds a line and only the Send button sends (owner, 28 Dec)", () => {
     for (const k of [key({}), key({ ctrlKey: true }), key({ metaKey: true }), key({ shiftKey: true })]) expect(sends(k, "button")).toBe(false)
-    vi.stubEnv("VITE_CODEHOUSE_REMOTE", "cnw")
-    vi.resetModules()
-    try {
-      const cnw = await import("../src/lib/sendKey")
-      localStorage.setItem("gatehouse.sendKey", "mod-enter")
-      expect(cnw.getSendKey()).toBe("button")
-    } finally {
-      vi.unstubAllEnvs()
-      vi.resetModules()
-    }
-    // The desktop window keeps its own choice.
-    expect(getSendKey()).toBe("mod-enter")
+    // An earlier choice kept in the window is no longer read.
+    localStorage.setItem("gatehouse.sendKey", "mod-enter")
+    expect(getSendKey()).toBe("button")
+    localStorage.clear()
+    expect(getSendKey()).toBe("button")
   })
 
-  it("is the choice the prompt box follows, kept in the window", () => {
+  it("in the prompt box, Enter and Ctrl+Enter add a line and only the Send button sends (owner, 28 Dec)", async () => {
     render(<Workspace />)
     const box = screen.getByRole("textbox", { name: "Prompt" }) as HTMLTextAreaElement
-    act(() => setSendKey("mod-enter"))
-    expect(localStorage.getItem("gatehouse.sendKey")).toBe("mod-enter")
+    // Even with the old choice kept in the window.
+    act(() => setSendKey("enter"))
     fireEvent.change(box, { target: { value: "Line one" } })
     fireEvent.keyDown(box, { key: "Enter" })
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true })
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true })
     expect(prompts()).toEqual([])
-    expect(box.title).toMatch(/^Ctrl\+Enter sends/)
-    act(() => setSendKey("enter"))
-    expect(localStorage.getItem("gatehouse.sendKey")).toBeNull()
+    expect(box.title).toMatch(/^Return adds a line; the Send button sends/)
+    fireEvent.click(screen.getByRole("button", { name: "Send" }))
+    await vi.waitFor(() => expect(prompts()).toHaveLength(1))
   })
 })

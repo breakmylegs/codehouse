@@ -131,7 +131,7 @@ import { linkSessions } from "../lib/linkSessions"
 import { prLinks } from "../lib/prLinks"
 import { PrLinksMenu } from "../components/PrLinksMenu"
 import { listServers, mcpMatches, giveServer, type BuiltServerView } from "../lib/mcpServers"
-import { sends, useSendKey } from "../lib/sendKey"
+import { getSendKey, sends, useSendKey } from "../lib/sendKey"
 import { isCommand } from "../lib/isCommand"
 import { cloneRequest, PUBLISH_REQUEST } from "../lib/repoRequests"
 import { bringBack, sideOf, startSide } from "../lib/side"
@@ -4138,7 +4138,8 @@ function UserMessage({
             onChange={(e) => setEditing(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Escape") setEditing(undefined)
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              // Owner, 28 Dec: only the button sends; Return adds a line.
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && getSendKey() !== "button") {
                 e.preventDefault()
                 e.currentTarget.form?.requestSubmit()
               }

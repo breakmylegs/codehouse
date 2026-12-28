@@ -7,6 +7,7 @@ import { accountForNew, send, useSessionList, useStore } from "../store"
 import { START_WAIT_MS, StartProgress } from "./Sessions"
 import { useModels } from "../lib/models"
 import { acceptLicence, licenceAccepted, useLicence } from "../lib/licence"
+import { getSendKey } from "../lib/sendKey"
 
 /**
  * Ask about code (owner, 6 Nov; a chat since 30 Oct): questions about one of your code sessions and its code, asked
@@ -235,7 +236,8 @@ export function NewChat() {
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void start(e)
+              // Owner, 28 Dec: only the button sends; Return, with or without Ctrl, adds a line.
+              if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && getSendKey() !== "button") void start(e)
             }}
           />
         </label>
