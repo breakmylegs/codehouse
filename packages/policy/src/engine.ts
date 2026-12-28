@@ -745,8 +745,12 @@ function targetOk(rule: Rule, t: ResolvedPath, env: MatchEnv, mode: Mode): boole
   if (rule.pathUnc && !(t.unc || t.device)) return false
   if (rule.pathGlobs) {
     const matches = compileGlobs(rule.pathGlobs)
+    // R-294: a glob written as a full path ("C:/x/**", or "!C:/x/**") is about full paths only. Matched against the
+    // path relative to the project as well, a negated one matched every relative path, so a deny caught what was inside
+    // and an allow would have let through what it meant to leave out.
+    const relGlobs = rule.pathGlobs.filter((g) => !/^!?([A-Za-z]:)?\//.test(g))
     const rel = relativeTo(t.key, env.rootKey)
-    const relHit = rel !== null && rel !== "" && matches(rel)
+    const relHit = rel !== null && rel !== "" && relGlobs.length > 0 && compileGlobs(relGlobs)(rel)
     if (mode === "every") {
       if (!relHit) return false
     } else if (!(relHit || matches(t.key))) {

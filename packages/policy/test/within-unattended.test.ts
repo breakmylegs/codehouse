@@ -65,6 +65,22 @@ describe("rules of yours limited to folders (within)", () => {
     ).toThrow(/cannot be switched off/)
   })
 
+  it("a full-path glob, negated too, is matched against full paths only, so cd can be kept inside a folder", async () => {
+    // R-294: "!<folder>/**" was also matched against paths relative to the project, which it always matched.
+    const inside = fwd(work())
+    const policy = withUserRules({
+      version: 1,
+      allow: [{ id: "my-git-status", commands: ["cd *", "git status*"], within: [inside] }],
+      deny: [{ id: "my-cd-stays", commands: ["cd *"], pathGlobs: [`!${inside}/**`], within: [inside] }],
+    })
+    const engine = new PolicyEngine({ getPolicy: () => policy })
+    const run = (command: string) => engine.evaluate({ toolName: "Bash", input: { command } }, { cwd: work() })
+    fs.mkdirSync(path.join(work(), "sub"), { recursive: true })
+    expect(await run(`cd ${fwd(path.join(work(), "sub"))} && git status`)).toMatchObject({ outcome: "allow", ruleId: "my-git-status" })
+    expect(await run("cd sub/deeper && git status")).toMatchObject({ outcome: "allow", ruleId: "my-git-status" })
+    expect(await run(`cd ${fwd(elsewhere())} && git status`)).toMatchObject({ outcome: "deny", ruleId: "my-cd-stays" })
+  })
+
   it("refuses a folder that is not a full path, rather than guessing", () => {
     expect(() => withUserRules({ version: 1, allow: [{ id: "my-x", commands: ["x*"], within: ["work"] }] })).toThrow(PolicyLoadError)
     expect(() => withUserRules({ version: 1, unattended: { refuse: ["work"] } })).toThrow(/not a full folder path/)
