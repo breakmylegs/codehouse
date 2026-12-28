@@ -389,7 +389,13 @@ function build(loose: boolean) {
       skipped: z.array(z.string().max(40)).max(50).default([]),
       /** Download a new version as soon as it is found, so Update is quick. Nothing is installed until you say. */
       downloadInBackground: z.boolean().default(true),
-    }).default({ checkEveryMinutes: 30, skipped: [], downloadInBackground: true }),
+      /** FI-015 (owner, 28 Dec): install a new version by itself at a quiet moment. Off unless switched on. */
+      autoInstall: z.boolean().default(false),
+      /** Local "HH:MM" times it may install in; absent, any time. */
+      autoWindow: z
+        .object({ start: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), end: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) })
+        .optional(),
+    }).default({ checkEveryMinutes: 30, skipped: [], downloadInBackground: true, autoInstall: false }),
     /** Overrides the default rules file. */
     rulesPath: z.string().optional(),
     /**

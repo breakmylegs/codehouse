@@ -12,6 +12,9 @@ const Settings = z
   .object({
     checkEveryMinutes: z.number().int().optional(),
     downloadInBackground: z.boolean().optional(),
+    // FI-015: install by itself at a quiet moment, inside the window when there is one (null takes it away).
+    autoInstall: z.boolean().optional(),
+    autoWindow: z.object({ start: z.string().max(5), end: z.string().max(5) }).strict().nullable().optional(),
   })
   .strict()
 const Token = z.object({ token: z.string().min(1).max(300) }).strict()

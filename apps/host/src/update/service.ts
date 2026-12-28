@@ -21,7 +21,32 @@ export interface UpdateSettings {
   checkEveryMinutes: number
   downloadInBackground: boolean
   skipped: string[]
+  /**
+   * Owner, 28 Dec (FI-015, R-309): install a new version by itself, at a quiet moment (no session working or waiting on
+   * you), inside `autoWindow` when one is set. Off unless you switch it on.
+   */
+  autoInstall?: boolean
+  /** Local times, "HH:MM"; a window that ends before it starts runs past midnight. */
+  autoWindow?: { start: string; end: string }
 }
+
+/** A change to the update settings; autoWindow null takes the window away. */
+export type UpdateSettingsPatch = Partial<Pick<UpdateSettings, "checkEveryMinutes" | "downloadInBackground" | "autoInstall">> & {
+  autoWindow?: { start: string; end: string } | null
+}
+
+/** Whether a local time is inside a window ("22:00" to "06:00" runs past midnight). No window: always. */
+export function inWindow(now: Date, w: { start: string; end: string } | undefined): boolean {
+  if (!w) return true
+  const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+  const n = now.getHours() * 60 + now.getMinutes()
+  const s = mins(w.start)
+  const e = mins(w.end)
+  return s === e ? true : s < e ? n >= s && n < e : n >= s || n < e
+}
+
+/** How often a ready version is looked at for installing by itself. */
+export const AUTO_LOOK_MS = 60_000
 
 export interface UpdateResult {
   ok: boolean
@@ -88,6 +113,8 @@ export interface UpdateServiceOptions {
   now?: () => Date
   /** E-098: rehearses the staged release against a synthetic data folder before Codehouse switches to it. */
   rehearse?: (staged: string) => Promise<{ state: "passed" | "failed" | "skipped"; why: string }>
+  /** FI-015: true when nothing would be cut short by a restart (no session working, starting or waiting on you). */
+  quiet?: () => boolean
 }
 
 /** E-098: the new version's rehearsal failed, so Codehouse stays where it is; the version stays ready to switch anyway. */
@@ -115,6 +142,9 @@ export class UpdateService extends EventEmitter<{
   #why: string | undefined
   #busy: Promise<unknown> = Promise.resolve()
   #moveOver: UpdateStatus["moveOver"]
+  #autoTimer: NodeJS.Timeout | undefined
+  /** FI-015: a version installing by itself did not get through its rehearsal; it is not tried by itself again. */
+  #autoGaveUp: string | undefined
 
   constructor(o: UpdateServiceOptions) {
     super()
@@ -242,11 +272,47 @@ export class UpdateService extends EventEmitter<{
       this.#moveOver?.phase === "waiting" ? 3_000 : (this.#o.firstCheckDelayMs ?? 60_000),
     )
     void this.#cleanUp()
+    this.#autoTimer = setInterval(() => void this.autoInstallNow().catch(() => undefined), AUTO_LOOK_MS)
+    this.#autoTimer.unref?.()
   }
 
   stop(): void {
     if (this.#timer) clearTimeout(this.#timer)
     this.#timer = undefined
+  }
+
+  /** Stops looking, the automatic install included (shutdown). */
+  close(): void {
+    this.stop()
+    if (this.#autoTimer) clearInterval(this.#autoTimer)
+    this.#autoTimer = undefined
+  }
+
+  /**
+   * FI-015 (owner, 28 Dec: "add a way to force updates to codehouse so it restarts"): with Install updates automatically
+   * on, a version that is ready is switched to at the first quiet moment inside the window, the same way as Update now:
+   * rehearsed first, and Codehouse-Update.exe goes back to this version by itself if the new one does not start. A
+   * failed rehearsal keeps this version and is not retried by itself. Returns what it did, for the record and tests.
+   */
+  async autoInstallNow(): Promise<"off" | "nothing" | "outside-window" | "busy" | "gave-up" | "installing"> {
+    const s = this.#o.settings()
+    if (!s.autoInstall || this.#why) return "off"
+    const v = this.#ready
+    if (this.#phase !== "ready" || !v || s.skipped.includes(v)) return "nothing"
+    if (this.#autoGaveUp === v) return "gave-up"
+    if (!inWindow(this.#o.now?.() ?? new Date(), s.autoWindow)) return "outside-window"
+    if (this.#o.quiet && !this.#o.quiet()) return "busy"
+    await this.#o.audit("update_auto_install", { from: this.current, to: v, ...(s.autoWindow ? { window: `${s.autoWindow.start}-${s.autoWindow.end}` } : {}) }).catch(() => undefined)
+    try {
+      await this.apply(v)
+    } catch (e) {
+      this.#autoGaveUp = v
+      this.#error = (e as Error).message
+      await this.#o.audit("update_auto_install_stopped", { version: v, why: (e as Error).message }).catch(() => undefined)
+      this.#changed()
+      return "gave-up"
+    }
+    return "installing"
   }
 
   #schedule(delayMs?: number): void {
@@ -290,7 +356,7 @@ export class UpdateService extends EventEmitter<{
       if (
         st.available &&
         st.canInstall &&
-        this.#o.settings().downloadInBackground &&
+        (this.#o.settings().downloadInBackground || this.#o.settings().autoInstall === true) &&
         this.#phase !== "preparing" &&
         this.#phase !== "applying" &&
         this.#ready !== v.manifest.version
@@ -600,15 +666,23 @@ export class UpdateService extends EventEmitter<{
     return this.status()
   }
 
-  async setSettings(
-    p: Partial<Pick<UpdateSettings, "checkEveryMinutes" | "downloadInBackground">>,
-  ): Promise<UpdateStatus> {
+  async setSettings(p: UpdateSettingsPatch): Promise<UpdateStatus> {
     if (
       p.checkEveryMinutes !== undefined &&
       !(UPDATE_INTERVALS as readonly number[]).includes(p.checkEveryMinutes)
     )
       throw new UpdateError(`Check every must be one of ${UPDATE_INTERVALS.join(", ")} minutes.`)
-    await this.#o.saveSettings({ ...this.#o.settings(), ...p })
+    const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/
+    if (p.autoWindow && !(hhmm.test(p.autoWindow.start) && hhmm.test(p.autoWindow.end)))
+      throw new UpdateError("The window's times are HH:MM, such as 02:00 and 06:00.")
+    const { autoWindow, ...rest } = p
+    const next: UpdateSettings = { ...this.#o.settings(), ...rest }
+    // Kept as an empty key so the saved file, which merges, loses it too.
+    if (autoWindow === null) (next as { autoWindow?: unknown }).autoWindow = undefined
+    else if (autoWindow) next.autoWindow = autoWindow
+    if (p.autoInstall !== undefined && p.autoInstall !== this.#o.settings().autoInstall)
+      void this.#o.audit(p.autoInstall ? "update_auto_on" : "update_auto_off", next.autoWindow ? { window: `${next.autoWindow.start}-${next.autoWindow.end}` } : {}).catch(() => undefined)
+    await this.#o.saveSettings(next)
     if (p.checkEveryMinutes !== undefined) this.#schedule()
     this.#changed()
     return this.status()
@@ -680,7 +754,7 @@ export interface Updates {
   markStarted(pid: number): void
   skip(version: string): Promise<UpdateStatus>
   unskip(version: string): Promise<UpdateStatus>
-  setSettings(p: Partial<Pick<UpdateSettings, "checkEveryMinutes" | "downloadInBackground">>): Promise<UpdateStatus>
+  setSettings(p: UpdateSettingsPatch): Promise<UpdateStatus>
   dismissResult(): UpdateStatus
   on(event: "status", listener: (s: UpdateStatus) => void): unknown
   on(event: "apply", listener: (a: { updater: string; plan: string }) => void): unknown

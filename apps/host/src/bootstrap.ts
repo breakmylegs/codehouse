@@ -1781,13 +1781,17 @@ export function createHost(opts: HostOptions = {}): Host {
     source: updateSource,
     ...(testKey ? { keys: [testKey] } : {}),
     settings: () => {
-      const u = config.updates ?? { checkEveryMinutes: 30, skipped: [], downloadInBackground: true }
+      const u = config.updates ?? { checkEveryMinutes: 30, skipped: [], downloadInBackground: true, autoInstall: false }
       return {
         checkEveryMinutes: u.checkEveryMinutes,
         downloadInBackground: u.downloadInBackground,
         skipped: u.skipped,
+        autoInstall: u.autoInstall === true,
+        ...(u.autoWindow ? { autoWindow: u.autoWindow } : {}),
       }
     },
+    // FI-015: an update installs by itself only when no session is starting, working or waiting on you.
+    quiet: () => !manager.list().some((s) => s.state === "starting" || s.state === "running" || s.state === "waiting"),
     saveSettings: async (u) => {
       const file = configPath(env)
       const saved = fs.existsSync(file)

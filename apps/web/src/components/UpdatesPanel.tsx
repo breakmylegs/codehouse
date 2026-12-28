@@ -1,8 +1,8 @@
 import { useId, useState } from "react"
 import { toast } from "sonner"
 import { useStore } from "../store"
-import { onMac } from "../lib/platform-mac" // Mac fork
-import { INTERVALS, moveOverLine, noteLines, updateCall, when } from "../lib/update"
+import { isMac, onMac } from "../lib/platform-mac" // Mac fork
+import { INTERVALS, moveOverLine, noteLines, updateCall, when, type UpdateStatus } from "../lib/update"
 
 /** Settings, Updates: the version you have, how often Codehouse looks for a newer one, skipped versions and going back. */
 export function UpdatesPanel() {
@@ -140,6 +140,7 @@ export function UpdatesPanel() {
         Download a new version as soon as it is found, so Update is quick. Nothing changes until you
         choose Update.
       </label>
+      {u.kind === "release" && u.settings.autoInstall !== undefined && !isMac() ? <AutoInstall u={u} /> : null}
 
       {u.settings.skipped.length ? (
         <div className="grid gap-1">
@@ -234,6 +235,65 @@ export function UpdatesPanel() {
         Updates come from <span className="mono">{u.where.replace(/^https:\/\//, "")}</span>. Each
         one is checked against Codehouse's release signature before anything is used.
       </p>
+    </div>
+  )
+}
+
+/**
+ * FI-015 (owner, 28 Dec): install new versions by itself at a quiet moment, inside a window if one is set. Windows only:
+ * the Mac app is updated by hand.
+ */
+function AutoInstall({ u }: { u: UpdateStatus }) {
+  const on = u.settings.autoInstall === true
+  const w = u.settings.autoWindow
+  const startId = useId()
+  const endId = useId()
+  const [start, setStart] = useState(w?.start ?? "02:00")
+  const [end, setEnd] = useState(w?.end ?? "06:00")
+  const save = async (body: Record<string, unknown>, said: string) => {
+    if (await updateCall("PUT", "/api/update/settings", body)) toast(said, { id: "settings" })
+  }
+  return (
+    <div className="grid gap-2">
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={(e) =>
+            void save(
+              { autoInstall: e.target.checked },
+              e.target.checked ? "Saved: new versions install by themselves at a quiet moment" : "Saved: new versions wait for you to choose Update",
+            )
+          }
+        />
+        Install new versions by themselves. Codehouse restarts when no session is working or waiting on you, and goes back
+        to this version by itself if the new one does not start. Every install is recorded.
+      </label>
+      {on ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={Boolean(w)}
+              onChange={(e) =>
+                void save(
+                  { autoWindow: e.target.checked ? { start, end } : null },
+                  e.target.checked ? `Saved: updates install only between ${start} and ${end}` : "Saved: updates install at any quiet moment",
+                )
+              }
+            />
+            Only between
+          </label>
+          <input id={startId} aria-label="From" className="field mono w-20" value={start} onChange={(e) => setStart(e.target.value)} />
+          <span>and</span>
+          <input id={endId} aria-label="Until" className="field mono w-20" value={end} onChange={(e) => setEnd(e.target.value)} />
+          {w && (w.start !== start || w.end !== end) ? (
+            <button type="button" className="btn" onClick={() => void save({ autoWindow: { start, end } }, `Saved: updates install only between ${start} and ${end}`)}>
+              Save times
+            </button>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   )
 }

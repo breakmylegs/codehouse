@@ -15,6 +15,7 @@ import {
   type LegacyRoute,
 } from "../src/update/publish.js"
 import {
+  inWindow,
   OWN_FOLDER,
   UpdateService,
   parseResult,
@@ -506,7 +507,7 @@ describe("the update service", () => {
   })
   afterAll(async () => gh.close())
 
-  function service(o: { installed?: string | false; settings?: Partial<UpdateSettings>; rehearse?: (staged: string) => Promise<{ state: "passed" | "failed" | "skipped"; why: string }> } = {}) {
+  function service(o: { installed?: string | false; settings?: Partial<UpdateSettings>; rehearse?: (staged: string) => Promise<{ state: "passed" | "failed" | "skipped"; why: string }>; quiet?: () => boolean; now?: () => Date } = {}) {
     const base = path.join(root, `svc${n++}`)
     const installDir = path.join(base, "Programs", "Codehouse")
     if (o.installed !== false) makeBuild(installDir, { app: "a1" })
@@ -535,6 +536,8 @@ describe("the update service", () => {
         log: () => undefined,
         firstCheckDelayMs: 3_600_000,
         ...(o.rehearse ? { rehearse: o.rehearse } : {}),
+        ...(o.quiet ? { quiet: o.quiet } : {}),
+        ...(o.now ? { now: o.now } : {}),
       })
       return svc
     }
@@ -574,6 +577,55 @@ describe("the update service", () => {
     gh.redirectAway = false
     expect(st.checkError).toMatch(/Refused to fetch/)
     expect(st.available).toBe(false)
+  })
+
+  it("FI-015: installs by itself only when switched on, inside its window and when nothing is working, and gives up after a failed rehearsal", async () => {
+    await publish(gh, "1.0.6", { app: "a6" })
+    let quiet = false
+    let now = new Date(2026, 11, 28, 12, 0)
+    let rehearsal: "passed" | "failed" = "failed"
+    const s = service({
+      settings: { autoInstall: true, autoWindow: { start: "02:00", end: "06:00" } },
+      quiet: () => quiet,
+      now: () => now,
+      rehearse: async () => ({ state: rehearsal, why: rehearsal === "failed" ? "it did not start" : "it started" }),
+    })
+    const svc = await s.make()
+    const ready = new Promise<void>((r) => svc.on("status", (st) => st.phase === "ready" && r()))
+    // Switched on, it downloads without "download in the background".
+    await svc.check()
+    await ready
+    let handed = 0
+    svc.on("apply", () => void handed++)
+    expect(await svc.autoInstallNow()).toBe("outside-window")
+    now = new Date(2026, 11, 28, 3, 0)
+    expect(await svc.autoInstallNow()).toBe("busy")
+    quiet = true
+    // A failed rehearsal keeps this version and is not tried by itself again.
+    expect(await svc.autoInstallNow()).toBe("gave-up")
+    expect(handed).toBe(0)
+    rehearsal = "passed"
+    expect(await svc.autoInstallNow()).toBe("gave-up")
+    expect(s.audited.map((a) => a.event)).toEqual(expect.arrayContaining(["update_auto_install", "update_auto_install_stopped"]))
+    // Off: nothing, whatever else holds.
+    await svc.setSettings({ autoInstall: false })
+    expect(await svc.autoInstallNow()).toBe("off")
+    expect(s.audited.map((a) => a.event)).toContain("update_auto_off")
+    expect(inWindow(new Date(2026, 0, 1, 23, 30), { start: "22:00", end: "06:00" })).toBe(true)
+    expect(inWindow(new Date(2026, 0, 1, 12, 0), { start: "22:00", end: "06:00" })).toBe(false)
+  })
+
+  it("FI-015: a version that passes its rehearsal is switched to by itself at a quiet moment", async () => {
+    await publish(gh, "1.0.6", { app: "a6" })
+    const s = service({ settings: { autoInstall: true }, quiet: () => true, rehearse: async () => ({ state: "passed", why: "it started" }) })
+    const svc = await s.make()
+    const ready = new Promise<void>((r) => svc.on("status", (st) => st.phase === "ready" && r()))
+    await svc.check()
+    await ready
+    const handed = new Promise<void>((r) => svc.on("apply", () => r()))
+    expect(await svc.autoInstallNow()).toBe("installing")
+    await handed
+    expect(s.audited.find((a) => a.event === "update_auto_install")?.input).toMatchObject({ from: "1.0.1", to: "1.0.6" })
   })
 
   it("from the source folder it can look but not install", async () => {

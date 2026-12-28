@@ -10,7 +10,14 @@ export interface UpdateStatus {
   canInstall: boolean
   why?: string
   previous?: string
-  settings: { checkEveryMinutes: number; downloadInBackground: boolean; skipped: string[] }
+  settings: {
+    checkEveryMinutes: number
+    downloadInBackground: boolean
+    skipped: string[]
+    /** FI-015: install by itself at a quiet moment, inside autoWindow when set. Absent from older Hosts. */
+    autoInstall?: boolean
+    autoWindow?: { start: string; end: string }
+  }
   where: string
   tokenSet: boolean
   checking: boolean
