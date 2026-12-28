@@ -15,7 +15,8 @@ const EVENT = "codeh:send-key"
  * choice kept in the window (Enter or Ctrl+Enter) is no longer read.
  */
 export function getSendKey(): SendKey {
-  return "button"
+  // Tests of what sending does press Enter (apps/web/test/setup.ts sets this); the window never sets it.
+  return (globalThis as { __codehouseTestSendKey?: SendKey }).__codehouseTestSendKey ?? "button"
 }
 
 export function setSendKey(k: SendKey): void {

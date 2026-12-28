@@ -30,6 +30,8 @@ const key = (o: Partial<{ key: string; shiftKey: boolean; ctrlKey: boolean; meta
 })
 
 beforeEach(() => {
+  // The window's own rule, not the Enter that setup.ts gives other tests.
+  delete (globalThis as { __codehouseTestSendKey?: string }).__codehouseTestSendKey
   localStorage.clear()
   vi.mocked(send).mockClear()
   useStore.setState({
