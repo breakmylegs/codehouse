@@ -9,7 +9,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import type { Node } from "web-tree-sitter"
-import { commitAdditions, git, makesCommit, type Git } from "./commit-scan.js"
+import { commitAdditions, commitDir, git, makesCommit, type Git } from "./commit-scan.js"
 import { languageOf, parserFor } from "./outline.js"
 
 export const SAST_RULE = "sast-severe"
@@ -233,8 +233,10 @@ const MAX_FILES = 200
  * What a session's commit would add, analysed: the added lines of each changed file, and each new file `git add` in
  * the same command would pick up. Throws when the commit cannot be read, so the caller asks a person (fail closed).
  */
-export async function scanCommitSast(cwd: string, command: string, run: Git = git): Promise<SastFinding[]> {
+export async function scanCommitSast(sessionCwd: string, command: string, run: Git = git): Promise<SastFinding[]> {
   if (!makesCommit("Bash", { command })) return []
+  // R-306: where the commit is made (cd hq && git commit), not the session's folder.
+  const cwd = commitDir(sessionCwd, command)
   const { diff, untracked } = await commitAdditions(cwd, command, run)
   const top = (await run(cwd, ["rev-parse", "--show-toplevel"])).trim() || cwd
   const files: Array<{ rel: string; abs: string; lines?: Set<number> }> = [
@@ -257,7 +259,12 @@ export async function scanCommitSast(cwd: string, command: string, run: Git = gi
 }
 
 /** Why the commit waits for you, naming each Severe finding by file and line. */
+/** R-306: what stands for a commit that could not be read, so the reason says that rather than a Severe finding. */
+export const UNREAD_COMMIT: SastFinding = { file: "(the commit could not be read)", line: 0, kind: "eval", severity: "Severe", title: "Not checked" }
+
 export function sastReason(found: SastFinding[]): string {
+  if (found.length === 1 && found[0] === UNREAD_COMMIT)
+    return "Codehouse could not read what this commit adds, so its local analysis could not check it, and a person decides. This is not a finding in the code. Check the commit is made in a git repository (git -C <folder>, or cd into it first)."
   const list = found
     .slice(0, 5)
     .map((f) => `${f.title.toLowerCase()} in ${f.file}${f.line ? `, line ${f.line}` : ""}`)

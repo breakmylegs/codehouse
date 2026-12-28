@@ -15,7 +15,7 @@ import crypto from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
 import { isLockfile } from "@gatehouse/policy"
-import { commitAdditions, git, makesCommit, type Git } from "./commit-scan.js"
+import { commitAdditions, commitDir, git, makesCommit, type Git } from "./commit-scan.js"
 import { addedLines } from "./sast.js"
 import { lockfileChanges, type DependencyChange, type LockedPackage } from "./sbom.js"
 
@@ -209,7 +209,9 @@ export class VulnCommitGuard {
     return found
   }
 
-  async #read(cwd: string, command: string): Promise<VulnMatch[]> {
+  async #read(sessionCwd: string, command: string): Promise<VulnMatch[]> {
+    // R-306: where the commit is made (cd hq && git commit), not the session's folder.
+    const cwd = commitDir(sessionCwd, command)
     const { diff, untracked } = await commitAdditions(cwd, command, this.#run)
     const top = (await this.#run(cwd, ["rev-parse", "--show-toplevel"])).trim() || cwd
     const locks = [

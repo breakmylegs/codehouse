@@ -34,7 +34,7 @@ import type { ApproverClient } from "./approver-client.js"
 import type { CheckpointManager } from "./checkpoints.js"
 import type { GrantUses } from "./grant-uses.js"
 import { LOCKED_TEST_RULE, lockedReason, type TestLocks } from "./test-locks.js"
-import { sastReason, type SastCommitGuard } from "./sast.js"
+import { sastReason, UNREAD_COMMIT, type SastCommitGuard } from "./sast.js"
 import { INSTRUCTIONS_RULE, instructionsReason, type InstructionPins } from "./instruction-pins.js"
 import { quarantined, scanForInjection, type InjectionFinding } from "./injection-scan.js"
 import type { HostAudit } from "./hostaudit.js"
@@ -438,15 +438,7 @@ export function createFloorHook(deps: SessionHookDeps): HookCallback {
         if (deps.sast && makesCommit(input.tool_name, toolInput)) {
           const severe = await deps.sast
             .severe(cwd, String(toolInput.command))
-            .catch(() => [
-              {
-                file: "(the commit could not be read)",
-                line: 0,
-                kind: "eval" as const,
-                severity: "Severe" as const,
-                title: "Not checked",
-              },
-            ])
+            .catch(() => [UNREAD_COMMIT])
           if (severe.length) return askOutput(sastReason(severe))
         }
         if (deps.vulns && makesCommit(input.tool_name, toolInput)) {

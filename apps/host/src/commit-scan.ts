@@ -123,6 +123,34 @@ function pushDir(cwd: string, dir: string | undefined): string {
   return path.resolve(cwd, win)
 }
 
+const unquote = (s: string) => s.replace(/^["']|["']$/g, "")
+const CD = /^(?:cd|chdir|Set-Location|sl|pushd|Push-Location)(?:\s+-(?:Path|LiteralPath))?\s+("[^"]*"|'[^']*'|[^\s;&|]+)\s*$/i
+
+/**
+ * R-306 (Everworld, 28 Dec): the folder the first part of a command that `isIt` picks runs in, after any cd (or
+ * Set-Location, pushd) before it in the same command. `cd hq && git commit -m x` commits in hq, not in the session's
+ * folder; read there, a commit that is not in a repository could not be read, and was held as if it were Severe.
+ */
+export function dirBefore(cwd: string, command: string, isIt: (part: string) => boolean): string {
+  let dir = cwd
+  for (const raw of command.split(/&&|\|\|?|;|\r?\n/)) {
+    const part = raw.trim()
+    if (isIt(part)) return dir
+    const cd = CD.exec(part)
+    if (cd && !/^~/.test(unquote(cd[1]!))) dir = pushDir(dir, unquote(cd[1]!))
+  }
+  return dir
+}
+
+/** R-306: the folder the commit in `command` is made in: after a cd before it, then its own git -C. */
+export function commitDir(cwd: string, command: string): string {
+  const isCommit = (p: string) => /\bgit\b[^;&|\n]*\bcommit\b/.test(p)
+  const dir = dirBefore(cwd, command, isCommit)
+  const part = command.split(/&&|\|\|?|;|\r?\n/).map((p) => p.trim()).find(isCommit) ?? ""
+  const c = /\s-C\s+("[^"]*"|'[^']*'|[^\s;&|]+)/.exec(part.slice(0, part.search(/\bcommit\b/)))
+  return c ? pushDir(dir, unquote(c[1]!)) : dir
+}
+
 export interface PushTarget {
   /** The local commit or branch sent. */
   local: string
@@ -278,8 +306,9 @@ const MAX_NEW_FILES = 2000
 export async function scanCommit(cwd: string, command: string, run: Git = git): Promise<Found[]> {
   const found = makesCommit("Bash", { command }) ? await scanStaged(cwd, command, run) : []
   // D-058: and what each push in the same command would send: the commits it sends, nothing on other branches.
+  const pushFrom = dirBefore(cwd, command, (p) => pushes(p).length > 0)
   for (const p of pushes(command))
-    for (const part of await pushedLogs(pushDir(cwd, p.dir), p.words, run))
+    for (const part of await pushedLogs(pushDir(pushFrom, p.dir), p.words, run))
       for (const f of secretsInDiff(part.log))
         if (!found.some((x) => x.file === f.file && x.kind === f.kind)) found.push(part.branch ? { ...f, branch: part.branch } : f)
   return found
@@ -375,7 +404,8 @@ export async function commitAdditions(
   return { diff, untracked }
 }
 
-async function scanStaged(cwd: string, command: string, run: Git): Promise<Found[]> {
+async function scanStaged(sessionCwd: string, command: string, run: Git): Promise<Found[]> {
+  const cwd = commitDir(sessionCwd, command)
   const { diff, untracked } = await commitAdditions(cwd, command, run)
   const found = secretsInDiff(diff)
   for (const rel of untracked) {

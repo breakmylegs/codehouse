@@ -285,7 +285,8 @@ describe("a push is judged on what it sends (24 Nov)", { timeout: 180_000 }, () 
     commitFile("docs/notes.md", "nothing secret\n", "notes")
     expect(await scanCommit(dir, "git push origin main")).toEqual([])
     expect(await scanCommit(dir, "git push")).toEqual([])
-    expect(await scanCommit(dir, "Set-Location C:\\x; git push origin main 2>&1 | Select-Object -Last 3")).toEqual([])
+    // R-306: read where the push runs, after the Set-Location (here the same repository, named in full).
+    expect(await scanCommit(path.dirname(dir), `Set-Location ${dir}; git push origin main 2>&1 | Select-Object -Last 3`)).toEqual([])
     // Sending that branch, or every branch, is still refused, naming the commit and its line there.
     const sent = [{ file: "scripts/update.sh", kind: "a password in a web address", line: 4, commit: side, branch: "deploy-alignment" }]
     expect(await scanCommit(dir, "git push origin deploy-alignment")).toEqual(sent)

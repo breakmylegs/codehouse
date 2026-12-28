@@ -9,7 +9,7 @@ import { ADR_RULE, adrContradictions, adrReason, readAdrs } from "./adr.js"
 import { ARCH_RULE, archCheck, archReason } from "./architecture.js"
 import { TEST_FILE, TEST_SCOPE_RULE, TESTS_FIRST_RULE, testScopeReason, testsFirstReason, type Survivor } from "./mutation.js"
 import { VULN_RULE, vulnReason, type VulnCommitGuard } from "./vuln-snapshot.js"
-import { SAST_RULE, sastReason, type SastCommitGuard, type SastFinding } from "./sast.js"
+import { SAST_RULE, sastReason, UNREAD_COMMIT, type SastCommitGuard, type SastFinding } from "./sast.js"
 import { makesCommit } from "./commit-scan.js"
 import { INSTRUCTIONS_RULE, instructionsReason, type InstructionPins } from "./instruction-pins.js"
 import { dryRunPlan, estimateWords } from "./plan-dry-run.js"
@@ -342,7 +342,7 @@ export function createCanUseTool(deps: CanUseDeps): CanUseTool {
       if (deps.sast && verdict.outcome !== "deny" && makesCommit(toolName, input)) {
         const severe: SastFinding[] = await deps.sast
           .severe(deps.cwd, String(input.command))
-          .catch(() => [{ file: "(the commit could not be read)", line: 0, kind: "eval" as const, severity: "Severe" as const, title: "Not checked" }])
+          .catch(() => [UNREAD_COMMIT])
         if (severe.length)
           verdict = {
             ...verdict,

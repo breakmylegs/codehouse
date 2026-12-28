@@ -5,7 +5,7 @@ import os from "node:os"
 import path from "node:path"
 import { describe, expect, it, vi } from "vitest"
 import { createCanUseTool, type CanUseDeps } from "../src/canuse.js"
-import { addedLines, SAST_RULE, SastCommitGuard, scanCommitSast, scanSource } from "../src/sast.js"
+import { addedLines, SAST_RULE, SastCommitGuard, sastReason, scanCommitSast, scanSource, UNREAD_COMMIT } from "../src/sast.js"
 
 const TS = `import { exec } from "node:child_process"
 import crypto from "node:crypto"
@@ -109,6 +109,37 @@ describe("the local analysis of changed code (D-062)", () => {
       expect(await scanCommitSast(top, "git status", run)).toEqual([])
       const broken = new SastCommitGuard({ run: async () => Promise.reject(new Error("not a repository")) })
       await expect(broken.severe(top, 'git commit -m "x"')).rejects.toThrow()
+    } finally {
+      fs.rmSync(top, { recursive: true, force: true })
+    }
+  })
+
+  it("reads the commit where it is made, after a cd or with git -C, not in the session's folder (R-306)", async () => {
+    const top = fs.mkdtempSync(path.join(os.tmpdir(), "gh-sast-cd-"))
+    try {
+      const hq = path.join(top, "hq")
+      fs.mkdirSync(hq)
+      const asked: string[] = []
+      // Only hq is a repository; the session's folder (top) is not, as in Everworld's work folder.
+      const run = vi.fn(async (cwd: string, args: string[]) => {
+        asked.push(path.resolve(cwd))
+        if (path.resolve(cwd) !== path.resolve(hq)) throw new Error("not a git repository")
+        if (args.includes("--show-toplevel")) return hq
+        return ""
+      })
+      for (const command of [
+        'cd hq && git commit -m "a one-line note"',
+        `cd ${hq}; git add .; git commit -m "x"`,
+        'git -C hq commit -m "x"',
+        'Set-Location -Path "hq"; git commit -m "x"',
+      ]) {
+        asked.length = 0
+        expect(await scanCommitSast(top, command, run), command).toEqual([])
+        expect(new Set(asked), command).toEqual(new Set([path.resolve(hq)]))
+      }
+      // Committed where there is no repository: it still cannot be read, and says so rather than naming a finding.
+      await expect(scanCommitSast(top, 'git commit -m "x"', run)).rejects.toThrow()
+      expect(sastReason([UNREAD_COMMIT])).toMatch(/could not read what this commit adds.*not a finding/)
     } finally {
       fs.rmSync(top, { recursive: true, force: true })
     }
