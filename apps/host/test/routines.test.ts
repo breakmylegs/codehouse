@@ -98,8 +98,10 @@ describe("a routine", () => {
       cwd: morning.folder,
       mode: "default",
       worktree: {},
+      unattended: true,
     })
-    expect(routineSessionOptions(morning)).toEqual({ cwd: morning.folder, mode: "default" })
+    // R-278: a routine's session is one no one is watching, for unattended.refuse.
+    expect(routineSessionOptions(morning)).toEqual({ cwd: morning.folder, mode: "default", unattended: true })
     const runs = again.runs()
     expect(runs).toHaveLength(50)
     expect(runs[0]).toMatchObject({ sessionId: "s51", branch: "codehouse/51" })
