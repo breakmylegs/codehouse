@@ -272,6 +272,10 @@ The code is TypeScript (a Fastify Host, the Approver as an MCP server, a React i
 
 This repository does not take outside contributions; you are welcome to fork it. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Licence
+
+Apache License 2.0: see [LICENSE](LICENSE). Codehouse stays free and open source.
+
 ## Credits
 
 Codehouse is an independent project. It is not made or endorsed by Anthropic, or by the roadhouse Codehouse. Powered by Claude.

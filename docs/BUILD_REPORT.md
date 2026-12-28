@@ -2745,6 +2745,11 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **Found by the gate:** the screen-reader text added to the Apple look's session chips escaped the strip's scrolling and widened the page with many sessions (`layout-browser.test.ts`); the chips anchor it now. The two new shared entry points were missing from tsconfig paths.
 - **Gate note:** the tsconfig change runs the whole suite. Four files fail on this laptop regardless of these changes, each checked: `bisect` and `account-history` fail on main's code too; `memory-notes` cannot make a file symlink (EPERM: Windows Developer Mode is off); `install-script` times out building its container. Everything else passed, some on a retry. Pushed on that basis; the Mac's gate runs the whole suite.
 
+### Codehouse is licensed under Apache 2.0 (chore/licence, 28 Dec)
+
+- Owner, 28 Dec, delegated ("You make the best decisions and implement"): the repository had no licence, so legally no one could use or fork it, despite the commitment that Codehouse stays free and open source. Apache-2.0 was chosen over MIT for its explicit patent grant, which suits a security tool others build on. The dependencies' licences were not re-checked against it here. `LICENSE` holds the Apache License 2.0 text and the README says so. Contributions are still not taken (CONTRIBUTING.md).
+- Repository topics were left unset: the GitHub token cannot change repository settings (HTTP 403 on topics), and the description is already set.
+
 ### A Glob whose pattern is a full path is judged by where it lists (fix/glob-absolute-pattern, 28 Dec)
 
 - Found by Everworld Games' denial test (R-289): a Glob's targets were its `path` (or the session's folder) only, so a pattern that is a full path, such as `C:/Other/secrets/**`, or climbs out with `..`, listed another folder's file names under a rule judged for `path`. Now the folder such a pattern starts in is a target too, so the floor, deny rules and read-workspace judge it (`analyse.ts`). Only tightens: a pattern inside the folder is unchanged, and Grep's glob, which only filters names inside `path`, is left as it was. Golden cases in `06-windows-paths.yaml`; without the fix the two outside cases fail.
