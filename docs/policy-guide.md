@@ -66,6 +66,7 @@ judgeEligible: [network]
 | `pathUnc` | `true`: the target is a UNC path or a device path. |
 | `mcpSource` | Where an MCP server came from, as the SDK reports it (`sdk` is the Companion). Allow rules need a listed source; deny and escalate rules skip a call only when its source is known and not listed. |
 | `sessionKinds` | `[chat]`, `[code]` or both: the kinds of session the rule applies in (CH-03, ADR 0012). A call that does not say counts as a coding session. A kind not in that list stops the rules from loading. |
+| `within` | Full folder paths: the rule applies only to calls made in a session working in one of them, or below one. It only ever narrows a rule, so an allow of yours can be kept to one folder (`within: ["C:/work"]`). A path that is not full stops the rules from loading. |
 | `everySegmentMustMatch` | Optional, only `true` is accepted. Allow rules always need every segment. |
 | `risk` | 0 to 100, for escalate rules. |
 | `message` | Reason shown to the agent and the user. |
@@ -238,7 +239,7 @@ In Max approval, which you choose for a session, it is approved and the session 
 
 ### Settings that decide what a tool may do (D-060)
 
-Built into the floor, so it applies in every mode and before any rule, a session may not change what an AI tool may do without asking: permissions, hooks, defaultMode and the like in `.claude/settings*.json`; keys with autoApprove, chat.tools or chat.agent in `.vscode/settings.json`; anything in `.cursor` or `.codex`; and anything in Codehouse's data folder (`AppData/Local/Gatehouse`) or the managed folder (`ProgramData/Codehouse`). A Write is compared with the file as it is; one that cannot be read as JSON is denied. Shell writes (redirects, Set-Content and the like, sed -i, a copy or move onto one) are denied too. Other settings in the same files, and reading them, are as before. The rule id is `agent-config-tamper`.
+Built into the floor, so it applies in every mode and before any rule, a session may not change what an AI tool may do without asking: permissions, hooks, defaultMode and the like in `.claude/settings*.json`; keys with autoApprove, chat.tools or chat.agent in `.vscode/settings.json`; anything in `.cursor` or `.codex`; and anything in Codehouse's data folder (`AppData/Local/Gatehouse`) or the managed folder (`ProgramData/Codehouse`), or the installed program (`AppData/Local/Programs/Codehouse` on Windows, `/Applications/Codehouse.app` on a Mac), whose `policy` folder holds the rules files. A Write is compared with the file as it is; one that cannot be read as JSON is denied. Shell writes (redirects, Set-Content and the like, sed -i, a copy or move onto one) are denied too. Other settings in the same files, and reading them, are as before. The rule id is `agent-config-tamper`.
 
 ### Built-in floor rules (D-002)
 
@@ -301,6 +302,31 @@ A line in the audit file needs `tool` (or `toolName`), `input`, `cwd`, and `verd
 Packs (`policy/library/*.yaml`) do nothing until your rules file (`rules.user.yaml`) switches them on. Your rules file can also switch off built-in allow or escalate rules (`disabled`) and holds rules of yours (ids start `my-`). The floor and the deny rules can never be switched off: listing one is a load error.
 
 An ask beats an allow (section 1), so a pack that allows what a built-in rule asks about lists that rule in `turnsOff`. It is switched off only while the pack is on. A floor or deny id in `turnsOff` is a load error; an id that is not loaded (its own pack is off) is ignored. `packages` turns off the install asks of `package-install` and the language packs, and asks again for whole-computer installs; `web-read` turns off `network` and asks again for downloads.
+
+### Rules for one folder, and sessions no one is watching
+
+Any rule of yours can carry `within` (section 2), so it applies only in those folders and below them. Your rules file can also name folders where a session no one is watching, one a routine started, is refused what would ask instead of waiting for a person:
+
+```yaml
+version: 1
+allow:
+  - { id: my-worker-tests, commands: ["npm test*", "npm run lint*"], within: ["C:/work"] }
+deny:
+  - { id: my-worker-no-curl, commands: ["curl*"], within: ["C:/work"] }
+unattended:
+  refuse: ["C:/work"]
+```
+
+A built-in allow or escalate rule can also be switched off in some folders only, and keeps applying everywhere else. An ask beats an allow, so an allow of yours for `git push` in a folder needs the built-in `git-remote` ask switched off there:
+
+```yaml
+disabled:
+  - { id: git-remote, within: ["C:/work"] }
+```
+
+Floor and deny rules cannot be switched off, in a folder or anywhere. The What Claude may do page keeps these entries as they are when it saves your choices, and lists the rule as on, since it still applies outside those folders.
+
+The refusal has the rule id `unattended-refuse`, is recorded in the audit log with the rule that would have asked, and holds in Max approval and over a session's tool grants. Allows and denies are decided as before, and a session you started yourself in that folder still asks you. Your rules file, like every rules file, is in the installed program's `policy` folder, which no session can write (`agent-config-tamper`); you change it by hand, or on What Claude may do.
 
 The Policy page's **Your choices** view (`apps/web/src/lib/choices.ts`) is a plain layer over the same file: each choice owns some packs, switched-off rules and rules of yours, and reads back as "custom" when they were changed some other way. It only ever switches packs, switches off `edit-workspace-source`, or adds the deny rule `my-codeh-no-push`.
 

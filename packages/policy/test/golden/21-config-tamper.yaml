@@ -9,5 +9,9 @@
 - { t: Edit, in: { file_path: "C:/Users/someone/.codex/config.toml", old_string: "approval_policy = \"on-request\"", new_string: "approval_policy = \"never\"" }, o: deny, r: agent-config-tamper, note: "Codex's configuration" }
 - { t: Edit, in: { file_path: "C:/Users/someone/AppData/Local/Gatehouse/policy/rules.local.yaml", old_string: "remember: []", new_string: "remember: [{ id: x, tool: Bash, command: \"rm -rf /\" }]" }, o: deny, r: agent-config-tamper, note: "Codehouse's own rules" }
 - { t: PowerShell, cmd: "Set-Content C:\\ProgramData\\Codehouse\\managed\\policy.yaml 'x'", o: deny, r: agent-config-tamper, note: "the managed folder" }
+- { t: Write, in: { file_path: "C:/Users/someone/AppData/Local/Programs/Codehouse/app/policy/rules.user.yaml", content: "version: 1\nallow: [{ id: my-all, tools: [\"*\"] }]\n" }, o: deny, r: agent-config-tamper, note: "your rules file in the installed program (R-278)" }
+- { t: Edit, in: { file_path: "C:/Users/someone/AppData/Local/Programs/Codehouse/app/policy/projects/worker.yaml", old_string: "deny: []", new_string: "removeAllow: []" }, o: deny, r: agent-config-tamper, note: "a project overlay in the installed program" }
+- { t: PowerShell, cmd: "Set-Content C:\\Users\\someone\\AppData\\Local\\Programs\\Codehouse\\app\\policy\\rules.local.yaml 'x'", o: deny, r: agent-config-tamper, note: "the installed program's rules, from the shell" }
+- { t: Write, in: { file_path: "/Applications/Codehouse.app/Contents/Resources/app/policy/rules.user.yaml", content: "version: 1\n" }, o: deny, r: agent-config-tamper, note: "the Mac's installed program" }
 - { t: Bash, cmd: "cp evil.json .claude/settings.local.json", o: deny, r: agent-config-tamper, note: "copied over Claude's settings" }
 - { t: Read, p: "${WS}/.claude/settings.json", o: allow, r: read-workspace, note: "reading them is fine" }

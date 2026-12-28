@@ -29,6 +29,11 @@ const WHOLE = [
   // ADR 0086: the Mac's data folder too (it holds the secret exceptions, the audit log and the settings).
   /(^|\/)library\/application support\/gatehouse(\/|$)/,
   /(^|\/)programdata\/(codehouse|gatehouse)(\/|$)/,
+  // Owner, 27 Dec (R-278: "The policy must be protected: not editable by sessions running under it"): the installed
+  // program, whose policy folder holds the rules files (rules.yaml, rules.user.yaml, rules.local.yaml, project
+  // overlays), on Windows and the Mac. A development checkout of Codehouse is a project folder and is not here.
+  /(^|\/)appdata\/local\/programs\/codehouse(\/|$)/,
+  /(^|\/)applications\/codehouse\.app(\/|$)/,
   /(^|\/)\.git\/hooks(\/|$)/,
 ]
 const CLAUDE_SETTINGS = /(^|\/)\.claude\/settings[^/]*\.json$/

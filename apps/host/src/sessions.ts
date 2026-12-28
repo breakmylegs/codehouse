@@ -416,6 +416,8 @@ export interface SessionInfo {
   fastUnavailable?: string
   extreme?: boolean
   extremeMax?: boolean
+  /** Owner, 27 Dec (R-278): a routine started it, so no one is watching it. */
+  unattended?: boolean
   state: SessionState
   sdkSessionId?: string
   pendingApprovals: number
@@ -609,6 +611,8 @@ export interface SessionDeps {
   defaultResources?: () => ResourceLevel | undefined
   /** E-096: Codehouse is in safe mode, so no warm chat is started. */
   safeMode?: () => boolean
+  /** Owner, 27 Dec (R-278): whether your rules refuse, in this folder, what would ask in a session no one is watching. */
+  refusesUnattended?: (cwd: string) => boolean
   /** E-096: plugins switched off in each session started now (in safe mode, every installed one). */
   pluginsOff?: () => string[]
   /** C-004: refuses a new session or chat while this computer's memory is committed over the point in Settings. */
@@ -757,6 +761,8 @@ export interface StartSessionOptions {
   extreme?: boolean
   /** O36: Extreme max approval rather than Rules-based. */
   extremeMax?: boolean
+  /** Owner, 27 Dec (R-278): no one is watching it (a routine started it); see SessionDeps.refusesUnattended. */
+  unattended?: boolean
   resume?: string
   fork?: boolean
   /** A new project in the projects folder: the folder must be new (a number is added if the name is taken). */
@@ -1360,6 +1366,7 @@ export class Session extends EventEmitter<SessionEvents> {
       ...(this.#fastUnavailable !== undefined ? { fastUnavailable: this.#fastUnavailable } : {}),
       extreme: this.#extreme,
       ...(this.#extreme && this.#extremeMax ? { extremeMax: true } : {}),
+      ...(this.#opts.unattended ? { unattended: true } : {}),
       state: this.#state,
       ...(this.#sdkSessionId !== undefined ? { sdkSessionId: this.#sdkSessionId } : {}),
       pendingApprovals: this.#deps.broker.countFor(this.id),
@@ -1815,6 +1822,8 @@ export class Session extends EventEmitter<SessionEvents> {
       },
       // E-032: the two-person rule, read at each call.
       twoPerson: (verdict) => needsTwo(this.project, verdict.risk, d.config().twoPerson),
+      // Owner, 27 Dec (R-278): a session no one is watching, in a folder your rules refuse to ask in; read at each call.
+      refuseUnattended: () => this.#opts.unattended === true && d.refusesUnattended?.(this.cwd) === true,
       // E-017: counted for the storm brake, which pauses the session at the end of its turn.
       onEscalation: (tool, verdict) => void this.#storm.note(tool, verdict.ruleId),
       ...(d.notifyAutoApproved ? { notifyAutoApproved: d.notifyAutoApproved } : {}),
@@ -3396,6 +3405,7 @@ export class Session extends EventEmitter<SessionEvents> {
       ...(this.#extraDirs.length ? { extraDirs: [...this.#extraDirs] } : {}),
       extreme: this.#extreme,
       ...(this.#extremeMax ? { extremeMax: true } : {}),
+      ...(this.#opts.unattended ? { unattended: true } : {}),
       resources: this.#resources,
       ...(this.#account !== MAIN_ACCOUNT ? { account: this.#account } : {}),
       ...(this.#opts.chatProject ? { chatProject: this.#opts.chatProject } : {}),

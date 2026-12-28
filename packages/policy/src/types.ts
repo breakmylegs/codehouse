@@ -34,6 +34,17 @@ export interface Rule {
    * rule for chats never loosens or tightens anything in a coding session.
    */
   sessionKinds?: SessionKind[]
+  /**
+   * Owner, 27 Dec (R-278): the folders it applies in, as full paths. A call made in a session whose folder is one of
+   * them, or below one, can match; any other call cannot. Only ever narrows a rule.
+   */
+  within?: string[]
+  /** Internal: `within` as real-path keys, made by the loader. */
+  withinKeys?: string[]
+  /** Internal: folders where your rules file switched this rule off (`disabled` with `within`), as given. */
+  offWithin?: string[]
+  /** Internal: `offWithin` as real-path keys, made by the loader. */
+  offWithinKeys?: string[]
   everySegmentMustMatch?: boolean
   risk?: number
   message?: string
@@ -149,13 +160,24 @@ export interface RulePack {
 export interface UserRules {
   version: 1
   packs?: string[]
-  disabled?: string[]
+  /**
+   * Built-in allow or escalate rules switched off: by id, everywhere; or (owner, 27 Dec, R-278) `{ id, within }`, only
+   * in those folders (full paths) and below them. Floor and deny rules can never be switched off.
+   */
+  disabled?: Array<string | { id: string; within: string[] }>
   allow?: Rule[]
   escalate?: Rule[]
   deny?: Rule[]
+  /**
+   * Owner, 27 Dec (R-278): in these folders (full paths), a session no one is watching (a routine started it) is refused
+   * what would otherwise ask, and the refusal is recorded. Only ever tightens.
+   */
+  unattended?: { refuse?: string[] }
 }
 
 export interface Policy {
+  /** Owner, 27 Dec: UserRules.unattended.refuse as real-path keys. */
+  unattendedRefuseKeys?: string[]
   /** B37: IT's signed policy was found, checked and applied. */
   managed?: boolean
   /** Base rules with workspaceRoots expanded, then switched-on packs and your rules merged in. */

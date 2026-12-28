@@ -139,10 +139,14 @@ export function mergeRules(
         errors.push(`library pack ${pack.id}: ${id} is a floor or deny rule and cannot be switched off`)
       else if (switchable.has(id)) off.add(id)
     }
-  for (const id of user.disabled ?? []) {
+  // Owner, 27 Dec (R-278): one switched off only in some folders keeps applying everywhere else.
+  const offIn = new Map<string, string[]>()
+  for (const d of user.disabled ?? []) {
+    const id = typeof d === "string" ? d : d.id
     if (fixed.has(id)) errors.push(`rules.user.yaml: ${id} is a floor or deny rule and cannot be switched off`)
     else if (!switchable.has(id)) errors.push(`rules.user.yaml: there is no allow or escalate rule called ${id}`)
-    else off.add(id)
+    else if (typeof d === "string") off.add(id)
+    else offIn.set(id, [...(offIn.get(id) ?? []), ...d.within])
   }
 
   const mine = (rules: Rule[] | undefined): Rule[] => {
@@ -160,11 +164,13 @@ export function mergeRules(
       }),
     )
 
+  // A copy, so the folders it is off in are this policy's alone.
+  const offInFolders = (r: Rule): Rule => (offIn.has(r.id) ? { ...r, offWithin: offIn.get(r.id) } : r)
   const rules: RulesFile = {
     ...base,
     deny: [...base.deny, ...fromPacks("deny"), ...mine(user.deny)],
-    escalate: [...base.escalate, ...fromPacks("escalate")].filter((r) => !off.has(r.id)).concat(mine(user.escalate)),
-    allow: [...base.allow, ...fromPacks("allow")].filter((r) => !off.has(r.id)).concat(mine(user.allow)),
+    escalate: [...base.escalate, ...fromPacks("escalate")].filter((r) => !off.has(r.id)).map(offInFolders).concat(mine(user.escalate)),
+    allow: [...base.allow, ...fromPacks("allow")].filter((r) => !off.has(r.id)).map(offInFolders).concat(mine(user.allow)),
   }
   return { rules, sources }
 }

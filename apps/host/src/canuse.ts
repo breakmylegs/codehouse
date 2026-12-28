@@ -123,6 +123,11 @@ export interface CanUseDeps {
   onTestsWeakened?: (pattern: string, reason: string) => void
   /** E-032: whether this request falls under the two-person rule, which Max approval leaves to the two. */
   twoPerson?: (verdict: Verdict) => boolean
+  /**
+   * Owner, 27 Dec (R-278): whether no one is watching this session (a routine started it) and your rules refuse, in its
+   * folder, what would ask. Then an ask becomes a recorded refusal, before Max approval or any grant could answer it.
+   */
+  refuseUnattended?: () => boolean
   /** E-017: a request is going to a person, for the storm brake (it only pauses, never answers). */
   onEscalation?: (tool: string, verdict: Verdict) => void
   /** The session's permission mode now: in Plan mode no file is changed until the plan is approved. */
@@ -558,6 +563,21 @@ export function createCanUseTool(deps: CanUseDeps): CanUseTool {
         if (!written)
           return deny("The decision could not be recorded in the audit log, so it was not applied.", toolUseID)
       }
+      // Owner, 27 Dec (R-278): no one is watching this session and your rules refuse what would ask in its folder. A
+      // refusal only tightens, so it holds even when the record cannot be written.
+      if (deps.refuseUnattended?.() === true) {
+        const refused: Verdict = {
+          ...verdict,
+          outcome: "deny",
+          ruleId: UNATTENDED_REFUSE_RULE,
+          reason: `No one is watching this session (a routine started it), and your rules refuse what would ask in this folder. It would have asked: ${verdict.reason}`,
+          decidedBy: "rules",
+        }
+        await deps.audit
+          .record({ session: deps.sessionId, event: "unattended_refused", channel: "host", tool: toolName, toolUseId: toolUseID, cwd: deps.cwd, project: deps.project, input, verdict: { ...refused, reason: `${refused.reason} (it asked under ${verdict.ruleId})` }, latencyMs: 0 })
+          .catch(() => false)
+        return deny(`${refused.reason} (rule ${UNATTENDED_REFUSE_RULE}, from ${verdict.ruleId})`, toolUseID)
+      }
       // Owner, 13 Nov: a tool you allowed for the whole session on the desktop (WebFetch, WebSearch) is allowed without
       // asking each time, except what Extreme approval may never approve either (a fetch after a prompt-injection flag).
       if (GRANTABLE_TOOLS.has(toolName) && deps.toolGranted?.(toolName) === true && !NEVER_AUTO_APPROVED.has(verdict.ruleId))
@@ -679,6 +699,9 @@ export const FAILURE_ESCALATIONS: ReadonlySet<string> = new Set([
  * NEVER_AUTO_APPROVED still asks in Manual and is never answered by a grant or the judge.
  */
 // ADR 0088: a request to a linked session and a link suggestion are yours to answer each time; Max approval never does.
+/** Owner, 27 Dec (R-278): what would have asked, refused in a session no one is watching. */
+export const UNATTENDED_REFUSE_RULE = "unattended-refuse"
+
 export const EXTREME_ASKS: ReadonlySet<string> = new Set([...FAILURE_ESCALATIONS, HANDOFF_RULE, SECRET_EXCEPTION_RULE, LINK_REQUEST_RULE, LINK_SUGGEST_RULE])
 
 /** The name Extreme max approval's list had; the same list (O45). */

@@ -707,6 +707,17 @@ export function memoryRootKeys(ctx: Pick<EvalContext, "memoryDirs" | "cwd">): st
  * B31: whether an address is on one of the sites: https only, with no name or password in it, and the host exactly
  * as listed, or under it for *.example.com.
  */
+/**
+ * Owner, 27 Dec (R-278): whether your rules refuse, in this session's folder, what would ask when no one is watching the
+ * session (a routine started it). The Host turns such an ask into a recorded refusal; a refusal only ever tightens.
+ */
+export function refusesUnattended(policy: Pick<Policy, "unattendedRefuseKeys"> | undefined, cwd: string): boolean {
+  const keys = policy?.unattendedRefuseKeys
+  if (!keys?.length) return false
+  const here = realKey(cwd)
+  return keys.some((k) => isInside(here, k))
+}
+
 export function onSites(url: string, hosts: readonly string[]): boolean {
   let u: URL
   try {
@@ -766,6 +777,10 @@ function matchRule(rule: Rule, env: MatchEnv, mode: Mode, withWrappers: boolean)
   const { f } = env
   if (rule.exceptTools && matchAnyWildcard(rule.exceptTools, f.tool, false)) return null
   if (rule.sessionKinds && !rule.sessionKinds.includes(env.sessionKind)) return null
+  // Owner, 27 Dec (R-278): a rule given folders applies only to calls made in a session working in one of them.
+  if (rule.withinKeys && !rule.withinKeys.some((k) => isInside(env.cwdKey, k))) return null
+  // And a built-in rule your rules file switched off in some folders does not apply in them.
+  if (rule.offWithinKeys && rule.offWithinKeys.some((k) => isInside(env.cwdKey, k))) return null
   if (rule.mcpSource) {
     const known = env.mcpSource !== undefined
     const inList = known && rule.mcpSource.includes(env.mcpSource as string)

@@ -308,6 +308,23 @@ export function loadPolicy(opts: LoadOptions): Policy {
     }
   }
 
+  // Owner, 27 Dec (R-278): a rule's folders, and the folders where unattended sessions are refused, as real-path keys.
+  // Each must be a full path; a relative one is a load error rather than a guess.
+  const folderKeys = (where: string, folders: string[]): string[] =>
+    folders.map((f) => {
+      if (!/^([A-Za-z]:[\\/]|\/)/.test(f)) errors.push(`${where}: "${f}" is not a full folder path`)
+      return realKey(f)
+    })
+  for (const section of ["floor", "deny", "escalate", "allow"] as const)
+    for (const rule of rules[section]) {
+      if (rule.within) rule.withinKeys = folderKeys(`${section}/${rule.id}`, rule.within)
+      if (rule.offWithin) rule.offWithinKeys = folderKeys(`rules.user.yaml: disabled ${rule.id}`, rule.offWithin)
+    }
+  for (const [name, overlay] of Object.entries(overlays))
+    for (const rule of [...(overlay.deny ?? []), ...(overlay.escalate ?? [])])
+      if (rule.within) rule.withinKeys = folderKeys(`overlay ${name}/${rule.id}`, rule.within)
+  const unattendedRefuseKeys = userRules?.unattended?.refuse ? folderKeys("rules.user.yaml: unattended.refuse", userRules.unattended.refuse) : []
+
   if (errors.length > 0) throw new PolicyLoadError(errors)
 
   // D-053: the owner's approved dependencies, beside rules.local.yaml. Unreadable: none (the stricter way to fail).
@@ -325,13 +342,14 @@ export function loadPolicy(opts: LoadOptions): Policy {
   // ADR 0086: each exception checked again as it is read; a broad one written by hand is left out, never widened.
   const secretExceptions = readSecretExceptions(opts.secretExceptionsPath).exceptions
   const workspaceRootKeys = roots.map((r) => resolvePath(r, process.cwd()).key)
-  const hash = sha256Hex(canonicalize({ rules, overlays, remember, ...(secretExceptions.length ? { secretExceptions } : {}), ...(approvedDependencies.length ? { approvedDependencies } : {}), ...(managed?.licences ? { managedLicences: managed.licences } : {}), ...(managed?.settings ? { managedSettings: managed.settings } : {}) }))
+  const hash = sha256Hex(canonicalize({ rules, overlays, remember, ...(unattendedRefuseKeys.length ? { unattendedRefuseKeys } : {}), ...(secretExceptions.length ? { secretExceptions } : {}), ...(approvedDependencies.length ? { approvedDependencies } : {}), ...(managed?.licences ? { managedLicences: managed.licences } : {}), ...(managed?.settings ? { managedSettings: managed.settings } : {}) }))
   return {
     rules,
     sources: sources as typeof merged.sources,
     ...(managed ? { managed: true } : {}),
     overlays,
     remember,
+    ...(unattendedRefuseKeys.length ? { unattendedRefuseKeys } : {}),
     ...(secretExceptions.length ? { secretExceptions } : {}),
     ...(approvedDependencies.length ? { approvedDependencies } : {}),
     ...(managed?.licences ? { managedLicences: managed.licences } : {}),

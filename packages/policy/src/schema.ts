@@ -22,6 +22,7 @@ export const ruleSchema = {
       items: { enum: ["code", "chat"] },
       minItems: 1,
     },
+    within: stringList,
     everySegmentMustMatch: { const: true },
     risk: { type: "integer", minimum: 0, maximum: 100 },
     message: { type: "string" },
@@ -186,10 +187,19 @@ export const userRulesSchema = {
   properties: {
     version: { const: 1 },
     packs: { type: "array", items: idPattern },
-    disabled: { type: "array", items: idPattern },
+    disabled: {
+      type: "array",
+      items: {
+        anyOf: [
+          idPattern,
+          { type: "object", additionalProperties: false, required: ["id", "within"], properties: { id: idPattern, within: stringList } },
+        ],
+      },
+    },
     allow: { type: "array", items: ruleSchema },
     escalate: { type: "array", items: ruleSchema },
     deny: { type: "array", items: ruleSchema },
+    unattended: { type: "object", additionalProperties: false, properties: { refuse: stringList } },
   },
 } as const
 

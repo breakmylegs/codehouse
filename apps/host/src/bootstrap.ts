@@ -21,7 +21,7 @@ import { NightStore } from "./night-shift.js"
 import { outcomes } from "./outcomes.js"
 import { WorkItemStore } from "./work-items.js"
 import { DodTicks, dodItems, dodStatus, readDod } from "./dod.js"
-import { findProjectRoot } from "@gatehouse/policy"
+import { findProjectRoot, refusesUnattended } from "@gatehouse/policy"
 import { changedFiles } from "./handover.js"
 import { applyPricing } from "./model-pricing.js"
 import { startReceiver, TraceStore, TraceTokens } from "./trace-receiver.js"
@@ -783,6 +783,8 @@ export function createHost(opts: HostOptions = {}): Host {
     queryFn,
     worktrees,
     sessionMeta: (id) => sessionMeta.get(id),
+    // Owner, 27 Dec (R-278): folders where your rules refuse what would ask in a session no one is watching.
+    refusesUnattended: (cwd) => refusesUnattended(store.current, cwd),
     // A chat's first message becomes its title, unless you already gave it one.
     nameChat: async (id, title) => {
       if (!sessionMeta.get(id).title) await sessionMeta.set(id, { title })

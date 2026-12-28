@@ -70,7 +70,10 @@ function changes(before: UserRules, after: UserRules): string[] {
     for (const x of a) if (!b.includes(x)) out.push(`${removed}: ${x}`)
   }
   diff("pack on", "pack off", before.packs, after.packs)
-  diff("switched off", "switched back on", before.disabled, after.disabled)
+  // R-278: one switched off only in some folders is named with them, so a change of folders is listed too.
+  const offs = (u: UserRules) =>
+    (u.disabled ?? []).map((d) => (typeof d === "string" ? d : `${d.id} in ${d.within.join(", ")}`))
+  diff("switched off", "switched back on", offs(before), offs(after))
   const ids = (u: UserRules) =>
     [...(u.allow ?? []), ...(u.escalate ?? []), ...(u.deny ?? [])].map((r) => r.id)
   diff("your rule added or changed", "your rule removed", ids(before), ids(after))
@@ -83,7 +86,8 @@ export function registerLibraryRoutes(app: FastifyInstance, ctx: AdminContext): 
     const packs = loadLibrary(ctx.loadOptions.libraryDir, errors)
     const user = readUserRules(userRulesPath(ctx), errors) ?? { version: 1 as const }
     const on = new Set(user.packs ?? [])
-    const off = new Set(user.disabled ?? [])
+    // Off everywhere only: one switched off in some folders still applies elsewhere, so it is listed as on.
+    const off = new Set((user.disabled ?? []).filter((d): d is string => typeof d === "string"))
     // The shipped rules on their own, so a built-in rule you switched off is still listed and can be switched back on.
     let base: Policy | undefined
     try {

@@ -18,7 +18,8 @@ export interface PlainRule {
 export interface UserRulesShape {
   version: 1
   packs?: string[]
-  disabled?: string[]
+  /** By id, everywhere; or (R-278) `{ id, within }`, only in those folders. No choice manages the second kind. */
+  disabled?: Array<string | { id: string; within: string[] }>
   allow?: PlainRule[]
   escalate?: PlainRule[]
   deny?: PlainRule[]
@@ -277,7 +278,7 @@ const sameSet = (a: string[], b: string[]) =>
 /** Which option each choice is on, or "custom". */
 export function readChoices(user: UserRulesShape): Record<ChoiceId, string> {
   const packs = user.packs ?? []
-  const disabled = user.disabled ?? []
+  const disabled = (user.disabled ?? []).filter((d): d is string => typeof d === "string")
   const deny = (user.deny ?? []).map((r) => r.id)
   const out = {} as Record<ChoiceId, string>
   for (const c of CHOICES) {
@@ -318,7 +319,9 @@ export function applyChoices(
   set: Partial<Record<ChoiceId, string>>,
 ): UserRulesShape {
   let packs = [...(user.packs ?? [])]
-  let disabled = [...(user.disabled ?? [])]
+  let disabled = (user.disabled ?? []).filter((d): d is string => typeof d === "string")
+  // Switched off only in some folders: written by hand, kept as it is.
+  const inFolders = (user.disabled ?? []).filter((d) => typeof d !== "string")
   let deny = [...(user.deny ?? [])]
   for (const c of CHOICES) {
     const want = set[c.id]
@@ -333,7 +336,7 @@ export function applyChoices(
   const out: UserRulesShape = { ...user, version: 1 }
   if (packs.length) out.packs = [...new Set(packs)].sort()
   else delete out.packs
-  if (disabled.length) out.disabled = [...new Set(disabled)].sort()
+  if (disabled.length || inFolders.length) out.disabled = [...[...new Set(disabled)].sort(), ...inFolders]
   else delete out.disabled
   if (deny.length) out.deny = deny
   else delete out.deny

@@ -170,11 +170,14 @@ export function routineSessionOptions(r: Routine, fallbackAccount?: string): {
   account?: string
   extreme?: true
   worktree?: Record<string, never>
+  unattended: true
 } {
   const account = r.account ?? fallbackAccount
   return {
     cwd: r.folder,
     mode: "default",
+    // Owner, 27 Dec (R-278): no one is watching a routine's session; your rules may refuse what would ask in it.
+    unattended: true,
     ...(account && account !== "main" ? { account } : {}),
     ...(r.extreme ? { extreme: true as const } : {}),
     // G23: a run in a worktree of its own never touches your checkout.
