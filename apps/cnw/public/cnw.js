@@ -30,6 +30,51 @@ const elsewhere = (label) => (APP ? { "aria-label": label } : { target: "_blank"
 // The service worker: the number on the app's icon, notifications, and a page that says so when offline. Where the
 // browser does not trust this server's certificate it is refused, and CNW works as before.
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => undefined)
+
+/**
+ * Owner, 27 Dec (R-284): "When CNW is updated the iOS Home Screen app should detect that and offer a button to update."
+ * A Home Screen app is seldom reloaded, so it asks the server what its pages are built from when it loads, when it comes
+ * back into view and every five minutes. Once that changes, it offers Update, which fetches a newer service worker if
+ * there is one, lets it take over, and reloads. Nothing changes until it is pressed.
+ */
+const UPDATE_CHECK_MS = 5 * 60_000
+let loadedBuild
+async function serverBuild() {
+  try {
+    const r = await fetch("/api/version", { cache: "no-store" })
+    const j = r.ok ? await r.json() : {}
+    return typeof j.build === "string" ? j.build : undefined
+  } catch {
+    return undefined
+  }
+}
+async function checkForUpdate() {
+  const now = await serverBuild()
+  if (!now) return
+  if (loadedBuild === undefined) loadedBuild = now
+  else if (now !== loadedBuild) document.getElementById("update").hidden = false
+}
+async function updateNow() {
+  const button = document.getElementById("update-now")
+  button.disabled = true
+  button.textContent = "Updating..."
+  try {
+    const reg = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration() : undefined
+    if (reg) {
+      await reg.update().catch(() => undefined)
+      reg.waiting?.postMessage({ type: "skip-waiting" })
+    }
+  } finally {
+    location.reload()
+  }
+}
+document.getElementById("update-now").addEventListener("click", () => void updateNow())
+void checkForUpdate()
+setInterval(() => void checkForUpdate(), UPDATE_CHECK_MS)
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") void checkForUpdate()
+})
+addEventListener("focus", () => void checkForUpdate())
 /** The number on the app's icon: what waits on you, where the phone or browser shows one. */
 function appBadge(n) {
   try {

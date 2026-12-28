@@ -10,6 +10,10 @@
 const OFFLINE = `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Neighbourhood Watch</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#14161c;color:#e8eaf0;font:16px/1.5 system-ui,sans-serif;padding:24px;box-sizing:border-box;text-align:center}button{font:inherit;padding:10px 18px;border-radius:8px;border:1px solid #3a4152;background:#232836;color:inherit;min-height:44px}</style></head><body><main><h1 style="font-size:20px">You are offline</h1><p>Neighbourhood Watch needs a connection to show your computers. Nothing waiting is lost: it is still there when you are back.</p><button onclick="location.reload()">Try again</button></main></body></html>`
 
 self.addEventListener("install", () => self.skipWaiting())
+// R-284: the page's Update button, for a newer worker still waiting (it normally takes over at once, above).
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "skip-waiting") self.skipWaiting()
+})
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()))
 
 // Only the app's own pages, and only when the network fails: every request still goes to the server as before.

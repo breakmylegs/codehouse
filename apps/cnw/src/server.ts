@@ -17,6 +17,7 @@ import { checkPublicKey, newCode, redeem, type Computer, type PendingCode } from
 import { duePairings, readStale } from "./pairings.js"
 import { hashPassword, verifyPassword } from "./passwords.js"
 import { JsonStore } from "./store.js"
+import { buildId } from "./build-id.js"
 import { registerSyncRoutes } from "./sync.js"
 import { registerMoveRoutes } from "./move.js"
 import { registerTransferRoutes, TRANSFER_KINDS } from "./transfer.js"
@@ -1777,7 +1778,13 @@ export async function createCnw(o: CnwOptions) {
 
   // Update: the updater service (the only part that reaches Docker) fetches the signed release and rebuilds CNW.
   // The protocol number too (the handshake with Codehouse), for scripts/update.sh to print.
-  app.get("/api/version", async () => ({ version: process.env.CNW_VERSION ?? "0.0.0", protocol: PROTOCOL }))
+  // R-284: and what the pages are built from, so an open page (the Home Screen app above all) offers to update.
+  let build: string | undefined
+  app.get("/api/version", async (_req, reply) => {
+    // Both folders are set further down, before the server listens.
+    build ??= buildId([path.resolve(here, "../public"), web])
+    return reply.header("cache-control", "no-store").send({ version: process.env.CNW_VERSION ?? "0.0.0", protocol: PROTOCOL, build })
+  })
   app.post("/api/update", async (req, reply) => {
     const a = need(req, reply, "update")
     if (!a) return
