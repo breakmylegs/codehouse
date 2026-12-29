@@ -38,6 +38,15 @@ export interface Routine {
   lastRun?: string
   /** T-119: once only, at this local time ("YYYY-MM-DDTHH:MM"), instead of on days. */
   once?: string
+  /**
+   * R-314 (Everworld, 29 Dec): every N minutes (5 to 1440), on `days` (none: every day), within `between` when set. A run
+   * is skipped while the same routine's last session is still going.
+   */
+  every?: number
+  /** R-314: local "HH:MM" hours an interval routine runs in; one that ends before it starts runs past midnight. */
+  between?: { start: string; end: string }
+  /** R-314: when an interval routine last started (ISO). */
+  lastRunAt?: string
   /** T-119: where each run goes: a new conversation (the default), or the last run's, carried on while it is open. */
   into?: "new" | "continue"
   /**
@@ -70,7 +79,7 @@ export class RoutineError extends Error {}
 const ACCOUNT = /^[\w-]{1,20}$/
 
 /** A routine as it may be saved, with the account it runs on when one is named. */
-export function checkRoutine(r: Partial<Routine>): Omit<Routine, "id" | "lastRun" | "lastError"> {
+export function checkRoutine(r: Partial<Routine>): Omit<Routine, "id" | "lastRun" | "lastError" | "lastRunAt"> {
   const ok = checkSchedule(r)
   return typeof r.account === "string" && ACCOUNT.test(r.account) ? { ...ok, account: r.account } : ok
 }
@@ -121,6 +130,30 @@ function checkSchedule(r: Partial<Routine>): Omit<Routine, "id" | "lastRun" | "l
       trigger: { kind },
     }
   const into = r.into === "continue" ? { into: "continue" as const } : {}
+  // R-314: every N minutes, on chosen days (none: every day), within chosen hours if set.
+  if (r.every !== undefined) {
+    const every = Number(r.every)
+    if (!Number.isInteger(every) || every < 5 || every > 1440)
+      throw new RoutineError("An interval routine runs every 5 to 1,440 minutes.")
+    const b = r.between
+    if (b !== undefined && !(b && TIME.test(String(b.start)) && TIME.test(String(b.end))))
+      throw new RoutineError("An interval routine's hours are HH:MM, such as 08:00 and 20:00.")
+    const days = [...new Set((r.days ?? []).filter((d): d is Day => (DAYS as readonly string[]).includes(d)))]
+    return {
+      name,
+      folder,
+      prompt,
+      time: "00:00",
+      days,
+      every,
+      ...(b ? { between: { start: String(b.start), end: String(b.end) } } : {}),
+      ...into,
+      ...(r.extreme ? { extreme: true } : {}),
+      ...(r.worktree === true ? { worktree: true } : {}),
+      ...(r.phone === true ? { phone: true } : {}),
+      enabled: r.enabled !== false,
+    }
+  }
   // T-119: once, at a date and time, instead of on days.
   if (r.once !== undefined) {
     const once = String(r.once)
@@ -193,6 +226,19 @@ const ONCE = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/
 /** Whether a routine is due now: on one of its days, at or after its time today, and not run today. */
 export function isDue(r: Routine, now: Date): boolean {
   if (!r.enabled || r.trigger) return false
+  // R-314: every N minutes since it last started, on its days and within its hours.
+  if (r.every) {
+    if (r.days.length && !r.days.includes(DAYS[now.getDay()]!)) return false
+    if (r.between) {
+      const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+      const n = now.getHours() * 60 + now.getMinutes()
+      const s = mins(r.between.start)
+      const e = mins(r.between.end)
+      if (s !== e && (s < e ? !(n >= s && n < e) : !(n >= s || n < e))) return false
+    }
+    const last = r.lastRunAt ? Date.parse(r.lastRunAt) : Number.NaN
+    return Number.isNaN(last) || now.getTime() - last >= r.every * 60_000
+  }
   // T-119: a one-off runs once, within the hour after its time, and never again.
   if (r.once) {
     if (r.lastRun) return false
@@ -241,6 +287,7 @@ export class RoutineStore {
                 id: x.id,
                 ...ok,
                 ...(typeof x.lastRun === "string" ? { lastRun: x.lastRun } : {}),
+                ...(typeof x.lastRunAt === "string" ? { lastRunAt: x.lastRunAt } : {}),
                 ...(x.lastError && typeof x.lastError.at === "string" && typeof x.lastError.message === "string"
                   ? { lastError: { at: x.lastError.at, message: x.lastError.message.slice(0, 500) } }
                   : {}),
@@ -295,6 +342,7 @@ export class RoutineStore {
       id: was ? was.id : crypto.randomUUID(),
       ...ok,
       ...(was?.lastRun && !rearmed ? { lastRun: was.lastRun } : {}),
+      ...(was?.lastRunAt ? { lastRunAt: was.lastRunAt } : {}),
     }
     if (at >= 0) this.#all[at] = next
     else this.#all.push(next)
@@ -351,6 +399,7 @@ export class RoutineStore {
     const r = this.#all.find((x) => x.id === id)
     if (!r) return
     r.lastRun = localDay(now)
+    r.lastRunAt = now.toISOString()
     await this.#save()
   }
 }
@@ -362,6 +411,8 @@ export interface RoutineSchedulerDeps {
   start: (r: Routine) => Promise<unknown>
   log: (line: string) => void
   now?: () => Date
+  /** R-314: whether this routine's last session is still starting, working or waiting on you. */
+  stillRunning?: (r: Routine) => boolean
 }
 
 export class RoutineScheduler {
@@ -390,6 +441,8 @@ export class RoutineScheduler {
     try {
       const now = (this.#d.now ?? (() => new Date()))()
       for (const r of this.#d.store.list().filter((x) => isDue(x, now))) {
+        // R-314: an interval routine whose last run is still going waits for the next look, unmarked.
+        if (r.every && this.#d.stillRunning?.(r)) continue
         // Marked first: a start that fails (the kill switch, signed out) is not tried again and again.
         await this.#d.store.ran(r.id, now)
         try {

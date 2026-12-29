@@ -27,6 +27,9 @@ interface Routine {
   once?: string
   /** T-119: where each run goes. */
   into?: "new" | "continue"
+  /** R-314: every N minutes, on its days (none: every day), within these hours if set. */
+  every?: number
+  between?: { start: string; end: string }
 }
 
 type Starts = "schedule" | "once" | "commit" | "files" | "webhook"
@@ -45,7 +48,9 @@ interface Draft {
 }
 
 /** When a routine starts, in words. */
-export function startsText(x: Pick<Routine, "time" | "days" | "trigger"> & { once?: string; into?: string }): string {
+export function startsText(x: Pick<Routine, "time" | "days" | "trigger"> & { once?: string; into?: string; every?: number; between?: { start: string; end: string } }): string {
+  if (x.every)
+    return `every ${x.every} minutes${x.days.length ? `, ${x.days.join(" ")}` : ""}${x.between ? `, ${x.between.start} to ${x.between.end}` : ""}, not while its last run is going`
   if (x.trigger?.kind === "commit") return "on a new commit"
   if (x.trigger?.kind === "files") return "when files change"
   if (x.trigger?.kind === "webhook") return `when a program on this computer calls it${x.trigger.filters?.length ? `, if ${x.trigger.filters.map((f) => `${f.field} is ${f.equals}`).join(" and ")}` : ""}`

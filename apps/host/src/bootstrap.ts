@@ -3039,6 +3039,12 @@ export function createHost(opts: HostOptions = {}): Host {
           store: routines,
           log,
           start: heavyRoutine,
+          // R-314: an interval routine is not started again while its last session is still going.
+          stillRunning: (r) => {
+            const last = routines.runs().find((x) => x.routineId === r.id)
+            const st = last ? manager.get(last.sessionId)?.info().state : undefined
+            return st === "starting" || st === "running" || st === "waiting"
+          },
         }).start()
       // And those started by a new commit or by files changing, never by their own session's work.
       routineTriggers = new TriggerWatcher({

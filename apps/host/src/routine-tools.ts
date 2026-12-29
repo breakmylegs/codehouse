@@ -28,6 +28,8 @@ export function whenText(r: Routine): string {
   if (r.trigger?.kind === "files") return "when files in its folder change"
   if (r.trigger?.kind === "webhook") return "when a program on this computer calls its address"
   if (r.once) return `once, at ${r.once.replace("T", " ")}`
+  if (r.every)
+    return `every ${r.every} minutes${r.days.length ? ` on ${r.days.map((d) => DAY_WORDS[d] ?? d).join(", ")}` : ""}${r.between ? ` between ${r.between.start} and ${r.between.end}` : ""}`
   return `at ${r.time} on ${r.days.map((d) => DAY_WORDS[d] ?? d).join(", ")}`
 }
 
@@ -61,12 +63,21 @@ export function routineClient(d: RoutineToolDeps): RoutineClient {
       const had = spec.id ? d.store.list().find((r) => r.id === spec.id) : undefined
       if (spec.id && !had) return { text: `There is no routine with the id ${spec.id}. list_routines shows them.`, isError: true }
       const given = Object.fromEntries(
-        (["name", "prompt", "folder", "time", "days", "once", "enabled", "worktree", "into"] as const)
+        (["name", "prompt", "folder", "time", "days", "once", "enabled", "worktree", "into", "every", "between"] as const)
           .filter((k) => spec[k] !== undefined)
           .map((k) => [k, spec[k]]),
       ) as Partial<Routine>
-      // A schedule given replaces the other kind: days and a time, or once.
-      const schedule: Partial<Routine> = given.once !== undefined ? { days: [] } : given.time !== undefined || given.days !== undefined ? { once: undefined } : {}
+      // A schedule given replaces the other kinds: days and a time, once, or every N minutes (R-314).
+      const schedule: Partial<Routine> =
+        given.every !== undefined
+          ? { once: undefined }
+          : given.once !== undefined
+            ? { days: [], every: undefined, between: undefined }
+            : given.time !== undefined
+              ? { once: undefined, every: undefined, between: undefined }
+              : given.days !== undefined
+                ? { once: undefined }
+                : {}
       const next: Partial<Routine> = had
         ? { ...had, ...schedule, ...given }
         : { folder: d.cwd, account: d.account(), enabled: true, ...given, extreme: false, phone: false }

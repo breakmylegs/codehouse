@@ -47,6 +47,36 @@ describe("a routine", () => {
     expect(() => checkRoutine({ ...morning, days: [] })).toThrow(/day/)
   })
 
+  it("R-314: an interval routine runs every N minutes, on its days and hours, and not while its last run is going", async () => {
+    expect(() => checkRoutine({ ...morning, every: 2 })).toThrow(/5 to 1,440 minutes/)
+    expect(() => checkRoutine({ ...morning, every: 10, between: { start: "8am", end: "20:00" } })).toThrow(/HH:MM/)
+    const store = new RoutineStore(path.join(dir, "interval.json"))
+    const r = await store.put({ ...morning, id: undefined, name: "Worker", days: [], every: 10, between: { start: "08:00", end: "20:00" } })
+    expect(r).toMatchObject({ every: 10, days: [], between: { start: "08:00", end: "20:00" } })
+    // Never run: due inside its hours, not outside them.
+    expect(isDue(r, at(9, 0))).toBe(true)
+    expect(isDue(r, at(21, 0))).toBe(false)
+    let now = at(9, 0)
+    let going = true
+    const start = vi.fn(async () => undefined)
+    const s = new RoutineScheduler({ store, start, log: () => undefined, now: () => now, stillRunning: () => going })
+    // Its last run still going: skipped, and not marked.
+    await s.check()
+    expect(start).not.toHaveBeenCalled()
+    going = false
+    await s.check()
+    expect(start).toHaveBeenCalledTimes(1)
+    // Within its 10 minutes: not again; after them, again; the same day too.
+    now = at(9, 5)
+    await s.check()
+    expect(start).toHaveBeenCalledTimes(1)
+    now = at(9, 10)
+    await s.check()
+    expect(start).toHaveBeenCalledTimes(2)
+    // Kept on disk, with when it last started.
+    expect(new RoutineStore(path.join(dir, "interval.json")).list().find((x) => x.name === "Worker")).toMatchObject({ every: 10, lastRunAt: at(9, 10).toISOString() })
+  })
+
   it("a one-off that has run runs again once given a new time, and an edit that keeps its time does not re-arm it (R-304)", async () => {
     const store = new RoutineStore(path.join(dir, "rearm.json"))
     const first = await store.put({ ...morning, id: undefined, days: [], once: "2026-11-04T09:00" })

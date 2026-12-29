@@ -159,6 +159,9 @@ export interface RoutineSpec {
   enabled?: boolean
   worktree?: boolean
   into?: "new" | "continue"
+  /** R-314: every N minutes (5 to 1440), on days (none: every day), within between's hours if given. */
+  every?: number
+  between?: { start: string; end: string }
 }
 
 /** The Host's routines, for Claude: listed freely, saved and removed only once you allowed the call. */
@@ -809,7 +812,7 @@ export const ROUTINE_TOOLS: readonly CompanionToolDef[] = [
   {
     name: "save_routine",
     description:
-      "Create a routine, or change one by its id from list_routines (give only what changes). The person sees it on a card and allows it before it is saved. A routine starts a session in its folder (this session's by default) and sends it the prompt: at a time (HH:MM, local) on days (sun, mon, tue, wed, thu, fri, sat), or once at a local date and time (YYYY-MM-DDTHH:MM). worktree: each run in a new git worktree. into: continue carries on the last run's conversation. Max approval, phone starts and triggers are the person's to set in Settings, Routines.",
+      "Create a routine, or change one by its id from list_routines (give only what changes). The person sees it on a card and allows it before it is saved. A routine starts a session in its folder (this session's by default) and sends it the prompt: at a time (HH:MM, local) on days (sun, mon, tue, wed, thu, fri, sat), or once at a local date and time (YYYY-MM-DDTHH:MM), or every N minutes (every, 5 to 1440; days optional, none meaning every day; between {start, end} for hours), skipping a run while the last one is still going. worktree: each run in a new git worktree. into: continue carries on the last run's conversation. Max approval, phone starts and triggers are the person's to set in Settings, Routines.",
     shape: {
       id: z.string().min(1).max(100).optional(),
       name: z.string().min(1).max(60).optional(),
@@ -821,6 +824,8 @@ export const ROUTINE_TOOLS: readonly CompanionToolDef[] = [
       enabled: z.boolean().optional(),
       worktree: z.boolean().optional(),
       into: z.enum(["new", "continue"]).optional(),
+      every: z.number().int().min(5).max(1440).optional(),
+      between: z.object({ start: z.string().max(5), end: z.string().max(5) }).optional(),
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     run: (h, a) => h.saveRoutine(a as RoutineSpec),
