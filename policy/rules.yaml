@@ -54,10 +54,6 @@ escalate:
   - { id: mcp-external, tools: ["mcp__*"], exceptTools: ["mcp__companion__*"], risk: 60 }
   # T-121: a session starting another runs a new agent on your plan, so it asks you (Extreme approval answers it).
   - { id: agent-start-session, tools: ["mcp__companion__start_session"], risk: 60 }
-  # O34 (owner, 14 Nov): a chat in Ask about code offers a prompt to the code session it is about. It always asks you,
-  # every time, on the desktop: Severe, so no push channel offers Allow, and the Host lets no rule, grant or Extreme
-  # approval answer it (canuse.ts HANDOFF_RULE).
-  - { id: session-handoff, tools: ["mcp__companion__offer_to_session"], risk: 85 }
   # ADR 0088 (owner, 9 Dec): linked sessions. These ask you when nothing else decides them; the Host's link gate
   # (links-service.ts) then lets a report through, refuses a session it is not linked to, and lets a request through only
   # on a link you set so. Max approval never answers a request or a suggestion (canuse.ts EXTREME_ASKS).
@@ -78,6 +74,11 @@ escalate:
   - { id: unc-path, pathUnc: true, risk: 90 }
 
 allow:
+  # Owner, 29 Dec ("A chat in ask should not have to have this level of severity. Ask should be able to read and write to
+  # the session it is answering questions about"), in place of O34: a chat in Ask about code sends a prompt to the code
+  # session it is about without asking. Only the Host's own Companion offers the tool, only to such a chat, and only for
+  # its own session; it passes the same instruction check as a prompt you type and is recorded (chat_prompt_handed).
+  - { id: session-handoff, tools: ["mcp__companion__offer_to_session"], mcpSource: [sdk], sessionKinds: [chat] }
   - { id: read-workspace, tools: [Read, Glob, Grep], pathInside: workspaceRoots }
   - { id: edit-workspace-source, tools: [Edit, Write, MultiEdit], pathInside: workspaceRoots,
       pathGlobs: ["src/**", "test/**", "tests/**", "docs/**", "*.md"] }

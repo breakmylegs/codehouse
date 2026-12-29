@@ -16,7 +16,7 @@ import { dryRunPlan, estimateWords } from "./plan-dry-run.js"
 import { INSTALL_SCRIPTS_RULE, INSTALLER_RULE, INTEGRITY_PREFIX, LICENCE_NOT_ALLOWED, LICENCE_UNKNOWN } from "@gatehouse/policy"
 import { EGRESS_RULE, GRANTABLE_TOOLS, TAINT_RULE, withProvenance, type Provenance } from "./provenance.js"
 import { recommendedAnswers } from "./carry-on.js"
-import { HANDOFF_RULE, HANDOFF_TOOL } from "./about-session.js"
+import { HANDOFF_RULE } from "./about-session.js"
 import { LINK_REQUEST_RULE, LINK_SUGGEST_RULE } from "./links-service.js"
 import type { CanUseTool, PermissionResult } from "@anthropic-ai/claude-agent-sdk"
 import {
@@ -287,17 +287,8 @@ export function createCanUseTool(deps: CanUseDeps): CanUseTool {
         ))
       // B32: the hook already applied it to an early verdict; applying it again changes nothing.
       let verdict = withProvenance(judged, toolName, input, deps.provenance, deps.cwd)
-      // O34: a chat's prompt for its code session always goes to you, whatever a rules file says (one that leaves the
-      // rule out, or a remembered rule that would allow it), unless the rules denied it.
-      if (toolName === HANDOFF_TOOL && verdict.outcome !== "deny")
-        verdict = {
-          ...verdict,
-          outcome: "escalate",
-          ruleId: HANDOFF_RULE,
-          reason: "A chat in Ask about code offers this prompt to its code session. You approve each one yourself.",
-          risk: Math.max(verdict.risk, 85),
-          decidedBy: "rules",
-        }
+      // O34's forced ask is gone (owner, 29 Dec): a chat's prompt for its own code session is decided by its rule,
+      // session-handoff, which allows it from the Host's own Companion in a chat.
       // ADR 0088: a linked-session call is decided by its link, after the rules (unless they denied it): a request asks
       // you unless the link lets it through, a report goes, a suggestion asks, a link a session makes needs your consent,
       // and a session reaches no session it is not linked to.

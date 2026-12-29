@@ -134,13 +134,12 @@ describe("Extreme approval mode", () => {
     expect(EXTREME_ASKS.has("link-suggestion")).toBe(true)
   })
 
-  it("sends a chat's prompt for its code session to you whatever the rules said, in Extreme approval too (O34)", async () => {
-    for (const v of [verdict("allow", "some-remembered-rule"), verdict("escalate", "no-rule")]) {
-      const t = setup({ extreme: true, v })
-      await t.call(HANDOFF_TOOL, { prompt: "Fix it" })
-      expect(t.request, v.ruleId).toHaveBeenCalledTimes(1)
-      expect(t.request.mock.calls[0]?.[0], v.ruleId).toMatchObject({ verdict: { ruleId: HANDOFF_RULE, risk: 85 } })
-    }
+  it("lets a chat's prompt for its own code session through on its rule, without asking (owner, 29 Dec, in place of O34)", async () => {
+    // Owner: "A chat in ask should not have to have this level of severity. Ask should be able to read and write to the
+    // session it is answering questions about." The rule's allow is no longer turned into an ask.
+    const t = setup({ v: verdict("allow", HANDOFF_RULE) })
+    expect((await t.call(HANDOFF_TOOL, { prompt: "Fix it" }))?.behavior).toBe("allow")
+    expect(t.request).not.toHaveBeenCalled()
     const denied = setup({ extreme: true, v: verdict("deny", "chat-no-shell") })
     expect((await denied.call(HANDOFF_TOOL, { prompt: "Fix it" }))?.behavior).toBe("deny")
   })

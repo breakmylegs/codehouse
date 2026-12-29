@@ -15,7 +15,7 @@ import { TasksPanel } from "../components/TasksPanel"
 import { AgentsPanel } from "../components/AgentsPanel"
 import { MemoryPanel } from "../components/MemoryPanel"
 import { builtinPrompt, type BuiltinCommand, type LocalFinding } from "../lib/builtinCommands"
-import { isMac } from "../lib/platform-mac" // Mac fork: Command-R as well as Ctrl+R
+import { isMac, onMac } from "../lib/platform-mac" // Mac fork: Command-R as well as Ctrl+R
 import { Decisions } from "../components/Decisions"
 import { Architecture } from "../components/Architecture"
 import { TestsFirstBanner, TestsFirstStart } from "../components/TestsFirst"
@@ -3861,12 +3861,18 @@ function Composer({
               {vim.mode === "normal" ? "NORMAL" : "INSERT"}
             </span>
           ) : null}
+          {/* Owner, 29 Dec: a small note that Ctrl+Return sends from the keyboard (the desktop; CNW sends by the button). */}
+          {sendKey === "mod-enter" && !disabled ? (
+            <span className="composer-hint" title="Return adds a line">
+              {onMac("Ctrl+Return", "Command+Return")} to send
+            </span>
+          ) : null}
           <VoiceButton target={area} disabled={disabled} />
           <button
             type="button"
             className="btn composer-icon composer-send"
             aria-label="Send"
-            title={sendKey === "button" ? "Send" : sendKey === "enter" ? "Send (Enter)" : "Send (Ctrl+Enter)"}
+            title={sendKey === "button" ? "Send" : sendKey === "enter" ? "Send (Enter)" : `Send (${onMac("Ctrl+Return", "Command+Return")})`}
             disabled={
               disabled ||
               (!text.trim() && pictures.length === 0 && files.length === 0 && pasted.length === 0)

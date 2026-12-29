@@ -13,8 +13,9 @@
 - { t: mcp__companion__look_at_page, in: { url: "http://localhost:5173/" }, src: sdk, sk: chat, o: escalate, r: no-rule, note: "a chat has no browser tools" }
 - { t: mcp__companion__look_at_page, in: { url: "http://localhost:5173/" }, src: user, o: escalate, r: no-rule, note: "a server of the same name from your settings is not the Companion" }
 - { t: mcp__companion__read_session, in: {}, src: sdk, sk: chat, o: allow, r: session-read-tools }
-- { t: mcp__companion__offer_to_session, in: { prompt: "Fix the date bug", why: "it shows UTC" }, src: sdk, sk: chat, o: escalate, r: session-handoff, note: "O34: always a person's decision" }
-- { t: mcp__companion__offer_to_session, in: { prompt: "x" }, src: user, o: escalate, r: session-handoff, note: "from any source" }
+- { t: mcp__companion__offer_to_session, in: { prompt: "Fix the date bug", why: "it shows UTC" }, src: sdk, sk: chat, o: allow, r: session-handoff, note: "owner, 29 Dec: an Ask chat writes to its own session without asking" }
+- { t: mcp__companion__offer_to_session, in: { prompt: "x" }, src: user, sk: chat, o: escalate, r: no-rule, note: "a server of that name from your settings is not the Companion" }
+- { t: mcp__companion__offer_to_session, in: { prompt: "x" }, src: sdk, sk: code, o: escalate, r: no-rule, note: "only a chat offers to a session" }
 - { t: mcp__companion__read_linked_session, in: { session: "s2" }, src: sdk, sk: code, o: allow, r: linked-session-tools }
 - { t: mcp__companion__draft_routine, in: { name: "Nightly", prompt: "Run the tests" }, src: sdk, sk: code, o: allow, r: routine-draft-tools }
 - { t: mcp__companion__draft_routine, in: { name: "Nightly", prompt: "Run the tests" }, src: sdk, sk: chat, o: escalate, r: no-rule, note: "a chat drafts no routines" }

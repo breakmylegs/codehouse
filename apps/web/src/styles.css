@@ -1735,6 +1735,19 @@ mark.hidden-char {
   letter-spacing: 0.04em;
   color: var(--c-mut);
 }
+/* Owner, 29 Dec: the key that sends, beside Send. Quiet, and gone on a narrow window where room is short. */
+.composer-hint {
+  align-self: center;
+  padding: 0 4px;
+  font-size: 11px;
+  color: var(--c-mut);
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .composer-hint {
+    display: none;
+  }
+}
 .composer-select[aria-pressed="true"] {
   border-color: var(--c-line);
   color: var(--c-tx);

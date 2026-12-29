@@ -91,6 +91,8 @@ describe("the send key (T-053)", () => {
     fireEvent.keyDown(box, { key: "Enter", shiftKey: true })
     expect(prompts()).toEqual([])
     expect(box.title).toMatch(/^Ctrl\+Enter sends, Enter adds a line/)
+    // Owner, 29 Dec: a small note on the prompt line says which key sends.
+    expect(screen.getByText(/^(Ctrl|Command)\+Return to send$/)).toBeTruthy()
     fireEvent.keyDown(box, { key: "Enter", ctrlKey: true })
     await vi.waitFor(() => expect(prompts()).toHaveLength(1))
   })
