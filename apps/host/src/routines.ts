@@ -217,7 +217,9 @@ export function routineSessionOptions(r: Routine, fallbackAccount?: string): {
     // Owner, 27 Dec (R-278): no one is watching a routine's session; your rules may refuse what would ask in it.
     unattended: true,
     ...(account && account !== "main" ? { account } : {}),
-    ...(r.extreme ? { extreme: true as const } : {}),
+    // N1/N3 (Everworld, R-354, 29 Dec): an interval routine's run is one task, then stop. Max approval's keep-going loop
+    // would turn it into hours of automatic turns and hold every later run, so it never applies to one.
+    ...(r.extreme && !r.every ? { extreme: true as const } : {}),
     // G23: a run in a worktree of its own never touches your checkout.
     ...(r.worktree ? { worktree: {} } : {}),
   }

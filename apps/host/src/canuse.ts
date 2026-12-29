@@ -236,6 +236,16 @@ export function createCanUseTool(deps: CanUseDeps): CanUseTool {
           toolUseID,
         )
       }
+      // N1/N2 (Everworld, R-348 and R-354, 29 Dec): a session no one is watching, in a folder whose rules refuse what
+      // would ask, is never put in front of a person: a question or a plan is refused at once, recorded, and Claude is
+      // told to go on with the recommended option or stop. It never waits.
+      if ((toolName === "AskUserQuestion" || toolName === "ExitPlanMode") && deps.refuseUnattended?.() === true) {
+        const reason = `No one is watching this session (a routine started it), and your rules refuse what would ask in this folder, so ${toolName === "AskUserQuestion" ? "no question can be asked: choose the recommended option yourself, or stop and report what you need" : "no plan can be approved: go on without plan approval if your instructions allow, or stop and report"}.`
+        await deps.audit
+          .record({ session: deps.sessionId, event: "unattended_refused", channel: "host", tool: toolName, toolUseId: toolUseID, cwd: deps.cwd, project: deps.project, input, verdict: { outcome: "deny", ruleId: UNATTENDED_REFUSE_RULE, reason: `${reason} (it would have asked you)`, risk: 0, decidedBy: "rules", policyHash: "" }, latencyMs: 0 })
+          .catch(() => false)
+        return deny(`${reason} (rule ${UNATTENDED_REFUSE_RULE})`, toolUseID)
+      }
       if (toolName === "AskUserQuestion") return await ask(deps, input, options, "question")
       if (toolName === "ExitPlanMode") return await ask(deps, input, options, "plan")
       // Plan mode sends edits here rather than refusing them; nothing is changed until the plan is approved.

@@ -64,4 +64,25 @@ describe("a session no one is watching, in a folder your rules refuse to ask in"
   it("is what a routine's session is", () => {
     expect(routineSessionOptions({ id: "r", name: "n", folder: "C:/work", prompt: "p" } as never)).toMatchObject({ unattended: true })
   })
+
+  it("N1/N2: is refused a question or a plan at once, recorded, never shown to a person (Everworld, 29 Dec)", async () => {
+    for (const tool of ["AskUserQuestion", "ExitPlanMode"]) {
+      const s = setup({ refuse: true })
+      const r = (await s.call(tool, { questions: [{ question: "Which?" }] })) as { behavior: string; message?: string }
+      expect(r.behavior, tool).toBe("deny")
+      expect(r.message, tool).toMatch(/No one is watching this session.*unattended-refuse/)
+      expect(s.request, tool).not.toHaveBeenCalled()
+      expect(s.records.map((x) => x.event), tool).toContain("unattended_refused")
+    }
+    // A session someone is watching still asks.
+    const watched = setup({ refuse: false })
+    await watched.call("AskUserQuestion", { questions: [{ question: "Which?" }] })
+    expect(watched.request).toHaveBeenCalled()
+  })
+
+  it("N1/N3: an interval routine never runs under Max approval, so a run is one task (Everworld, 29 Dec)", () => {
+    const base = { id: "r", name: "n", folder: "C:/work", prompt: "p", days: [], time: "00:00", enabled: true, extreme: true }
+    expect(routineSessionOptions({ ...base, every: 5 } as never)).not.toHaveProperty("extreme")
+    expect(routineSessionOptions(base as never)).toMatchObject({ extreme: true })
+  })
 })

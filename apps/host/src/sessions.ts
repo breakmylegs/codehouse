@@ -31,7 +31,7 @@ import { CLAIM_WORDS, commandFor, findClaims, projectCommand, type ClaimKind, ty
 import { freshSeed, seedEnv, seededCommand } from "./seeds.js"
 import { CounterexamplePins } from "./counterexample-pins.js"
 import type { TestLocks } from "./test-locks.js"
-import { InstructionsChangedError, type InstructionPins } from "./instruction-pins.js"
+import { InstructionsChangedError, PinsUncheckedError, type InstructionPins } from "./instruction-pins.js"
 import { afterJudge, type JudgeResult } from "./claim-judge.js"
 import { wslNote } from "./wsl-projects.js"
 import type { InjectionFinding } from "./injection-scan.js"
@@ -293,6 +293,29 @@ async function recordInstructionsChanged(
         outcome: "escalate",
         ruleId: "instructions-edit",
         reason: "What this project tells Claude changed outside Codehouse, so nothing starts until you approve the change.",
+        risk: 80,
+        decidedBy: "rules",
+        policyHash: "",
+      },
+      latencyMs: 0,
+    })
+    .catch(() => false)
+}
+
+/** N1: a routine run in a folder that refuses unattended sessions met changed instructions: refused, not asked. */
+async function recordUnattendedInstructions(audit: HostAudit, cwd: string, files: string[]): Promise<void> {
+  await audit
+    .record({
+      session: "routine",
+      event: "unattended_refused",
+      channel: "host",
+      tool: "instructions",
+      cwd,
+      input: { files, by: "outside" },
+      verdict: {
+        outcome: "deny",
+        ruleId: "unattended-refuse",
+        reason: "No one is watching this run (a routine started it), and what this project tells Claude changed outside Codehouse, so the run did not start. It would have asked: approve the change (instructions-edit).",
         risk: 80,
         decidedBy: "rules",
         policyHash: "",
@@ -1195,7 +1218,16 @@ export class Session extends EventEmitter<SessionEvents> {
    */
   async checkInstructions(): Promise<void> {
     if (this.#opts.kind === "chat" || !this.#deps.instructions) return
-    const changed = await this.#deps.instructions.changedOutside(this.cwd).catch(() => ["(the pins could not be read)"])
+    const changed = await this.#deps.instructions.changedOutside(this.cwd).catch((e: unknown) => {
+      // N1: could not check is not a change; the turn fails closed without a review for you to answer.
+      if (e instanceof PinsUncheckedError) throw e
+      return ["(the pins could not be read)"]
+    })
+    // N1 (Everworld, 29 Dec): in a run no one is watching, in a folder that refuses, a change is refused, not asked.
+    if (changed.length && this.#opts.unattended === true && this.#deps.refusesUnattended?.(this.cwd) === true) {
+      await recordUnattendedInstructions(this.#deps.audit, this.cwd, changed)
+      throw new InstructionsChangedError(changed)
+    }
     if (!changed.length) {
       if (this.#instructionsSeen !== undefined) {
         this.#instructionsSeen = undefined
@@ -4018,11 +4050,16 @@ export class SessionManager extends EventEmitter<ManagerEvents> {
     }
     // D-059: nor while what the project tells Claude changed outside Codehouse, until you approve the change.
     if (!opts.restore && opts.kind !== "chat" && this.#deps.instructions) {
-      const changed = await this.#deps.instructions
-        .changedOutside(opts.cwd)
-        .catch(() => ["(the pins could not be read)"])
+      const changed = await this.#deps.instructions.changedOutside(opts.cwd).catch((e: unknown) => {
+        // N1: could not check is not a change: the start fails closed, without a review for you to answer.
+        if (e instanceof PinsUncheckedError) throw e
+        return ["(the pins could not be read)"]
+      })
       if (changed.length) {
-        await recordInstructionsChanged(this.#deps.audit, "desktop", opts.cwd, undefined, changed)
+        // N1 (Everworld, 29 Dec): a run no one is watching is refused, recorded and stopped; it never waits for you.
+        if (opts.unattended === true && this.#deps.refusesUnattended?.(opts.cwd) === true)
+          await recordUnattendedInstructions(this.#deps.audit, opts.cwd, changed)
+        else await recordInstructionsChanged(this.#deps.audit, "desktop", opts.cwd, undefined, changed)
         throw new InstructionsChangedError(changed)
       }
     }

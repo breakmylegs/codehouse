@@ -20,6 +20,13 @@ import { changedByShell, realDir, realPath, TestLocks } from "./test-locks.js"
 
 export const INSTRUCTIONS_RULE = "instructions-edit"
 
+/** N1: the pins' key could not be unsealed, so whether instructions changed could not be checked (not a change). */
+export class PinsUncheckedError extends Error {
+  constructor(why: string) {
+    super(`Codehouse could not check what this project tells Claude: its pin key could not be unsealed (${why}).`)
+  }
+}
+
 export class InstructionsChangedError extends Error {
   constructor(readonly files: string[]) {
     super(
@@ -109,8 +116,22 @@ export class InstructionPins {
   async #macKey(): Promise<Buffer> {
     if (this.#key) return this.#key
     const file = path.join(this.#d.dir, "key.sealed")
-    if (fs.existsSync(file)) this.#key = Buffer.from(await this.#d.sealer().unprotect(fs.readFileSync(file)))
-    else {
+    if (fs.existsSync(file)) {
+      // N1 (Everworld, 29 Dec): unsealing goes through Windows and its helper, which can fail on a busy computer. A key
+      // that could not be unsealed made every pin file look changed, and stopped work for review; it is tried again
+      // first, and a failure is "could not check" (PinsUncheckedError), never "changed".
+      let last: unknown
+      for (let i = 0; i < 3; i++) {
+        try {
+          this.#key = Buffer.from(await this.#d.sealer().unprotect(fs.readFileSync(file)))
+          return this.#key
+        } catch (e) {
+          last = e
+          await new Promise((r) => setTimeout(r, 400 * (i + 1)))
+        }
+      }
+      throw new PinsUncheckedError(last instanceof Error ? last.message : String(last))
+    } else {
       const key = crypto.randomBytes(32)
       fs.mkdirSync(this.#d.dir, { recursive: true })
       await writeFileAtomic(file, Buffer.from(await this.#d.sealer().protect(key)))
@@ -162,7 +183,9 @@ export class InstructionPins {
       const raw = JSON.parse(fs.readFileSync(file, "utf8")) as Partial<PinFile>
       const files = raw.files && typeof raw.files === "object" ? (raw.files as Record<string, string>) : {}
       return { files, unreadable: !(typeof raw.mac === "string" && raw.mac === (await this.#mac(files))) }
-    } catch {
+    } catch (e) {
+      // The key could not be unsealed: nothing is known, so it is not a change; the caller fails closed.
+      if (e instanceof PinsUncheckedError) throw e
       return { files: {}, unreadable: true }
     }
   }
