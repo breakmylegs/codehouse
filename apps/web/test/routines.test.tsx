@@ -202,6 +202,25 @@ describe("routines started by a trigger", () => {
       }),
     )
   })
+
+  it("R-314: adds one that runs every few minutes, within hours, and lists it so", async () => {
+    routines = [{ id: "r3", name: "Worker", folder: "C:/dev/shop", prompt: "Claim a task.", time: "00:00", days: [], enabled: true, every: 10, between: { start: "08:00", end: "20:00" } } as never]
+    render(<RoutinesPanel />)
+    const list = await screen.findByRole("list", { name: "Your routines" })
+    expect(list.textContent).toMatch(/Worker.*every 10 minutes, 08:00 to 20:00, not while its last run is going/)
+    const form = screen.getByRole("form", { name: "Add a routine" })
+    fireEvent.change(within(form).getByRole("combobox", { name: "Starts" }), { target: { value: "every" } })
+    fireEvent.change(within(form).getByRole("spinbutton", { name: "Every (minutes)" }), { target: { value: "5" } })
+    fireEvent.change(within(form).getByLabelText("From (optional)"), { target: { value: "09:00" } })
+    fireEvent.change(within(form).getByLabelText("Until"), { target: { value: "17:00" } })
+    fireEvent.change(within(form).getByRole("textbox", { name: "Name" }), { target: { value: "Pick up work" } })
+    fireEvent.change(within(form).getByRole("textbox", { name: "Prompt" }), { target: { value: "Claim and do one task." } })
+    fireEvent.click(within(form).getByRole("button", { name: "Add the routine" }))
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({ name: "Pick up work", every: 5, between: { start: "09:00", end: "17:00" } }),
+    )
+    expect((calls.find((c) => c.method === "PUT")?.body as { once?: string }).once).toBeUndefined()
+  })
 })
 
 describe("a routine a session drafted (T-122)", () => {

@@ -32,7 +32,7 @@ interface Routine {
   between?: { start: string; end: string }
 }
 
-type Starts = "schedule" | "once" | "commit" | "files" | "webhook"
+type Starts = "schedule" | "every" | "once" | "commit" | "files" | "webhook"
 
 /** T-120: the address a program on this computer calls to start a routine. */
 export const hookAddress = (id: string, origin = window.location.origin) => `${origin}/hook/${encodeURIComponent(id)}`
@@ -185,6 +185,10 @@ export function RoutinesPanel() {
     into: "new" as "new" | "continue",
     filterField: "",
     filterEquals: "",
+    // R-314: every N minutes, within these hours when both are set.
+    every: 15,
+    betweenStart: "",
+    betweenEnd: "",
   })
   /** T-120: a routine's token, shown once when it is made or replaced. */
   const [shown, setShown] = useState<{ id: string; name: string; token: string }>()
@@ -210,7 +214,7 @@ export function RoutinesPanel() {
 
   async function add(e: React.FormEvent) {
     e.preventDefault()
-    const { starts, once, into, filterField, filterEquals, ...rest } = draft
+    const { starts, once, into, filterField, filterEquals, every, betweenStart, betweenEnd, ...rest } = draft
     const r = await api<{ routine: Routine; token?: string }>("PUT", "/api/routines", {
       ...rest,
       enabled: true,
@@ -221,6 +225,7 @@ export function RoutinesPanel() {
         ? { trigger: { kind: "webhook", ...(filterField.trim() ? { filters: [{ field: filterField.trim(), equals: filterEquals }] } : {}) } }
         : {}),
       ...(starts === "once" ? { once } : {}),
+      ...(starts === "every" ? { every, ...(betweenStart && betweenEnd ? { between: { start: betweenStart, end: betweenEnd } } : {}) } : {}),
       ...(into === "continue" ? { into } : {}),
     })
     if (!r.ok) return toast.error(r.error ?? "The routine was not saved", { id: "routines" })
@@ -401,6 +406,7 @@ export function RoutinesPanel() {
               onChange={(e) => setDraft({ ...draft, starts: e.target.value as Starts })}
             >
               <option value="schedule">On a schedule</option>
+              <option value="every">Every few minutes</option>
               <option value="once">Once</option>
               <option value="commit">On a new commit</option>
               <option value="files">When files change</option>
@@ -419,6 +425,29 @@ export function RoutinesPanel() {
               </label>
             </>
           ) : null}
+          {draft.starts === "every" ? (
+            <>
+              <label className="grid gap-1 text-sm">
+                <span>Every (minutes)</span>
+                <input
+                  className="field w-24"
+                  type="number"
+                  min={5}
+                  max={1440}
+                  value={draft.every}
+                  onChange={(e) => setDraft({ ...draft, every: Number(e.target.value) })}
+                />
+              </label>
+              <label className="grid gap-1 text-sm">
+                <span>From (optional)</span>
+                <input className="field" type="time" value={draft.betweenStart} onChange={(e) => setDraft({ ...draft, betweenStart: e.target.value })} />
+              </label>
+              <label className="grid gap-1 text-sm">
+                <span>Until</span>
+                <input className="field" type="time" value={draft.betweenEnd} onChange={(e) => setDraft({ ...draft, betweenEnd: e.target.value })} />
+              </label>
+            </>
+          ) : null}
           {draft.starts === "once" ? (
             <label className="grid gap-1 text-sm">
               <span>When</span>
@@ -432,8 +461,9 @@ export function RoutinesPanel() {
               <option value="continue">Carries on the last one, while it is open</option>
             </select>
           </label>
-          {draft.starts === "schedule" ? (
+          {draft.starts === "schedule" || draft.starts === "every" ? (
             <>
+              {draft.starts === "schedule" ? (
               <label className="grid gap-1 text-sm">
                 <span>Time</span>
                 <input
@@ -443,8 +473,9 @@ export function RoutinesPanel() {
                   onChange={(e) => setDraft({ ...draft, time: e.target.value })}
                 />
               </label>
+              ) : null}
               <fieldset className="m-0 flex flex-wrap gap-2 border-0 p-0">
-                <legend className="mb-1 p-0 text-sm">Days</legend>
+                <legend className="mb-1 p-0 text-sm">{draft.starts === "every" ? "Days (none: every day)" : "Days"}</legend>
                 {DAYS.map(([id, label]) => (
                   <label key={id} className="flex items-center gap-1 text-sm">
                     <input
