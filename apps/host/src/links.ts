@@ -13,6 +13,12 @@ import { writeFileAtomic } from "@gatehouse/shared/node"
 export interface Endpoint {
   cwd: string
   title: string
+  /**
+   * Owner, 29 Dec ("you can't track sessions properly because you do it based on name. It should be based on a unique
+   * session identifier"): the Claude Code conversation this end is bound to, which outlives a restart. Found by it first;
+   * folder and title only when that conversation is not open (then the end is bound to the session found).
+   */
+  conversation?: string
 }
 
 export type Side = "a" | "b"
@@ -188,8 +194,8 @@ export class LinkStore {
     }
     const link: Link = {
       id: `L-${now.getTime().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-      a: { cwd: a.cwd, title: a.title },
-      b: { cwd: b.cwd, title: b.title },
+      a: { cwd: a.cwd, title: a.title, ...(a.conversation ? { conversation: a.conversation } : {}) },
+      b: { cwd: b.cwd, title: b.title, ...(b.conversation ? { conversation: b.conversation } : {}) },
       nameForA: unique(a, b.title),
       nameForB: unique(b, a.title),
       purpose: purpose.replace(/\s+/g, " ").trim().slice(0, MAX_PURPOSE),
@@ -208,6 +214,14 @@ export class LinkStore {
     this.#d.links = this.#d.links.filter((x) => x.id !== id)
     this.#save()
     return l
+  }
+
+  /** Owner, 29 Dec: binds a link's end to the conversation of the session found there; nothing else changes. */
+  bind(id: string, side: Side, conversation: string): void {
+    const l = this.#d.links.find((x) => x.id === id)
+    if (!l || l[side].conversation === conversation) return
+    l[side] = { ...l[side], conversation }
+    this.#save()
   }
 
   setAutoRequests(id: string, on: boolean): Link | undefined {

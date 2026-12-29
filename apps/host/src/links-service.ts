@@ -30,7 +30,7 @@ export const LINK_CONSENT_RULE = "link-consent"
 export interface LinkSession {
   readonly id: string
   readonly cwd: string
-  info(): { title?: string; project: string; state: string; kind?: string }
+  info(): { title?: string; project: string; state: string; kind?: string; sdkSessionId?: string }
   /**
    * Delivers a note: "now" if it started a turn, "held" until its turn ends. taken runs once it is in the session's
    * conversation (owner, 26 Dec: received, not only held).
@@ -70,7 +70,10 @@ const waited = (iso: string, now = Date.now()) => {
   const m = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000))
   return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`
 }
-export const endpointOf = (s: LinkSession): Endpoint => ({ cwd: s.cwd, title: titleOf(s) })
+export const endpointOf = (s: LinkSession): Endpoint => {
+  const conversation = s.info().sdkSessionId
+  return { cwd: s.cwd, title: titleOf(s), ...(conversation ? { conversation } : {}) }
+}
 const open = (s: LinkSession) => s.info().state !== "ended" && s.info().state !== "error" && s.info().kind !== "chat"
 
 export class LinkService {
@@ -336,22 +339,40 @@ export class LinkService {
    */
   #openAt(e: Endpoint): LinkSession | undefined {
     const live = this.#d.sessions().filter(open)
-    const exact = live.find((x) => endpointKey(endpointOf(x)) === endpointKey(e))
+    // Owner, 29 Dec: by the conversation the end is bound to, first; folder and title only when it is not open.
+    if (e.conversation) {
+      const bound = live.find((x) => x.info().sdkSessionId === e.conversation)
+      if (bound) return bound
+    }
+    const exact = live.find((x) => endpointKey(endpointOf(x)) === endpointKey(e) && !this.#boundElsewhere(e, x))
     if (exact) return exact
     const folder = (p: string) => endpointKey({ cwd: p, title: "" })
     const here = live.filter((x) => folder(x.cwd) === folder(e.cwd))
     return here.length === 1 ? here[0] : undefined
   }
 
-  /** A session's links, each with its side, the name it uses and the other end: by its title, or its folder (#openAt). */
+  /** Whether an end is bound to another conversation that is open now, so this session is not that end. */
+  #boundElsewhere(e: Endpoint, s: LinkSession): boolean {
+    if (!e.conversation || s.info().sdkSessionId === e.conversation) return false
+    return this.#d.sessions().some((x) => open(x) && x.info().sdkSessionId === e.conversation)
+  }
+
+  /**
+   * A session's links, each with its side, the name it uses and the other end: by the conversation an end is bound to,
+   * then its title, then its folder (#openAt). An end found other than by its conversation is bound to this session's.
+   */
   #linksOf(s: LinkSession): Array<{ link: Link; side: Side; name: string; other: Endpoint }> {
     // Its own by title first, so a name both kinds use means the one made with this session's title.
-    const out: Array<{ link: Link; side: Side; name: string; other: Endpoint }> = [...this.#d.store.forEndpoint(endpointOf(s))]
+    const out: Array<{ link: Link; side: Side; name: string; other: Endpoint }> = this.#d.store
+      .forEndpoint(endpointOf(s))
+      .filter((x) => !this.#boundElsewhere(x.side === "a" ? x.link.a : x.link.b, s))
     for (const link of this.#d.store.list()) {
       if (out.some((x) => x.link.id === link.id)) continue
       if (this.#openAt(link.a) === s) out.push({ link, side: "a", name: link.nameForA, other: link.b })
       else if (this.#openAt(link.b) === s) out.push({ link, side: "b", name: link.nameForB, other: link.a })
     }
+    const conversation = s.info().sdkSessionId
+    if (conversation) for (const x of out) this.#d.store.bind(x.link.id, x.side, conversation)
     return out
   }
 
