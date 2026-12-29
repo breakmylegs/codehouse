@@ -58,6 +58,7 @@ import { Telemetry } from "./telemetry.js"
 import { routineSessionOptions, RoutineScheduler, RoutineStore, type Routine } from "./routines.js"
 import { proposeRules, RulesProposals } from "./rules-proposals.js"
 import { QuietRuns } from "./quiet-runs.js"
+import { RunWatchdog } from "./run-watchdog.js"
 import { RoutineDrafts } from "./routine-drafts.js"
 import { agentPrompt, START_RULE, startChild, waitForSession } from "./orchestrate.js"
 import { LinkStore } from "./links.js"
@@ -1557,6 +1558,34 @@ export function createHost(opts: HostOptions = {}): Host {
     log,
   })
   audit.listeners.add((rec) => quietRuns.onRecord(rec as never))
+  // N3 (Everworld, 29 Dec): a routine run that stops making progress, or runs too long, is stopped so its routine goes on.
+  const runWatchdog = new RunWatchdog({
+    state: (id) => manager.get(id)?.info().state,
+    stop: async (id) => {
+      const s = manager.get(id)
+      await s?.stop("loop").catch(() => undefined)
+      await s?.close().catch(() => undefined)
+    },
+    record: async (e) =>
+      void (await audit.record({
+        session: e.sessionId,
+        event: "routine_run_stopped",
+        channel: "host",
+        tool: "routines",
+        input: { routine: e.routineId, why: e.why, minutes: e.minutes },
+        verdict: {
+          outcome: "deny",
+          ruleId: "routine-watchdog",
+          reason: e.why === "idle" ? `The routine run made no progress for ${e.minutes} minutes, so it was stopped and its routine goes on.` : `The routine run went on for ${e.minutes} minutes, past the most a run may, so it was stopped and its routine goes on.`,
+          risk: 0,
+          decidedBy: "rules",
+          policyHash: store.current?.hash ?? "",
+        },
+        latencyMs: 0,
+      })),
+  })
+  audit.listeners.add((rec) => runWatchdog.onRecord(rec as never))
+  setInterval(() => void runWatchdog.check().catch((e: Error) => log(`run watchdog: ${e.message}`)), 60_000).unref()
   manager.on("session", (info) => void quietRuns.onSession(info).catch((e: Error) => log(`quiet run: ${e.message}`)))
 
   // Codehouse's own Windows work needs no PowerShell (owner, 4 Nov: "Why do I need powershell at all?"): DPAPI and the
@@ -3024,6 +3053,8 @@ export function createHost(opts: HostOptions = {}): Host {
         const session = await manager.start(routineSessionOptions(r, latestAccount()))
         // R-337: an interval routine's quiet run is archived when its turn ends, unless the routine says not.
         if (r.every && r.archiveQuiet !== false) quietRuns.watch(session.id, r.id)
+        // N3: every routine run is watched for being stuck or too long.
+        runWatchdog.watch(session.id, r.id)
         await routines.started(r.id).catch(() => undefined)
         session.readFromOutside(filled.untrusted, outside, filled.injection)
         session.prompt(filled.text)

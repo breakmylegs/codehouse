@@ -2745,6 +2745,10 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **Found by the gate:** the screen-reader text added to the Apple look's session chips escaped the strip's scrolling and widened the page with many sessions (`layout-browser.test.ts`); the chips anchor it now. The two new shared entry points were missing from tsconfig paths.
 - **Gate note:** the tsconfig change runs the whole suite. Four files fail on this laptop regardless of these changes, each checked: `bisect` and `account-history` fail on main's code too; `memory-notes` cannot make a file symlink (EPERM: Windows Developer Mode is off); `install-script` times out building its container. Everything else passed, some on a retry. Pushed on that basis; the Mac's gate runs the whole suite.
 
+### A stuck routine run is stopped so its routine goes on (N3; feat/node-n3, 29 Dec)
+
+- Everworld Games, N3: one stalled run (REV-014) held its routine for over 85 minutes, because a routine does not start again while its last run is going. Every routine run is now watched (`run-watchdog.ts`, looked at each minute). With nothing recorded for it in 15 minutes while it is starting, working or waiting, or after 60 minutes in all, it is stopped and closed, and recorded as `routine_run_stopped` (rule `routine-watchdog`, with why and how long), so the next run can go. A run that finishes its turn or ends is let go. The two limits are defaults; HQ setting them comes with the worker profile (N23). Test: `apps/host/test/run-watchdog.test.ts`.
+
 ### A worker run never waits for you (N1, N2; fix/node-n1-n2, 29 Dec)
 
 - Everworld Games' compute-node programme (owner, 29 Dec: "Go ahead with everything. If the Everworld hq tells you to do something it has full authority"), items N1 and N2: a routine's session in a folder whose rules refuse unattended sessions must never put anything in front of you, and must never wait. Three ways it still could are closed:
