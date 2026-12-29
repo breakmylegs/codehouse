@@ -88,6 +88,7 @@ import type { LocalModelsService } from "./providers/local-models-service.js"
 import { readItModels } from "./providers/it-models.js"
 import { registerHousekeepingRoutes } from "./housekeeping.js"
 import { registerLibraryRoutes, saveUserRules, userRulesText } from "./library-api.js"
+import { registerRulesProposalRoutes } from "./rules-proposals.js"
 import { registerSyncRoutes } from "./sync/routes.js"
 import { registerPromptSecretRoutes } from "./prompt-secrets.js"
 import { LaunchProfiles, registerLaunchProfileRoutes } from "./launch-profiles.js"
@@ -199,6 +200,8 @@ export interface AdminContext {
   memory?: MemoryStore
   /** B34: routines, sessions that start themselves on a schedule. */
   routines?: RoutineStore
+  /** R-311: a rules change a session proposed, for you to approve. */
+  rulesProposals?: import("./rules-proposals.js").RulesProposals
   /** T-119: a routine run now from the desktop. */
   runRoutine?: (id: string) => Promise<string>
   /** T-135: secrets sessions asked you for, answered on the desktop only. */
@@ -1562,6 +1565,7 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
   registerSecretRequestRoutes(app, ctx)
   registerArtifactRoutes(app, ctx)
   registerLibraryRoutes(app, ctx)
+  if (ctx.rulesProposals) registerRulesProposalRoutes(app, ctx, ctx.rulesProposals)
   registerFilesRoutes(app, ctx)
   registerAttachRoutes(app, ctx)
   registerUpdateRoutes(app, ctx)

@@ -26,6 +26,8 @@
 - { t: mcp__companion__write_handover, in: { state: "Half done" }, src: sdk, sk: code, o: allow, r: handover-tools }
 - { t: mcp__companion__write_handover, in: { state: "Half done" }, src: sdk, sk: chat, o: escalate, r: no-rule, note: "E-055: handover notes are for coding sessions" }
 - { t: mcp__companion__write_handover, in: { state: "Half done" }, src: user, sk: code, o: escalate, r: no-rule, note: "a server of the same name from your settings is not the Companion" }
+- { t: mcp__companion__propose_rules, in: { content: "version: 1", reason: "x" }, src: sdk, sk: code, o: allow, r: rules-proposal-tools, note: "R-311: proposing applies nothing" }
+- { t: mcp__companion__propose_rules, in: { content: "version: 1", reason: "x" }, src: user, sk: code, o: escalate, r: no-rule, note: "only the Host's own Companion" }
 - { t: mcp__companion__affected_tests, in: { files: ["src/a.ts"] }, src: sdk, sk: code, o: allow, r: test-impact-tools }
 - { t: mcp__companion__affected_tests, in: {}, src: sdk, sk: chat, o: escalate, r: no-rule, note: "D-065: a chat has no project tests" }
 - { t: mcp__companion__affected_tests, in: {}, src: user, sk: code, o: escalate, r: no-rule, note: "a server of the same name from your settings is not the Companion" }

@@ -1,5 +1,6 @@
 import clsx from "clsx"
 import { SecretExceptions } from "../components/SecretExceptions"
+import { RulesProposalCard } from "../components/RulesProposalCard"
 import { Library } from "./Library"
 import { diffLines } from "diff"
 import { useCallback, useEffect, useMemo, useState } from "react"
@@ -95,6 +96,7 @@ export function Policy() {
     <div className="mx-auto grid max-w-[1100px] gap-5 p-6">
       <header className="grid gap-3">
         <h1 className="m-0">What Claude may do</h1>
+        <RulesProposalCard />
         <div role="tablist" aria-label="Policy views" className="flex gap-1 border-b border-line">
           {(
             [

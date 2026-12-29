@@ -90,6 +90,8 @@ allow:
   - { id: assumption-tools, tools: ["mcp__companion__declare_assumption"], mcpSource: [sdk], sessionKinds: [code] }
   # E-055: a handover note for the next session in the folder; only the Host's own in-process Companion offers it.
   - { id: handover-tools, tools: ["mcp__companion__write_handover"], mcpSource: [sdk], sessionKinds: [code] }
+  # R-311: a proposed rules change, kept for you to approve; proposing applies nothing (only you approve, on the desktop).
+  - { id: rules-proposal-tools, tools: ["mcp__companion__propose_rules"], mcpSource: [sdk], sessionKinds: [code] }
   # T-135: a secret for one command, asked of you on the desktop; the tool itself sets nothing and sends nothing.
   - { id: secret-request-tools, tools: ["mcp__companion__request_secret"], mcpSource: [sdk], sessionKinds: [code] }
   # O60: putting a raised resource level back only lowers it; only the Host's own in-process Companion offers it.

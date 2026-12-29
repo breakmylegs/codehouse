@@ -56,6 +56,7 @@ import { NtfyChannel, NtfySecretStore } from "./push/ntfy.js"
 import { ExtraSpendToday, LimitPauser, pausePoint } from "./limit-pause.js"
 import { Telemetry } from "./telemetry.js"
 import { routineSessionOptions, RoutineScheduler, RoutineStore, type Routine } from "./routines.js"
+import { proposeRules, RulesProposals } from "./rules-proposals.js"
 import { RoutineDrafts } from "./routine-drafts.js"
 import { agentPrompt, START_RULE, startChild, waitForSession } from "./orchestrate.js"
 import { LinkStore } from "./links.js"
@@ -614,6 +615,8 @@ export function createHost(opts: HostOptions = {}): Host {
   const pairing = new Pairing(gatehouseDataDir(env))
   // B34: routines, started as normal sessions on their days and times while Codehouse is open.
   const routines = new RoutineStore(path.join(gatehouseDataDir(env), "routines.json"))
+  // R-311: a rules change a session proposed, waiting for you; kept in the data folder, which no session can write.
+  const rulesProposalStore = new RulesProposals(path.join(gatehouseDataDir(env), "rules-proposal.json"))
   // A routine saved before routines kept an account runs on the account your most recent session used, which is
   // signed in, rather than the main one, which may not be (owner, 4 Dec).
   const latestAccount = (): string | undefined =>
@@ -903,6 +906,13 @@ export function createHost(opts: HostOptions = {}): Host {
                 redact: (t) => redactString(t, { terms: config.redactTerms }),
                 policyHash: () => store.current?.hash ?? "",
               }),
+              // R-311: propose a change to your rules; checked and kept for you to approve. It never applies anything.
+              rulesProposals: {
+                propose: proposeRules({ loadOptions, store, audit, pwsh }, rulesProposalStore, { session: sessionId, project: path.basename(cwd) }, (title, body) => {
+                  void phone.notify("info", { title, body, project: "Codehouse" }).catch(() => undefined)
+                  void ntfy.note(title, body, "Codehouse").catch(() => undefined)
+                }),
+              },
               // Code intelligence, read only, with the file view's checks (code-intel.ts).
               codeIntel: {
                 ask: (op, file, line, column) =>
@@ -2661,6 +2671,7 @@ export function createHost(opts: HostOptions = {}): Host {
       projects,
       memory,
       routines,
+      rulesProposals: rulesProposalStore,
       routineDrafts,
       // G24: a card moved to Running starts a normal session in its folder, with its prompt.
       board: {

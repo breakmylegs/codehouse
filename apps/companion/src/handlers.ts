@@ -110,6 +110,15 @@ export interface CompanionDeps {
   orchestrate?: OrchestrateClient
   /** Owner, 4 Dec: your routines, read and changed by Claude, each change on a card for you first. Absent: not offered. */
   routines?: RoutineClient
+  /** R-311: propose a change to the person's rules file; checked and kept for them to approve. Never applies. */
+  rulesProposals?: {
+    propose(spec: {
+      content: string
+      reason: string
+      review?: { reviewer: string; record: string; verdict: string }
+      cases?: Array<{ tool: string; input: Record<string, unknown>; cwd: string; expect: "allow" | "deny" | "escalate"; rule?: string }>
+    }): Promise<ToolText>
+  }
   /** T-122: routine drafts. Absent: draft_routine is not offered. */
   routineDrafts?: RoutineDraftClient
   /** T-049: sessions named as context. Absent: read_linked_session is not offered. */
@@ -482,6 +491,11 @@ export class CompanionHandlers {
     return await this.#deps.routines.save(spec)
   }
 
+  async proposeRules(spec: Parameters<NonNullable<CompanionDeps["rulesProposals"]>["propose"]>[0]): Promise<ToolText> {
+    if (!this.#deps.rulesProposals) return { text: "Rules changes cannot be proposed from here.", isError: true }
+    return await this.#deps.rulesProposals.propose(spec)
+  }
+
   async removeRoutine(id: string): Promise<ToolText> {
     if (!this.#deps.routines) return { text: "Routines are not available in this session.", isError: true }
     if (!id.trim()) return { text: "Say which routine, by its id from list_routines.", isError: true }
@@ -569,6 +583,7 @@ export interface CompanionToolDef {
     | "debug_step"
     | "debug_state"
     | "debug_stop"
+    | "propose_rules"
   description: string
   shape: z.ZodRawShape
   /**
@@ -836,6 +851,30 @@ export const ROUTINE_TOOLS: readonly CompanionToolDef[] = [
     shape: { id: z.string().min(1).max(100) },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     run: (h, a) => h.removeRoutine(String(a.id ?? "")),
+  },
+  {
+    name: "propose_rules",
+    description:
+      "Propose a new version of the person's rules file (Codehouse's rules.user.yaml): the whole file as YAML in content, and why in reason. Nothing is applied: Codehouse loads it with the real engine, lists what it loosens and tightens, runs any check cases you send (tool, input, cwd, expect, and optionally the rule expected), and shows it to the person, who alone approves or rejects it. A review you attach (reviewer, record, verdict) is shown to them as it is. A new proposal replaces one still waiting. No session can approve or apply rules.",
+    shape: {
+      content: z.string().min(1).max(200_000),
+      reason: z.string().min(1).max(2000),
+      review: z.object({ reviewer: z.string().min(1).max(60), record: z.string().min(1).max(300), verdict: z.string().min(1).max(200) }).optional(),
+      cases: z
+        .array(
+          z.object({
+            tool: z.string().min(1).max(100),
+            input: z.record(z.string(), z.unknown()),
+            cwd: z.string().min(1).max(4096),
+            expect: z.enum(["allow", "deny", "escalate"]),
+            rule: z.string().max(100).optional(),
+          }),
+        )
+        .max(60)
+        .optional(),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: (h, a) => h.proposeRules(a as Parameters<CompanionHandlers["proposeRules"]>[0]),
   },
 ]
 

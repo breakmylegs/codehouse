@@ -42,7 +42,7 @@ function userRulesPath(ctx: AdminContext): string | undefined {
 }
 
 /** Loads the policy as it would be with these rules of yours, without saving anything. */
-function dryLoad(ctx: AdminContext, user: UserRules): { policy?: Policy; errors: string[] } {
+export function dryLoad(ctx: Pick<AdminContext, "loadOptions">, user: UserRules): { policy?: Policy; errors: string[] } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gh-user-rules-"))
   try {
     const file = path.join(dir, "rules.user.yaml")
