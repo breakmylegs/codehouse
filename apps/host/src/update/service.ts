@@ -46,7 +46,10 @@ export function inWindow(now: Date, w: { start: string; end: string } | undefine
 }
 
 /** How often a ready version is looked at for installing by itself. */
-export const AUTO_LOOK_MS = 60_000
+export const AUTO_LOOK_MS = 15_000
+/** FI-022 (R-312): the notice before an automatic update, and how long Later puts it off. */
+export const AUTO_NOTICE_MS = 5 * 60_000
+export const AUTO_LATER_MS = 60 * 60_000
 
 export interface UpdateResult {
   ok: boolean
@@ -89,6 +92,8 @@ export interface UpdateStatus {
   moveOver?: { phase: "waiting" | "preparing" | "applying" | "failed"; error?: string }
   /** E-098: the last rehearsal of a version before switching to it. */
   rehearsal?: { version: string; state: "passed" | "failed" | "skipped"; why: string }
+  /** FI-022 (R-312): an automatic update is coming: this version, at or after this moment, at the first quiet one. */
+  autoNotice?: { version: string; dueAt: string }
 }
 
 /** The folder a copy that arrived by an old route moves into, beside the one it is in. */
@@ -145,6 +150,10 @@ export class UpdateService extends EventEmitter<{
   #autoTimer: NodeJS.Timeout | undefined
   /** FI-015: a version installing by itself did not get through its rehearsal; it is not tried by itself again. */
   #autoGaveUp: string | undefined
+  /** FI-022: the notice shown before an automatic update. */
+  #notice: { version: string; dueAt: number } | undefined
+  /** FI-022: Cancel on the notice: this version is not installed by itself (a newer one starts again). */
+  #autoCancelled: string | undefined
 
   constructor(o: UpdateServiceOptions) {
     super()
@@ -257,6 +266,7 @@ export class UpdateService extends EventEmitter<{
       ...(this.#ready ? { ready: this.#ready } : {}),
       ...(this.#applyWhenReady ? { applyWhenReady: this.#applyWhenReady } : {}),
       ...(this.#rehearsal ? { rehearsal: this.#rehearsal } : {}),
+      ...(this.#notice ? { autoNotice: { version: this.#notice.version, dueAt: new Date(this.#notice.dueAt).toISOString() } } : {}),
       ...(this.#lastResult ? { lastResult: this.#lastResult } : {}),
       ...(this.#moveOver ? { moveOver: this.#moveOver } : {}),
     }
@@ -294,14 +304,26 @@ export class UpdateService extends EventEmitter<{
    * rehearsed first, and Codehouse-Update.exe goes back to this version by itself if the new one does not start. A
    * failed rehearsal keeps this version and is not retried by itself. Returns what it did, for the record and tests.
    */
-  async autoInstallNow(): Promise<"off" | "nothing" | "outside-window" | "busy" | "gave-up" | "installing"> {
+  async autoInstallNow(): Promise<"off" | "nothing" | "cancelled" | "outside-window" | "notice" | "waiting" | "busy" | "gave-up" | "installing"> {
     const s = this.#o.settings()
-    if (!s.autoInstall || this.#why) return "off"
+    if (!s.autoInstall || this.#why) return this.#clearNotice("off")
     const v = this.#ready
-    if (this.#phase !== "ready" || !v || s.skipped.includes(v)) return "nothing"
-    if (this.#autoGaveUp === v) return "gave-up"
-    if (!inWindow(this.#o.now?.() ?? new Date(), s.autoWindow)) return "outside-window"
+    if (this.#phase !== "ready" || !v || s.skipped.includes(v)) return this.#clearNotice("nothing")
+    if (this.#autoGaveUp === v) return this.#clearNotice("gave-up")
+    if (this.#autoCancelled === v) return this.#clearNotice("cancelled")
+    const now = (this.#o.now?.() ?? new Date()).getTime()
+    if (!inWindow(new Date(now), s.autoWindow)) return this.#clearNotice("outside-window")
+    // FI-022 (R-312): first a notice on the desktop, "Codehouse will update in 5 minutes", with Cancel and Later.
+    if (this.#notice?.version !== v) {
+      this.#notice = { version: v, dueAt: now + AUTO_NOTICE_MS }
+      await this.#o.audit("update_auto_notice", { version: v, dueAt: new Date(this.#notice.dueAt).toISOString() }).catch(() => undefined)
+      this.#changed()
+      return "notice"
+    }
+    if (now < this.#notice.dueAt) return "waiting"
+    // At the mark, the first clean moment: no session starting, working or waiting on an approval.
     if (this.#o.quiet && !this.#o.quiet()) return "busy"
+    this.#notice = undefined
     await this.#o.audit("update_auto_install", { from: this.current, to: v, ...(s.autoWindow ? { window: `${s.autoWindow.start}-${s.autoWindow.end}` } : {}) }).catch(() => undefined)
     try {
       await this.apply(v)
@@ -313,6 +335,35 @@ export class UpdateService extends EventEmitter<{
       return "gave-up"
     }
     return "installing"
+  }
+
+  #clearNotice<T>(why: T): T {
+    if (this.#notice) {
+      this.#notice = undefined
+      this.#changed()
+    }
+    return why
+  }
+
+  /** FI-022: Later on the notice: the automatic update waits an hour more. */
+  async autoLater(): Promise<UpdateStatus> {
+    if (this.#notice) {
+      this.#notice = { ...this.#notice, dueAt: (this.#o.now?.() ?? new Date()).getTime() + AUTO_LATER_MS }
+      await this.#o.audit("update_auto_later", { version: this.#notice.version, dueAt: new Date(this.#notice.dueAt).toISOString() }).catch(() => undefined)
+      this.#changed()
+    }
+    return this.status()
+  }
+
+  /** FI-022: Cancel on the notice: this version is not installed by itself; a newer one gives a new notice. */
+  async autoCancel(): Promise<UpdateStatus> {
+    if (this.#notice) {
+      this.#autoCancelled = this.#notice.version
+      await this.#o.audit("update_auto_cancel", { version: this.#notice.version }).catch(() => undefined)
+      this.#notice = undefined
+      this.#changed()
+    }
+    return this.status()
   }
 
   #schedule(delayMs?: number): void {
@@ -755,6 +806,9 @@ export interface Updates {
   skip(version: string): Promise<UpdateStatus>
   unskip(version: string): Promise<UpdateStatus>
   setSettings(p: UpdateSettingsPatch): Promise<UpdateStatus>
+  /** FI-022: the automatic update's notice (Windows; the Mac app is updated by hand). */
+  autoLater?(): Promise<UpdateStatus>
+  autoCancel?(): Promise<UpdateStatus>
   dismissResult(): UpdateStatus
   on(event: "status", listener: (s: UpdateStatus) => void): unknown
   on(event: "apply", listener: (a: { updater: string; plan: string }) => void): unknown

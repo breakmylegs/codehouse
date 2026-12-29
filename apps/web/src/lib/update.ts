@@ -18,6 +18,8 @@ export interface UpdateStatus {
     autoInstall?: boolean
     autoWindow?: { start: string; end: string }
   }
+  /** FI-022 (R-312): an automatic update is coming: this version, at or after this moment. */
+  autoNotice?: { version: string; dueAt: string }
   where: string
   tokenSet: boolean
   checking: boolean

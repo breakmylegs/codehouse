@@ -599,6 +599,11 @@ describe("the update service", () => {
     svc.on("apply", () => void handed++)
     expect(await svc.autoInstallNow()).toBe("outside-window")
     now = new Date(2026, 11, 28, 3, 0)
+    // FI-022 (R-312): first a notice, 5 minutes ahead; then, at the mark, the first quiet moment.
+    expect(await svc.autoInstallNow()).toBe("notice")
+    expect(svc.status().autoNotice).toEqual({ version: "1.0.6", dueAt: new Date(2026, 11, 28, 3, 5).toISOString() })
+    expect(await svc.autoInstallNow()).toBe("waiting")
+    now = new Date(2026, 11, 28, 3, 5)
     expect(await svc.autoInstallNow()).toBe("busy")
     quiet = true
     // A failed rehearsal keeps this version and is not tried by itself again.
@@ -615,15 +620,33 @@ describe("the update service", () => {
     expect(inWindow(new Date(2026, 0, 1, 12, 0), { start: "22:00", end: "06:00" })).toBe(false)
   })
 
-  it("FI-015: a version that passes its rehearsal is switched to by itself at a quiet moment", async () => {
+  it("FI-015 and FI-022: after its notice, Later puts it off an hour, Cancel drops this version, and a passing one is switched to", async () => {
     await publish(gh, "1.0.6", { app: "a6" })
-    const s = service({ settings: { autoInstall: true }, quiet: () => true, rehearse: async () => ({ state: "passed", why: "it started" }) })
+    let now = new Date(2026, 11, 28, 14, 0)
+    const s = service({ settings: { autoInstall: true }, quiet: () => true, now: () => now, rehearse: async () => ({ state: "passed", why: "it started" }) })
     const svc = await s.make()
     const ready = new Promise<void>((r) => svc.on("status", (st) => st.phase === "ready" && r()))
     await svc.check()
     await ready
-    const handed = new Promise<void>((r) => svc.on("apply", () => r()))
-    expect(await svc.autoInstallNow()).toBe("installing")
+    expect(await svc.autoInstallNow()).toBe("notice")
+    // Later: an hour from now.
+    expect((await svc.autoLater()).autoNotice?.dueAt).toBe(new Date(2026, 11, 28, 15, 0).toISOString())
+    now = new Date(2026, 11, 28, 14, 30)
+    expect(await svc.autoInstallNow()).toBe("waiting")
+    // Cancel: not this version, by itself.
+    expect((await svc.autoCancel()).autoNotice).toBeUndefined()
+    now = new Date(2026, 11, 28, 16, 0)
+    expect(await svc.autoInstallNow()).toBe("cancelled")
+    expect(s.audited.map((a) => a.event)).toEqual(expect.arrayContaining(["update_auto_notice", "update_auto_later", "update_auto_cancel"]))
+    // A fresh service (as after a restart) gives a new notice, and switches at its mark.
+    const again = await s.make()
+    const ready2 = new Promise<void>((r) => again.on("status", (st) => st.phase === "ready" && r()))
+    await again.check()
+    if (again.status().phase !== "ready") await ready2
+    expect(await again.autoInstallNow()).toBe("notice")
+    now = new Date(2026, 11, 28, 16, 5)
+    const handed = new Promise<void>((r) => again.on("apply", () => r()))
+    expect(await again.autoInstallNow()).toBe("installing")
     await handed
     expect(s.audited.find((a) => a.event === "update_auto_install")?.input).toMatchObject({ from: "1.0.1", to: "1.0.6" })
   })

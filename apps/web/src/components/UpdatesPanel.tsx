@@ -266,8 +266,9 @@ function AutoInstall({ u }: { u: UpdateStatus }) {
             )
           }
         />
-        Install new versions by themselves. Codehouse restarts when no session is working or waiting on you, and goes back
-        to this version by itself if the new one does not start. Every install is recorded.
+        Install new versions by themselves. Codehouse says so 5 minutes before, with Later and Cancel, then restarts at the
+        first moment no session is working or waiting on you, and goes back to this version by itself if the new one does
+        not start. Every notice and install is recorded.
       </label>
       {on ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">

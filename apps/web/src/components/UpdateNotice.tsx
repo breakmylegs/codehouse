@@ -45,6 +45,8 @@ export function UpdateNotice() {
         ) : null}
       </div>
     )
+  // FI-022 (R-312): an automatic update is coming, with Later and Cancel.
+  if (update?.autoNotice && update.phase !== "applying") return <AutoNotice notice={update.autoNotice} />
   if (!update || !update.available || !update.canInstall || target === undefined) return null
   // The Host keeps "Update now": it switches as soon as the version is ready.
   const wanted = update.applyWhenReady === target
@@ -97,6 +99,41 @@ export function UpdateNotice() {
           )
         : null}
     </>
+  )
+}
+
+/**
+ * FI-022 (owner through Everworld, R-312): "Codehouse will update in 5 minutes", with Update now, Later (an hour) and
+ * Cancel (not this version). At the mark it waits for the first moment no session is working or waiting on you.
+ */
+export function AutoNotice({ notice }: { notice: { version: string; dueAt: string } }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 5_000)
+    return () => clearInterval(t)
+  }, [])
+  const left = Math.ceil((Date.parse(notice.dueAt) - now) / 60_000)
+  const text =
+    left > 0
+      ? `Codehouse will update to ${notice.version} in ${left} minute${left === 1 ? "" : "s"}. Your sessions come back after it restarts.`
+      : `Codehouse updates to ${notice.version} as soon as no session is working or waiting on you.`
+  return (
+    <div role="region" aria-label="Codehouse will update" className="update-bar shell">
+      <span aria-live="polite" className="min-w-0">
+        {text}
+      </span>
+      <span className="ml-auto flex flex-wrap gap-2">
+        <button className="btn btn-primary" onClick={() => void updateNow(notice.version)}>
+          Update now
+        </button>
+        <button className="btn" onClick={() => void updateCall("POST", "/api/update/auto/later")}>
+          Later
+        </button>
+        <button className="btn" onClick={() => void updateCall("POST", "/api/update/auto/cancel")}>
+          Cancel
+        </button>
+      </span>
+    </div>
   )
 }
 

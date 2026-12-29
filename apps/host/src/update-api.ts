@@ -80,6 +80,9 @@ export function registerUpdateRoutes(app: FastifyInstance, ctx: AdminContext): v
     }
   })
   app.post("/api/update/dismiss", async () => u.dismissResult())
+  // FI-022 (R-312): the notice before an automatic update: Later (an hour) and Cancel (not this version).
+  app.post("/api/update/auto/later", async () => (u.autoLater ? u.autoLater() : u.status()))
+  app.post("/api/update/auto/cancel", async () => (u.autoCancel ? u.autoCancel() : u.status()))
   // The token is write-only: saved sealed, never sent back.
   app.put("/api/update/token", async (req, reply) => {
     const b = body(Token, req.body, reply)
