@@ -50,6 +50,21 @@ deny:
 escalate:
   - { id: package-install, commands: ["npm install*", "npm i *", "pip install*", "winget*", "choco*"], risk: 70 }
   - { id: network, tools: [WebFetch, WebSearch], commands: ["curl*", "Invoke-WebRequest*", "Invoke-RestMethod*"], risk: 60 }
+  # N13 (Everworld, 29 Dec): where a remote's name leads must not be changed by a session. A push is judged by the remote's
+  # name (2.0.1006), so what changes the address behind a name, or how git connects, asks you (and is refused in a folder
+  # your rules keep unattended sessions out of). Kept apart from git-remote, which a folder may switch off for pushes.
+  - id: git-redirect
+    commands: ["git remote add*", "git remote set-url*", "git remote rename*", "git config *remote.*", "git config *url.*",
+               "git config *insteadOf*", "git config *core.sshCommand*", "git config *core.gitProxy*", "git -c *",
+               "git -C * -c *", "*GIT_SSH_COMMAND*", "*GIT_SSH=*", "*GIT_CONFIG*", "*GIT_DIR=*", "*GIT_PROXY_COMMAND*",
+               "*GIT_ASKPASS*", "*core.sshCommand*"]
+    risk: 85
+  # N13: the files that say where git goes and what it runs: a repository's config and hooks, a worktree's .git file,
+  # and your own .gitconfig. A change to one by a session asks you.
+  - id: git-internals-edit
+    tools: [Edit, Write, MultiEdit, NotebookEdit, Bash, PowerShell]
+    pathGlobs: ["**/.git", "**/.git/config", "**/.git/hooks/**", "**/.git/worktrees/**", "**/.gitconfig", "**/.config/git/**"]
+    risk: 85
   - { id: git-remote, commands: ["git push*", "git remote*", "gh *"], risk: 80 }
   - { id: mcp-external, tools: ["mcp__*"], exceptTools: ["mcp__companion__*"], risk: 60 }
   # T-121: a session starting another runs a new agent on your plan, so it asks you (Extreme approval answers it).

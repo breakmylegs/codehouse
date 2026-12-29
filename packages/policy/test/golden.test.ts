@@ -250,6 +250,7 @@ const MIN_PER_CATEGORY: Record<string, number> = {
   "30-wsl": 13,
   "31-iam": 13,
   "32-deferred-exec": 16,
+  "33-git-redirect": 17,
 }
 
 for (const { category, cases } of corpus) {
