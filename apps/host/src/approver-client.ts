@@ -43,6 +43,9 @@ export interface EvaluateCtx {
  */
 export const APPROVER_TIMEOUT_MS = 15_000
 
+/** N4: a connection to the Approver that dropped or was refused, worth trying again at once. */
+const DROPPED = /ECONNRESET|ECONNREFUSED|EPIPE|UND_ERR_SOCKET|UND_ERR_CLOSED|socket hang up|other side closed|fetch failed/i
+
 /** What the Host acts on whenever the Approver cannot give a valid answer. It is never an allow. */
 export function unavailableVerdict(why: string): Verdict {
   return {
@@ -79,7 +82,15 @@ export class ApproverClient {
    */
   async evaluate(call: EvaluateCall, ctx: EvaluateCtx): Promise<Verdict> {
     const started = Date.now()
-    const first = await this.#evaluateOnce(call, ctx, 1)
+    let first = await this.#evaluateOnce(call, ctx, 1)
+    // N4 (Everworld, 29 Dec): a dropped connection on a loaded computer (ECONNRESET at 09:58 refused a worker's claim) is
+    // tried again twice, a moment apart, before it escalates. Still never an allow (invariant 1).
+    for (const pause of [300, 900]) {
+      if (first.ruleId !== "evaluator-unavailable" || !DROPPED.test(first.reason)) break
+      this.#opts.onRetry?.(call, "connection dropped")
+      await new Promise((r) => setTimeout(r, pause))
+      first = await this.#evaluateOnce(call, ctx, 1)
+    }
     if (first.ruleId !== "evaluator-unavailable" || !first.reason.includes("(timed out)")) return this.#noted(started, first, false)
     this.#opts.onRetry?.(call, "timed out")
     return this.#noted(started, await this.#evaluateOnce(call, ctx, 2), true)

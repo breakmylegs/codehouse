@@ -112,6 +112,24 @@ describe("ApproverClient fails closed (invariant 1)", () => {
     expect(n).toBe(1)
   })
 
+  it("N4: tries again after a dropped connection and takes the answer; still escalates if it keeps dropping (Everworld, 29 Dec)", async () => {
+    let n = 0
+    handler = (q, res) => {
+      n++
+      if (n === 1) return void q.socket.destroy() // the connection drops, as ECONNRESET did at 09:58
+      reply(res, { structuredContent: good, content: [] })
+    }
+    const retried: string[] = []
+    const c = new ApproverClient({ url: `http://127.0.0.1:${port}/mcp`, token: "tok", timeoutMs: 2000, onRetry: (call) => retried.push(call.toolName) })
+    expect(await c.evaluate(call, ctx)).toEqual(good)
+    expect(n).toBe(2)
+    expect(retried).toEqual(["Bash"])
+    n = 0
+    handler = (q) => void (n++, q.socket.destroy())
+    expect(await client(2000).evaluate(call, ctx)).toMatchObject({ outcome: "escalate", ruleId: "evaluator-unavailable" })
+    expect(n).toBe(3)
+  })
+
   const bad: [string, Handler][] = [
     ["an HTTP error", (_q, res) => res.writeHead(500).end("boom")],
     ["a refusal (wrong token)", (_q, res) => res.writeHead(401).end("{}")],
