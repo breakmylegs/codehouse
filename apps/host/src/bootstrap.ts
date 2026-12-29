@@ -57,6 +57,7 @@ import { ExtraSpendToday, LimitPauser, pausePoint } from "./limit-pause.js"
 import { Telemetry } from "./telemetry.js"
 import { routineSessionOptions, RoutineScheduler, RoutineStore, type Routine } from "./routines.js"
 import { proposeRules, RulesProposals } from "./rules-proposals.js"
+import { QuietRuns } from "./quiet-runs.js"
 import { RoutineDrafts } from "./routine-drafts.js"
 import { agentPrompt, START_RULE, startChild, waitForSession } from "./orchestrate.js"
 import { LinkStore } from "./links.js"
@@ -564,6 +565,7 @@ export function createHost(opts: HostOptions = {}): Host {
   }
 
   const sessionMeta = new SessionMetaStore(path.join(gatehouseDataDir(env), "sessions.json"))
+  let quietRuns: QuietRuns | undefined
   // Every account's past sessions, each added one read in a worker with its own folder, so a session on an added
   // account shows its conversation again after a restart. `accounts` is made further down and asked only when read.
   const accountReader = new AccountReader({ log })
@@ -1549,6 +1551,14 @@ export function createHost(opts: HostOptions = {}): Host {
   // the archive is kept by the Claude Code conversation, which an ended copy and the running one share, so archiving the
   // ended copy hid the running one. A session that works is in use: its conversation is no longer archived.
   manager.on("session", (info) => void unarchiveWhenWorking(info, sessionMeta).catch((e: Error) => log(`session meta: ${e.message}`)))
+  // R-337: an interval routine's run that ends quietly is archived (kept, out of the list); any other run stays.
+  quietRuns = new QuietRuns({
+    archive: async (sdkSessionId) => void (await sessionMeta.set(sdkSessionId, { archived: true })),
+    counted: (routineId) => routines.quietRun(routineId, new Date()),
+    log,
+  })
+  audit.listeners.add((rec) => quietRuns?.onRecord(rec as never))
+  manager.on("session", (info) => void quietRuns?.onSession(info).catch((e: Error) => log(`quiet run: ${e.message}`)))
 
   // Codehouse's own Windows work needs no PowerShell (owner, 4 Nov: "Why do I need powershell at all?"): DPAPI and the
   // file windows go through Codehouse-Helper.exe, found once when first needed. PowerShell is only the fallback where
@@ -3013,6 +3023,8 @@ export function createHost(opts: HostOptions = {}): Host {
           return open.id
         }
         const session = await manager.start(routineSessionOptions(r, latestAccount()))
+        // R-337: an interval routine's quiet run is archived when its turn ends, unless the routine says not.
+        if (r.every && r.archiveQuiet !== false) quietRuns?.watch(session.id, r.id)
         await routines.started(r.id).catch(() => undefined)
         session.readFromOutside(filled.untrusted, outside, filled.injection)
         session.prompt(filled.text)

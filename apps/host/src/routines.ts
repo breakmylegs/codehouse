@@ -47,6 +47,10 @@ export interface Routine {
   between?: { start: string; end: string }
   /** R-314: when an interval routine last started (ISO). */
   lastRunAt?: string
+  /** R-337: false keeps an interval routine's quiet runs in the Sessions list; otherwise they are archived. */
+  archiveQuiet?: boolean
+  /** R-337: how many quiet runs were archived on its last day of runs. */
+  quiet?: { day: string; count: number }
   /** T-119: where each run goes: a new conversation (the default), or the last run's, carried on while it is open. */
   into?: "new" | "continue"
   /**
@@ -79,7 +83,7 @@ export class RoutineError extends Error {}
 const ACCOUNT = /^[\w-]{1,20}$/
 
 /** A routine as it may be saved, with the account it runs on when one is named. */
-export function checkRoutine(r: Partial<Routine>): Omit<Routine, "id" | "lastRun" | "lastError" | "lastRunAt"> {
+export function checkRoutine(r: Partial<Routine>): Omit<Routine, "id" | "lastRun" | "lastError" | "lastRunAt" | "quiet"> {
   const ok = checkSchedule(r)
   return typeof r.account === "string" && ACCOUNT.test(r.account) ? { ...ok, account: r.account } : ok
 }
@@ -147,6 +151,7 @@ function checkSchedule(r: Partial<Routine>): Omit<Routine, "id" | "lastRun" | "l
       days,
       every,
       ...(b ? { between: { start: String(b.start), end: String(b.end) } } : {}),
+      ...(r.archiveQuiet === false ? { archiveQuiet: false } : {}),
       ...into,
       ...(r.extreme ? { extreme: true } : {}),
       ...(r.worktree === true ? { worktree: true } : {}),
@@ -288,6 +293,7 @@ export class RoutineStore {
                 ...ok,
                 ...(typeof x.lastRun === "string" ? { lastRun: x.lastRun } : {}),
                 ...(typeof x.lastRunAt === "string" ? { lastRunAt: x.lastRunAt } : {}),
+                ...(x.quiet && typeof x.quiet.day === "string" && Number.isInteger(x.quiet.count) ? { quiet: { day: x.quiet.day, count: x.quiet.count } } : {}),
                 ...(x.lastError && typeof x.lastError.at === "string" && typeof x.lastError.message === "string"
                   ? { lastError: { at: x.lastError.at, message: x.lastError.message.slice(0, 500) } }
                   : {}),
@@ -343,6 +349,7 @@ export class RoutineStore {
       ...ok,
       ...(was?.lastRun && !rearmed ? { lastRun: was.lastRun } : {}),
       ...(was?.lastRunAt ? { lastRunAt: was.lastRunAt } : {}),
+      ...(was?.quiet ? { quiet: was.quiet } : {}),
     }
     if (at >= 0) this.#all[at] = next
     else this.#all.push(next)
@@ -392,6 +399,15 @@ export class RoutineStore {
     const r = this.#all.find((x) => x.id === id)
     if (!r?.lastError) return
     delete r.lastError
+    await this.#save()
+  }
+
+  /** R-337: one more quiet run of the routine archived today. */
+  async quietRun(id: string, now: Date): Promise<void> {
+    const r = this.#all.find((x) => x.id === id)
+    if (!r) return
+    const day = localDay(now)
+    r.quiet = { day, count: r.quiet?.day === day ? r.quiet.count + 1 : 1 }
     await this.#save()
   }
 
