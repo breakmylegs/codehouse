@@ -64,27 +64,34 @@ describe("the send key (T-053)", () => {
     expect(sends(key({ metaKey: true }), "mod-enter")).toBe(true)
   })
 
-  it("no key sends, in this window or CNW: Return adds a line and only the Send button sends (owner, 28 Dec)", () => {
+  it("Return never sends: on the desktop Ctrl+Return does too, in CNW only the Send button (owner, 28 and 29 Dec)", async () => {
     for (const k of [key({}), key({ ctrlKey: true }), key({ metaKey: true }), key({ shiftKey: true })]) expect(sends(k, "button")).toBe(false)
-    // An earlier choice kept in the window is no longer read.
-    localStorage.setItem("gatehouse.sendKey", "mod-enter")
-    expect(getSendKey()).toBe("button")
-    localStorage.clear()
-    expect(getSendKey()).toBe("button")
+    // The desktop window, whatever earlier choice was kept.
+    localStorage.setItem("gatehouse.sendKey", "enter")
+    expect(getSendKey()).toBe("mod-enter")
+    // CNW's copy of the window.
+    vi.stubEnv("VITE_CODEHOUSE_REMOTE", "cnw")
+    vi.resetModules()
+    try {
+      const cnw = await import("../src/lib/sendKey")
+      expect(cnw.getSendKey()).toBe("button")
+    } finally {
+      vi.unstubAllEnvs()
+      vi.resetModules()
+    }
   })
 
-  it("in the prompt box, Enter and Ctrl+Enter add a line and only the Send button sends (owner, 28 Dec)", async () => {
+  it("in the desktop prompt box, Return adds a line and Ctrl+Return or the Send button sends (owner, 29 Dec)", async () => {
     render(<Workspace />)
     const box = screen.getByRole("textbox", { name: "Prompt" }) as HTMLTextAreaElement
     // Even with the old choice kept in the window.
     act(() => setSendKey("enter"))
     fireEvent.change(box, { target: { value: "Line one" } })
     fireEvent.keyDown(box, { key: "Enter" })
-    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true })
-    fireEvent.keyDown(box, { key: "Enter", metaKey: true })
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true })
     expect(prompts()).toEqual([])
-    expect(box.title).toMatch(/^Return adds a line; the Send button sends/)
-    fireEvent.click(screen.getByRole("button", { name: "Send" }))
+    expect(box.title).toMatch(/^Ctrl\+Enter sends, Enter adds a line/)
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true })
     await vi.waitFor(() => expect(prompts()).toHaveLength(1))
   })
 })

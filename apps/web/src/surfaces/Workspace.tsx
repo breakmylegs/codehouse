@@ -4139,7 +4139,7 @@ function UserMessage({
             onKeyDown={(e) => {
               if (e.key === "Escape") setEditing(undefined)
               // Owner, 28 Dec: only the button sends; Return adds a line.
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && getSendKey() !== "button") {
+              if (sends({ key: e.key, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, isComposing: e.nativeEvent.isComposing }, getSendKey())) {
                 e.preventDefault()
                 e.currentTarget.form?.requestSubmit()
               }

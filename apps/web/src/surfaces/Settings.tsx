@@ -54,7 +54,7 @@ import { AutonomyPanel } from "../components/AutonomyPanel"
 import { toast } from "sonner"
 import { api } from "../lib/api"
 import { modelsText, parseModels, setCustomModels } from "../lib/models"
-import { setSendKey, useSendKey, type SendKey } from "../lib/sendKey"
+import { useSendKey } from "../lib/sendKey"
 import { parsePricing, pricingText, type ModelPrice } from "../lib/pricing"
 import { EFFORTS } from "../lib/modes"
 import { isMac, onMac } from "../lib/platform-mac" // Mac fork
@@ -3054,19 +3054,15 @@ function Field({
 /** T-053: which key sends a prompt; kept in this window, like the appearance. */
 function SendKeyChoice() {
   const k = useSendKey()
-  // Owner, 28 Dec: Return adds a line and only the Send button sends, here and in Neighbourhood Watch.
-  if (k === "button")
-    return (
-      <Field label="Send a prompt with" help="Return adds a line. Only the Send button sends, here and in Neighbourhood Watch.">
-        <span className="text-sm">The Send button</span>
-      </Field>
-    )
-  return (
-    <Field label="Send a prompt with" help="Shift+Enter adds a line when Enter sends. With Ctrl+Enter, Enter adds a line, for long prompts.">
-      <select className="field w-72" value={k} onChange={(e) => setSendKey(e.target.value as SendKey)}>
-        <option value="enter">Enter (the default)</option>
-        <option value="mod-enter">Ctrl+Enter, and Enter adds a line</option>
-      </select>
+  // Owner, 28 and 29 Dec: Return adds a line. On the desktop Ctrl+Return sends too; in Neighbourhood Watch only the
+  // Send button sends.
+  return k === "button" ? (
+    <Field label="Send a prompt with" help="Return adds a line. Only the Send button sends, here in Neighbourhood Watch.">
+      <span className="text-sm">The Send button</span>
+    </Field>
+  ) : (
+    <Field label="Send a prompt with" help="Return adds a line. Ctrl+Return (Command+Return on a Mac) or the Send button sends.">
+      <span className="text-sm">{onMac("Ctrl+Return", "Command+Return")} or the Send button</span>
     </Field>
   )
 }

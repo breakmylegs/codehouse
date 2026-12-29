@@ -5,7 +5,7 @@ import { onShell, tellShell } from "../lib/shell"
 import { titleOf } from "../lib/sessionActions"
 import { accountForNew, send, useSessionList } from "../store"
 import { pictureLine, pictureName, readWindowFrom, type WindowFrom } from "../lib/window-from"
-import { getSendKey } from "../lib/sendKey"
+import { getSendKey, sends } from "../lib/sendKey"
 
 /** How long starting a chat may take before the quick prompt gives up waiting. */
 const START_WAIT_MS = 60_000
@@ -188,7 +188,7 @@ export function Quick() {
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           // In Neighbourhood Watch, Return adds a line and only the button sends (owner, 28 Dec).
-          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && getSendKey() !== "button") {
+          if (sends({ key: e.key, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, isComposing: e.nativeEvent.isComposing }, getSendKey())) {
             e.preventDefault()
             void go()
           }

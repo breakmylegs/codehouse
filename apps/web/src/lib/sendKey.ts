@@ -11,12 +11,17 @@ const EVENT = "codeh:send-key"
 
 /**
  * Owner, 28 Dec: "Return on the keyboard should not send a message on CNW or codehouse. Only pressing the send button
- * does that. This is the priority." No key sends, in this window or CNW's copy of it; Return adds a line. An earlier
- * choice kept in the window (Enter or Ctrl+Enter) is no longer read.
+ * does that." Then, 29 Dec: "On a desktop I want to be able to send in a prompt by also pressing ctrl+return as well as
+ * pressing the send button." So Return always adds a line; on the desktop Ctrl+Return (Command+Return on a Mac) sends
+ * too; in CNW's copy of the window only the Send button sends. An earlier choice kept in the window is not read.
  */
+const IN_CNW = import.meta.env.VITE_CODEHOUSE_REMOTE === "cnw"
+
 export function getSendKey(): SendKey {
   // Tests of what sending does press Enter (apps/web/test/setup.ts sets this); the window never sets it.
-  return (globalThis as { __codehouseTestSendKey?: SendKey }).__codehouseTestSendKey ?? "button"
+  const forTests = (globalThis as { __codehouseTestSendKey?: SendKey }).__codehouseTestSendKey
+  if (forTests) return forTests
+  return IN_CNW ? "button" : "mod-enter"
 }
 
 export function setSendKey(k: SendKey): void {
