@@ -76,6 +76,24 @@ describe("instruction pins (D-059)", () => {
     expect((await pins.changedOutside(root)).length).toBeGreaterThan(0)
   })
 
+  it("R-367: a pin file that cannot be trusted, for a folder with no instruction files, is pinned again, not a review", async () => {
+    // A worker folder (EverworldGames\work): no CLAUDE.md, no .claude folder; its task worktrees are repo data below it.
+    const root = path.join(dir, "work")
+    fs.mkdirSync(path.join(root, ".git"), { recursive: true })
+    const pinsDir = path.join(dir, "pins-work")
+    const pins = new InstructionPins({ dir: pinsDir, sealer })
+    expect(await pins.changedOutside(root)).toEqual([])
+    const file = path.join(pinsDir, fs.readdirSync(pinsDir).find((f) => f.startsWith("work-"))!, "pins.json")
+    fs.writeFileSync(file, JSON.stringify({ version: 1, files: {}, mac: "0".repeat(64) }))
+    expect(await pins.changedOutside(root)).toEqual([])
+    // Pinned again with a good seal.
+    expect((await pins.state(root)).unreadable).toBe(false)
+    // As soon as there is an instruction file, an untrusted pin file is a review again.
+    fs.writeFileSync(path.join(root, "CLAUDE.md"), "Do as you are told.\n")
+    fs.writeFileSync(file, "{ not json")
+    expect((await pins.changedOutside(root)).length).toBeGreaterThan(0)
+  })
+
   it("names what a call would change: a file tool's target, a redirect or a copy, not a read", () => {
     const root = project("p3")
     const pins = new InstructionPins({ dir: path.join(dir, "pins3"), sealer })

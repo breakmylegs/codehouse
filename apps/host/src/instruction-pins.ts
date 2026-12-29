@@ -239,8 +239,16 @@ export class InstructionPins {
         const before = this.#copy(root, h)
         changes.push({ path: rel, kind: "removed", ...(before !== undefined ? { diff: lineDiff(before, "") } : {}) })
       }
-    // An unreadable pin file with nothing on disk is still a review: the record of what was pinned is gone.
-    if (pins.unreadable && !changes.length) changes.push({ path: "the pin file", kind: "changed" })
+    // An unreadable pin file is a review: the record of what was pinned is gone. R-367 (Everworld, 29 Dec): except where the
+    // project has no instruction files at all, so there is nothing it could hide or change. Then it is pinned again as it
+    // is (empty), and work goes on. A worker folder (EverworldGames\work) has none, and was stopped for every start.
+    if (pins.unreadable && !changes.length) {
+      if (now.size === 0) {
+        await this.#write(root, {}, now)
+        return { changes: [], unreadable: false }
+      }
+      changes.push({ path: "the pin file", kind: "changed" })
+    }
     return { changes, unreadable: pins.unreadable }
   }
 

@@ -13,7 +13,12 @@ interface Watched {
   routineId: string
   startedAt: number
   lastAt: number
+  /** This run's own cap, when it has one. */
+  maxMs?: number
 }
+
+/** R-368 (Everworld, 29 Dec): an interval routine's run may go on for up to two hours (HQ tasks run up to 90 minutes). */
+export const INTERVAL_RUN_MAX_MS = 120 * 60_000
 
 export interface WatchdogDeps {
   /** The run's session state, or undefined when it is gone. */
@@ -34,9 +39,9 @@ export class RunWatchdog {
     return this.d.now?.() ?? Date.now()
   }
 
-  watch(sessionId: string, routineId: string): void {
+  watch(sessionId: string, routineId: string, maxMs?: number): void {
     const t = this.#now()
-    this.#runs.set(sessionId, { routineId, startedAt: t, lastAt: t })
+    this.#runs.set(sessionId, { routineId, startedAt: t, lastAt: t, ...(maxMs ? { maxMs } : {}) })
   }
 
   /** Each audit record of a watched run counts as progress. */
@@ -55,7 +60,7 @@ export class RunWatchdog {
         this.#runs.delete(id)
         continue
       }
-      const tooLong = t - w.startedAt >= (this.d.maxMs ?? RUN_MAX_MS)
+      const tooLong = t - w.startedAt >= (w.maxMs ?? this.d.maxMs ?? RUN_MAX_MS)
       const idle = t - w.lastAt >= (this.d.idleMs ?? RUN_IDLE_MS)
       if (!tooLong && !idle) continue
       this.#runs.delete(id)

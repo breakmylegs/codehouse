@@ -58,7 +58,7 @@ import { Telemetry } from "./telemetry.js"
 import { routineSessionOptions, RoutineScheduler, RoutineStore, type Routine } from "./routines.js"
 import { proposeRules, RulesProposals } from "./rules-proposals.js"
 import { QuietRuns } from "./quiet-runs.js"
-import { RunWatchdog } from "./run-watchdog.js"
+import { INTERVAL_RUN_MAX_MS, RunWatchdog } from "./run-watchdog.js"
 import { RoutineDrafts } from "./routine-drafts.js"
 import { agentPrompt, START_RULE, startChild, waitForSession } from "./orchestrate.js"
 import { LinkStore } from "./links.js"
@@ -3054,7 +3054,7 @@ export function createHost(opts: HostOptions = {}): Host {
         // R-337: an interval routine's quiet run is archived when its turn ends, unless the routine says not.
         if (r.every && r.archiveQuiet !== false) quietRuns.watch(session.id, r.id)
         // N3: every routine run is watched for being stuck or too long.
-        runWatchdog.watch(session.id, r.id)
+        runWatchdog.watch(session.id, r.id, r.every ? INTERVAL_RUN_MAX_MS : undefined)
         await routines.started(r.id).catch(() => undefined)
         session.readFromOutside(filled.untrusted, outside, filled.injection)
         session.prompt(filled.text)

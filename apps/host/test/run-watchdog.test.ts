@@ -46,6 +46,19 @@ describe("the routine-run watchdog", () => {
     expect(s.recorded[1]).toMatchObject({ sessionId: "busy", why: "too-long" })
   })
 
+  it("R-368: a run with its own cap (an interval routine's two hours) goes on past the default 60 minutes", async () => {
+    const s = setup()
+    s.w.watch("long", "r1", 120 * 60_000)
+    s.states.set("long", "running")
+    for (let m = 1; m <= 119; m++) {
+      s.at(m)
+      s.w.onRecord({ session: "long" })
+      expect(await s.w.check()).toEqual([])
+    }
+    s.at(120)
+    expect(await s.w.check()).toEqual(["long"])
+  })
+
   it("lets go of a run that ended or finished its turn", async () => {
     const s = setup()
     s.w.watch("done", "r1")
