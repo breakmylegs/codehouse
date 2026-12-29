@@ -167,9 +167,18 @@ describe("the real Approver, killed and restarted", () => {
       process.kill(firstPid, "SIGKILL")
       expect(await until(() => sup.state === "down", 10_000)).toBe(true)
 
-      // While it is down, every question is escalated and nothing is allowed.
+      // While it is down, every question is escalated and nothing is allowed. N4 (29 Dec): a dropped connection is tried
+      // again a moment later, so a question may instead be answered by the Approver that has just come back: a real
+      // answer from it (safe-shell), never an allow made up while nothing answered.
+      let answeredByNew = 0
       for (let i = 0; i < 5; i++) {
         const v = await client.evaluate(call, ctx)
+        if (v.outcome === "allow") {
+          expect(v).toMatchObject({ ruleId: "safe-shell" })
+          expect(readyEvents.length).toBe(2)
+          answeredByNew++
+          break
+        }
         expect(v).toMatchObject({
           outcome: "escalate",
           ruleId: "evaluator-unavailable",
@@ -185,8 +194,8 @@ describe("the real Approver, killed and restarted", () => {
       expect(after.policyHash).toBe(before.policyHash)
 
       const result = verifyAudit(auditDir)
-      expect(result).toMatchObject({ ok: true, records: 2 })
-      expect((await client.status())?.audit).toMatchObject({ seq: 2 })
+      expect(result).toMatchObject({ ok: true, records: 2 + answeredByNew })
+      expect((await client.status())?.audit).toMatchObject({ seq: 2 + answeredByNew })
     } finally {
       await sup.stop()
     }
