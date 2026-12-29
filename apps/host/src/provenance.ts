@@ -1,4 +1,5 @@
 import type { Verdict } from "@gatehouse/shared"
+import { pushes } from "./commit-scan.js"
 
 /**
  * B32: provenance against prompt injection. What a session read from outside (web pages, web searches, servers that are
@@ -56,6 +57,45 @@ export function sameAddress(url: string): string | undefined {
 }
 
 const SHELL = new Set(["Bash", "PowerShell"])
+
+const parts = (command: string) => command.split(/&&|\|\||;|\||\r?\n/).map((p) => p.trim()).filter(Boolean)
+/** A part of a command that can send: a network command, or git push with its own options first (git -C dir push). */
+const sends = (part: string) => NETWORK.test(part) || pushes(part).length > 0
+/** Whether any part of a command can send something somewhere. */
+export const sendsOut = (command: string): boolean => parts(command).some(sends)
+const FLAG_WITH_VALUE = new Set(["--repo", "--receive-pack", "--exec", "-o", "--push-option", "--signed"])
+
+/**
+ * R-335 (Everworld, 29 Dec): what a command sends, as far as D-016 is concerned. Only the parts that can send are
+ * judged (a cd, git add or git commit beside a push sends nothing). In a git push to a remote named as a plain name
+ * (github, origin), the branch names it pushes are left out: they go only to a remote this repository already has, the
+ * rules decide which branches may be pushed, and a worker's branch is named after a task id it read. A push to an
+ * address, with --repo or another option that takes a value, or to a remote name with anything else in it, is judged
+ * whole, as before.
+ */
+export function sentPart(command: string): string {
+  const out: string[] = []
+  for (const part of parts(command).filter(sends)) {
+    const push = pushes(part)
+    if (push.length !== 1 || NETWORK.test(part.replace(/\bgit\b[^;&|\n]*\bpush\b/i, ""))) {
+      out.push(part)
+      continue
+    }
+    const words = push[0]!.words
+    if (words.some((w) => FLAG_WITH_VALUE.has(w) || /^--(repo|receive-pack|exec|push-option)=/.test(w))) {
+      out.push(part)
+      continue
+    }
+    const remote = words.find((w) => !w.startsWith("-"))
+    if (remote === undefined || !/^[A-Za-z0-9][\w.-]*$/.test(remote)) {
+      out.push(part)
+      continue
+    }
+    // The remote (and git -C's folder) stay judged; the refspecs after it do not.
+    out.push(`git${push[0]!.dir ? ` -C ${push[0]!.dir}` : ""} push ${words.filter((w) => w.startsWith("-")).join(" ")} ${remote}`)
+  }
+  return out.join("\n")
+}
 const MAX_TEXTS = 40
 const MAX_TEXT = 200_000
 /** Short commands (ls, git status) appear in every page about them; only longer ones are worth flagging. */
@@ -208,13 +248,13 @@ export class Provenance {
    */
   egress(tool: string, input: Record<string, unknown>, cwd: string | undefined): string | undefined {
     // D-061: after a result that looked like prompt injection, any network call asks, whatever it carries.
-    if (this.#raised && this.holdsNetwork() && ((SHELL.has(tool) && typeof input.command === "string" && NETWORK.test(input.command)) || tool === "WebFetch"))
+    if (this.#raised && this.holdsNetwork() && ((SHELL.has(tool) && typeof input.command === "string" && sendsOut(input.command)) || tool === "WebFetch"))
       return `This is a network call after ${this.#raised}, so it is yours to decide.`
     if (!this.#values.size) return undefined
     let carried = ""
     let what = ""
-    if (SHELL.has(tool) && typeof input.command === "string" && NETWORK.test(input.command)) {
-      carried = input.command
+    if (SHELL.has(tool) && typeof input.command === "string" && sendsOut(input.command)) {
+      carried = sentPart(input.command)
       what = "This network command carries"
     } else if (tool === "WebFetch" && typeof input.url === "string") {
       // Owner, 12 Nov: a session researching from search results was held on every page it fetched. A fetch of an
