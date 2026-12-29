@@ -137,7 +137,7 @@ describe("Extreme approval mode", () => {
   it("lets a chat's prompt for its own code session through on its rule, without asking (owner, 29 Dec, in place of O34)", async () => {
     // Owner: "A chat in ask should not have to have this level of severity. Ask should be able to read and write to the
     // session it is answering questions about." The rule's allow is no longer turned into an ask.
-    const t = setup({ v: verdict("allow", HANDOFF_RULE) })
+    const t = setup({ extreme: false, v: verdict("allow", HANDOFF_RULE) })
     expect((await t.call(HANDOFF_TOOL, { prompt: "Fix it" }))?.behavior).toBe("allow")
     expect(t.request).not.toHaveBeenCalled()
     const denied = setup({ extreme: true, v: verdict("deny", "chat-no-shell") })
