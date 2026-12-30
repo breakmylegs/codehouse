@@ -1,6 +1,6 @@
 import type { Options } from "@anthropic-ai/claude-agent-sdk"
 import { STRIPPED_ENV_VARS } from "@gatehouse/shared"
-import { EVALUATE_BUDGET_MS } from "./approver-client.js"
+import { EVALUATE_BUDGET_MS, FLOOR_HOOK_DEADLINE_MS } from "./approver-client.js"
 
 export class SafetyError extends Error {
   constructor(
@@ -140,7 +140,8 @@ export function assertSafeOptions(options: Options): void {
   for (const m of options.hooks?.PreToolUse ?? []) {
     if (m.onFailure !== "block")
       throw new SafetyError(2, 'every PreToolUse hook must block on failure (onFailure: "block"), or a failed check would let the call through')
-    if (typeof m.timeout !== "number" || m.timeout * 1000 <= EVALUATE_BUDGET_MS)
+    // REV-021 I2: a finite number, above the hook's own deadline (which is above the evaluator's budget).
+    if (typeof m.timeout !== "number" || !Number.isFinite(m.timeout) || m.timeout * 1000 <= Math.max(EVALUATE_BUDGET_MS, FLOOR_HOOK_DEADLINE_MS))
       throw new SafetyError(2, `every PreToolUse hook needs a timeout above the longest evaluation (${EVALUATE_BUDGET_MS / 1000} s)`)
   }
 }

@@ -60,6 +60,11 @@ const MIN_TRY_MS = 200
  * the call instead of letting it through.
  */
 export const FLOOR_HOOK_TIMEOUT_S = 120
+/**
+ * REV-021 N1: the floor hook's own deadline, for everything it does (the evaluation and the checks around it), safely
+ * below FLOOR_HOOK_TIMEOUT_S; past it the call is asked.
+ */
+export const FLOOR_HOOK_DEADLINE_MS = 100_000
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 

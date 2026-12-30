@@ -2771,7 +2771,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - QA-006 found the worst case for one approval check had grown to about 162 s with the N4b read retries, and that in Auto and Accept-edits the check runs inside the floor hook. SDK 0.3.329 confirms a hook matcher's `onFailure` defaults to `'continue'`: a hook that fails or times out lets the call go ahead.
   - Fix: every retry now shares one budget, `EVALUATE_BUDGET_MS` (90 s), and each try's own limit is cut to what is left. The read retries have a real 10 s deadline.
   - The floor hook is registered with `timeout: FLOOR_HOOK_TIMEOUT_S` (120 s) and `onFailure: "block"`. `assertSafeOptions` refuses a session whose PreToolUse hooks lack either (invariant 2). The SDK itself refuses the session on a Claude Code that cannot honour `"block"`.
-  - Tests: `apps/host/test/invariants.test.ts` (block on failure; a timed-out evaluator asks, never allows, in Auto and Accept-edits) and `apps/host/test/approver-client.test.ts`.
+  - Tests: `apps/host/test/invariants.test.ts` (block on failure; a real slow Approver asks, never allows, in Auto and Accept-edits; the hook's own deadline; timeouts that are not finite numbers). The existing N4/N4b tests in `apps/host/test/approver-client.test.ts` still pass unchanged against the budget.
+- **REV-021 (QA-006's pre-release review of this batch, NO-GO, then fixed):**
+  - **N1:** the 90 s budget covered only the evaluator, while the floor hook also runs the PowerShell parse, the commit and push secret scan, checkpoints and the checks after the evaluator; and the SDK documents "block" only for a callback that throws or answers wrongly. The hook now has its own deadline, `FLOOR_HOOK_DEADLINE_MS` (100 s), below the matcher's 120 s: past it the call is asked (rule `floor-hook-deadline`), never let through.
+  - **L1:** the timeout test now uses a real Approver that answers too slowly, rather than a refused connection.
+  - **L2:** the pin write error no longer says "nothing was approved" (the approval may be recorded); it says the change is not pinned and will be shown for review again.
+  - **I2:** `assertSafeOptions` refuses a timeout that is not a finite number.
+  - **I1 and I3** (an orphan CNW computer when the seal check fails after CNW accepted the code; a connect drops the live connection before the new one is up) are noted for the next CNW change.
 - **M2, a connection nothing could stop.**
   - After the slow key open, `#connect` did not check again that CNW was still on and paired, and two overlapping connects could leave one running.
   - Fix: a generation counter. Each connect, turning off, unpairing and stopping cancels any pending retry and older connect, and a connect checks again after every wait.

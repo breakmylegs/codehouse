@@ -1,11 +1,12 @@
 import fs from "node:fs"
+import http from "node:http"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import type { HookCallback, Options } from "@anthropic-ai/claude-agent-sdk"
 import { checkOrg } from "../src/account.js"
 import { createFloorHook, denyOutput } from "../src/hooks.js"
-import { ApproverClient, EVALUATE_BUDGET_MS, FLOOR_HOOK_TIMEOUT_S } from "../src/approver-client.js"
+import { ApproverClient, EVALUATE_BUDGET_MS, FLOOR_HOOK_DEADLINE_MS, FLOOR_HOOK_TIMEOUT_S } from "../src/approver-client.js"
 import {
   assertSafeOptions,
   isAllowedMode,
@@ -165,8 +166,16 @@ describe("invariant 5, 6 and the required hooks", () => {
 
 describe("invariant 2 with a slow evaluator (REV-015 M1)", () => {
   it("asks, never allows, when the evaluator times out, in Auto and Accept-edits", async () => {
-    // An Approver that never answers within its limit.
-    const slow = new ApproverClient({ url: "http://127.0.0.1:9/mcp", token: "t".repeat(32), timeoutMs: 50 })
+    // REV-021 L1: an Approver that is there, and answers (an allow), but only after its limit: a real slow response.
+    const allow = { outcome: "allow", ruleId: "safe-read", reason: "ok", risk: 0, decidedBy: "rules", policyHash: "a".repeat(64) }
+    const server = http.createServer((req, res) => {
+      req.resume()
+      setTimeout(() => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { structuredContent: allow } })), 300)
+    })
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()))
+    const port = (server.address() as { port: number }).port
+    const slow = new ApproverClient({ url: `http://127.0.0.1:${port}/mcp`, token: "t".repeat(32), timeoutMs: 50 })
+    try {
     for (const mode of ["auto", "acceptEdits"]) {
       const hook = createFloorHook({
         mode: () => mode,
@@ -189,7 +198,51 @@ describe("invariant 2 with a slow evaluator (REV-015 M1)", () => {
       )) as { hookSpecificOutput?: { permissionDecision?: string } }
       expect(["ask", "deny"], mode).toContain(out.hookSpecificOutput?.permissionDecision)
     }
+    } finally {
+      server.closeAllConnections()
+      await new Promise<void>((r) => server.close(() => r()))
+    }
   }, 60_000)
+
+  // REV-021 N1: the evaluator's budget is not all the hook does. Whatever step of it is slow, the hook answers ask at its
+  // own deadline, below the matcher's timeout, and never lets the call through.
+  it("asks at its own deadline when a step of the hook is slow, below the matcher's timeout", async () => {
+    expect(FLOOR_HOOK_DEADLINE_MS).toBeLessThan(FLOOR_HOOK_TIMEOUT_S * 1000)
+    expect(FLOOR_HOOK_DEADLINE_MS).toBeGreaterThan(EVALUATE_BUDGET_MS)
+    // A step that takes a second (here the evaluation; the deadline is around the whole hook, so any step is the same).
+    const slowStep = { evaluate: () => new Promise((r) => setTimeout(() => r({ outcome: "allow", ruleId: "x", reason: "x", risk: 0, decidedBy: "rules", policyHash: "" }), 1_000)) }
+    for (const mode of ["auto", "acceptEdits", "default"]) {
+      const hook = createFloorHook({
+        mode: () => mode,
+        approver: slowStep,
+        verdicts: new Map(),
+        sessionId: "s",
+        cwd: s.repo,
+        policy: () => s.store.current,
+        pwsh: undefined,
+        audit: s.audit,
+        kill: () => false,
+        decided: new Set<string>(),
+        onEvent: () => undefined,
+        log: () => undefined,
+        hookDeadlineMs: 100,
+      } as never)
+      const t0 = Date.now()
+      const out = (await hook(
+        { hook_event_name: "PreToolUse", tool_name: "Read", tool_input: { file_path: "src/a.ts" }, tool_use_id: "t", cwd: s.repo, session_id: "x" } as never,
+        "t",
+        { signal: new AbortController().signal },
+      )) as { hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string } }
+      expect(Date.now() - t0, mode).toBeLessThan(900)
+      expect(out.hookSpecificOutput?.permissionDecision, mode).toBe("ask")
+      expect(out.hookSpecificOutput?.permissionDecisionReason).toMatch(/floor-hook-deadline/)
+    }
+  })
+
+  it("refuses a PreToolUse timeout that is not a finite number (REV-021 I2)", () => {
+    for (const t of [Number.NaN, Number.POSITIVE_INFINITY])
+      expect(() => assertSafeOptions(safe({ hooks: { PreToolUse: [{ hooks: [async () => ({})], timeout: t, onFailure: "block" }] } })), String(t)).toThrow(/timeout/)
+  })
 
   it("carries the invariant number so a failure says what it broke", () => {
     try {

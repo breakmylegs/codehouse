@@ -30,7 +30,7 @@ import { HONEYTOKEN_RULE } from "./honeytokens.js"
 import type { HookCallback, HookJSONOutput } from "@anthropic-ai/claude-agent-sdk"
 import { evaluateFloorWithExceptions, resolvePath, type Policy, type PwshWorker } from "@gatehouse/policy"
 import type { Verdict } from "@gatehouse/shared"
-import type { ApproverClient } from "./approver-client.js"
+import { FLOOR_HOOK_DEADLINE_MS, type ApproverClient } from "./approver-client.js"
 import type { CheckpointManager } from "./checkpoints.js"
 import type { GrantUses } from "./grant-uses.js"
 import { LOCKED_TEST_RULE, lockedReason, type TestLocks } from "./test-locks.js"
@@ -192,6 +192,8 @@ export interface SessionHookDeps {
   /** E-018: a decoy was touched; the session pauses until you start it. */
   onTripwire?: (tool: string, reason: string) => void
   log: (line: string) => void
+  /** For tests: the floor hook's own deadline (FLOOR_HOOK_DEADLINE_MS). */
+  hookDeadlineMs?: number
 }
 
 /**
@@ -204,6 +206,31 @@ export interface SessionHookDeps {
  * It never allows. If anything goes wrong it denies, which keeps it fail closed.
  */
 export function createFloorHook(deps: SessionHookDeps): HookCallback {
+  const body = floorHookBody(deps)
+  // REV-021 N1 (QA-006, 30 Dec): the evaluator's 90 s budget is not all the hook does (the PowerShell parse, the commit
+  // and push secret scan, checkpoints and the checks after the evaluator take their time too), and the SDK documents
+  // "block" for a callback that throws or answers wrongly, not for one cut off by its timeout. So the hook has its own
+  // deadline, FLOOR_HOOK_DEADLINE_MS, safely below the matcher's timeout: past it, the call is asked (it goes through
+  // canUseTool to a person, and an unattended run refuses it), never let through.
+  return async (input, toolUseId, options) => {
+    if (input.hook_event_name !== "PreToolUse") return NO_DECISION
+    let timer: NodeJS.Timeout | undefined
+    const deadline = new Promise<HookJSONOutput>((resolve) => {
+      timer = setTimeout(() => {
+        deps.log(`floor hook: ${input.tool_name} not decided within ${Math.round((deps.hookDeadlineMs ?? FLOOR_HOOK_DEADLINE_MS) / 1000)} s; asked`)
+        resolve(askOutput("Codehouse could not finish checking this call in time, so it needs your approval. (rule floor-hook-deadline)"))
+      }, deps.hookDeadlineMs ?? FLOOR_HOOK_DEADLINE_MS)
+      timer.unref?.()
+    })
+    try {
+      return await Promise.race([body(input, toolUseId, options), deadline])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+}
+
+function floorHookBody(deps: SessionHookDeps): HookCallback {
   return async (input) => {
     if (input.hook_event_name !== "PreToolUse") return NO_DECISION
     try {

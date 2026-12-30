@@ -110,10 +110,13 @@ export interface InstructionPinsDeps {
   onMismatch?: (root: string, when: "read" | "write") => void
 }
 
-/** R-370 (b): a pin file that did not verify as soon as it was written. Nothing is approved then. */
+/**
+ * R-370 (b): a pin file that did not verify as soon as it was written. REV-021 L2: the approval may already be recorded,
+ * but the change is not pinned, so it is shown for review again.
+ */
 export class PinWriteError extends Error {
   constructor(root: string) {
-    super(`Codehouse wrote the instruction pins for ${root} but they did not verify when read back, so nothing was approved. Try again.`)
+    super(`Codehouse wrote the instruction pins for ${root} but they did not verify when read back, so the change is not pinned and will be shown for review again. Try again.`)
   }
 }
 
