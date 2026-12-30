@@ -400,6 +400,11 @@ function build(loose: boolean) {
       autoWindow: z
         .object({ start: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), end: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) })
         .optional(),
+      /**
+       * N34 (Everworld R-406, owner FI-113): the longest an automatic update waits past its notice for no session to be
+       * working, in minutes (10 when absent); then running tool calls get two minutes and Codehouse restarts.
+       */
+      autoMaxWaitMinutes: z.number().int().min(1).max(1440).optional(),
     }).default({ checkEveryMinutes: 30, skipped: [], downloadInBackground: true, autoInstall: false }),
     /** Overrides the default rules file. */
     rulesPath: z.string().optional(),

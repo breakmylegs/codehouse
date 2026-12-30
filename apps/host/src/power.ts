@@ -62,6 +62,43 @@ export function readPower(platform: NodeJS.Platform = process.platform): Promise
   })
 }
 
+/** Codehouse-Helper.exe --power's answer: ac 0 battery, 1 mains, 255 unknown; percent 0 to 100, 255 unknown. */
+export function parseHelperPower(stdout: string): PowerReading {
+  const j = JSON.parse(stdout) as { ac?: unknown; percent?: unknown }
+  const source: PowerSource = j.ac === 0 ? "battery" : j.ac === 1 ? "mains" : "unknown"
+  const percent = typeof j.percent === "number" && j.percent >= 0 && j.percent <= 100 ? j.percent : undefined
+  return { source, ...(percent !== undefined ? { percent } : {}) }
+}
+
+/**
+ * REV-018 F5 (QA-006, 30 Dec): on Windows, the power reading comes from Codehouse-Helper.exe (GetSystemPowerStatus),
+ * with no PowerShell, so it can be taken every two minutes again. An older helper without --power, or none, falls back to
+ * PowerShell, read every ten minutes (POWER_CHECK_MS).
+ */
+export function readPowerWith(helperExe: () => string | undefined, platform: NodeJS.Platform = process.platform): { read: () => Promise<PowerReading>; everyMs: () => number } {
+  let helperWorks = platform === "win32"
+  return {
+    read: () =>
+      new Promise((resolve) => {
+        const exe = platform === "win32" && helperWorks ? helperExe() : undefined
+        if (!exe) return void readPower(platform).then(resolve)
+        execFile(exe, ["--power"], { windowsHide: true, timeout: 10_000 }, (e, out) => {
+          try {
+            if (e) throw e
+            resolve(parseHelperPower(String(out)))
+          } catch {
+            helperWorks = false
+            void readPower(platform).then(resolve)
+          }
+        })
+      }),
+    everyMs: () => (platform === "win32" && helperWorks && helperExe() ? POWER_HELPER_CHECK_MS : POWER_CHECK_MS),
+  }
+}
+
+/** How often the power source is read when the helper answers (no PowerShell). */
+export const POWER_HELPER_CHECK_MS = 2 * 60_000
+
 export interface PowerDeps {
   read?: () => Promise<PowerReading>
   /** A change of source; or, with `low`, the battery going low on a Mac, with its charge. */

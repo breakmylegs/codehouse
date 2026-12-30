@@ -42,6 +42,7 @@ import { EvidenceService, EvidenceStore } from "./evidence.js"
 import { AnchorService } from "./anchors.js"
 import { SastCommitGuard } from "./sast.js"
 import { INSTRUCTIONS_RULE, InstructionPins } from "./instruction-pins.js"
+import { drainToolCalls } from "./update-drain.js"
 import { makeClaimJudge } from "./claim-judge-run.js"
 import { TimelineSigner } from "./timeline-export.js"
 import { helperReader, commitPercent, memoryPoint, MemoryGovernor } from "./memory-governor.js"
@@ -105,7 +106,7 @@ import { createRecapWriter } from "./recap-writer.js"
 import { createBtwWriter } from "./btw.js"
 import { createTitleWriter } from "./title-writer.js"
 import { SessionTimeline, summariesOn } from "./session-timeline.js"
-import { Power } from "./power.js"
+import { Power, readPowerWith } from "./power.js"
 import { SessionSettler } from "./session-settle.js"
 import { createTimelineWriter } from "./timeline-writer.js"
 import { chatFolderOf } from "./triage.js"
@@ -708,7 +709,10 @@ export function createHost(opts: HostOptions = {}): Host {
   })
   // E-089: on battery the heavy work Codehouse starts by itself waits, new sessions start lower, and Extreme approval
   // pauses only when you chose so in Settings. Each change of power state is audited.
+  // REV-018 F5: on Windows the reading comes from Codehouse-Helper.exe when it can give one, with no PowerShell.
+  const powerReader = readPowerWith(() => helper())
   const power = new Power({
+    ...(process.platform === "win32" ? { read: powerReader.read } : {}),
     pauseExtremeOnBattery: () => config.pauseExtremeOnBattery === true,
     pauseExtreme: () =>
       void manager
@@ -1308,6 +1312,9 @@ export function createHost(opts: HostOptions = {}): Host {
         .catch((e: Error) => log(`instructions seal record: ${e.message}`)),
   })
   deps.instructions = instructions
+  // N34: set while Codehouse waits to restart for an update (the update service's drain), so new tool calls are refused.
+  let updateHoldReason: string | undefined
+  deps.updateHold = () => updateHoldReason
   // D-002: sealed held-out checks, run under a job object where Codehouse-Limits.exe can be had.
   const limitsExe = findLimitsExe({
     installDir: env.GATEHOUSE_PACKAGED === "1" ? path.dirname(REPO_ROOT) : undefined,
@@ -1868,13 +1875,24 @@ export function createHost(opts: HostOptions = {}): Host {
         skipped: u.skipped,
         autoInstall: u.autoInstall === true,
         ...(u.autoWindow ? { autoWindow: u.autoWindow } : {}),
+        ...(u.autoMaxWaitMinutes ? { autoMaxWaitMinutes: u.autoMaxWaitMinutes } : {}),
       }
     },
     // FI-015: an update installs by itself only when no session is starting, working or waiting on you.
     quiet: () => !manager.list().some((s) => s.state === "starting" || s.state === "running" || s.state === "waiting"),
-    // R-372: after 30 minutes of that, only a worker run mid-task holds it.
-    workersQuiet: () =>
-      !manager.list().some((s) => s.unattended === true && (s.state === "starting" || s.state === "running" || s.state === "waiting")),
+    // N34 (Everworld R-406, owner FI-113): after the longest wait, new tool calls are refused and those running get up to
+    // capMs to finish; each session's wait is logged. The sessions carry on after the restart (open-sessions.ts).
+    drain: async (capMs) => {
+      updateHoldReason =
+        "Codehouse is restarting in a moment to install an update. This call was not run; the session carries on after the restart, so try it again then."
+      return { ...(await drainToolCalls(capMs, {
+        sessions: () => manager.list().map((i) => ({ id: i.id, inFlight: manager.get(i.id)?.toolsInFlight() ?? 0 })),
+        log,
+      })) }
+    },
+    undrain: () => {
+      updateHoldReason = undefined
+    },
     saveSettings: async (u) => {
       const file = configPath(env)
       const saved = fs.existsSync(file)
@@ -3185,7 +3203,7 @@ export function createHost(opts: HostOptions = {}): Host {
       // O42: the ten-minute summaries for each session's timeline.
       timeline.start()
       settler.start()
-      power.start()
+      power.start(process.platform === "win32" ? powerReader.everyMs() : undefined)
       // E-040: only when switched on; one that cannot start (its port taken) says so and the rest go on.
       if (config.traceReceiver?.enabled)
         void startReceiver(config.traceReceiver.port ?? 4318, { tokens: traceTokens, store: traces, redact: (t) => redactString(t, { terms: config.redactTerms }), log })

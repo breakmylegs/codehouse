@@ -2764,6 +2764,29 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - Lint: one error was this change's, an eslint-disable for a rule the project does not load. It is removed in 510e31d9, and lint on the changed files is clean.
   - Tests: four failures, none of them this change's. `account-history.test.ts` fails on main's code too, as recorded on 19 Dec. The two "Slow down fast approvals" tests in `server.test.ts` and the pairing test in `cnw-e2e.test.ts` time out waiting for an approval prompt, and fail the same way on main (4cc53315) and on 661a15e4, before 2.0.1027. They are left to look at under N25.
 
+### Updates never stall on busy sessions (N34); QA-006's review of 2.0.1027 fixed (REV-018; feat/n34-update-drain, 30 Dec)
+
+- **N34 (Everworld R-406, owner FI-113).** 2.0.1027's automatic update ran its countdown, then fell back to "as soon as no session is working", which never comes with Everworld's sessions always at work.
+  - Now an update waits at most `autoMaxWaitMinutes` (10 by default; a setting, for HQ to set under N26) past its notice for a natural gap.
+  - Then it drains:
+    - New tool calls are refused by the floor hook with the reason (`updateHold`), never held past the hook's limit.
+    - Calls already running get up to `DRAIN_CAP_MS` (2 minutes) to finish, counted from tool requests without a result in each session's stream (`toolsInFlight`).
+    - Each session's wait is logged.
+  - Then Codehouse switches, and the sessions come back in `restorePriority` order, those that were working carrying on as before.
+  - A drained update that does not go ahead (a failed rehearsal) lifts the hold. Later and Cancel stay for a person.
+  - Files: `update/service.ts`, `update-drain.ts`, `hooks.ts`, `sessions.ts`, `bootstrap.ts`, `packages/shared/src/node/config.ts`.
+  - Tests: `update.test.ts` (N34), `update-drain.test.ts`, `invariants.test.ts` (an update about to restart).
+  - The HQ urgent directive that skips the wait comes with N24.
+- **REV-018 (QA-006's review of 2.0.1027, GO):**
+  - F1: the Approver stall timer now goes to QA-006 for its review.
+  - F2: CLAUDE.md lists audit, hooks, the kill switch and stop controls, permission modes, and the release-review rule itself as security-relevant.
+  - F3: with `restorePriority` empty, sessions come back in the order they were in.
+  - F4: a folder's restore line says how many of its sessions could not come back.
+  - F5: on Windows the power reading comes from `Codehouse-Helper.exe --power` (GetSystemPowerStatus), with no PowerShell, every two minutes again. An older helper or none falls back to PowerShell every ten minutes (`packaging/Helper.cs`, `power.ts`).
+  - F6: stalls counted during the quiet period are said once it ends.
+  - Tests: `open-sessions.test.ts`, `power.test.ts`, `stalls.test.ts`.
+  - Gate evidence goes in each release report from now on.
+
 ### QA-006's review of 2.0.1026 fixed (REV-015 M1, M2, L2 to L4; fix/rev015, 30 Dec)
 
 - **Note:** 2.0.1026 shipped as an emergency fix (a blocked worker loop and a broken update) and was reviewed after release, as the hand-off allows. REV-015 returned NO-GO on two Medium findings, fixed here, with 2.0.1026 kept installed meanwhile.

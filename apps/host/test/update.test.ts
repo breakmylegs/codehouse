@@ -15,6 +15,8 @@ import {
   type LegacyRoute,
 } from "../src/update/publish.js"
 import {
+  autoMaxWaitMs,
+  DRAIN_CAP_MS,
   inWindow,
   OWN_FOLDER,
   UpdateService,
@@ -507,7 +509,7 @@ describe("the update service", () => {
   })
   afterAll(async () => gh.close())
 
-  function service(o: { installed?: string | false; settings?: Partial<UpdateSettings>; rehearse?: (staged: string) => Promise<{ state: "passed" | "failed" | "skipped"; why: string }>; quiet?: () => boolean; workersQuiet?: () => boolean; now?: () => Date } = {}) {
+  function service(o: { installed?: string | false; settings?: Partial<UpdateSettings>; rehearse?: (staged: string) => Promise<{ state: "passed" | "failed" | "skipped"; why: string }>; quiet?: () => boolean; drain?: (capMs: number) => Promise<Record<string, unknown>>; undrain?: () => void; now?: () => Date } = {}) {
     const base = path.join(root, `svc${n++}`)
     const installDir = path.join(base, "Programs", "Codehouse")
     if (o.installed !== false) makeBuild(installDir, { app: "a1" })
@@ -537,7 +539,8 @@ describe("the update service", () => {
         firstCheckDelayMs: 3_600_000,
         ...(o.rehearse ? { rehearse: o.rehearse } : {}),
         ...(o.quiet ? { quiet: o.quiet } : {}),
-        ...(o.workersQuiet ? { workersQuiet: o.workersQuiet } : {}),
+        ...(o.drain ? { drain: o.drain } : {}),
+        ...(o.undrain ? { undrain: o.undrain } : {}),
         ...(o.now ? { now: o.now } : {}),
       })
       return svc
@@ -621,14 +624,18 @@ describe("the update service", () => {
     expect(inWindow(new Date(2026, 0, 1, 12, 0), { start: "22:00", end: "06:00" })).toBe(false)
   })
 
-  it("R-372: a session that is always busy holds an update only 30 minutes past its mark, and a worker run mid-task holds it still", async () => {
+  // N34 (Everworld R-406, owner FI-113): with sessions always working, the update still installs within the longest wait:
+  // first the running tool calls are drained, then Codehouse switches. A drained update that fails lifts the hold.
+  it("N34: always-busy sessions hold an update only for the longest wait, then it drains and installs", async () => {
     await publish(gh, "1.0.6", { app: "a6" })
     let now = new Date(2026, 11, 30, 9, 0)
-    let workers = false
+    const drains: number[] = []
+    let undrained = 0
     const s = service({
       settings: { autoInstall: true },
       quiet: () => false,
-      workersQuiet: () => !workers,
+      drain: async (cap) => (drains.push(cap), { sessions: 2, cut: 0 }),
+      undrain: () => void undrained++,
       now: () => now,
       rehearse: async () => ({ state: "passed", why: "it started" }),
     })
@@ -637,21 +644,44 @@ describe("the update service", () => {
     await svc.check()
     if (svc.status().phase !== "ready") await ready
     expect(await svc.autoInstallNow()).toBe("notice")
-    // At the mark and for 30 minutes after it, a busy session holds it.
+    // At the mark and for the 10 minutes after it (the default), busy sessions hold it, and nothing is drained.
     now = new Date(2026, 11, 30, 9, 5)
     expect(await svc.autoInstallNow()).toBe("busy")
-    now = new Date(2026, 11, 30, 9, 34)
+    now = new Date(2026, 11, 30, 9, 14)
     expect(await svc.autoInstallNow()).toBe("busy")
-    // After that, a worker run mid-task still holds it.
-    now = new Date(2026, 11, 30, 9, 35)
-    workers = true
-    expect(await svc.autoInstallNow()).toBe("busy")
-    // With no worker run mid-task, it installs, and the record says it did not wait for your sessions.
-    workers = false
+    expect(drains).toEqual([])
+    // Past it, the running calls are drained (up to two minutes), and it installs.
+    now = new Date(2026, 11, 30, 9, 15)
     const handed = new Promise<void>((r) => svc.on("apply", () => r()))
     expect(await svc.autoInstallNow()).toBe("installing")
     await handed
-    expect(s.audited.find((a) => a.event === "update_auto_install")?.input).toMatchObject({ to: "1.0.6", overBusy: true })
+    expect(drains).toEqual([DRAIN_CAP_MS])
+    expect(undrained).toBe(0)
+    expect(s.audited.find((a) => a.event === "update_auto_install")?.input).toMatchObject({ to: "1.0.6", overBusy: true, drained: { sessions: 2 } })
+    // The longest wait is a setting.
+    expect(autoMaxWaitMs({ checkEveryMinutes: 30, skipped: [], downloadInBackground: true, autoMaxWaitMinutes: 3 })).toBe(180_000)
+  })
+
+  it("N34: a drained update that does not go ahead lets the sessions make tool calls again", async () => {
+    await publish(gh, "1.0.6", { app: "a6" })
+    let now = new Date(2026, 11, 30, 9, 0)
+    let undrained = 0
+    const s = service({
+      settings: { autoInstall: true, autoMaxWaitMinutes: 1 },
+      quiet: () => false,
+      drain: async () => ({ sessions: 1 }),
+      undrain: () => void undrained++,
+      now: () => now,
+      rehearse: async () => ({ state: "failed", why: "it did not start" }),
+    })
+    const svc = await s.make()
+    const ready = new Promise<void>((r) => svc.on("status", (st) => st.phase === "ready" && r()))
+    await svc.check()
+    if (svc.status().phase !== "ready") await ready
+    expect(await svc.autoInstallNow()).toBe("notice")
+    now = new Date(2026, 11, 30, 9, 6)
+    expect(await svc.autoInstallNow()).toBe("gave-up")
+    expect(undrained).toBe(1)
   })
 
   it("FI-015 and FI-022: after its notice, Later puts it off an hour, Cancel drops this version, and a passing one is switched to", async () => {

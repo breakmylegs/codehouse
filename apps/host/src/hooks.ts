@@ -113,6 +113,8 @@ export interface SessionHookDeps {
   pwsh: PwshWorker | undefined
   audit: HostAudit
   kill: () => boolean
+  /** N34: while Codehouse waits to restart for an update, the reason a new tool call is refused; otherwise undefined. */
+  updateHold?: () => string | undefined
   checkpoints?: CheckpointManager
   /** C-013: counts the uses of remembered rules that have a limit. */
   grants?: GrantUses
@@ -249,6 +251,10 @@ function floorHookBody(deps: SessionHookDeps): HookCallback {
         return denyOutput(
           "The Codehouse kill switch is engaged. Everything is denied until the user re-arms it.",
         )
+      // N34 (Everworld R-406): Codehouse is about to restart for an update, waiting only for calls already running. A new
+      // call is refused (never held past the hook's limit), and the session carries on after the restart.
+      const holding = deps.updateHold?.()
+      if (holding) return denyOutput(holding)
       const policy = deps.policy()
       // E-018: a planted decoy credential touched: a floor deny, and the session is paused. Checked before the floor
       // rules, which deny some of the same calls (secrets-files) without the pause. A fault in the check is a fault of the

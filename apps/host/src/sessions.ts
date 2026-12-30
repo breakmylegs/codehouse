@@ -715,6 +715,8 @@ export interface SessionDeps {
   broker: Broker
   approver: ApproverClient
   kill: HostKillSwitch
+  /** N34: while Codehouse waits to restart for an update, the reason a new tool call is refused; otherwise undefined. */
+  updateHold?: () => string | undefined
   usage: UsageStore
   /** E-063: the effort and billing log. */
   effort?: import("./effort-log.js").EffortLog
@@ -1656,6 +1658,8 @@ export class Session extends EventEmitter<SessionEvents> {
       pwsh: d.pwsh,
       audit: d.audit,
       kill: () => d.kill.isEngaged(),
+      // N34: while Codehouse waits to restart for an update, new tool calls are refused with the reason.
+      updateHold: () => d.updateHold?.(),
       checkpoints: d.checkpoints,
       ...(d.grants ? { grants: d.grants } : {}),
       ...(d.locks ? { locks: d.locks, lockedCalls: this.#lockedCalls } : {}),
@@ -2164,6 +2168,25 @@ export class Session extends EventEmitter<SessionEvents> {
     }
   }
 
+  /**
+   * N34 (Everworld R-406, owner FI-113): the tool calls this session has asked for and not yet had a result for, so an
+   * update can wait for each to finish before Codehouse restarts. A tool request in an assistant message adds its id, a
+   * tool result in a user message takes it away, and the end of a turn clears what is left.
+   */
+  readonly #inFlight = new Set<string>()
+  toolsInFlight(): number {
+    return this.#inFlight.size
+  }
+  #noteToolsInFlight(msg: SDKMessage): void {
+    const m = msg as unknown as { type?: string; message?: { content?: unknown } }
+    if (m.type === "result") return void this.#inFlight.clear()
+    const content = Array.isArray(m.message?.content) ? (m.message!.content as Array<Record<string, unknown>>) : []
+    for (const b of content) {
+      if (m.type === "assistant" && b.type === "tool_use" && typeof b.id === "string") this.#inFlight.add(b.id)
+      if (m.type === "user" && b.type === "tool_result" && typeof b.tool_use_id === "string") this.#inFlight.delete(b.tool_use_id)
+    }
+  }
+
   #onMessage(msg: SDKMessage): void {
     const m = msg as unknown as Record<string, unknown>
     // O16: anything from Claude means the turn is alive.
@@ -2182,6 +2205,7 @@ export class Session extends EventEmitter<SessionEvents> {
       this.#sdkSessionId = m.session_id
       this.emit("state", this.info())
     }
+    this.#noteToolsInFlight(msg)
     if (msg.type === "system") {
       if (isShadowSystemMessage(m))
         this.#fatal(new SafetyError(4, "the SDK reported that canUseTool is shadowed"))

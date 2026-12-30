@@ -28,10 +28,12 @@ export function watchStalls(
     const at = now()
     const late = at - last - every
     last = at
-    if (late < limit) return
-    held++
-    longest = Math.max(longest, late)
-    if (at - lastSaid < quiet) return
+    if (late >= limit) {
+      held++
+      longest = Math.max(longest, late)
+    }
+    // REV-018 F6: stalls counted during the quiet period are said once it is over, even with no new stall then.
+    if (!held || at - lastSaid < quiet) return
     log(`stall: the ${name}'s event loop was held for ${Math.round(longest)} ms${held > 1 ? ` (${held} times since the last note)` : ""}`)
     lastSaid = at
     held = 0

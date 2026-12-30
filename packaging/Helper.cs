@@ -50,6 +50,7 @@ static class Helper
                 case "--open-file": return OpenFiles(false);
                 case "--open-url": return OpenUrl();
                 case "--memory": return Memory();
+                case "--power": return Power();
                 default: return Usage();
             }
         }
@@ -143,6 +144,27 @@ static class Helper
         if (!GlobalMemoryStatusEx(m)) return 1;
         Console.Out.Write("{\"commitUsed\":" + (m.ullTotalPageFile - m.ullAvailPageFile) + ",\"commitLimit\":" +
             m.ullTotalPageFile + ",\"physTotal\":" + m.ullTotalPhys + ",\"physAvail\":" + m.ullAvailPhys + "}");
+        return 0;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct SystemPowerStatus
+    {
+        public byte ACLineStatus, BatteryFlag, BatteryLifePercent, SystemStatusFlag;
+        public int BatteryLifeTime, BatteryFullLifeTime;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetSystemPowerStatus(out SystemPowerStatus status);
+
+    // N30 / REV-018 F5 (30 Dec): whether the computer runs on mains or battery, and the charge, straight from Windows,
+    // so the Host need not start a PowerShell (about 3 s on this laptop) to ask. ac: 0 battery, 1 mains, 255 unknown;
+    // percent: 0 to 100, or 255 when unknown.
+    static int Power()
+    {
+        SystemPowerStatus s;
+        if (!GetSystemPowerStatus(out s)) return 1;
+        Console.Out.Write("{\"ac\":" + s.ACLineStatus + ",\"percent\":" + s.BatteryLifePercent + "}");
         return 0;
     }
 

@@ -164,6 +164,41 @@ describe("invariant 5, 6 and the required hooks", () => {
   })
 })
 
+describe("an update about to restart Codehouse (N34)", () => {
+  it("refuses a new tool call with the reason while the update holds, in every mode, and lets it through otherwise", async () => {
+    let hold: string | undefined = "Codehouse is restarting in a moment to install an update."
+    for (const mode of ["default", "auto", "acceptEdits", "plan"]) {
+      const hook = createFloorHook({
+        mode: () => mode,
+        approver: s.approver,
+        verdicts: new Map(),
+        sessionId: "s",
+        cwd: s.repo,
+        policy: () => s.store.current,
+        pwsh: undefined,
+        audit: s.audit,
+        kill: () => false,
+        updateHold: () => hold,
+        decided: new Set<string>(),
+        onEvent: () => undefined,
+        log: () => undefined,
+      } as never)
+      const call = () =>
+        hook(
+          { hook_event_name: "PreToolUse", tool_name: "Read", tool_input: { file_path: "src/a.ts" }, tool_use_id: "t", cwd: s.repo, session_id: "x" } as never,
+          "t",
+          { signal: new AbortController().signal },
+        ) as Promise<{ hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string } }>
+      hold = "Codehouse is restarting in a moment to install an update."
+      const held = await call()
+      expect(held.hookSpecificOutput?.permissionDecision, mode).toBe("deny")
+      expect(held.hookSpecificOutput?.permissionDecisionReason).toMatch(/install an update/)
+      hold = undefined
+      expect((await call()).hookSpecificOutput?.permissionDecision, mode).not.toBe("deny")
+    }
+  })
+})
+
 describe("invariant 2 with a slow evaluator (REV-015 M1)", () => {
   it("asks, never allows, when the evaluator times out, in Auto and Accept-edits", async () => {
     // REV-021 L1: an Approver that is there, and answers (an allow), but only after its limit: a real slow response.

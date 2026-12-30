@@ -27,6 +27,11 @@ describe("watchStalls", () => {
     for (let i = 0; i < 4; i++) tick()
     tick(1_500)
     expect(said[1]).toBe("stall: the Host's event loop was held for 3000 ms (3 times since the last note)")
+    // REV-018 F6: a stall during the quiet period is said once it ends, though the loop keeps time after it.
+    tick(2_500)
+    expect(said).toHaveLength(2)
+    for (let i = 0; i < 25; i++) tick()
+    expect(said[2]).toBe("stall: the Host's event loop was held for 2500 ms")
     w.stop()
   })
 })

@@ -5,7 +5,37 @@ import { describe, expect, it } from "vitest"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { LOW_BATTERY_PERCENT, parseMac, parseMacPercent, parseWindows, Power, type PowerSource } from "../src/power.js"
+import {
+  LOW_BATTERY_PERCENT,
+  parseHelperPower,
+  parseMac,
+  parseMacPercent,
+  parseWindows,
+  Power,
+  POWER_CHECK_MS,
+  POWER_HELPER_CHECK_MS,
+  readPowerWith,
+  type PowerSource,
+} from "../src/power.js"
+
+// REV-018 F5 (QA-006, 30 Dec): Codehouse-Helper.exe answers the power state with no PowerShell, so it is read every two
+// minutes again; without a helper that can, the PowerShell reading is taken every ten.
+describe("the power reading from Codehouse-Helper.exe", () => {
+  it("understands the helper's answer", () => {
+    expect(parseHelperPower('{"ac":0,"percent":64}')).toEqual({ source: "battery", percent: 64 })
+    expect(parseHelperPower('{"ac":1,"percent":255}')).toEqual({ source: "mains" })
+    expect(parseHelperPower('{"ac":255,"percent":255}')).toEqual({ source: "unknown" })
+  })
+
+  it("reads every two minutes with a helper, every ten without one, and falls back when the helper cannot answer", async () => {
+    expect(readPowerWith(() => "C:/x/Codehouse-Helper.exe", "win32").everyMs()).toBe(POWER_HELPER_CHECK_MS)
+    expect(readPowerWith(() => undefined, "win32").everyMs()).toBe(POWER_CHECK_MS)
+    // A helper that is not there (an older one would refuse --power the same way): it falls back, and stops trying it.
+    const r = readPowerWith(() => path.join(os.tmpdir(), "no-such-helper.exe"), "linux")
+    expect(await r.read()).toBe("unknown")
+    expect(r.everyMs()).toBe(POWER_CHECK_MS)
+  })
+})
 import { SessionTimeline } from "../src/session-timeline.js"
 
 function power(o: { pauseSetting?: boolean } = {}) {

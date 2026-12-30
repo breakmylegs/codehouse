@@ -274,19 +274,29 @@ export async function restoreOpenSessions(
   const list = store
     .list()
     .map((o, i) => ({ o, i }))
-    .sort((a, b) => tierOf.get(a.o.id)! - tierOf.get(b.o.id)! || Number(b.o.running) - Number(a.o.running) || a.i - b.i)
+    // REV-018 F3: with no priority set, the order they were in, as before (working ones first only within a tier).
+    .sort((a, b) =>
+      priority.length ? tierOf.get(a.o.id)! - tierOf.get(b.o.id)! || Number(b.o.running) - Number(a.o.running) || a.i - b.i : a.i - b.i,
+    )
     .map((x) => x.o)
   if (list.length === 0) return 0
   const restoreStarted = Date.now()
   const tierLeft = new Map<number, number>()
   for (const o of list) tierLeft.set(tierOf.get(o.id)!, (tierLeft.get(tierOf.get(o.id)!) ?? 0) + 1)
   // N25: how long each tier took to be back, from the start of the restore, for the "all back within 2 minutes" target.
-  const tierDone = (o: OpenSession) => {
+  // REV-018 F4: a tier's line says how many of its sessions could not be brought back.
+  const tierFailed = new Map<number, number>()
+  const tierDone = (o: OpenSession, ok: boolean) => {
     const t = tierOf.get(o.id)!
+    if (!ok) tierFailed.set(t, (tierFailed.get(t) ?? 0) + 1)
     const n = (tierLeft.get(t) ?? 1) - 1
     tierLeft.set(t, n)
-    if (n === 0 && priority.length)
-      d.log(`restore: ${t < priority.length ? priority[t] : "every other folder"} back in ${Math.round((Date.now() - restoreStarted) / 1000)} s`)
+    if (n === 0 && priority.length) {
+      const failed = tierFailed.get(t) ?? 0
+      d.log(
+        `restore: ${t < priority.length ? priority[t] : "every other folder"} done in ${Math.round((Date.now() - restoreStarted) / 1000)} s${failed ? `; ${failed} session(s) could not be brought back` : ""}`,
+      )
+    }
   }
   if (d.killed()) {
     d.log(`kill switch engaged: ${list.length} open session(s) wait until it is re-armed`)
@@ -321,16 +331,18 @@ export async function restoreOpenSessions(
   const worker = async (): Promise<void> => {
     for (let o = list[next++]; o; o = list[next++]) {
       const began = Date.now()
+      let ok = false
       try {
         await d.start(options(o))
         n++
+        ok = true
         d.log(`session ${o.id} came back after ${Math.round((Date.now() - began) / 1000)} s`)
         await d.audit(o).catch(() => undefined)
       } catch (e) {
         d.log(`session ${o.id} was not brought back: ${(e as Error).message}`)
         store.forget(o.id)
       }
-      tierDone(o)
+      tierDone(o, ok)
     }
   }
   await Promise.all(Array.from({ length: Math.min(RESTORE_AT_ONCE, list.length) }, worker))

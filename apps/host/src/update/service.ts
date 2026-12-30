@@ -28,6 +28,8 @@ export interface UpdateSettings {
   autoInstall?: boolean
   /** Local times, "HH:MM"; a window that ends before it starts runs past midnight. */
   autoWindow?: { start: string; end: string }
+  /** N34: the longest an automatic update waits past its notice for no session to be working (10 when absent). */
+  autoMaxWaitMinutes?: number
 }
 
 /** A change to the update settings; autoWindow null takes the window away. */
@@ -51,10 +53,14 @@ export const AUTO_LOOK_MS = 15_000
 export const AUTO_NOTICE_MS = 5 * 60_000
 export const AUTO_LATER_MS = 60 * 60_000
 /**
- * R-372 (Everworld, 30 Dec): a session that is always busy must not hold an update for ever. This long after the notice's
- * mark, an update no longer waits for every session to be quiet, only for no worker (unattended) run to be mid-task.
+ * N34 (Everworld R-406, owner FI-113; was R-372's 30 minutes): how long past the notice's mark an update waits for no
+ * session to be working, unless autoMaxWaitMinutes says otherwise.
  */
-export const AUTO_BUSY_MAX_MS = 30 * 60_000
+export const AUTO_MAX_WAIT_DEFAULT_MINUTES = 10
+export const autoMaxWaitMs = (s: UpdateSettings) =>
+  Math.min(24 * 60, Math.max(1, s.autoMaxWaitMinutes ?? AUTO_MAX_WAIT_DEFAULT_MINUTES)) * 60_000
+/** N34: how long a tool call already running may take to finish before Codehouse restarts for an update anyway. */
+export const DRAIN_CAP_MS = 2 * 60_000
 
 export interface UpdateResult {
   ok: boolean
@@ -125,8 +131,13 @@ export interface UpdateServiceOptions {
   rehearse?: (staged: string) => Promise<{ state: "passed" | "failed" | "skipped"; why: string }>
   /** FI-015: true when nothing would be cut short by a restart (no session working, starting or waiting on you). */
   quiet?: () => boolean
-  /** R-372: true when no worker (unattended) run is starting, working or waiting. Used after AUTO_BUSY_MAX_MS. */
-  workersQuiet?: () => boolean
+  /**
+   * N34: after the longest wait, refuse new tool calls and wait up to capMs for those running to finish; resolves with
+   * what it waited for, for the record. Absent: Codehouse restarts without waiting.
+   */
+  drain?: (capMs: number) => Promise<Record<string, unknown>>
+  /** N34: the drained update did not go ahead; tool calls are allowed again. */
+  undrain?: () => void
 }
 
 /** E-098: the new version's rehearsal failed, so Codehouse stays where it is; the version stays ready to switch anyway. */
@@ -329,18 +340,23 @@ export class UpdateService extends EventEmitter<{
     }
     if (now < this.#notice.dueAt) return "waiting"
     // At the mark, the first clean moment: no session starting, working or waiting on an approval.
-    // R-372: after AUTO_BUSY_MAX_MS of that, only a worker run mid-task holds it; your sessions carry on after the restart.
+    // N34 (Everworld R-406, owner FI-113): sessions that are always working must not hold an update for ever. After the
+    // longest wait (autoMaxWaitMinutes, 10 by default), new tool calls are refused, those already running get up to
+    // DRAIN_CAP_MS to finish (drain), and Codehouse restarts; the sessions carry on after it.
     let overBusy = false
+    let drained: Record<string, unknown> | undefined
     if (this.#o.quiet && !this.#o.quiet()) {
-      const waitedOut = now >= this.#notice.dueAt + AUTO_BUSY_MAX_MS
-      if (!waitedOut || !this.#o.workersQuiet || !this.#o.workersQuiet()) return "busy"
+      if (now < this.#notice.dueAt + autoMaxWaitMs(s)) return "busy"
       overBusy = true
+      drained = await this.#o.drain?.(DRAIN_CAP_MS)
     }
     this.#notice = undefined
-    await this.#o.audit("update_auto_install", { from: this.current, to: v, ...(s.autoWindow ? { window: `${s.autoWindow.start}-${s.autoWindow.end}` } : {}), ...(overBusy ? { overBusy: true } : {}) }).catch(() => undefined)
+    await this.#o.audit("update_auto_install", { from: this.current, to: v, ...(s.autoWindow ? { window: `${s.autoWindow.start}-${s.autoWindow.end}` } : {}), ...(overBusy ? { overBusy: true } : {}), ...(drained ? { drained } : {}) }).catch(() => undefined)
     try {
       await this.apply(v)
     } catch (e) {
+      // N34: the update did not go ahead, so the sessions may make tool calls again.
+      if (drained) this.#o.undrain?.()
       this.#autoGaveUp = v
       this.#error = (e as Error).message
       await this.#o.audit("update_auto_install_stopped", { version: v, why: (e as Error).message }).catch(() => undefined)

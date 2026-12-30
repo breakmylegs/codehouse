@@ -212,6 +212,34 @@ describe("the sessions Codehouse brings back after a restart", () => {
     expect(order).toEqual(["s-ew-busy", "s-ew-idle", "s-ch", "s-other", "s-near"])
     // N25: how long each tier took is logged.
     expect(logged.filter((l) => l.startsWith("restore: "))).toHaveLength(3)
+
+    // REV-018 F3: with no priority, the order they were in, working or not.
+    const f2 = file()
+    const plain = new OpenSessionsStore(f2)
+    plain.note(info(id(11), { cwd: "C:/dev/one" }))
+    plain.note(info(id(12), { cwd: "C:/dev/two", state: "running" }))
+    await plain.flush()
+    const plainOrder: string[] = []
+    await restoreOpenSessions(plain, { start: async (o) => void plainOrder.push(o.restore!.id), killed: () => false, audit: async () => undefined, log: () => undefined })
+    expect(plainOrder).toEqual([id(11), id(12)])
+
+    // REV-018 F4: a tier with a session that could not come back says so.
+    const f3 = file()
+    const failing = new OpenSessionsStore(f3)
+    failing.note(info(id(21), { cwd: "C:/ClaudeDev/EverworldGames/a" }))
+    failing.note(info(id(22), { cwd: "C:/ClaudeDev/EverworldGames/b" }))
+    await failing.flush()
+    const said: string[] = []
+    await restoreOpenSessions(failing, {
+      start: async (o) => {
+        if (o.restore!.id === id(22)) throw new Error("Claude Code is still loading your organization's settings")
+      },
+      killed: () => false,
+      audit: async () => undefined,
+      log: (l) => said.push(l),
+      priority: () => ["C:/ClaudeDev/EverworldGames"],
+    })
+    expect(said.find((l) => l.startsWith("restore: C:/ClaudeDev/EverworldGames"))).toMatch(/1 session\(s\) could not be brought back/)
     expect(restoreTier("c:/claudedev/everworldgames/work/x", ["C:\\ClaudeDev\\EverworldGames"])).toBe(0)
     expect(restoreTier("C:/dev", [])).toBe(0)
   })
