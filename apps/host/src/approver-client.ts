@@ -46,6 +46,13 @@ export const APPROVER_TIMEOUT_MS = 15_000
 /** N4: a connection to the Approver that dropped or was refused, worth trying again at once. */
 const DROPPED = /ECONNRESET|ECONNREFUSED|EPIPE|UND_ERR_SOCKET|UND_ERR_CLOSED|socket hang up|other side closed|fetch failed/i
 
+/** N4b: tools that only read, so asking about the same call again is safe. */
+export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set(["Read", "Glob", "Grep", "LS", "NotebookRead"])
+/** N4b: how much longer a read waits for an evaluator that could not answer, in growing pauses, before it escalates. */
+export const READ_RETRY_MS = 10_000
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
 /** What the Host acts on whenever the Approver cannot give a valid answer. It is never an allow. */
 export function unavailableVerdict(why: string): Verdict {
   return {
@@ -82,18 +89,42 @@ export class ApproverClient {
    */
   async evaluate(call: EvaluateCall, ctx: EvaluateCtx): Promise<Verdict> {
     const started = Date.now()
-    let first = await this.#evaluateOnce(call, ctx, 1)
+    const unavailable = (v: Verdict) => v.ruleId === "evaluator-unavailable"
     // N4 (Everworld, 29 Dec): a dropped connection on a loaded computer (ECONNRESET at 09:58 refused a worker's claim) is
     // tried again twice, a moment apart, before it escalates. Still never an allow (invariant 1).
-    for (const pause of [300, 900]) {
-      if (first.ruleId !== "evaluator-unavailable" || !DROPPED.test(first.reason)) break
-      this.#opts.onRetry?.(call, "connection dropped")
-      await new Promise((r) => setTimeout(r, pause))
-      first = await this.#evaluateOnce(call, ctx, 1)
+    const afterDrops = async (v: Verdict, factor: number) => {
+      for (const pause of [300, 900]) {
+        if (!unavailable(v) || !DROPPED.test(v.reason)) break
+        this.#opts.onRetry?.(call, "connection dropped")
+        await sleep(pause)
+        v = await this.#evaluateOnce(call, ctx, factor)
+      }
+      return v
     }
-    if (first.ruleId !== "evaluator-unavailable" || !first.reason.includes("(timed out)")) return this.#noted(started, first, false)
-    this.#opts.onRetry?.(call, "timed out")
-    return this.#noted(started, await this.#evaluateOnce(call, ctx, 2), true)
+    let v = await afterDrops(await this.#evaluateOnce(call, ctx, 1), 1)
+    let timedOut = false
+    if (unavailable(v) && v.reason.includes("(timed out)")) {
+      this.#opts.onRetry?.(call, "timed out")
+      timedOut = true
+      // N4b: the retry with twice the time can itself be dropped (07:56 on 30 Dec: a timeout, then ECONNRESET).
+      v = await afterDrops(await this.#evaluateOnce(call, ctx, 2), 2)
+    }
+    // N4b (Everworld R-377, 30 Dec): a read that changes nothing is safe to ask about again, so while the evaluator is
+    // swamped (a restart bringing many sessions back at once) it is tried again, with growing pauses, for up to
+    // READ_RETRY_MS more before it escalates. The Approver still decides; a failure is still never an allow.
+    // Only a swamped evaluator (a timeout or a dropped connection) is waited out; a malformed answer or a refusal is not
+    // load, and escalates at once as before.
+    const swamped = (x: Verdict) => unavailable(x) && (x.reason.includes("(timed out)") || DROPPED.test(x.reason))
+    if (swamped(v) && READ_ONLY_TOOLS.has(call.toolName)) {
+      const until = Date.now() + READ_RETRY_MS
+      for (const pause of [500, 1_000, 2_000, 3_000, 3_500]) {
+        if (!swamped(v) || Date.now() + pause > until) break
+        this.#opts.onRetry?.(call, "a read, tried again")
+        await sleep(pause)
+        v = await this.#evaluateOnce(call, ctx, 1)
+      }
+    }
+    return this.#noted(started, v, timedOut)
   }
 
   /** E-026: the time an evaluation took, and whether it timed out at all, for the computer's health. The verdict is returned as it is. */

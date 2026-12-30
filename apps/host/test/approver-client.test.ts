@@ -130,6 +130,39 @@ describe("ApproverClient fails closed (invariant 1)", () => {
     expect(n).toBe(3)
   })
 
+  it("N4b: a read is asked about again for up to 10 s while the evaluator is swamped, and still escalates if it never answers (Everworld R-377)", async () => {
+    // 07:56 on 30 Dec: the first try timed out, the try with twice the time was dropped, and the worker's Read was refused.
+    let n = 0
+    handler = (q, res) => {
+      n++
+      if (n === 1) return // times out
+      if (n <= 4) return void q.socket.destroy() // dropped: the second try and its two quick retries
+      reply(res, { structuredContent: good, content: [] })
+    }
+    const why: string[] = []
+    const c = new ApproverClient({ url: `http://127.0.0.1:${port}/mcp`, token: "tok", timeoutMs: 200, onRetry: (_c, w) => why.push(w) })
+    const read = { toolName: "Read", input: { file_path: "C:/dev/a.ts" } }
+    expect(await c.evaluate(read, ctx)).toEqual(good)
+    expect(n).toBe(5)
+    expect(why).toEqual(["timed out", "connection dropped", "connection dropped", "a read, tried again"])
+    // A read that never gets an answer still escalates, within the window; it is never allowed (invariant 1).
+    n = 0
+    handler = (q) => void (n++, q.socket.destroy())
+    const t0 = Date.now()
+    expect(await c.evaluate(read, ctx)).toMatchObject({ outcome: "escalate", ruleId: "evaluator-unavailable" })
+    expect(Date.now() - t0).toBeLessThan(12_000)
+    expect(n).toBeGreaterThan(3)
+    // A command is not a read: it gets only the quick retries.
+    n = 0
+    expect(await c.evaluate(call, ctx)).toMatchObject({ outcome: "escalate" })
+    expect(n).toBe(3)
+    // A broken answer is not load: a read escalates at once, without waiting.
+    n = 0
+    handler = (_q, res) => void (n++, res.writeHead(500).end("boom"))
+    expect(await c.evaluate(read, ctx)).toMatchObject({ outcome: "escalate" })
+    expect(n).toBe(1)
+  }, 30_000)
+
   const bad: [string, Handler][] = [
     ["an HTTP error", (_q, res) => res.writeHead(500).end("boom")],
     ["a refusal (wrong token)", (_q, res) => res.writeHead(401).end("{}")],
