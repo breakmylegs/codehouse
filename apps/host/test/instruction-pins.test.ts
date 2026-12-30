@@ -94,6 +94,61 @@ describe("instruction pins (D-059)", () => {
     expect((await pins.changedOutside(root)).length).toBeGreaterThan(0)
   })
 
+  // R-370 (Everworld, 30 Dec): the work folder's pin file was written at the moment the founder approved a review, and
+  // every later start found it did not match its seal.
+  it("R-370 (a): approving a review, then an agent's re-pin, leaves pins a restarted Host verifies", async () => {
+    const root = project("p-r370a")
+    const pinsDir = path.join(dir, "pins-r370a")
+    const pins = new InstructionPins({ dir: pinsDir, sealer })
+    await pins.changedOutside(root)
+    fs.writeFileSync(path.join(root, "CLAUDE.md"), "# Rules\n\nChanged by a pull.\n")
+    expect(await pins.changedOutside(root)).toEqual(["CLAUDE.md"])
+    const recorded: string[] = []
+    expect(await approveInstructions(pins, { record: async (r: { event: string }) => (recorded.push(r.event), true) } as never, root)).toBe(true)
+    expect(recorded).toEqual(["instructions_approved"])
+    fs.writeFileSync(path.join(root, ".claude", "skills", "release", "SKILL.md"), "Release with care.\n")
+    await pins.repin(root, [".claude/skills/release/SKILL.md"])
+    // The Host restarts: a new instance, the key unsealed again from disk.
+    const mismatches: string[] = []
+    const after = new InstructionPins({ dir: pinsDir, sealer, onMismatch: (r, w) => mismatches.push(`${w}:${r}`) })
+    expect(await after.state(root)).toEqual({ changes: [], unreadable: false })
+    expect(mismatches).toEqual([])
+  })
+
+  it("R-370 (b): pins are checked as soon as they are written, against the key on disk, and fail loudly when they do not verify", async () => {
+    const root = project("p-r370b")
+    const pinsDir = path.join(dir, "pins-r370b")
+    const pins = new InstructionPins({ dir: pinsDir, sealer })
+    await pins.changedOutside(root)
+    // The key on disk is no longer the one this Host holds in memory (as at 13:52 on 29 Dec, whatever the cause).
+    fs.writeFileSync(path.join(pinsDir, "key.sealed"), Buffer.from(Buffer.alloc(32, 7).map((x) => x ^ 0x5a)))
+    fs.writeFileSync(path.join(root, "CLAUDE.md"), "# Rules\n\nAnother change.\n")
+    await pins.approve(root)
+    // The pins were written again with the key on disk, so a restart verifies them.
+    expect(await new InstructionPins({ dir: pinsDir, sealer }).state(root)).toEqual({ changes: [], unreadable: false })
+    // A key that never unseals the same twice can never verify: the write fails loudly, and is recorded.
+    let n = 0
+    const flaky = () => ({ protect: sealer().protect, unprotect: async () => Buffer.alloc(32, ++n) })
+    const seen: string[] = []
+    const bad = new InstructionPins({ dir: pinsDir, sealer: flaky, onMismatch: (r, w) => seen.push(`${w}:${path.basename(r)}`) })
+    fs.writeFileSync(path.join(root, "CLAUDE.md"), "# Rules\n\nA third change.\n")
+    await expect(bad.approve(root)).rejects.toThrow(/did not verify when read back/)
+    expect(seen).toContain("write:p-r370b")
+  })
+
+  it("R-370 (c): a pin file that does not match its seal is reported with its folder, once a run", async () => {
+    const root = project("p-r370c")
+    const pinsDir = path.join(dir, "pins-r370c")
+    const seen: string[] = []
+    const pins = new InstructionPins({ dir: pinsDir, sealer, onMismatch: (r, w) => seen.push(`${w}:${r}`) })
+    await pins.changedOutside(root)
+    const file = path.join(pinsDir, fs.readdirSync(pinsDir).find((f) => f.startsWith("p-r370c-"))!, "pins.json")
+    fs.writeFileSync(file, JSON.stringify({ version: 1, files: {}, mac: "0".repeat(64) }))
+    await pins.state(root)
+    await pins.state(root)
+    expect(seen).toEqual([`read:${root}`])
+  })
+
   it("names what a call would change: a file tool's target, a redirect or a copy, not a read", () => {
     const root = project("p3")
     const pins = new InstructionPins({ dir: path.join(dir, "pins3"), sealer })

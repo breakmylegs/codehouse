@@ -103,34 +103,53 @@ export function lineDiff(before: string, after: string): string[] {
 export interface InstructionPinsDeps {
   dir: string
   sealer: () => Protector
+  /**
+   * R-370 (c): a pin file found not to match its seal, once per project folder per run of the Host ("read"), or one
+   * that did not verify straight after it was written ("write"). Bootstrap records it in the audit with the folder.
+   */
+  onMismatch?: (root: string, when: "read" | "write") => void
+}
+
+/** R-370 (b): a pin file that did not verify as soon as it was written. Nothing is approved then. */
+export class PinWriteError extends Error {
+  constructor(root: string) {
+    super(`Codehouse wrote the instruction pins for ${root} but they did not verify when read back, so nothing was approved. Try again.`)
+  }
 }
 
 export class InstructionPins {
   readonly #d: InstructionPinsDeps
   #key: Buffer | undefined
+  readonly #reported = new Set<string>()
 
   constructor(d: InstructionPinsDeps) {
     this.#d = d
+  }
+
+  /**
+   * N1 (Everworld, 29 Dec): unsealing goes through Windows and its helper, which can fail on a busy computer. A key
+   * that could not be unsealed made every pin file look changed, and stopped work for review; it is tried again first,
+   * and a failure is "could not check" (PinsUncheckedError), never "changed".
+   */
+  async #unseal(file: string): Promise<Buffer> {
+    let last: unknown
+    for (let i = 0; i < 3; i++) {
+      try {
+        return Buffer.from(await this.#d.sealer().unprotect(fs.readFileSync(file)))
+      } catch (e) {
+        last = e
+        await new Promise((r) => setTimeout(r, 400 * (i + 1)))
+      }
+    }
+    throw new PinsUncheckedError(last instanceof Error ? last.message : String(last))
   }
 
   async #macKey(): Promise<Buffer> {
     if (this.#key) return this.#key
     const file = path.join(this.#d.dir, "key.sealed")
     if (fs.existsSync(file)) {
-      // N1 (Everworld, 29 Dec): unsealing goes through Windows and its helper, which can fail on a busy computer. A key
-      // that could not be unsealed made every pin file look changed, and stopped work for review; it is tried again
-      // first, and a failure is "could not check" (PinsUncheckedError), never "changed".
-      let last: unknown
-      for (let i = 0; i < 3; i++) {
-        try {
-          this.#key = Buffer.from(await this.#d.sealer().unprotect(fs.readFileSync(file)))
-          return this.#key
-        } catch (e) {
-          last = e
-          await new Promise((r) => setTimeout(r, 400 * (i + 1)))
-        }
-      }
-      throw new PinsUncheckedError(last instanceof Error ? last.message : String(last))
+      this.#key = await this.#unseal(file)
+      return this.#key
     } else {
       const key = crypto.randomBytes(32)
       fs.mkdirSync(this.#d.dir, { recursive: true })
@@ -140,9 +159,24 @@ export class InstructionPins {
     return this.#key
   }
 
-  async #mac(files: Record<string, string>): Promise<string> {
+  async #mac(files: Record<string, string>, key?: Buffer): Promise<string> {
     const sorted = Object.fromEntries(Object.entries(files).sort(([a], [b]) => a.localeCompare(b)))
-    return crypto.createHmac("sha256", await this.#macKey()).update(JSON.stringify(sorted)).digest("hex")
+    return crypto.createHmac("sha256", key ?? (await this.#macKey())).update(JSON.stringify(sorted)).digest("hex")
+  }
+
+  /**
+   * R-370 (b): whether the pin file as it now is on disk matches its seal under the key as it now is on disk, unsealed
+   * afresh rather than the copy this Host holds, so a pin a later start could not verify is caught when it is written.
+   */
+  async #verifies(root: string): Promise<{ ok: boolean; key: Buffer }> {
+    const key = await this.#unseal(path.join(this.#d.dir, "key.sealed"))
+    try {
+      const raw = JSON.parse(fs.readFileSync(path.join(this.#folder(root), "pins.json"), "utf8")) as Partial<PinFile>
+      const files = raw.files && typeof raw.files === "object" ? (raw.files as Record<string, string>) : {}
+      return { ok: typeof raw.mac === "string" && raw.mac === (await this.#mac(files, key)), key }
+    } catch {
+      return { ok: false, key }
+    }
   }
 
   #folder(root: string): string {
@@ -182,7 +216,9 @@ export class InstructionPins {
     try {
       const raw = JSON.parse(fs.readFileSync(file, "utf8")) as Partial<PinFile>
       const files = raw.files && typeof raw.files === "object" ? (raw.files as Record<string, string>) : {}
-      return { files, unreadable: !(typeof raw.mac === "string" && raw.mac === (await this.#mac(files))) }
+      const unreadable = !(typeof raw.mac === "string" && raw.mac === (await this.#mac(files)))
+      if (unreadable) this.#mismatch(root, "read")
+      return { files, unreadable }
     } catch (e) {
       // The key could not be unsealed: nothing is known, so it is not a change; the caller fails closed.
       if (e instanceof PinsUncheckedError) throw e
@@ -198,8 +234,33 @@ export class InstructionPins {
       const copy = path.join(folder, "copies", hashOf(buf))
       if (buf.length <= MAX_COPY && !fs.existsSync(copy)) await writeFileAtomic(copy, buf)
     }
-    const body: PinFile = { version: 1, files, mac: await this.#mac(files) }
-    await writeFileAtomic(path.join(folder, "pins.json"), JSON.stringify(body, null, 2) + "\n")
+    const put = async () => {
+      const body: PinFile = { version: 1, files, mac: await this.#mac(files) }
+      await writeFileAtomic(path.join(folder, "pins.json"), JSON.stringify(body, null, 2) + "\n")
+    }
+    await put()
+    // R-370 (b): read it back and check it as a later start would. A key held in memory that is not the one on disk is
+    // dropped and the pins written once more with the one on disk; one that still does not verify fails loudly.
+    const first = await this.#verifies(root)
+    if (first.ok) return
+    if (this.#key && !first.key.equals(this.#key)) {
+      this.#key = first.key
+      await put()
+      if ((await this.#verifies(root)).ok) return
+    }
+    this.#mismatch(root, "write")
+    throw new PinWriteError(root)
+  }
+
+  #mismatch(root: string, when: "read" | "write"): void {
+    const k = `${when}:${root.toLowerCase()}`
+    if (when === "read" && this.#reported.has(k)) return
+    this.#reported.add(k)
+    try {
+      this.#d.onMismatch?.(root, when)
+    } catch {
+      // a record that could not be made does not change the decision
+    }
   }
 
   /** The copy of a pinned version, when it was kept and is still what was pinned. */

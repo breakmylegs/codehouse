@@ -41,7 +41,7 @@ import { VulnCommitGuard, VulnSnapshot } from "./vuln-snapshot.js"
 import { EvidenceService, EvidenceStore } from "./evidence.js"
 import { AnchorService } from "./anchors.js"
 import { SastCommitGuard } from "./sast.js"
-import { InstructionPins } from "./instruction-pins.js"
+import { INSTRUCTIONS_RULE, InstructionPins } from "./instruction-pins.js"
 import { makeClaimJudge } from "./claim-judge-run.js"
 import { TimelineSigner } from "./timeline-export.js"
 import { helperReader, commitPercent, memoryPoint, MemoryGovernor } from "./memory-governor.js"
@@ -1282,6 +1282,27 @@ export function createHost(opts: HostOptions = {}): Host {
   const instructions = new InstructionPins({
     dir: path.join(gatehouseDataDir(env), "instruction-pins"),
     sealer: () => sealer(),
+    // R-370 (c): a pin file that does not match its seal is recorded, with its folder.
+    onMismatch: (root, when) =>
+      void audit
+        .record({
+          session: "host",
+          event: "instructions_seal_mismatch",
+          channel: "host",
+          tool: "instructions",
+          cwd: root,
+          input: { folder: root, when },
+          verdict: {
+            outcome: "escalate",
+            ruleId: INSTRUCTIONS_RULE,
+            reason: when === "write" ? "The instruction pins did not verify straight after they were written." : "The instruction pins did not match their seal.",
+            risk: 0,
+            decidedBy: "rules",
+            policyHash: "",
+          },
+          latencyMs: 0,
+        })
+        .catch((e: Error) => log(`instructions seal record: ${e.message}`)),
   })
   deps.instructions = instructions
   // D-002: sealed held-out checks, run under a job object where Codehouse-Limits.exe can be had.
@@ -1848,6 +1869,9 @@ export function createHost(opts: HostOptions = {}): Host {
     },
     // FI-015: an update installs by itself only when no session is starting, working or waiting on you.
     quiet: () => !manager.list().some((s) => s.state === "starting" || s.state === "running" || s.state === "waiting"),
+    // R-372: after 30 minutes of that, only a worker run mid-task holds it.
+    workersQuiet: () =>
+      !manager.list().some((s) => s.unattended === true && (s.state === "starting" || s.state === "running" || s.state === "waiting")),
     saveSettings: async (u) => {
       const file = configPath(env)
       const saved = fs.existsSync(file)

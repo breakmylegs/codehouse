@@ -50,6 +50,11 @@ export const AUTO_LOOK_MS = 15_000
 /** FI-022 (R-312): the notice before an automatic update, and how long Later puts it off. */
 export const AUTO_NOTICE_MS = 5 * 60_000
 export const AUTO_LATER_MS = 60 * 60_000
+/**
+ * R-372 (Everworld, 30 Dec): a session that is always busy must not hold an update for ever. This long after the notice's
+ * mark, an update no longer waits for every session to be quiet, only for no worker (unattended) run to be mid-task.
+ */
+export const AUTO_BUSY_MAX_MS = 30 * 60_000
 
 export interface UpdateResult {
   ok: boolean
@@ -120,6 +125,8 @@ export interface UpdateServiceOptions {
   rehearse?: (staged: string) => Promise<{ state: "passed" | "failed" | "skipped"; why: string }>
   /** FI-015: true when nothing would be cut short by a restart (no session working, starting or waiting on you). */
   quiet?: () => boolean
+  /** R-372: true when no worker (unattended) run is starting, working or waiting. Used after AUTO_BUSY_MAX_MS. */
+  workersQuiet?: () => boolean
 }
 
 /** E-098: the new version's rehearsal failed, so Codehouse stays where it is; the version stays ready to switch anyway. */
@@ -322,9 +329,15 @@ export class UpdateService extends EventEmitter<{
     }
     if (now < this.#notice.dueAt) return "waiting"
     // At the mark, the first clean moment: no session starting, working or waiting on an approval.
-    if (this.#o.quiet && !this.#o.quiet()) return "busy"
+    // R-372: after AUTO_BUSY_MAX_MS of that, only a worker run mid-task holds it; your sessions carry on after the restart.
+    let overBusy = false
+    if (this.#o.quiet && !this.#o.quiet()) {
+      const waitedOut = now >= this.#notice.dueAt + AUTO_BUSY_MAX_MS
+      if (!waitedOut || !this.#o.workersQuiet || !this.#o.workersQuiet()) return "busy"
+      overBusy = true
+    }
     this.#notice = undefined
-    await this.#o.audit("update_auto_install", { from: this.current, to: v, ...(s.autoWindow ? { window: `${s.autoWindow.start}-${s.autoWindow.end}` } : {}) }).catch(() => undefined)
+    await this.#o.audit("update_auto_install", { from: this.current, to: v, ...(s.autoWindow ? { window: `${s.autoWindow.start}-${s.autoWindow.end}` } : {}), ...(overBusy ? { overBusy: true } : {}) }).catch(() => undefined)
     try {
       await this.apply(v)
     } catch (e) {

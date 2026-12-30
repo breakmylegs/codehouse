@@ -507,7 +507,7 @@ describe("the update service", () => {
   })
   afterAll(async () => gh.close())
 
-  function service(o: { installed?: string | false; settings?: Partial<UpdateSettings>; rehearse?: (staged: string) => Promise<{ state: "passed" | "failed" | "skipped"; why: string }>; quiet?: () => boolean; now?: () => Date } = {}) {
+  function service(o: { installed?: string | false; settings?: Partial<UpdateSettings>; rehearse?: (staged: string) => Promise<{ state: "passed" | "failed" | "skipped"; why: string }>; quiet?: () => boolean; workersQuiet?: () => boolean; now?: () => Date } = {}) {
     const base = path.join(root, `svc${n++}`)
     const installDir = path.join(base, "Programs", "Codehouse")
     if (o.installed !== false) makeBuild(installDir, { app: "a1" })
@@ -537,6 +537,7 @@ describe("the update service", () => {
         firstCheckDelayMs: 3_600_000,
         ...(o.rehearse ? { rehearse: o.rehearse } : {}),
         ...(o.quiet ? { quiet: o.quiet } : {}),
+        ...(o.workersQuiet ? { workersQuiet: o.workersQuiet } : {}),
         ...(o.now ? { now: o.now } : {}),
       })
       return svc
@@ -618,6 +619,39 @@ describe("the update service", () => {
     expect(s.audited.map((a) => a.event)).toContain("update_auto_off")
     expect(inWindow(new Date(2026, 0, 1, 23, 30), { start: "22:00", end: "06:00" })).toBe(true)
     expect(inWindow(new Date(2026, 0, 1, 12, 0), { start: "22:00", end: "06:00" })).toBe(false)
+  })
+
+  it("R-372: a session that is always busy holds an update only 30 minutes past its mark, and a worker run mid-task holds it still", async () => {
+    await publish(gh, "1.0.6", { app: "a6" })
+    let now = new Date(2026, 11, 30, 9, 0)
+    let workers = false
+    const s = service({
+      settings: { autoInstall: true },
+      quiet: () => false,
+      workersQuiet: () => !workers,
+      now: () => now,
+      rehearse: async () => ({ state: "passed", why: "it started" }),
+    })
+    const svc = await s.make()
+    const ready = new Promise<void>((r) => svc.on("status", (st) => st.phase === "ready" && r()))
+    await svc.check()
+    if (svc.status().phase !== "ready") await ready
+    expect(await svc.autoInstallNow()).toBe("notice")
+    // At the mark and for 30 minutes after it, a busy session holds it.
+    now = new Date(2026, 11, 30, 9, 5)
+    expect(await svc.autoInstallNow()).toBe("busy")
+    now = new Date(2026, 11, 30, 9, 34)
+    expect(await svc.autoInstallNow()).toBe("busy")
+    // After that, a worker run mid-task still holds it.
+    now = new Date(2026, 11, 30, 9, 35)
+    workers = true
+    expect(await svc.autoInstallNow()).toBe("busy")
+    // With no worker run mid-task, it installs, and the record says it did not wait for your sessions.
+    workers = false
+    const handed = new Promise<void>((r) => svc.on("apply", () => r()))
+    expect(await svc.autoInstallNow()).toBe("installing")
+    await handed
+    expect(s.audited.find((a) => a.event === "update_auto_install")?.input).toMatchObject({ to: "1.0.6", overBusy: true })
   })
 
   it("FI-015 and FI-022: after its notice, Later puts it off an hour, Cancel drops this version, and a passing one is switched to", async () => {
