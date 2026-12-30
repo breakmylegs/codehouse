@@ -144,6 +144,8 @@ describe("settings for quiet hours and updates", () => {
       checkEveryMinutes: 30,
       skipped: [],
       downloadInBackground: true,
+      // FI-015 (28 Dec): installing by itself is off unless switched on.
+      autoInstall: false,
     })
     fs.writeFileSync(
       env.GATEHOUSE_CONFIG,

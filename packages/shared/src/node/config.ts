@@ -83,6 +83,11 @@ function build(loose: boolean) {
     /** Replaces the workspace roots in the rules file. Absent means use the rules file. */
     workspaceRoots: z.array(z.string().min(1)).optional(),
     /**
+     * Everworld R-398 (owner FI-100, 30 Dec): after a restart, sessions in these folders come back first, in this order,
+     * then every other one. Absent: the order they were in. Later set from HQ on Everworld nodes (N26).
+     */
+    restorePriority: z.array(z.string().min(1)).max(20).optional(),
+    /**
      * Where a new project goes when you start a session without choosing a folder (owner, 30 Oct). Its folder is
      * named from your first prompt. It counts as a workspace root, or the rules would block every edit in it.
      */

@@ -51,6 +51,29 @@ const search = async (text: string) =>
     target: { value: text },
   })
 
+describe("Settings makes only what you look at (N25)", () => {
+  // Owner, 30 Dec: "Accessing codehouse settings pages is slow and shows loading quite often". Every group was made at
+  // once, hidden, and each part asked the Host for its data together.
+  it("makes a section's parts when it is first opened or searched, and keeps them", async () => {
+    localStorage.setItem("gatehouse.settings.section", "general")
+    render(<Settings />)
+    await nav()
+    expect(screen.queryByText("Updates panel")).toBeNull()
+    await open("Updates")
+    expect(await screen.findByText("Updates panel")).toBeTruthy()
+    await open("General")
+    // Kept, hidden, once made.
+    expect(screen.queryByText("Updates panel")).not.toBeNull()
+  })
+
+  it("makes every part while you search, so search still finds words inside them", async () => {
+    render(<Settings />)
+    await nav()
+    await search("updates panel")
+    expect(await screen.findByText("Updates panel")).toBeTruthy()
+  })
+})
+
 describe("Settings in sections", () => {
   it("opens on General, shows one section at a time, and keeps the one you left it on", async () => {
     const { unmount } = render(<Settings />)

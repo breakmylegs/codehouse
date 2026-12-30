@@ -3,7 +3,7 @@ import os from "node:os"
 import path from "node:path"
 import type { SessionInfo } from "@gatehouse/shared/ws-protocol"
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
-import { OpenSessionsStore, restoreOpenSessions } from "../src/open-sessions.js"
+import { OpenSessionsStore, restoreOpenSessions, restoreTier } from "../src/open-sessions.js"
 import type { StartSessionOptions } from "../src/sessions.js"
 import { buildStack, type Stack } from "./stack.js"
 
@@ -183,6 +183,37 @@ describe("the sessions Codehouse brings back after a restart", () => {
     expect(audited).toEqual([A])
     await store.flush()
     expect(new OpenSessionsStore(f).list().map((o) => o.id)).toEqual([A])
+  })
+
+  // Everworld R-398 (owner FI-100, 30 Dec): Everworld's sessions first, then Codehouse's, then everything else; within a
+  // folder, those that were working first.
+  it("brings back the priority folders' sessions first, in their order, working ones first within each", async () => {
+    const f = file()
+    const store = new OpenSessionsStore(f)
+    const id = (n: number) => `019a0000-0000-7000-8000-0000000001${String(n).padStart(2, "0")}`
+    const [other, ch, ewIdle, ewBusy, near] = [1, 2, 3, 4, 5].map(id) as [string, string, string, string, string]
+    const name = new Map([[other, "s-other"], [ch, "s-ch"], [ewIdle, "s-ew-idle"], [ewBusy, "s-ew-busy"], [near, "s-near"]])
+    store.note(info(other, { cwd: "C:/dev/other", state: "running" }))
+    store.note(info(ch, { cwd: "C:\\ClaudeDev\\Codehouse\\gatehouse" }))
+    store.note(info(ewIdle, { cwd: "C:/ClaudeDev/EverworldGames" }))
+    store.note(info(ewBusy, { cwd: "C:/ClaudeDev/EverworldGames/work", state: "running" }))
+    // A folder that only starts with the same letters is not in it.
+    store.note(info(near, { cwd: "C:/ClaudeDev/EverworldGamesOld" }))
+    await store.flush()
+    const order: string[] = []
+    const logged: string[] = []
+    await restoreOpenSessions(store, {
+      start: async (o) => void order.push(name.get(o.restore!.id)!),
+      killed: () => false,
+      audit: async () => undefined,
+      log: (l) => logged.push(l),
+      priority: () => ["C:\\ClaudeDev\\EverworldGames", "C:/ClaudeDev/Codehouse/"],
+    })
+    expect(order).toEqual(["s-ew-busy", "s-ew-idle", "s-ch", "s-other", "s-near"])
+    // N25: how long each tier took is logged.
+    expect(logged.filter((l) => l.startsWith("restore: "))).toHaveLength(3)
+    expect(restoreTier("c:/claudedev/everworldgames/work/x", ["C:\\ClaudeDev\\EverworldGames"])).toBe(0)
+    expect(restoreTier("C:/dev", [])).toBe(0)
   })
 
   it("brings two back at a time, so a slow one does not hold up all the rest", async () => {

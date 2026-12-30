@@ -1,5 +1,5 @@
 /**
- * E-089 (expansion, Wave E1): battery-aware scheduling. Every two minutes the Host reads whether the computer runs on
+ * E-089 (expansion, Wave E1): battery-aware scheduling. Every ten minutes (N30; it was two) the Host reads whether the computer runs on
  * battery (Windows: Win32_Battery's status through PowerShell; a Mac: pmset). On battery, the heavy jobs Codehouse
  * starts by itself (routines, the timeline's summaries) wait and run when mains power is back, and new sessions start
  * at a lower resource level. Extreme approval keeps running unless you turned on "Pause Extreme on battery". Each change
@@ -17,6 +17,9 @@ export type PowerReading = PowerSource | { source: PowerSource; percent?: number
 
 /** On battery at this charge or less, the battery is low (macOS warns at 10%, so this is before it). */
 export const LOW_BATTERY_PERCENT = 20
+
+/** How often the power source is read (N30: was two minutes). */
+export const POWER_CHECK_MS = 10 * 60_000
 
 /** Win32_Battery's BatteryStatus: 1 is discharging (on battery); any other, or no battery, is mains. */
 export function parseWindows(stdout: string): PowerSource {
@@ -147,7 +150,12 @@ export class Power {
     this.d.pauseExtreme?.()
   }
 
-  start(everyMs = 120_000): void {
+  /**
+   * N30 (Everworld R-390, 30 Dec): each reading on Windows starts a PowerShell, which endpoint security makes cost about
+   * 3 s; every two minutes was the most frequent start Codehouse made by itself. Every ten minutes is enough to hold
+   * back heavy jobs on battery.
+   */
+  start(everyMs = POWER_CHECK_MS): void {
     void this.check()
     this.#timer = setInterval(() => void this.check(), everyMs)
     this.#timer.unref?.()

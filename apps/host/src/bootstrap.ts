@@ -168,6 +168,7 @@ import {
   type GatehouseConfig,
   managedPolicyDir,
   useShadowCheckpoints,
+  watchStalls,
 } from "@gatehouse/shared/node"
 import { AccountMonitor, type QueryFn } from "./account.js"
 import { Accounts, MAIN_ACCOUNT, type AccountEntry } from "./accounts.js"
@@ -307,6 +308,8 @@ export function createHost(opts: HostOptions = {}): Host {
   // deleted. And the Host's memory, every 15 minutes, so a slow growth towards the heap limit shows before a stop.
   reportLastStop(gatehouseDataDir(env), (t) => redactString(t, { terms: config.redactTerms }), log)
   noteMemory(log)
+  // N25: a held event loop is noted with how long, so slow spells can be traced to the process that was stuck.
+  watchStalls("Host", log)
   // C-015: adaptive autonomy that only lowers: each project's cap, kept in the data folder.
   const autonomy = new AutonomyStore(path.join(gatehouseDataDir(env), "autonomy.json"), () => gpo?.cap)
   // T-135: secrets you give a session for one command, desktop only; their values are redacted like the above.
@@ -3150,6 +3153,8 @@ export function createHost(opts: HostOptions = {}): Host {
           expect: (o) => manager.expect(o),
           killed: () => kill.isEngaged(),
           log,
+          // R-398: the folders whose sessions come back first (Settings: restorePriority).
+          priority: () => config.restorePriority ?? [],
           audit: (o) =>
             audit.record({
               session: o.id,

@@ -69,6 +69,8 @@ interface Config {
   writingRules?: { ukSpelling?: boolean; noDashes?: boolean; terms?: Array<{ use: string; not: string[] }>; banned?: string[] }
   expectedOrg?: string
   workspaceRoots?: string[]
+  /** R-398: folders whose sessions come back first after a restart. */
+  restorePriority?: string[]
   projectsFolder?: string
   digestTime?: string | null
   noticeBatchMinutes?: number
@@ -195,6 +197,8 @@ interface Values {
   /** D-094: stop a session that connects outside its list, and hosts a Claude session may also reach. */
   egressStrict: boolean
   egressHosts: string
+  /** R-398: folders whose sessions come back first after a restart, one to a line, first first. */
+  restoreFirst: string
   terms: string
   writeUk: boolean
   writeDashes: boolean
@@ -379,6 +383,7 @@ export function valuesOf(d: SettingsData): Values {
     reviewCapacity: c.reviewCapacityMinutes ? String(c.reviewCapacityMinutes) : "",
     egressStrict: c.egress?.strict === true,
     egressHosts: (c.egress?.allowHosts ?? []).join("\n"),
+    restoreFirst: (c.restorePriority ?? []).join("\n"),
     terms: c.redactTerms.join("\n"),
     teamKeys: (c.redactionListKeys ?? []).join("\n"),
     packKeys: (c.rulePackKeys ?? []).join("\n"),
@@ -567,6 +572,9 @@ export function bodyOf(d: SettingsData, v: Values): Record<string, unknown> {
   const hosts = v.egressHosts.split(/[\s,]+/).map((h) => h.trim().toLowerCase()).filter((h) => /^[a-z0-9.-]{1,253}$/.test(h))
   if (v.egressStrict || hosts.length) body.egress = { ...(v.egressStrict ? { strict: true } : {}), ...(hosts.length ? { allowHosts: hosts } : {}) }
   else delete body.egress
+  const first = lines(v.restoreFirst).slice(0, 20)
+  if (first.length) body.restorePriority = first
+  else delete body.restorePriority
   if (v.quiet) body.quietHours = { start: v.qStart, end: v.qEnd, tz: v.qTz, phone: v.qPhone }
   else delete body.quietHours
   // Anything a newer version keeps beside the limits stays.
@@ -818,6 +826,7 @@ export const DEFAULT_VALUES: Values = {
   reviewCapacity: "",
   egressStrict: false,
   egressHosts: "",
+  restoreFirst: "",
   terms: "",
   writeUk: true,
   writeDashes: true,
@@ -987,6 +996,15 @@ function Group({
   const { query, section: open, report } = useContext(SettingsView)
   const ref = useRef<HTMLFieldSetElement>(null)
   const [hit, setHit] = useState(true)
+  // N25 (owner, 30 Dec: "Accessing codehouse settings pages is slow and shows loading quite often"): every group's parts
+  // were made at once, hidden, so opening Settings asked the Host about twenty things together, some of them slow (a
+  // PowerShell query, CNW and GitHub over the network, unsealing files). A group's parts are now made the first time its
+  // section opens, or while you search (search reads their words), and kept from then on.
+  const wanted = Boolean(query) || section === open
+  const [made, setMade] = useState(wanted)
+  useEffect(() => {
+    if (wanted) setMade(true)
+  }, [wanted])
   // Persona round, 22 Dec: each group reports under its own id. By title, the two groups called Memory overwrote each
   // other's answer whenever a search matched one and not the other, and the page drew itself again without end.
   const id = useId()
@@ -1023,7 +1041,7 @@ function Group({
           <span className="ml-2 text-xs font-normal text-acc">Changed from the default</span>
         ) : null}
       </legend>
-      {children}
+      {made || wanted ? children : null}
     </fieldset>
   )
 }
@@ -2714,6 +2732,15 @@ export function Settings() {
                 label="Open the Marketplace"
                 route="marketplace"
               />
+            </Group>
+
+            <Group section="general" title="After a restart" gap="gap-2" changed={differs(v, ["restoreFirst"])}>
+              <Field
+                label="Bring these folders' sessions back first"
+                help="One folder to a line, first first, such as C:\ClaudeDev\EverworldGames. Their sessions come back before any other, two at a time; sessions in other folders follow."
+              >
+                <textarea className="field mono" rows={2} value={v.restoreFirst} onChange={(e) => change({ restoreFirst: e.target.value }, "After a restart")} />
+              </Field>
             </Group>
 
             <Group section="general" title="Setup" gap="gap-2">

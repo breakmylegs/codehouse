@@ -151,6 +151,8 @@ import { collectNotices, noticesText } from "./notices.js"
 
 /** D-021: how long the friction holds a High approval back before the deliberate one. */
 const FRICTION_WAIT_MS = 2000
+/** The window's routine questions about a session that are not logged when the session is not (yet) there. */
+const QUIET_UNKNOWN: ReadonlySet<string> = new Set(["context_usage", "changes", "effort_active"])
 /** How long one of the server's plugins may take to start (Fastify's default is 10 s). */
 export const PLUGIN_TIMEOUT_MS = 180_000
 
@@ -719,7 +721,9 @@ export class HostServer {
       // log is redacted as it is written).
       // The window asks a session still coming back after a restart for its context use every 15 s until it is back:
       // expected, so not logged.
-      if (!(parsed.data.command.type === "context_usage" && err.code === "unknown-session"))
+      // N25 (30 Dec): the same for the window's other routine questions about a session ("changes" from the routine runs
+      // list and the changes pane, "effort_active" while you work in a pane), which filled the log after every restart.
+      if (!(QUIET_UNKNOWN.has(parsed.data.command.type) && err.code === "unknown-session"))
         this.#opts.app.log(
           `command ${parsed.data.command.type} failed: ${err.code}${err.code === "failed" ? ` (${firstLine(err.message)})` : ""}`,
         )

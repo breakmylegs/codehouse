@@ -6,7 +6,7 @@
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { PwshWorker } from "@gatehouse/policy"
-import { auditDir, gatehouseDataDir, loadConfig, managedPolicyDir } from "@gatehouse/shared/node"
+import { auditDir, gatehouseDataDir, loadConfig, managedPolicyDir, watchStalls } from "@gatehouse/shared/node"
 import { assertUsableToken } from "./guard.js"
 import { ApproverServer } from "./server.js"
 import { createSdkJudge } from "./sdk-judge.js"
@@ -51,6 +51,8 @@ try {
     log,
   })
   const port = await server.start()
+  // N25: a held event loop is noted (to the Host's log) with how long.
+  watchStalls("Approver", log)
   process.stdout.write(JSON.stringify({ event: "listening", port, pid: process.pid }) + "\n")
 
   const stop = () => {

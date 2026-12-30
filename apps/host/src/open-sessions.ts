@@ -240,6 +240,23 @@ export interface RestoreDeps {
   /** Records that a session came back, and with what settings (invariant 13). */
   audit: (o: OpenSession) => Promise<unknown>
   log: (line: string) => void
+  /**
+   * Everworld R-398 (owner FI-100, 30 Dec: "Everworld sessions starting after a codehouse restart should be the top
+   * priority then the codehouse sessions and then everything else"): folders, first first, whose sessions come back
+   * before the rest (the setting restorePriority). Empty: the order they were in.
+   */
+  priority?: () => readonly string[]
+}
+
+/** The tier of a folder: the index of the first priority folder it is in, or the number of them when none. */
+export function restoreTier(cwd: string, priority: readonly string[]): number {
+  const norm = (p: string) => p.replace(/[\\/]+$/, "").replace(/\//g, "\\").toLowerCase()
+  const c = norm(cwd)
+  const i = priority.findIndex((p) => {
+    const f = norm(p)
+    return f.length > 0 && (c === f || c.startsWith(`${f}\\`))
+  })
+  return i < 0 ? priority.length : i
 }
 
 /**
@@ -251,8 +268,26 @@ export async function restoreOpenSessions(
   store: OpenSessionsStore,
   d: RestoreDeps,
 ): Promise<number> {
-  const list = store.list()
+  const priority = d.priority?.() ?? []
+  // R-398: by tier, and within a tier those that were working first; otherwise in the order they were (a stable sort).
+  const tierOf = new Map(store.list().map((o) => [o.id, restoreTier(o.cwd, priority)]))
+  const list = store
+    .list()
+    .map((o, i) => ({ o, i }))
+    .sort((a, b) => tierOf.get(a.o.id)! - tierOf.get(b.o.id)! || Number(b.o.running) - Number(a.o.running) || a.i - b.i)
+    .map((x) => x.o)
   if (list.length === 0) return 0
+  const restoreStarted = Date.now()
+  const tierLeft = new Map<number, number>()
+  for (const o of list) tierLeft.set(tierOf.get(o.id)!, (tierLeft.get(tierOf.get(o.id)!) ?? 0) + 1)
+  // N25: how long each tier took to be back, from the start of the restore, for the "all back within 2 minutes" target.
+  const tierDone = (o: OpenSession) => {
+    const t = tierOf.get(o.id)!
+    const n = (tierLeft.get(t) ?? 1) - 1
+    tierLeft.set(t, n)
+    if (n === 0 && priority.length)
+      d.log(`restore: ${t < priority.length ? priority[t] : "every other folder"} back in ${Math.round((Date.now() - restoreStarted) / 1000)} s`)
+  }
   if (d.killed()) {
     d.log(`kill switch engaged: ${list.length} open session(s) wait until it is re-armed`)
     return 0
@@ -295,6 +330,7 @@ export async function restoreOpenSessions(
         d.log(`session ${o.id} was not brought back: ${(e as Error).message}`)
         store.forget(o.id)
       }
+      tierDone(o)
     }
   }
   await Promise.all(Array.from({ length: Math.min(RESTORE_AT_ONCE, list.length) }, worker))
