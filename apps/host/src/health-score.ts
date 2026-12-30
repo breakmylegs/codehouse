@@ -13,7 +13,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
-import { forEachLine, listAuditFiles, verifyAudit } from "@gatehouse/shared/audit"
+import { forEachLine, listAuditFiles, verifyAuditAsync } from "@gatehouse/shared/audit"
 
 export type FactorState = "ok" | "warn" | "fail" | "none"
 export type FactorId = "canaries" | "crashes" | "memory" | "flaky" | "gate" | "updates" | "audit"
@@ -209,25 +209,78 @@ export function readDevChecks(dataDir: string): DevChecks | undefined {
   }
 }
 
-/** GET /api/health-score, worked out at most once a minute. */
+/** recentRecords, read as a stream that lets the rest of the Host run (N36). */
+export async function recentRecordsAsync(dir: string, events: ReadonlySet<string>, now: number): Promise<Rec[]> {
+  const from = now - DAYS * DAY
+  const out: Rec[] = []
+  let files: string[] = []
+  try {
+    files = listAuditFiles(dir)
+  } catch {
+    return out
+  }
+  const take = (line: string) => {
+    if (![...events].some((e) => line.includes(`"${e}"`))) return
+    try {
+      const r = JSON.parse(line) as { ts?: string; event?: string; input?: Record<string, unknown> }
+      const ts = Date.parse(r.ts ?? "")
+      if (r.event && events.has(r.event) && ts >= from) out.push({ ts, event: r.event, ...(r.input ? { input: r.input } : {}) })
+    } catch {
+      // a torn line: left out
+    }
+  }
+  for (const file of files.slice(-2)) {
+    let pending = ""
+    let n = 0
+    try {
+      for await (const chunk of fs.createReadStream(path.join(dir, file), { encoding: "utf8", highWaterMark: 1024 * 1024 })) {
+        pending += chunk as string
+        let nl: number
+        while ((nl = pending.indexOf("\n")) >= 0) {
+          take(pending.slice(0, nl))
+          pending = pending.slice(nl + 1)
+          if (++n % 5000 === 0) await new Promise<void>((r) => setImmediate(r))
+        }
+      }
+    } catch {
+      // unreadable: what was read counts
+    }
+    if (pending) take(pending)
+  }
+  return out
+}
+
+/** How old a health score may be before it is worked out again, in the background. */
+export const HEALTH_REFRESH_MS = 10 * 60_000
+
+/**
+ * GET /api/health-score. N36 (Everworld R-443, 30 Dec): it read the last two month files and checked the whole audit
+ * chain on the Host's own thread, about once a minute while a window asked, and on this laptop that held the Host for
+ * 8 to 20 s at a time: approvals timed out and Codehouse stopped twice that evening. Now it is worked out in the
+ * background with both reads streamed, at most every HEALTH_REFRESH_MS, and a request is answered from the last result
+ * at once (the first one waits for it).
+ */
 export function registerHealthScoreRoutes(
   app: FastifyInstance,
-  ctx: { auditDir: string; dataDir: string; updates?: () => { checkError?: string } | undefined },
+  ctx: { auditDir: string; dataDir: string; updates?: () => { checkError?: string } | undefined; refreshMs?: number },
 ): void {
   let cached: { at: number; value: HealthScore } | undefined
+  let working: Promise<HealthScore> | undefined
+  const work = (): Promise<HealthScore> =>
+    (working ??= (async () => {
+      const now = Date.now()
+      const dev = readDevChecks(ctx.dataDir)
+      const updates = ctx.updates?.()
+      const [records, audit] = await Promise.all([recentRecordsAsync(ctx.auditDir, HEALTH_EVENTS, now), verifyAuditAsync(ctx.auditDir)])
+      const value = healthScore({ records, ...(dev ? { dev } : {}), ...(updates ? { updates } : {}), auditOk: audit.ok, now })
+      cached = { at: now, value }
+      return value
+    })().finally(() => {
+      working = undefined
+    }))
   app.get("/api/health-score", async () => {
-    const now = Date.now()
-    if (cached && now - cached.at < 60_000) return cached.value
-    const dev = readDevChecks(ctx.dataDir)
-    const updates = ctx.updates?.()
-    const value = healthScore({
-      records: recentRecords(ctx.auditDir, HEALTH_EVENTS, now),
-      ...(dev ? { dev } : {}),
-      ...(updates ? { updates } : {}),
-      auditOk: verifyAudit(ctx.auditDir).ok,
-      now,
-    })
-    cached = { at: now, value }
-    return value
+    if (!cached) return work()
+    if (Date.now() - cached.at >= (ctx.refreshMs ?? HEALTH_REFRESH_MS)) void work().catch(() => undefined)
+    return cached.value
   })
 }

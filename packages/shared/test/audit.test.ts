@@ -13,6 +13,7 @@ import {
   headPath,
   listAuditFiles,
   verifyAudit,
+  verifyAuditAsync,
   type AuditEntry,
 } from "../src/audit/index.js"
 
@@ -301,6 +302,26 @@ describe("verifyAudit finds tampering", () => {
     return { dir, file: path.join(dir, listAuditFiles(dir)[0] as string) }
   }
   const reasons = (dir: string) => verifyAudit(dir).problems.map((p) => p.reason)
+
+  // N36 (Everworld R-443): the streamed check that keeps the Host's event loop free finds exactly what the synchronous
+  // one finds, on a good log and on each kind of tampering, a torn last line included.
+  it("finds the same with the streamed check as with the synchronous one", async () => {
+    const cases: Array<(lines: string[]) => string> = [
+      (l) => l.join("\n") + "\n",
+      (l) => l.map((x, i) => (i === 2 ? x.replace('"outcome":"allow"', '"outcome":"deny"') : x)).join("\n") + "\n",
+      (l) => l.filter((_, i) => i !== 2).join("\n") + "\n",
+      (l) => [l[0], l[2], l[1], ...l.slice(3)].join("\n") + "\n",
+      (l) => l.join("\n"),
+    ]
+    for (const [i, make] of cases.entries()) {
+      const { dir, file } = await chain(6)
+      fs.writeFileSync(file, make(readLines(file)))
+      const sync = verifyAudit(dir)
+      const streamed = await verifyAuditAsync(dir)
+      expect(streamed, `case ${i}`).toEqual(sync)
+    }
+    expect(await verifyAuditAsync(path.join(root, "never-created"))).toEqual(verifyAudit(path.join(root, "never-created")))
+  })
 
   it("reports a missing folder as an empty, valid log", () => {
     expect(verifyAudit(path.join(root, "never-created"))).toMatchObject({

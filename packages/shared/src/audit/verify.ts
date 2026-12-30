@@ -30,12 +30,8 @@ export interface AuditVerifyResult {
  * the record's own values so one bad record does not hide the rest.
  */
 export function verifyAudit(dir: string, o: { anchorsDir?: string } = {}): AuditVerifyResult {
-  const problems: AuditProblem[] = []
-  const hashes = new Map<number, string>()
+  const c = chainChecker()
   const files = listAuditFiles(dir)
-  let prev: { seq: number; hash: string } = { seq: 0, hash: GENESIS_HASH }
-  let records = 0
-
   for (const file of files) {
     // A line at a time (7 Dec: a month of the log is hundreds of megabytes; read whole, it ran the Host out of memory).
     const p = path.join(dir, file)
@@ -50,19 +46,72 @@ export function verifyAudit(dir: string, o: { anchorsDir?: string } = {}): Audit
       p,
       (raw) => {
         lineNo++
-        check(raw, lineNo)
+        c.line(file, raw, lineNo)
       },
       { blank: true },
     )
-    if (end < size) {
-      problems.push({
-        file,
-        line: lineNo,
-        reason: "the file does not end with a newline (a torn final line)",
-      })
-    }
+    if (end < size) c.torn(file, lineNo)
+  }
+  return c.finish(dir, files.length, o)
+}
 
-    function check(raw: string, lineNo: number): void {
+/**
+ * N36 (Everworld R-443, 30 Dec): the same check, read as a stream so the Host's event loop is never held by it. On this
+ * laptop the whole log (246 MB) took 3 s on its own and, inside the busy Host, held everything else for 8 to 20 s at a
+ * time (the health score ran it every minute a window asked). Nothing it checks is left out.
+ */
+export async function verifyAuditAsync(dir: string, o: { anchorsDir?: string } = {}): Promise<AuditVerifyResult> {
+  const c = chainChecker()
+  const files = listAuditFiles(dir)
+  for (const file of files) {
+    const p = path.join(dir, file)
+    let lineNo = 0
+    let pending = ""
+    let lines = 0
+    try {
+      for await (const chunk of fs.createReadStream(p, { encoding: "utf8", highWaterMark: 1024 * 1024 })) {
+        pending += chunk as string
+        let nl: number
+        while ((nl = pending.indexOf("\n")) >= 0) {
+          lineNo++
+          c.line(file, pending.slice(0, nl).replace(/\r$/, ""), lineNo)
+          pending = pending.slice(nl + 1)
+          // Let the rest of the Host run between stretches of lines.
+          if (++lines % 2000 === 0) await new Promise<void>((r) => setImmediate(r))
+        }
+      }
+    } catch {
+      // unreadable: what was read is checked, as the synchronous check does
+    }
+    // As the synchronous walk: a last line with no newline is still checked, then reported as torn.
+    if (pending.length) {
+      lineNo++
+      c.line(file, pending.replace(/\r$/, ""), lineNo)
+      c.torn(file, lineNo)
+    }
+  }
+  return c.finish(dir, files.length, o)
+}
+
+/** The chain's rules, line by line, shared by the synchronous and the streamed check. */
+function chainChecker() {
+  const problems: AuditProblem[] = []
+  const hashes = new Map<number, string>()
+  let prev: { seq: number; hash: string } = { seq: 0, hash: GENESIS_HASH }
+  let records = 0
+  return {
+    torn(file: string, lineNo: number): void {
+      problems.push({ file, line: lineNo, reason: "the file does not end with a newline (a torn final line)" })
+    },
+    line(file: string, raw: string, lineNo: number): void {
+      check(file, raw, lineNo)
+    },
+    finish(dir: string, fileCount: number, o: { anchorsDir?: string }): AuditVerifyResult {
+      return finishChain(dir, { problems, hashes, prev, records, fileCount }, o)
+    },
+  }
+
+    function check(file: string, raw: string, lineNo: number): void {
       if (raw === "") {
         problems.push({ file, line: lineNo, reason: "blank line" })
         return
@@ -121,8 +170,15 @@ export function verifyAudit(dir: string, o: { anchorsDir?: string } = {}): Audit
       prev = { seq: rec.seq, hash: rec.hash }
       hashes.set(rec.seq, rec.hash)
     }
-  }
+}
 
+function finishChain(
+  dir: string,
+  s: { problems: AuditProblem[]; hashes: Map<number, string>; prev: { seq: number; hash: string }; records: number; fileCount: number },
+  o: { anchorsDir?: string },
+): AuditVerifyResult {
+  const { problems, hashes, prev, records } = s
+  const files = { length: s.fileCount }
   const headFile = headPath(dir)
   let head: AuditHead | undefined
   if (fs.existsSync(headFile)) {
