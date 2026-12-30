@@ -2745,6 +2745,10 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **Found by the gate:** the screen-reader text added to the Apple look's session chips escaped the strip's scrolling and widened the page with many sessions (`layout-browser.test.ts`); the chips anchor it now. The two new shared entry points were missing from tsconfig paths.
 - **Gate note:** the tsconfig change runs the whole suite. Four files fail on this laptop regardless of these changes, each checked: `bisect` and `account-history` fail on main's code too; `memory-notes` cannot make a file symlink (EPERM: Windows Developer Mode is off); `install-script` times out building its container. Everything else passed, some on a retry. Pushed on that basis; the Mac's gate runs the whole suite.
 
+### The linked sessions list names each link and session (N20; fix/node-n20, 30 Dec)
+
+- Everworld Games, N20: two links once both read "Codehouse", and messages went to the wrong one. Links follow a session's conversation id since 2.0.1011. `list_linked_sessions` now ends each line with the link's id, the other session's folder, its conversation id and what it is doing (`[link L-...; C:\...\work, conversation ..., idle]`), so a session can tell links with the same name apart. Test: `apps/host/test/link-ids.test.ts`.
+
 ### A finished routine run holds no locks; a session can read its own long output (N21, N22; fix/node-n21, 30 Dec)
 
 - Everworld Games, N21: REV-014's second run was refused a write to its own RESUME.md (`cross-session-lock`) because the first run, which had finished its turn and was left open, still held the file. Locks were released only when a session ended. Now a lock held by a session no longer at work stops no one: a routine's run that has finished its turn (unattended and idle), or any session that ended. The next session to touch the file takes it over. Your own sessions keep their locks while they are open, as before (`locks.ts` `active`, wired in `bootstrap.ts`). Test: `apps/host/test/locks.test.ts` (N21).

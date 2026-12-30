@@ -162,11 +162,15 @@ export class LinkService {
         const mine = this.#linksOf(s)
         const live = this.#d.sessions().filter((x) => x.id !== s.id && open(x))
         const lines = mine.map(({ link, name, other, side }) => {
-          const up = this.#openAt(other) !== undefined
+          const there = this.#openAt(other)
+          const up = there !== undefined
           // Owner, 26 Dec (R-222): yours it has not taken in yet, and the oldest one's wait.
           const waiting = this.#d.store.notReceived(link.id, side)
           const notYet = waiting.length ? `; ${waiting.length} of yours not yet received (${waiting.map((m) => m.ref).join(", ")}; the oldest ${waited(waiting[0]!.queuedAt ?? waiting[0]!.at)})` : ""
-          return `- ${name}: ${link.purpose || "no purpose given"}. ${up ? "Open" : "Closed (messages wait for it)"}; ${this.#d.store.open(link.id)} open request(s)${notYet}${link.autoRequests ? "; requests go through without asking the person" : ""}.`
+          // N20 (Everworld, 30 Dec): which link and which session this is, not only a name two links could share.
+          const state = there ? `, ${there.info().state}` : ""
+          const conv = other.conversation ? `, conversation ${other.conversation}` : ""
+          return `- ${name}: ${link.purpose || "no purpose given"}. ${up ? "Open" : "Closed (messages wait for it)"}; ${this.#d.store.open(link.id)} open request(s)${notYet}${link.autoRequests ? "; requests go through without asking the person" : ""}. [link ${link.id}; ${other.cwd}${conv}${state}]`
         })
         const unlinked = live.filter((x) => !mine.some((m) => endpointKey(m.other) === endpointKey(endpointOf(x)))).map((x) => `- ${titleOf(x)} (${x.info().project})`)
         return {

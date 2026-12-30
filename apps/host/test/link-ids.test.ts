@@ -40,6 +40,8 @@ describe("a link follows its session's conversation, not its name", () => {
     // The other end is bound to its conversation as soon as it is found, and then found under a new title too.
     await svc.client("p").list()
     expect(store.get(l.id)!.b.conversation).toBe("conv-h")
+    // N20: the list says which link and which session: its id, the folder, the conversation and what it is doing.
+    expect((await svc.client("s1").list()).text).toContain(`[link ${l.id}; ${Y}, conversation conv-h, idle]`)
     peer.s.title = "Home Services"
     expect((await svc.client("s1").list()).text).toMatch(/: deploys\. Open/)
     // When the bound conversation is gone, the session now at that end takes it over, by folder and title, and is bound.
