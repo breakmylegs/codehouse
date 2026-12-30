@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest"
 import type { Verdict } from "@gatehouse/shared"
 import { createCanUseTool, UNATTENDED_REFUSE_RULE, type CanUseDeps } from "../src/canuse.js"
 import { routineSessionOptions } from "../src/routines.js"
+import { UNATTENDED_GIT_ENV } from "../src/sessions.js"
 
 const asks: Verdict = { outcome: "escalate", ruleId: "no-rule", reason: "Nothing allows it.", risk: 50, decidedBy: "rules", policyHash: "h" }
 
@@ -91,6 +92,12 @@ describe("a session no one is watching, in a folder your rules refuse to ask in"
     // The same push alone stays allowed.
     const plain = setup({ refuse: true, verdict: allowedPush })
     expect(((await plain.call("PowerShell", { command: "git push github ew/x" })) as { behavior: string }).behavior).toBe("allow")
+  })
+
+  it("N18: git in a session no one is watching never waits for a person (Everworld, 30 Dec)", () => {
+    expect(UNATTENDED_GIT_ENV).toMatchObject({ GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", GIT_HTTP_LOW_SPEED_TIME: "30" })
+    // Nothing that changes where git connects (N13 holds those in commands).
+    expect(Object.keys(UNATTENDED_GIT_ENV).some((k) => /SSH|CONFIG|DIR|ASKPASS|PROXY/.test(k))).toBe(false)
   })
 
   it("N1/N3: an interval routine never runs under Max approval, so a run is one task (Everworld, 29 Dec)", () => {

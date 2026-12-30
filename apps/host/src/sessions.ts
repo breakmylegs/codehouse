@@ -302,6 +302,18 @@ async function recordInstructionsChanged(
     .catch(() => false)
 }
 
+/**
+ * N18: git settings for a session no one is watching. Git and Git Credential Manager fail at once instead of asking, and
+ * an HTTPS transfer slower than 1 KB/s for 30 seconds stops. They only make git give up sooner; they open nothing.
+ */
+export const UNATTENDED_GIT_ENV: Record<string, string> = {
+  GIT_TERMINAL_PROMPT: "0",
+  GCM_INTERACTIVE: "never",
+  GCM_GUI_PROMPT: "false",
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000",
+  GIT_HTTP_LOW_SPEED_TIME: "30",
+}
+
 /** N1: a routine run in a folder that refuses unattended sessions met changed instructions: refused, not asked. */
 async function recordUnattendedInstructions(audit: HostAudit, cwd: string, files: string[]): Promise<void> {
   await audit
@@ -1927,6 +1939,9 @@ export class Session extends EventEmitter<SessionEvents> {
           ...withoutMacAppEnv(d.accounts ? d.accounts.env(this.#account) : sanitiseEnv(process.env)),
           // G26: when the proxy is on, the session's commands go by it, with this session's own token.
           ...(await d.egress?.envFor(this.id)),
+          // N18 (Everworld, 30 Dec): no one is watching, so git never waits for a person: no prompt in the terminal, no
+          // credential manager window, and a transfer that stalls gives up rather than hanging the run.
+          ...(this.#opts.unattended === true ? UNATTENDED_GIT_ENV : {}),
         },
         d.log,
       ),

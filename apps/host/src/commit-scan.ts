@@ -292,7 +292,8 @@ function stopTree(pid: number | undefined): void {
 }
 
 // Never a credential prompt: asking a remote what it has (ls-remote) fails rather than waits.
-export const git: Git = (cwd, args) => runBounded("git", args, { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } })
+// N18 (30 Dec): nor a Git Credential Manager window, which could hold a push check for its whole limit.
+export const git: Git = (cwd, args) => runBounded("git", args, { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", GCM_GUI_PROMPT: "false" } })
 
 /** A new file larger than this is not read (a secret is in text, and the commit would be odd anyway). */
 const MAX_NEW_FILE = 1024 * 1024

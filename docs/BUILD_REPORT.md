@@ -2745,6 +2745,10 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **Found by the gate:** the screen-reader text added to the Apple look's session chips escaped the strip's scrolling and widened the page with many sessions (`layout-browser.test.ts`); the chips anchor it now. The two new shared entry points were missing from tsconfig paths.
 - **Gate note:** the tsconfig change runs the whole suite. Four files fail on this laptop regardless of these changes, each checked: `bisect` and `account-history` fail on main's code too; `memory-notes` cannot make a file symlink (EPERM: Windows Developer Mode is off); `install-script` times out building its container. Everything else passed, some on a retry. Pushed on that basis; the Mac's gate runs the whole suite.
 
+### Git never waits for a person in a session no one is watching (N18; fix/node-n18, 30 Dec)
+
+- Everworld Games, N18: `git ls-remote` to GitHub hung on this laptop for over 40 seconds with prompting off, while HTTPS to github.com answered in 2. The likely holder is Git Credential Manager, which can wait on a window no one sees; that is not confirmed here. A session a routine started now gets `GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never` and `GCM_GUI_PROMPT=false`, so git and the credential manager fail at once instead of asking, and `GIT_HTTP_LOW_SPEED_LIMIT=1000` with `GIT_HTTP_LOW_SPEED_TIME=30`, so a stalled HTTPS transfer gives up (`UNATTENDED_GIT_ENV`, `sessions.ts`). Codehouse's own git (the push check's `ls-remote`, `commit-scan.ts`) gets the credential manager settings too, inside its 20-second limit. None of them changes where git connects. Test: `apps/host/test/unattended-refuse.test.ts` (N18).
+
 ### A session cannot change where a git remote leads (N13; feat/node-n13, 30 Dec)
 
 - Everworld Games, N13 (R-341): since 2.0.1006 a push is judged by its remote's name, so the address behind a name must not be the session's to change. Two new ask rules in the base rules, ahead of `git-remote` (which a folder may switch off for its pushes, as Everworld's worker folder does):
