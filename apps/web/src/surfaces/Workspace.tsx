@@ -711,7 +711,6 @@ function SessionPane({
     if (!was || was === firstShown || following.current) return
     const k = shownItems.findIndex((i) => i.id === was)
     if (k > 0) scroller.current?.scrollToIndex({ index: k, align: "start" })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [firstShown])
   // Find in this conversation (Ctrl+F): which lines match, and which one is shown.
   const paneRef = useRef<HTMLDivElement>(null)
