@@ -19,7 +19,7 @@
 - { t: Bash, cmd: "echo x >> .git/config", o: escalate, r: git-internals-edit }
 # (5) the environment, in the same line
 - { t: Bash, cmd: "GIT_SSH_COMMAND='ssh -o ProxyCommand=x' git push github ew/x", o: escalate, r: git-redirect }
-- { t: PowerShell, cmd: "$env:GIT_CONFIG_GLOBAL='C:/x'; git push github ew/x", o: escalate, r: git-redirect }
+- { t: PowerShell, cmd: "$env:GIT_CONFIG_GLOBAL='C:/x'; git push github ew/x", o: escalate, r: git-remote, note: "the rules see only the push; the Host holds the $env: line as git-redirect (canuse.ts, unattended-refuse.test.ts)" }
 # Unchanged: a commit, a status, and reading the remotes
 - { t: Bash, cmd: "git status", o: allow, r: safe-shell }
 - { t: Bash, cmd: "git commit -c HEAD -m x", o: escalate, r: no-rule, note: "commit's own -c (reuse message) is not git -c" }

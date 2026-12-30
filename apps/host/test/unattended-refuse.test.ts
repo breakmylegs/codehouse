@@ -80,6 +80,19 @@ describe("a session no one is watching, in a folder your rules refuse to ask in"
     expect(watched.request).toHaveBeenCalled()
   })
 
+  it("N13: a line that sets where git connects is held whatever the rules allowed, so a worker refuses it (Everworld, 30 Dec)", async () => {
+    const allowedPush: Verdict = { outcome: "allow", ruleId: "my-ew-git", reason: "Allowed.", risk: 0, decidedBy: "rules", policyHash: "h" }
+    for (const command of ["$env:GIT_CONFIG_GLOBAL='C:/x'; git push github ew/x", "GIT_SSH_COMMAND='ssh -o ProxyCommand=x' git push github ew/x"]) {
+      const s = setup({ refuse: true, verdict: allowedPush })
+      const r = (await s.call("PowerShell", { command })) as { behavior: string; message?: string }
+      expect(r.behavior, command).toBe("deny")
+      expect(r.message, command).toMatch(/from git-redirect/)
+    }
+    // The same push alone stays allowed.
+    const plain = setup({ refuse: true, verdict: allowedPush })
+    expect(((await plain.call("PowerShell", { command: "git push github ew/x" })) as { behavior: string }).behavior).toBe("allow")
+  })
+
   it("N1/N3: an interval routine never runs under Max approval, so a run is one task (Everworld, 29 Dec)", () => {
     const base = { id: "r", name: "n", folder: "C:/work", prompt: "p", days: [], time: "00:00", enabled: true, extreme: true }
     expect(routineSessionOptions({ ...base, every: 5 } as never)).not.toHaveProperty("extreme")

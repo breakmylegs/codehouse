@@ -299,6 +299,11 @@ export function createCanUseTool(deps: CanUseDeps): CanUseTool {
       let verdict = withProvenance(judged, toolName, input, deps.provenance, deps.cwd)
       // O34's forced ask is gone (owner, 29 Dec): a chat's prompt for its own code session is decided by its rule,
       // session-handoff, which allows it from the Host's own Companion in a chat.
+      // N13 (Everworld, 30 Dec): a shell line that sets where git connects (GIT_SSH_COMMAND, GIT_CONFIG_*, GIT_DIR and the
+      // like, or core.sshCommand) asks, whatever the rules allowed. A PowerShell `$env:` assignment is not a command the
+      // rules can match, so `$env:GIT_CONFIG_GLOBAL=...; git push github ew/x` was judged as the push alone.
+      if ((toolName === "Bash" || toolName === "PowerShell") && verdict.outcome !== "deny" && GIT_REDIRECT_ENV.test(String(input.command ?? "")))
+        verdict = { ...verdict, outcome: "escalate", ruleId: "git-redirect", reason: "This line changes where git connects or which settings it reads, so the address behind a remote's name could change. It needs your approval.", risk: Math.max(verdict.risk, 85), decidedBy: "rules" }
       // ADR 0088: a linked-session call is decided by its link, after the rules (unless they denied it): a request asks
       // you unless the link lets it through, a report goes, a suggestion asks, a link a session makes needs your consent,
       // and a session reaches no session it is not linked to.
@@ -702,6 +707,8 @@ export const FAILURE_ESCALATIONS: ReadonlySet<string> = new Set([
 // ADR 0088: a request to a linked session and a link suggestion are yours to answer each time; Max approval never does.
 /** Owner, 27 Dec (R-278): what would have asked, refused in a session no one is watching. */
 export const UNATTENDED_REFUSE_RULE = "unattended-refuse"
+/** N13: environment and settings that change where git connects, anywhere in a shell line. */
+export const GIT_REDIRECT_ENV = /\bGIT_(SSH_COMMAND|SSH|CONFIG\w*|DIR|PROXY_COMMAND|ASKPASS|EXEC_PATH)\b|core\.sshCommand|core\.gitProxy/i
 
 export const EXTREME_ASKS: ReadonlySet<string> = new Set([...FAILURE_ESCALATIONS, HANDOFF_RULE, SECRET_EXCEPTION_RULE, LINK_REQUEST_RULE, LINK_SUGGEST_RULE])
 
