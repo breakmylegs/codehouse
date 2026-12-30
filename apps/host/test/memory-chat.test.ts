@@ -164,7 +164,7 @@ describe("the one inline setting Codehouse allows", () => {
         permissionMode: "plan",
         env: { PATH: "x" },
         canUseTool: async () => ({ behavior: "deny", message: "x" }),
-        hooks: { PreToolUse: [{ hooks: [async () => ({})] }] },
+        hooks: { PreToolUse: [{ hooks: [async () => ({})], timeout: 120, onFailure: "block" }] },
         ...o,
       }) as unknown as Options
     expect(() => assertSafeOptions(safe({ settings: { autoMemoryEnabled: false } }))).not.toThrow()

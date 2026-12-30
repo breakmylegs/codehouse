@@ -301,6 +301,29 @@ describe.skipIf(!opensslPath)("CNW's certificate, trusted through caddy's root (
     expect(svc.status().state).toBe("off")
   }, 60_000)
 
+  it("makes one connection when two connects overlap during a slow key open", async () => {
+    const cnw = await fakeCnw({ tls: served(makeLeaf(int), int), root: root.cert })
+    const { p, key } = await paired(cnw.url)
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gh-cnw-overlap-"))
+    close.push(async () => fs.rmSync(dir, { recursive: true, force: true }))
+    const svc = new CnwService({
+      dataDir: dir,
+      version: "x",
+      audit: { record: async () => true } as never,
+      seal: async (b) => b,
+      // Slow, as on a busy computer, so the second connect starts while the first waits.
+      open: async (b) => new Promise((r) => setTimeout(() => r(b), 300)),
+      log: () => undefined,
+    })
+    close.push(async () => svc.stop())
+    fs.writeFileSync(path.join(dir, "neighbourhood-watch.json"), JSON.stringify({ url: cnw.url, computerId: "c1", certSha256: p.certSha256, trust: p.trust, on: true }))
+    fs.writeFileSync(path.join(dir, "neighbourhood-watch.key"), key)
+    await Promise.all([svc.start(() => undefined), svc.setOn(true)])
+    await until(() => cnw.state.agents.length > 0)
+    await new Promise((r) => setTimeout(r, 1500))
+    expect(cnw.state.hellos).toBe(1)
+  }, 60_000)
+
   it("pairs only when the sealed key opens again to the same key, and keeps nothing otherwise", async () => {
     const cnw = await fakeCnw({ tls: served(makeLeaf(int), int), root: root.cert })
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gh-cnw-sealcheck-"))

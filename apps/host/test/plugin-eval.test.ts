@@ -63,7 +63,7 @@ describe("the inline settings a session may have", () => {
         permissionMode: "plan",
         env: { PATH: "x" },
         canUseTool: async () => ({ behavior: "deny", message: "x" }),
-        hooks: { PreToolUse: [{ hooks: [async () => ({})] }] },
+        hooks: { PreToolUse: [{ hooks: [async () => ({})], timeout: 120, onFailure: "block" }] },
         settings,
       }) as unknown as Options
     expect(() => assertSafeOptions(safe({ enabledPlugins: { "a@b": false } }))).not.toThrow()
