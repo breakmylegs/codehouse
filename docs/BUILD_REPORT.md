@@ -2760,6 +2760,9 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - A page: 5 ms to 45 ms.
   - On small transcripts the page matches the SDK's message list exactly. On large ones the only difference is that Claude Code's split entries for one reply are given separately, as the live stream gives them, where the SDK merges them.
 - **Tests:** `apps/host/test/transcript-pages.test.ts` and `apps/web/test/restore.test.tsx` (N33).
+- **Gate (8a8e8a24, ux-audit/gate-n33.log):**
+  - Lint: one error was this change's, an eslint-disable for a rule the project does not load. It is removed in 510e31d9, and lint on the changed files is clean.
+  - Tests: four failures, none of them this change's. `account-history.test.ts` fails on main's code too, as recorded on 19 Dec. The two "Slow down fast approvals" tests in `server.test.ts` and the pairing test in `cnw-e2e.test.ts` time out waiting for an approval prompt, and fail the same way on main (4cc53315) and on 661a15e4, before 2.0.1027. They are left to look at under N25.
 
 ### Settings opens faster; fewer PowerShell starts; Everworld's sessions come back first (N25, N30, R-398; feat/stall-watch, 30 Dec)
 
