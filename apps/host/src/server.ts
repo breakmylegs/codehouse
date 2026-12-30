@@ -3292,6 +3292,13 @@ export class HostServer {
         return undefined
       }
       case "history_messages":
+        // N33: a page from the end, read from the transcript backwards, with a cursor for the page before.
+        if (cmd.page && !cmd.all)
+          return await this.#history().page(cmd.sdkSessionId, cmd.cwd, {
+            limit: cmd.page.limit,
+            ...(cmd.page.cursor ? { cursor: cmd.page.cursor } : {}),
+            ...(cmd.trim ? { trim: cmd.trim } : {}),
+          })
         return cmd.all
           ? await this.#history().allMessages(cmd.sdkSessionId, cmd.cwd)
           : await this.#history().messages(cmd.sdkSessionId, cmd.cwd, {

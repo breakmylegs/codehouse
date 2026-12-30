@@ -124,6 +124,8 @@ export interface State {
   transcripts: Record<string, Transcript>
   /** Owner, 27 Dec: sessions whose earlier conversation is being read, so the page says so instead of "Nothing yet". */
   historyLoading: Record<string, true>
+  /** N33: sessions with earlier messages still to read (scrolling up reads the page before). */
+  historyMore: Record<string, true>
   /** What each running session is doing now, for the line under its transcript. */
   activity: Record<string, Activity>
   /** When anything last arrived in each running turn, and its tokens. */
@@ -369,6 +371,7 @@ export const useStore = create<State>((set, get) => ({
   resolved: {},
   transcripts: {},
   historyLoading: {},
+  historyMore: {},
   suggestions: {},
   activity: {},
   pulse: {},
@@ -888,6 +891,70 @@ const loading = (id: string, on: boolean) =>
 /** Owner, 27 Dec: when a read failed, so it is asked again after a minute, not on every change of a running session. */
 const historyFailed = new Map<string, number>()
 export const HISTORY_RETRY_MS = 60_000
+/**
+ * N33 (Everworld R-401, owner FI-108: "Perhaps it just needs the last 100 lines of output and if the user scrolls up
+ * then it loads more and more in batches"): a session opens with its newest HISTORY_PAGE messages, and scrolling up to
+ * the top reads the page before (loadOlder). A Host from before answers with the whole list, which is shown as it was.
+ */
+export const HISTORY_PAGE = 100
+interface Pages {
+  from: string
+  cwd: string
+  /** Oldest first. */
+  raw: unknown[]
+  cursor?: string
+  trim?: number
+  restartNote?: string
+}
+const pages = new Map<string, Pages>()
+const more = (id: string, yes: boolean) =>
+  useStore.setState((s) => {
+    const historyMore = { ...s.historyMore }
+    if (yes) historyMore[id] = true
+    else delete historyMore[id]
+    return { historyMore }
+  })
+/** The pages read so far, put before what the session has shown since (in place of what was put there before). */
+function showPages(id: string, p: Pages): void {
+  let past = emptyTranscript()
+  for (const m of p.raw) past = reduceHistory(past, m)
+  if (p.restartNote) past = addHistoryNote(past, p.restartNote)
+  useStore.setState((s) => {
+    const now = s.transcripts[id]
+    const live = now ? { ...now, items: now.items.filter((i) => !i.id.startsWith("h")) } : undefined
+    return { transcripts: { ...s.transcripts, [id]: withHistory(live, past) } }
+  })
+  more(id, Boolean(p.cursor))
+}
+/** A page read back: the newer shape ({ messages, cursor }) or a whole list from a Host from before. */
+function pageOf(data: unknown): { messages: unknown[]; cursor?: string } | undefined {
+  if (Array.isArray(data)) return { messages: data }
+  const d = data as { messages?: unknown; cursor?: unknown } | undefined
+  return d && Array.isArray(d.messages) ? { messages: d.messages, ...(typeof d.cursor === "string" ? { cursor: d.cursor } : {}) } : undefined
+}
+const olderAsked = new Set<string>()
+/** N33: reads the page before the earliest shown, when there is one; once at a time for each session. */
+export async function loadOlder(id: string): Promise<void> {
+  const p = pages.get(id)
+  if (!p?.cursor || olderAsked.has(id)) return
+  olderAsked.add(id)
+  try {
+    const r = await send(
+      { type: "history_messages", sdkSessionId: p.from, cwd: p.cwd, page: { limit: HISTORY_PAGE, cursor: p.cursor }, ...(p.trim ? { trim: p.trim } : {}) },
+      120_000,
+    )
+    const page = r.ok ? pageOf(r.data) : undefined
+    if (!page || pages.get(id) !== p) return
+    const next: Pages = { ...p, raw: [...page.messages, ...p.raw] }
+    if (page.cursor) next.cursor = page.cursor
+    else delete next.cursor
+    pages.set(id, next)
+    showPages(id, next)
+  } finally {
+    olderAsked.delete(id)
+  }
+}
+
 function loadRemoteHistory(info: SessionInfo): void {
   const from = info.sdkSessionId ?? info.historyFrom
   if (!from || historyAsked.has(info.id)) return
@@ -895,18 +962,33 @@ function loadRemoteHistory(info: SessionInfo): void {
   if (failed !== undefined && Date.now() - failed < HISTORY_RETRY_MS) return
   historyAsked.add(info.id)
   loading(info.id, true)
-  void send({ type: "history_messages", sdkSessionId: from, cwd: info.cwd, recent: REMOTE_RECENT, trim: REMOTE_TRIM }, 120_000).then((r) => {
+  void send(
+    { type: "history_messages", sdkSessionId: from, cwd: info.cwd, recent: REMOTE_RECENT, trim: REMOTE_TRIM, page: { limit: HISTORY_PAGE } },
+    120_000,
+  ).then((r) => {
     loading(info.id, false)
-    if (!r.ok || !Array.isArray(r.data)) {
+    const page = r.ok ? pageOf(r.data) : undefined
+    if (!page) {
       historyAsked.delete(info.id)
       historyFailed.set(info.id, Date.now())
       return
     }
     historyFailed.delete(info.id)
-    let past = emptyTranscript()
-    for (const m of r.data as unknown[]) past = reduceHistory(past, m)
-    if (info.restarted) past = addHistoryNote(past, restartLine(info))
-    useStore.setState((s) => ({ transcripts: { ...s.transcripts, [info.id]: past } }))
+    // Through CNW what the page had is replaced (it may have missed some): what was missed is in what was read.
+    useStore.setState((s) => {
+      const t = s.transcripts[info.id]
+      return t ? { transcripts: { ...s.transcripts, [info.id]: { ...t, items: [] } } } : {}
+    })
+    const p: Pages = {
+      from,
+      cwd: info.cwd,
+      raw: page.messages,
+      trim: REMOTE_TRIM,
+      ...(page.cursor ? { cursor: page.cursor } : {}),
+      ...(info.restarted ? { restartNote: restartLine(info) } : {}),
+    }
+    pages.set(info.id, p)
+    showPages(info.id, p)
   })
 }
 /**
@@ -925,6 +1007,19 @@ function loadHistory(info: SessionInfo): void {
       useStore.setState((s) => ({
         transcripts: { ...s.transcripts, [info.id]: addSystem(shown, restartLine(info)) },
       }))
+    return
+  }
+  // N33: a page from the end, with the page before read on scrolling up. A fork (Retry, Edit) is read whole, since it
+  // stops at a message that may be anywhere in the conversation it came from.
+  if (!info.historyUntil) {
+    const from = info.historyFrom
+    void send({ type: "history_messages", sdkSessionId: from, cwd: info.cwd, page: { limit: HISTORY_PAGE } }, 60_000).then((r) => {
+      const page = r.ok ? pageOf(r.data) : undefined
+      if (!page) return
+      const p: Pages = { from, cwd: info.cwd, raw: page.messages, ...(page.cursor ? { cursor: page.cursor } : {}), ...(info.restarted ? { restartNote: restartLine(info) } : {}) }
+      pages.set(info.id, p)
+      showPages(info.id, p)
+    })
     return
   }
   void send(

@@ -158,7 +158,7 @@ import { PhoneSheet } from "../components/PhoneSheet"
 import { ApprovalCard } from "../components/ApprovalCard"
 import { QuickDecision } from "../components/QuickDecision"
 import { clock, longStamp, money, stamp } from "../lib/format"
-import { MAIN_ACCOUNT, send, usePending, useSessionList, useStore } from "../store"
+import { loadOlder, MAIN_ACCOUNT, send, usePending, useSessionList, useStore } from "../store"
 import { PlanMeter } from "../components/PlanMeter"
 import { StartProgress } from "./Sessions"
 import { modelLabel, useModels } from "../lib/models"
@@ -470,6 +470,8 @@ function SessionPane({
     useStore((s) => (selected ? s.transcripts[selected] : undefined)) ?? emptyTranscript()
   // Owner, 27 Dec: while the earlier conversation is read, the page says so rather than "Nothing yet".
   const historyLoading = useStore((s) => Boolean(selected && s.historyLoading[selected]))
+  // N33: earlier messages still to read; reaching the top of the conversation reads the page before.
+  const historyMore = useStore((s) => Boolean(selected && s.historyMore[selected]))
   const allPending = usePending()
   const pending = useMemo(
     () => allPending.filter((p) => p.request.sessionId === selected),
@@ -697,6 +699,20 @@ function SessionPane({
       ...(smooth ? { behavior: "smooth" } : {}),
     })
   }
+  // N33: the session whose page before is read when the top is reached (a ref: the list keeps its first callbacks).
+  const olderFor = useRef<string | undefined>(undefined)
+  olderFor.current = historyMore && selected ? selected : undefined
+  // N33: when the page before is put in at the top, the message that was first stays where you were reading.
+  const firstShown = shownItems[0]?.id
+  const wasFirst = useRef<string | undefined>(undefined)
+  useLayoutEffect(() => {
+    const was = wasFirst.current
+    wasFirst.current = firstShown
+    if (!was || was === firstShown || following.current) return
+    const k = shownItems.findIndex((i) => i.id === was)
+    if (k > 0) scroller.current?.scrollToIndex({ index: k, align: "start" })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstShown])
   // Find in this conversation (Ctrl+F): which lines match, and which one is shown.
   const paneRef = useRef<HTMLDivElement>(null)
   const [finding, setFinding] = useState(false)
@@ -1874,6 +1890,13 @@ function SessionPane({
                           {historyLoading ? "Loading this conversation..." : "Nothing yet. Write a prompt below to start the work."}
                         </li>
                       ) : null}
+                      {historyMore && selected ? (
+                        <li className="mx-auto max-w-[var(--transcript-width,860px)] p-2">
+                          <button type="button" className="btn" onClick={() => void loadOlder(selected)}>
+                            Load earlier messages
+                          </button>
+                        </li>
+                      ) : null}
                       {shownItems.map((it, index) => (
                         <li key={`${view.detail}:${it.id}`}>{itemAt(index, it)}</li>
                       ))}
@@ -1921,6 +1944,10 @@ function SessionPane({
                         if (following.current) toLatest()
                       }}
                       initialTopMostItemIndex={Math.max(0, shownItems.length - 1)}
+                      // N33: at the top of what is shown, the page before is read, when there is one.
+                      startReached={() => {
+                        if (olderFor.current) void loadOlder(olderFor.current)
+                      }}
                       computeItemKey={(_, it) => `${view.detail}:${it.id}`}
                       itemContent={itemAt}
                       components={{

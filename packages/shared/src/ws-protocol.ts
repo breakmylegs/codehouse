@@ -575,6 +575,11 @@ export const ClientCommand = z.discriminatedUnion("type", [
      */
     recent: z.number().int().min(1).max(5000).optional(),
     trim: z.number().int().min(200).max(100_000).optional(),
+    /**
+     * N33 (owner FI-108): a page from the end, with a cursor for the page before. The reply is { messages, cursor? }
+     * rather than the array; a Host from before reads the rest of the command as it did and sends the array.
+     */
+    page: z.object({ limit: z.number().int().min(1).max(500), cursor: z.string().min(1).max(2000).optional() }).optional(),
   }),
   /** Past sessions whose words contain the query. */
   z.object({ type: z.literal("search_history"), query: z.string().min(2).max(200), account: z.string().max(20).optional() }),

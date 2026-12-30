@@ -2745,6 +2745,22 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **Found by the gate:** the screen-reader text added to the Apple look's session chips escaped the strip's scrolling and widened the page with many sessions (`layout-browser.test.ts`); the chips anchor it now. The two new shared entry points were missing from tsconfig paths.
 - **Gate note:** the tsconfig change runs the whole suite. Four files fail on this laptop regardless of these changes, each checked: `bisect` and `account-history` fail on main's code too; `memory-notes` cannot make a file symlink (EPERM: Windows Developer Mode is off); `install-script` times out building its container. Everything else passed, some on a retry. Pushed on that basis; the Mac's gate runs the whole suite.
 
+### A long conversation opens with its newest page (N33; feat/n33-transcript-pages, 30 Dec)
+
+- **Owner FI-108, through Everworld R-401:** "Accessing CNW always takes a while for sessions to load ... Perhaps it just needs the last 100 lines of output and if the user scrolls up then it loads more and more in batches."
+- **Before:** opening a session asked the SDK's `getSessionMessages`, which reads and parses Claude Code's whole transcript before slicing. Calls queued one at a time (an earlier out-of-memory fix), and after a restart the window asked for every restored session at once.
+  - Found on the way: CNW's "latest 400" came from the SDK's first 5,000 messages, so a longer conversation showed messages from around the 5,000th, not the latest.
+- **Now:** `history_messages` takes `page: { limit, cursor? }` and answers `{ messages, cursor }`.
+  - The Host reads the transcript backwards, a chunk at a time (`transcript-pages.ts`). It follows each entry's parent from the newest message, passing through a compaction to what came before. It keeps the tool results that share a parent (tools run side by side), and leaves out subagents' entries, meta entries and an edited prompt's old branch.
+  - The cursor reads the page before.
+  - The desktop and CNW ask for the newest 100. Reaching the top of the conversation reads the page before, and the message that was first stays where you were reading. The plain list for screen readers has a "Load earlier messages" button.
+  - A fork still reads its conversation whole, since it stops at a message anywhere in it. A Host from before answers with the whole list, which is shown as before.
+- **Measured on this laptop's largest transcripts (86 MB to 379 MB):**
+  - SDK whole read: 333 ms to 1,092 ms each, with the files already in the system's cache, and queued one after another.
+  - A page: 5 ms to 45 ms.
+  - On small transcripts the page matches the SDK's message list exactly. On large ones the only difference is that Claude Code's split entries for one reply are given separately, as the live stream gives them, where the SDK merges them.
+- **Tests:** `apps/host/test/transcript-pages.test.ts` and `apps/web/test/restore.test.tsx` (N33).
+
 ### Settings opens faster; fewer PowerShell starts; Everworld's sessions come back first (N25, N30, R-398; feat/stall-watch, 30 Dec)
 
 - **Settings (owner, 30 Dec: "Accessing codehouse settings pages is slow and shows loading quite often").** Every group's parts were made at once, hidden, so opening Settings asked the Host about twenty things together, some slow: a PowerShell query for the graphics card, Foundry's status, Neighbourhood Watch and GitHub over the network, and unsealing transfer files. A group's parts are now made when its section is first opened, or while you search (search reads their words), and kept from then on (`Group` in `apps/web/src/surfaces/Settings.tsx`). Test: `apps/web/test/settings-search.test.tsx` (N25).

@@ -1,5 +1,6 @@
 import type { SessionMeta, SessionMetaStore } from "./session-meta.js"
 import { messageTimes, transcriptFile } from "./transcript-times.js"
+import { transcriptPage } from "./transcript-pages.js"
 
 /** The SDK's session functions Codehouse uses (docs/sdk-notes.md, Sessions). Passed in, so tests can stand them in. */
 export interface SessionSdk {
@@ -180,6 +181,25 @@ export class SessionHistory {
     }
     if (o.trim) all = all.map((m) => trimTools(m, o.trim!))
     return this.#timed(sessionId, dir, all)
+  }
+
+  /**
+   * N33 (Everworld R-401, owner FI-108): a page of the conversation from its end, read from Claude Code's transcript
+   * backwards (transcript-pages.ts), so opening a long session reads a page, not the whole file. The cursor reads the page
+   * before. A conversation whose transcript is not found here (another account's) is read the way it was, its newest
+   * `limit` messages, with no cursor.
+   */
+  async page(
+    sessionId: string,
+    dir: string | undefined,
+    o: { limit: number; cursor?: string; trim?: number },
+    file: (sessionId: string, dir?: string) => string | undefined = transcriptFile,
+  ): Promise<{ messages: unknown[]; cursor?: string }> {
+    const f = file(sessionId, dir)
+    if (!f) return { messages: await this.messages(sessionId, dir, { recent: o.limit, ...(o.trim ? { trim: o.trim } : {}) }) }
+    const p = transcriptPage(f, sessionId, { limit: o.limit, ...(o.cursor ? { cursor: o.cursor } : {}) })
+    const messages = o.trim ? p.messages.map((m) => trimTools(m, o.trim!)) : p.messages
+    return { messages, ...(p.cursor ? { cursor: p.cursor } : {}) }
   }
 
   /**

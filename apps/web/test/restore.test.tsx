@@ -57,6 +57,30 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
+describe("a long conversation read a page at a time (N33)", () => {
+  it("shows the newest page, then puts the page before ahead of it when asked, keeping what arrived since", async () => {
+    const { useStore, startConnection, loadOlder } = await import("../src/store")
+    startConnection()
+    const msg = (uuid: string, text: string) => ({ type: "assistant", uuid, message: { content: [{ type: "text", text }] }, parent_tool_use_id: null })
+    const s = info({ historyFrom: "sdk-a" })
+    const h = useStore.getState().handleEvent
+    h({ type: "session", info: s })
+    history = { messages: [msg("u3", "third"), msg("u4", "fourth")], cursor: "c1" } as never
+    release()
+    await vi.waitFor(() => expect(useStore.getState().historyMore[s.id]).toBe(true))
+    h({ type: "sdk_message", sessionId: s.id, message: { type: "assistant", message: { content: [{ type: "text", text: "live" }] } } })
+    history = { messages: [msg("u1", "first"), msg("u2", "second")] } as never
+    const older = loadOlder(s.id)
+    release()
+    await older
+    expect(sent.filter((c) => c.type === "history_messages").at(-1)).toMatchObject({ page: { limit: 100, cursor: "c1" } })
+    const texts = useStore.getState().transcripts[s.id]!.items.map((i) => ("text" in i ? i.text : ""))
+    expect(texts).toEqual(["first", "second", "third", "fourth", "live"])
+    // The start of the conversation: nothing more to read.
+    expect(useStore.getState().historyMore[s.id]).toBeUndefined()
+  })
+})
+
 describe("after a restart", () => {
   it("shows what was said before, once, ahead of anything new, and says a turn was cut off", async () => {
     const { useStore, startConnection } = await import("../src/store")
@@ -77,8 +101,9 @@ describe("after a restart", () => {
     const h = useStore.getState().handleEvent
     h({ type: "session", info: s })
     h({ type: "session", info: { ...s, state: "running" } })
+    // N33: a page from the end (a Host from before answers with the whole list, as this one does, and it is shown).
     expect(sent.filter((c) => c.type === "history_messages")).toEqual([
-      { type: "history_messages", sdkSessionId: "sdk-a", cwd: "C:\\dev\\shop" },
+      { type: "history_messages", sdkSessionId: "sdk-a", cwd: "C:\\dev\\shop", page: { limit: 100 } },
     ])
     // Something new arrives before the earlier conversation is read; its ids are made the same way.
     for (const text of ["Now", "Then"])
