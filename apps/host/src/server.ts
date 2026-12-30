@@ -151,6 +151,8 @@ import { collectNotices, noticesText } from "./notices.js"
 
 /** D-021: how long the friction holds a High approval back before the deliberate one. */
 const FRICTION_WAIT_MS = 2000
+/** How long one of the server's plugins may take to start (Fastify's default is 10 s). */
+export const PLUGIN_TIMEOUT_MS = 180_000
 
 export interface HostApp {
   manager: SessionManager
@@ -335,7 +337,10 @@ export class HostServer {
     this.#opts = opts
     // E-061: a promotion's gate reads the session's evidence, which the server holds.
     opts.app.manager?.setPromotionGate?.((id, cwd, command) => this.promotionVerdict(id, cwd, command))
-    this.#fastify = Fastify({ logger: false, bodyLimit: 1_048_576, trustProxy: false })
+    // 30 Dec: the first start of 2.0.1023 on a busy laptop took 98 s to register @fastify/static (every file of a new
+    // version is scanned on its first read), past Fastify's 10 s default, so the Host stopped and the update was undone.
+    // A slow start is not a broken one: each plugin may take up to PLUGIN_TIMEOUT_MS, inside the updater's 240 s.
+    this.#fastify = Fastify({ logger: false, bodyLimit: 1_048_576, trustProxy: false, pluginTimeout: PLUGIN_TIMEOUT_MS })
   }
 
   get port(): number {
