@@ -228,6 +228,41 @@ describe.skipIf(!opensslPath)("CNW's certificate, trusted through caddy's root (
     expect(Buffer.from(String(cnw.state.replies[0]!.body), "base64").toString("utf8")).toBe('{"sessions":[]}')
   }, 60_000)
 
+  // Owner, 30 Dec: twice in a day CNW stopped seeing this computer after an update restarted Codehouse. Windows' data
+  // protection did not answer at the start, and one failed try at the key left it off CNW until paired again.
+  it("keeps trying to open this computer's key after a start, and connects once it opens, without pairing again", async () => {
+    const cnw = await fakeCnw({ tls: served(makeLeaf(int), int), root: root.cert })
+    const { p, key } = await paired(cnw.url)
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gh-cnw-open-"))
+    close.push(async () => fs.rmSync(dir, { recursive: true, force: true }))
+    let tries = 0
+    const logged: string[] = []
+    const svc = new CnwService({
+      dataDir: dir,
+      version: "x",
+      audit: { record: async () => true } as never,
+      seal: async (b) => b,
+      // Fails the first round of tries (three waits, four tries) and the first try of the next round.
+      open: async (b) => {
+        if (++tries <= 5) throw new Error("The data protection helper did not answer")
+        return b
+      },
+      log: (l) => logged.push(l),
+      openWaitsMs: [10, 10, 10],
+      openRetryMs: 50,
+    })
+    close.push(async () => svc.stop())
+    fs.writeFileSync(path.join(dir, "neighbourhood-watch.json"), JSON.stringify({ url: cnw.url, computerId: "c1", certSha256: p.certSha256, trust: p.trust, on: true }))
+    fs.writeFileSync(path.join(dir, "neighbourhood-watch.key"), key)
+    await svc.start(() => undefined)
+    expect(logged.some((l) => /could not be opened .*trying again/.test(l))).toBe(true)
+    await until(() => cnw.state.agents.length > 0)
+    expect(cnw.state.agents.length).toBeGreaterThan(0)
+    expect(tries).toBe(6)
+    // The pairing was kept as it was.
+    expect(svc.saved()).toMatchObject({ computerId: "c1", on: true })
+  }, 60_000)
+
   it("pins nothing it was given unless CNW's own certificate checks against it", async () => {
     const cnw = await fakeCnw({ tls: served(makeLeaf(int), int), root: makeRoot("Not the issuer").cert })
     await expect(trustFor(new URL(cnw.url))).rejects.toThrow(/does not check against the root it gave/)

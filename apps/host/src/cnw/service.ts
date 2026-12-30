@@ -48,13 +48,22 @@ export interface CnwDeps {
   trustFor?: (u: URL) => Promise<Trust | undefined>
   /** For tests: how a sync request is posted. */
   post?: (u: URL, body: unknown) => Promise<{ status: number; json: Record<string, unknown> }>
+  /** For tests: the waits between tries at opening the key, and between rounds of tries. */
+  openWaitsMs?: readonly number[]
+  openRetryMs?: number
 }
+
+/** Tries at opening the sealed key straight after a start, when Windows' data protection is often slow to answer. */
+const OPEN_WAITS_MS = [1_000, 3_000, 10_000]
+/** After those, the key is tried again this often, for as long as the pairing is there and on. */
+const OPEN_RETRY_MS = 2 * 60_000
 
 export class CnwService {
   readonly #d: CnwDeps
   #attach: ((s: VirtualSocket, via: RemoteVia) => void) | undefined
   #localHttp: ConnectorOptions["localHttp"]
   #conn: CnwConnector | undefined
+  #retry: NodeJS.Timeout | undefined
 
   constructor(d: CnwDeps) {
     this.#d = d
@@ -141,14 +150,44 @@ export class CnwService {
     if (s?.on) await this.#connect(s)
   }
 
+  /**
+   * Owner, 30 Dec: "the 2nd time in 24 hours that CNW pairing has stopped working". Each Host start after an update
+   * logged "this computer's key could not be opened": Windows' data protection did not answer on a busy computer, and
+   * one failure left Codehouse off CNW until it was paired again. The key is tried again a few times, then every two
+   * minutes while the pairing is there and on; nothing about the pairing is changed or dropped meanwhile.
+   */
+  async #openKey(): Promise<Buffer | undefined> {
+    const waits = this.#d.openWaitsMs ?? OPEN_WAITS_MS
+    for (let i = 0; ; i++) {
+      try {
+        return await this.#d.open(fs.readFileSync(this.#keyFile))
+      } catch (e) {
+        if (i >= waits.length) {
+          this.#d.log(`neighbourhood watch: this computer's key could not be opened (${(e as Error).message}); trying again`)
+          return undefined
+        }
+        await new Promise((r) => setTimeout(r, waits[i]))
+      }
+    }
+  }
+
+  #clearRetry(): void {
+    if (this.#retry) clearTimeout(this.#retry)
+    this.#retry = undefined
+  }
+
   async #connect(s: Saved): Promise<void> {
+    this.#clearRetry()
     this.#conn?.stop()
     if (!this.#attach) return
-    let key: Buffer
-    try {
-      key = await this.#d.open(fs.readFileSync(this.#keyFile))
-    } catch {
-      this.#d.log("neighbourhood watch: this computer's key could not be opened; pair it again")
+    const key = await this.#openKey()
+    if (!key) {
+      this.#retry = setTimeout(() => {
+        this.#retry = undefined
+        const now = this.saved()
+        if (now?.on && now.computerId === s.computerId && fs.existsSync(this.#keyFile)) void this.#connect(now).catch(() => undefined)
+      }, this.#d.openRetryMs ?? OPEN_RETRY_MS)
+      this.#retry.unref?.()
       return
     }
     this.#conn = new CnwConnector({
@@ -219,11 +258,15 @@ export class CnwService {
     this.#save({ ...s, on })
     await this.#record(on ? "cnw_on" : "cnw_off", { url: s.url }, `Neighbourhood Watch was turned ${on ? "on" : "off"} from the desktop.`)
     if (on) await this.#connect({ ...s, on })
-    else this.#conn?.stop()
+    else {
+      this.#clearRetry()
+      this.#conn?.stop()
+    }
   }
 
   async unpair(): Promise<void> {
     const s = this.saved()
+    this.#clearRetry()
     this.#conn?.stop()
     this.#conn = undefined
     this.#save(undefined)
@@ -232,6 +275,7 @@ export class CnwService {
   }
 
   stop(): void {
+    this.#clearRetry()
     this.#conn?.stop()
   }
 
