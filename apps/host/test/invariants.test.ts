@@ -211,7 +211,8 @@ describe("invariant 2 with a slow evaluator (REV-015 M1)", () => {
     expect(FLOOR_HOOK_DEADLINE_MS).toBeGreaterThan(EVALUATE_BUDGET_MS)
     // A step that takes a second (here the evaluation; the deadline is around the whole hook, so any step is the same).
     const slowStep = { evaluate: () => new Promise((r) => setTimeout(() => r({ outcome: "allow", ruleId: "x", reason: "x", risk: 0, decidedBy: "rules", policyHash: "" }), 1_000)) }
-    for (const mode of ["auto", "acceptEdits", "default"]) {
+    // Auto and Accept-edits, where the hook itself waits on the Approver (Manual asks every call at once).
+    for (const mode of ["auto", "acceptEdits"]) {
       const hook = createFloorHook({
         mode: () => mode,
         approver: slowStep,
