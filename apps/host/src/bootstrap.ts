@@ -1587,6 +1587,14 @@ export function createHost(opts: HostOptions = {}): Host {
   audit.listeners.add((rec) => runWatchdog.onRecord(rec as never))
   setInterval(() => void runWatchdog.check().catch((e: Error) => log(`run watchdog: ${e.message}`)), 60_000).unref()
   manager.on("session", (info) => void quietRuns.onSession(info).catch((e: Error) => log(`quiet run: ${e.message}`)))
+  // N21 (Everworld, 30 Dec): a routine's run that finished its turn, or any session that ended, holds no lock that stops
+  // another. Your own sessions keep theirs while they are open, as before.
+  lockTable.active = (id) => {
+    const i = manager.get(id)?.info()
+    if (!i || i.state === "ended" || i.state === "error") return false
+    if (i.state === "starting" || i.state === "running" || i.state === "waiting") return true
+    return i.unattended !== true
+  }
 
   // Codehouse's own Windows work needs no PowerShell (owner, 4 Nov: "Why do I need powershell at all?"): DPAPI and the
   // file windows go through Codehouse-Helper.exe, found once when first needed. PowerShell is only the fallback where

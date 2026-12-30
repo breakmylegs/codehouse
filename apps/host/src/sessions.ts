@@ -1645,8 +1645,8 @@ export class Session extends EventEmitter<SessionEvents> {
       cwd: this.cwd,
       // /add-dir: the folders you added, inside for this session's calls.
       extraRoots: () => this.#extraDirs,
-      // Owner, 8 Dec: its own memory folder, inside for the file tools only.
-      memoryDirs: () => this.#ownMemoryDirs(),
+      // Owner, 8 Dec: its own memory folder, inside for the file tools only; N22: and its own tool-results folder.
+      memoryDirs: () => this.#ownFolders(),
       // O67: an Ask about code chat reads its code session's folder on purpose: those are its own files too.
       ...(this.#opts.kind === "chat" && this.#opts.about?.cwd ? { ownFolders: [this.#opts.about.cwd] } : {}),
       sessionKind: this.#opts.kind === "chat" ? "chat" : "code",
@@ -1799,7 +1799,7 @@ export class Session extends EventEmitter<SessionEvents> {
     // One permission path for tool calls and for a server's request to open a page (B06).
     const canUseDeps: CanUseDeps = {
       extraRoots: () => this.#extraDirs,
-      memoryDirs: () => this.#ownMemoryDirs(),
+      memoryDirs: () => this.#ownFolders(),
       ...(d.linkGate ? { linkGate: (t: string, i: Record<string, unknown>) => d.linkGate!(this.id, t, i) } : {}),
       ...(d.secretExceptions ? { secretExceptions: d.secretExceptions } : {}),
       // D-005: while a task writes a test for a surviving mutant, edits outside test files ask.
@@ -2875,6 +2875,16 @@ export class Session extends EventEmitter<SessionEvents> {
     this.#memoryDirs = memoryDirsFor(this.cwd, configDir)
     ensureMemoryDirs(this.#memoryDirs)
     return this.#memoryDirs
+  }
+
+  /**
+   * N22 (Everworld, 30 Dec): its own memory folders, and its own conversation's tool-results folder beside them, where
+   * Claude Code keeps a long command's output. A worker's npm test passed but it could not read the summary there.
+   */
+  #ownFolders(): string[] {
+    const memory = this.#ownMemoryDirs()
+    if (!this.#sdkSessionId || !/^[\w-]+$/.test(this.#sdkSessionId)) return memory
+    return [...memory, ...memory.map((m) => path.join(path.dirname(m), this.#sdkSessionId as string, "tool-results"))]
   }
 
   /**

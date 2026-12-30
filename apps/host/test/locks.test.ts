@@ -6,6 +6,21 @@ import { CROSS_LOCK_RULE, LockTable, lockReason } from "../src/locks.js"
 import { buildStack, type Stack } from "./stack.js"
 
 describe("the lock table", () => {
+  it("N21: a lock held by a session no longer at work stops no one, and the next session takes it over (Everworld, 30 Dec)", () => {
+    const t = new LockTable("win32")
+    const working = new Set(["run1"])
+    t.active = (id) => working.has(id)
+    const name = t.fileName("RESUME.md", "C:/work/T-1")
+    expect(t.acquire("run1", "file", name)).toEqual({ ok: true })
+    // While run 1 works, run 2 is held.
+    expect(t.holderFor("run2", "Write", { file_path: "RESUME.md" }, "C:/work/T-1")?.sessionId).toBe("run1")
+    // Run 1 finished its turn and was left open: run 2 writes, and takes the lock.
+    working.delete("run1")
+    expect(t.holderFor("run2", "Write", { file_path: "RESUME.md" }, "C:/work/T-1")).toBeUndefined()
+    expect(t.acquire("run2", "file", name)).toEqual({ ok: true })
+    expect(t.list()).toMatchObject([{ sessionId: "run2" }])
+  })
+
   it("lets a session take a file once, and names who holds it for another", () => {
     const t = new LockTable("win32")
     const name = t.fileName("src/a.ts", "C:/dev/shop")

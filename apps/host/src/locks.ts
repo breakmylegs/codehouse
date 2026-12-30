@@ -23,8 +23,24 @@ const EDIT_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"])
 
 export class LockTable {
   readonly #locks = new Map<string, Lock>()
+  /**
+   * N21 (Everworld, 30 Dec): whether a session is still at work (starting, working or waiting on you). A lock held by
+   * one that is not, a run that finished its turn and was left open, does not stop anyone: the next session to touch
+   * the file takes it over. A REV-014 run was refused its own RESUME.md by an earlier run that had finished.
+   */
+  active: (sessionId: string) => boolean = () => true
 
   constructor(private readonly platform: NodeJS.Platform = process.platform) {}
+
+  /** The lock at a key, unless its holder is no longer at work (then it is let go). */
+  #live(k: string): Lock | undefined {
+    const l = this.#locks.get(k)
+    if (l && !this.active(l.sessionId)) {
+      this.#locks.delete(k)
+      return undefined
+    }
+    return l
+  }
 
   /** A file's name as the table keys it: absolute, and without case on Windows and the Mac. */
   fileName(file: string, cwd: string): string {
@@ -39,7 +55,7 @@ export class LockTable {
   /** Takes a lock for a session; one another session holds is not taken (its holder is returned). */
   acquire(sessionId: string, kind: LockKind, name: string): { ok: true } | { ok: false; holder: Lock } {
     const k = this.#key(kind, name)
-    const held = this.#locks.get(k)
+    const held = this.#live(k)
     if (held && held.sessionId !== sessionId) return { ok: false, holder: held }
     if (!held) this.#locks.set(k, { kind, name, sessionId, at: new Date().toISOString() })
     return { ok: true }
@@ -50,12 +66,12 @@ export class LockTable {
     if (EDIT_TOOLS.has(toolName)) {
       const file = typeof input.file_path === "string" ? input.file_path : typeof input.notebook_path === "string" ? input.notebook_path : undefined
       if (!file) return undefined
-      const l = this.#locks.get(this.#key("file", this.fileName(file, cwd)))
+      const l = this.#live(this.#key("file", this.fileName(file, cwd)))
       return l && l.sessionId !== sessionId ? l : undefined
     }
     if ((toolName === "Bash" || toolName === "PowerShell") && typeof input.command === "string") {
       const port = serverPort(input.command)
-      const l = port === undefined ? undefined : this.#locks.get(this.#key("port", String(port)))
+      const l = port === undefined ? undefined : this.#live(this.#key("port", String(port)))
       return l && l.sessionId !== sessionId ? l : undefined
     }
     return undefined
