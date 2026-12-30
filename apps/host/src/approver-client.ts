@@ -50,6 +50,16 @@ const DROPPED = /ECONNRESET|ECONNREFUSED|EPIPE|UND_ERR_SOCKET|UND_ERR_CLOSED|soc
 export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set(["Read", "Glob", "Grep", "LS", "NotebookRead"])
 /** N4b: how much longer a read waits for an evaluator that could not answer, in growing pauses, before it escalates. */
 export const READ_RETRY_MS = 10_000
+/** REV-015 M1: the most one evaluation may take, every retry included. Below FLOOR_HOOK_TIMEOUT_S. */
+export const EVALUATE_BUDGET_MS = 90_000
+/** A retry with less time than this left is not started. */
+const MIN_TRY_MS = 200
+/**
+ * REV-015 M1 (b): the floor hook's timeout, in seconds as the SDK takes it: above the longest evaluation, so a slow
+ * check is never cut short by the hook's limit, and with onFailure "block" a hook that still fails or times out blocks
+ * the call instead of letting it through.
+ */
+export const FLOOR_HOOK_TIMEOUT_S = 120
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -89,25 +99,31 @@ export class ApproverClient {
    */
   async evaluate(call: EvaluateCall, ctx: EvaluateCtx): Promise<Verdict> {
     const started = Date.now()
+    // REV-015 M1 (QA-006, 30 Dec): every retry below shares one budget, so the worst case is EVALUATE_BUDGET_MS whatever
+    // happens, and each try's own limit is cut to what is left. The floor hook's timeout (FLOOR_HOOK_TIMEOUT_S) is set
+    // above it.
+    const deadline = started + EVALUATE_BUDGET_MS
+    const left = () => deadline - Date.now()
+    const once = (factor: number, by = deadline) => this.#evaluateOnce(call, ctx, factor, by - Date.now())
     const unavailable = (v: Verdict) => v.ruleId === "evaluator-unavailable"
     // N4 (Everworld, 29 Dec): a dropped connection on a loaded computer (ECONNRESET at 09:58 refused a worker's claim) is
     // tried again twice, a moment apart, before it escalates. Still never an allow (invariant 1).
     const afterDrops = async (v: Verdict, factor: number) => {
       for (const pause of [300, 900]) {
-        if (!unavailable(v) || !DROPPED.test(v.reason)) break
+        if (!unavailable(v) || !DROPPED.test(v.reason) || left() <= pause + MIN_TRY_MS) break
         this.#opts.onRetry?.(call, "connection dropped")
         await sleep(pause)
-        v = await this.#evaluateOnce(call, ctx, factor)
+        v = await once(factor)
       }
       return v
     }
-    let v = await afterDrops(await this.#evaluateOnce(call, ctx, 1), 1)
+    let v = await afterDrops(await once(1), 1)
     let timedOut = false
-    if (unavailable(v) && v.reason.includes("(timed out)")) {
+    if (unavailable(v) && v.reason.includes("(timed out)") && left() > MIN_TRY_MS) {
       this.#opts.onRetry?.(call, "timed out")
       timedOut = true
       // N4b: the retry with twice the time can itself be dropped (07:56 on 30 Dec: a timeout, then ECONNRESET).
-      v = await afterDrops(await this.#evaluateOnce(call, ctx, 2), 2)
+      v = await afterDrops(await once(2), 2)
     }
     // N4b (Everworld R-377, 30 Dec): a read that changes nothing is safe to ask about again, so while the evaluator is
     // swamped (a restart bringing many sessions back at once) it is tried again, with growing pauses, for up to
@@ -115,13 +131,14 @@ export class ApproverClient {
     // Only a swamped evaluator (a timeout or a dropped connection) is waited out; a malformed answer or a refusal is not
     // load, and escalates at once as before.
     const swamped = (x: Verdict) => unavailable(x) && (x.reason.includes("(timed out)") || DROPPED.test(x.reason))
+    // REV-015 M1 (a): READ_RETRY_MS is a real deadline: each try is cut to the time left in it, not only its start.
     if (swamped(v) && READ_ONLY_TOOLS.has(call.toolName)) {
-      const until = Date.now() + READ_RETRY_MS
+      const until = Math.min(Date.now() + READ_RETRY_MS, deadline)
       for (const pause of [500, 1_000, 2_000, 3_000, 3_500]) {
-        if (!swamped(v) || Date.now() + pause > until) break
+        if (!swamped(v) || Date.now() + pause + MIN_TRY_MS > until) break
         this.#opts.onRetry?.(call, "a read, tried again")
         await sleep(pause)
-        v = await this.#evaluateOnce(call, ctx, 1)
+        v = await once(1, until)
       }
     }
     return this.#noted(started, v, timedOut)
@@ -143,7 +160,8 @@ export class ApproverClient {
     return { ...(p90 !== undefined ? { p90Ms: p90 } : {}), timeouts: this.#timeouts.length }
   }
 
-  async #evaluateOnce(call: EvaluateCall, ctx: EvaluateCtx, factor: number): Promise<Verdict> {
+  async #evaluateOnce(call: EvaluateCall, ctx: EvaluateCtx, factor: number, capMs: number): Promise<Verdict> {
+    if (capMs <= 0) return unavailableVerdict("timed out")
     try {
       const result = await this.#callTool(
         "evaluate_permission",
@@ -153,6 +171,7 @@ export class ApproverClient {
           ctx,
         },
         factor,
+        capMs,
       )
       const parsed = Verdict.safeParse(result.structuredContent)
       if (!parsed.success) return unavailableVerdict("malformed answer")
@@ -193,6 +212,7 @@ export class ApproverClient {
     name: string,
     args: Record<string, unknown>,
     factor = 1,
+    capMs = Number.POSITIVE_INFINITY,
   ): Promise<{ structuredContent?: unknown; isError?: boolean }> {
     const res = await fetch(this.#opts.url, {
       method: "POST",
@@ -208,7 +228,10 @@ export class ApproverClient {
         params: { name, arguments: args },
       }),
       signal: AbortSignal.timeout(
-        factor * (typeof this.#opts.timeoutMs === "function" ? this.#opts.timeoutMs() : this.#opts.timeoutMs),
+        Math.max(
+          1,
+          Math.min(capMs, factor * (typeof this.#opts.timeoutMs === "function" ? this.#opts.timeoutMs() : this.#opts.timeoutMs)),
+        ),
       ),
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)

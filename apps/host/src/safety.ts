@@ -1,5 +1,6 @@
 import type { Options } from "@anthropic-ai/claude-agent-sdk"
 import { STRIPPED_ENV_VARS } from "@gatehouse/shared"
+import { EVALUATE_BUDGET_MS } from "./approver-client.js"
 
 export class SafetyError extends Error {
   constructor(
@@ -133,6 +134,14 @@ export function assertSafeOptions(options: Options): void {
   }
   if ((options.hooks?.PreToolUse?.length ?? 0) === 0) {
     throw new SafetyError(2, "the PreToolUse floor hook must be registered")
+  }
+  // REV-015 M1 (b) (QA-006, 30 Dec): a PreToolUse hook that fails or times out lets the call through unless its matcher
+  // says "block". Each must block, with a limit above the longest evaluation, so a slow or failed check is never an allow.
+  for (const m of options.hooks?.PreToolUse ?? []) {
+    if (m.onFailure !== "block")
+      throw new SafetyError(2, 'every PreToolUse hook must block on failure (onFailure: "block"), or a failed check would let the call through')
+    if (typeof m.timeout !== "number" || m.timeout * 1000 <= EVALUATE_BUDGET_MS)
+      throw new SafetyError(2, `every PreToolUse hook needs a timeout above the longest evaluation (${EVALUATE_BUDGET_MS / 1000} s)`)
   }
 }
 

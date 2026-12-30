@@ -60,7 +60,7 @@ import { projectName, sanitiseEnv, uuidv7 } from "@gatehouse/shared"
 import type { GatehouseConfig } from "@gatehouse/shared/node"
 import { folderExample } from "@gatehouse/shared/node" // Mac fork
 import { checkOrg, type AccountMonitor, type QueryFn } from "./account.js"
-import type { ApproverClient } from "./approver-client.js"
+import { FLOOR_HOOK_TIMEOUT_S, type ApproverClient } from "./approver-client.js"
 import type { Broker } from "./broker.js"
 import { clamp, LEVEL_NAMES, rank, type AutonomyStore, type Level } from "./autonomy.js"
 import { createCanUseTool, recheckEdited, type CanUseDeps } from "./canuse.js"
@@ -1950,7 +1950,11 @@ export class Session extends EventEmitter<SessionEvents> {
       onElicitation: (req, o) =>
         decideElicitation(req, { canUse, extreme: () => this.#extreme, log: d.log }, o.signal),
       hooks: {
-        PreToolUse: [{ hooks: [createFloorHook(hookDeps)] }],
+        // REV-015 M1 (b) (QA-006, 30 Dec): a hook that fails or times out lets the call through unless its matcher says
+        // "block" (the SDK's default is "continue"). The floor hook's limit is above the longest evaluation
+        // (EVALUATE_BUDGET_MS), and a failure blocks the call: never an allow (invariants 1 and 2). The SDK refuses the
+        // session on a Claude Code that cannot honour "block".
+        PreToolUse: [{ hooks: [createFloorHook(hookDeps)], timeout: FLOOR_HOOK_TIMEOUT_S, onFailure: "block" }],
         PostToolUse: [{ hooks: [postHook] }],
         PostToolUseFailure: [{ hooks: [postHook] }],
         Notification: [{ hooks: [eventHook] }],

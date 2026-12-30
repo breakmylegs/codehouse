@@ -128,7 +128,7 @@ Codehouse is being acquired by Everworld Games (ACQ-001). The owner, 29 Dec: "If
 - **Everything else ships when gated** (performance, interface and settings speed, logging, idle sessions) and QA-006 reviews it straight after.
 - **Emergency fixes.** A security-relevant fix for a blocked worker, a security fault or a broken update ships as soon as it passes the gate and is reviewed straight after. Its BUILD_REPORT entry says so.
 - **After a release.** Report the version, the commit and the changed files to Everworld. If apps/web or apps/cnw changed, ask Home Ops to update CNW, as before.
-- **Sequencing.** Work not needed before the acquisition completes waits until after it (FI-087). Everworld's spec, `EverworldGames\studio\docs\acquisitions\ACQ-001-CODEHOUSE-NODE-SPEC.md`, says what is NOW and what is AFTER.
+- **Sequencing.** Work not needed before the acquisition completes waits until after it (FI-087), except anything that makes the plan run better, faster or more efficiently, which is done sooner (FI-093). Everworld's spec, `EverworldGames\studio\docs\acquisitions\ACQ-001-CODEHOUSE-NODE-SPEC.md`, says what is NOW and what is AFTER.
 
 ## Two machines (13 Nov)
 

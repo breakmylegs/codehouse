@@ -349,6 +349,11 @@ export class HostServer {
     return this.#port
   }
 
+  /** REV-015 L3: the plugin start limit Fastify itself holds for this server, for the test that guards it. */
+  get pluginTimeoutMs(): number | undefined {
+    return (this.#fastify.initialConfig as { pluginTimeout?: number }).pluginTimeout
+  }
+
   get clientCount(): number {
     return this.#clients.size
   }

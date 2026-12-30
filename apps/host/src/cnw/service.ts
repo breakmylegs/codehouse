@@ -64,6 +64,7 @@ export class CnwService {
   #localHttp: ConnectorOptions["localHttp"]
   #conn: CnwConnector | undefined
   #retry: NodeJS.Timeout | undefined
+  #gen = 0
 
   constructor(d: CnwDeps) {
     this.#d = d
@@ -156,9 +157,10 @@ export class CnwService {
    * one failure left Codehouse off CNW until it was paired again. The key is tried again a few times, then every two
    * minutes while the pairing is there and on; nothing about the pairing is changed or dropped meanwhile.
    */
-  async #openKey(): Promise<Buffer | undefined> {
+  async #openKey(gen: number): Promise<Buffer | undefined> {
     const waits = this.#d.openWaitsMs ?? OPEN_WAITS_MS
     for (let i = 0; ; i++) {
+      if (gen !== this.#gen) return undefined
       try {
         return await this.#d.open(fs.readFileSync(this.#keyFile))
       } catch (e) {
@@ -171,21 +173,36 @@ export class CnwService {
     }
   }
 
-  #clearRetry(): void {
+  /**
+   * REV-015 M2 (QA-006, 30 Dec): every connect, turning off, unpairing and stopping starts a new generation. A connect
+   * that finds the generation changed after any wait gives up, so only the newest can make a connection, and turning
+   * off or unpairing during a slow key open or a retry wait leaves nothing connected that cannot be stopped.
+   */
+  #cancel(): number {
     if (this.#retry) clearTimeout(this.#retry)
     this.#retry = undefined
+    this.#conn?.stop()
+    this.#conn = undefined
+    return ++this.#gen
+  }
+
+  /** The pairing is still this one, still there and still on. */
+  #still(s: Saved): Saved | undefined {
+    const now = this.saved()
+    return now?.on && now.computerId === s.computerId && fs.existsSync(this.#keyFile) ? now : undefined
   }
 
   async #connect(s: Saved): Promise<void> {
-    this.#clearRetry()
-    this.#conn?.stop()
+    const gen = this.#cancel()
     if (!this.#attach) return
-    const key = await this.#openKey()
+    const key = await this.#openKey(gen)
+    // Checked again after the wait: a newer connect, turning off or unpairing wins.
+    if (gen !== this.#gen || !this.#still(s)) return
     if (!key) {
       this.#retry = setTimeout(() => {
         this.#retry = undefined
-        const now = this.saved()
-        if (now?.on && now.computerId === s.computerId && fs.existsSync(this.#keyFile)) void this.#connect(now).catch(() => undefined)
+        const now = gen === this.#gen ? this.#still(s) : undefined
+        if (now) void this.#connect(now).catch(() => undefined)
       }, this.#d.openRetryMs ?? OPEN_RETRY_MS)
       this.#retry.unref?.()
       return
@@ -244,7 +261,17 @@ export class CnwService {
 
   async pair(url: string, code: string, label: string): Promise<void> {
     let sealedKey: Buffer | undefined
-    const p = await pair(url, code, label, { seal: async (k) => void (sealedKey = await this.#d.seal(k)), machine: this.machineId() })
+    // 30 Dec: a pairing at 08:04 saved a key that never opened, on this or any later start (Windows' data protection
+    // opens other things fine). The sealed key is opened again before anything is kept, and must give back what was
+    // sealed, so a pairing that would not work fails now, with nothing saved, instead of later.
+    const seal = async (k: Buffer) => {
+      const sealed = await this.#d.seal(k)
+      const back = sealed.length ? await this.#d.open(sealed).catch(() => undefined) : undefined
+      if (!back || !Buffer.from(back).equals(Buffer.from(k)))
+        throw new Error("This computer's key could not be sealed so it opens again. Nothing was paired; try again.")
+      sealedKey = sealed
+    }
+    const p = await pair(url, code, label, { seal, machine: this.machineId() })
     fs.mkdirSync(this.#d.dataDir, { recursive: true })
     fs.writeFileSync(this.#keyFile, sealedKey!, { mode: 0o600 })
     this.#save({ ...p, on: true })
@@ -258,25 +285,19 @@ export class CnwService {
     this.#save({ ...s, on })
     await this.#record(on ? "cnw_on" : "cnw_off", { url: s.url }, `Neighbourhood Watch was turned ${on ? "on" : "off"} from the desktop.`)
     if (on) await this.#connect({ ...s, on })
-    else {
-      this.#clearRetry()
-      this.#conn?.stop()
-    }
+    else this.#cancel()
   }
 
   async unpair(): Promise<void> {
     const s = this.saved()
-    this.#clearRetry()
-    this.#conn?.stop()
-    this.#conn = undefined
+    this.#cancel()
     this.#save(undefined)
     fs.rmSync(this.#keyFile, { force: true })
     if (s) await this.#record("cnw_unpaired", { url: s.url }, "This computer was unpaired from Neighbourhood Watch from the desktop.")
   }
 
   stop(): void {
-    this.#clearRetry()
-    this.#conn?.stop()
+    this.#cancel()
   }
 
   /**

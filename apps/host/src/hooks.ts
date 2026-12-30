@@ -695,20 +695,26 @@ export function createPostToolHook(deps: SessionHookDeps): HookCallback {
       const instructed = deps.instructionCalls?.get(input.tool_use_id)
       if (input.hook_event_name === "PostToolUse" && instructed && deps.instructions) {
         deps.instructionCalls?.delete(input.tool_use_id)
-        await deps.instructions.repin(cwd, instructed).catch(() => undefined)
+        // REV-015 L2: a re-pin that failed (its pins did not verify) is recorded as failed, never as done; the change is
+        // then shown for review at the next start, as any unpinned change is.
+        const failed = await deps.instructions.repin(cwd, instructed).then(
+          () => undefined,
+          (e: Error) => e.message,
+        )
         await deps.audit.record({
           session: deps.sessionId,
-          event: "instructions_repinned",
+          event: failed ? "instructions_repin_failed" : "instructions_repinned",
           channel: "host",
           tool: input.tool_name,
           toolUseId: input.tool_use_id,
           cwd,
-          input: { files: instructed },
+          input: { files: instructed, ...(failed ? { why: failed.slice(0, 300) } : {}) },
           verdict: {
-            outcome: "allow",
+            outcome: failed ? "escalate" : "allow",
             ruleId: INSTRUCTIONS_RULE,
-            reason:
-              "What the project tells Claude was changed with your approval, so it is pinned as it now is.",
+            reason: failed
+              ? "What the project tells Claude was changed with your approval, but it could not be pinned again, so it will be shown for review."
+              : "What the project tells Claude was changed with your approval, so it is pinned as it now is.",
             risk: 0,
             decidedBy: "rules",
             policyHash: deps.policy()?.hash ?? "none",

@@ -27,6 +27,16 @@ function findScript(): string {
 const DEFAULT_SCRIPT = findScript()
 
 /**
+ * 30 Dec: why a DPAPI call failed, in Windows' own words or as "stopped after 30 s", not only "Command failed" (the
+ * CNW key that would not open could not be told apart from a slow start).
+ */
+export function dpapiWhy(err: { killed?: boolean; code?: unknown; signal?: unknown }, stderr: unknown): string {
+  if (err.killed) return "it took longer than 30 s and was stopped"
+  const said = String(stderr ?? "").trim().split(/\r?\n/).find((l) => l.trim()) ?? ""
+  return `${said.slice(0, 200) || "no reason given"} (exit ${String(err.code ?? err.signal ?? "?")})`
+}
+
+/**
  * DPAPI through Codehouse-Helper.exe (packaging/Helper.cs), with no PowerShell at all (owner, 4 Nov: "Why do I need
  * powershell at all?"). It is the same Windows call as DpapiProtector, so each opens what the other sealed.
  */
@@ -39,9 +49,11 @@ export class HelperProtector implements Protector {
         this.exe,
         [`--${mode}`],
         { timeout: 30_000, maxBuffer: 1 << 20, windowsHide: true },
-        (err, stdout) => {
-          if (err) return reject(new Error(`DPAPI ${mode} failed: ${err.message.split("\n")[0]}`))
-          resolve(new Uint8Array(Buffer.from(stdout.trim(), "base64")))
+        (err, stdout, stderr) => {
+          if (err) return reject(new Error(`DPAPI ${mode} failed: ${dpapiWhy(err, stderr)}`))
+          // 30 Dec: an answer with nothing in it is a failure, never an empty sealed value kept as if it were good.
+          if (!String(stdout).trim() && bytes.length) return reject(new Error(`DPAPI ${mode} failed: nothing came back`))
+          resolve(new Uint8Array(Buffer.from(String(stdout).trim(), "base64")))
         },
       )
       child.stdin?.on("error", () => undefined)
@@ -80,9 +92,11 @@ export class DpapiProtector implements Protector {
         this.pwsh,
         args,
         { timeout: 30_000, maxBuffer: 1 << 20, windowsHide: true },
-        (err, stdout) => {
-          if (err) return reject(new Error(`DPAPI ${mode} failed: ${err.message.split("\n")[0]}`))
-          resolve(new Uint8Array(Buffer.from(stdout.trim(), "base64")))
+        (err, stdout, stderr) => {
+          if (err) return reject(new Error(`DPAPI ${mode} failed: ${dpapiWhy(err, stderr)}`))
+          // 30 Dec: an answer with nothing in it is a failure, never an empty sealed value kept as if it were good.
+          if (!String(stdout).trim() && bytes.length) return reject(new Error(`DPAPI ${mode} failed: nothing came back`))
+          resolve(new Uint8Array(Buffer.from(String(stdout).trim(), "base64")))
         },
       )
       child.stdin?.end(Buffer.from(bytes).toString("base64"))

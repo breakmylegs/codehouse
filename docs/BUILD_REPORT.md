@@ -2764,6 +2764,23 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - Lint: one error was this change's, an eslint-disable for a rule the project does not load. It is removed in 510e31d9, and lint on the changed files is clean.
   - Tests: four failures, none of them this change's. `account-history.test.ts` fails on main's code too, as recorded on 19 Dec. The two "Slow down fast approvals" tests in `server.test.ts` and the pairing test in `cnw-e2e.test.ts` time out waiting for an approval prompt, and fail the same way on main (4cc53315) and on 661a15e4, before 2.0.1027. They are left to look at under N25.
 
+### QA-006's review of 2.0.1026 fixed (REV-015 M1, M2, L2 to L4; fix/rev015, 30 Dec)
+
+- **Note:** 2.0.1026 shipped as an emergency fix (a blocked worker loop and a broken update) and was reviewed after release, as the hand-off allows. REV-015 returned NO-GO on two Medium findings, fixed here, with 2.0.1026 kept installed meanwhile.
+- **M1, a slow check could become an allow.**
+  - QA-006 found the worst case for one approval check had grown to about 162 s with the N4b read retries, and that in Auto and Accept-edits the check runs inside the floor hook. SDK 0.3.329 confirms a hook matcher's `onFailure` defaults to `'continue'`: a hook that fails or times out lets the call go ahead.
+  - Fix: every retry now shares one budget, `EVALUATE_BUDGET_MS` (90 s), and each try's own limit is cut to what is left. The read retries have a real 10 s deadline.
+  - The floor hook is registered with `timeout: FLOOR_HOOK_TIMEOUT_S` (120 s) and `onFailure: "block"`. `assertSafeOptions` refuses a session whose PreToolUse hooks lack either (invariant 2). The SDK itself refuses the session on a Claude Code that cannot honour `"block"`.
+  - Tests: `apps/host/test/invariants.test.ts` (block on failure; a timed-out evaluator asks, never allows, in Auto and Accept-edits) and `apps/host/test/approver-client.test.ts`.
+- **M2, a connection nothing could stop.**
+  - After the slow key open, `#connect` did not check again that CNW was still on and paired, and two overlapping connects could leave one running.
+  - Fix: a generation counter. Each connect, turning off, unpairing and stopping cancels any pending retry and older connect, and a connect checks again after every wait.
+  - Also from 30 Dec: a pairing made at 08:04 saved a key that never opened, while Windows' data protection opened other data fine. Pairing now opens the sealed key again and compares it before anything is kept. The helper call reports Windows' own reason (or that it was stopped after 30 s) and treats an empty answer as a failure (`relay/protector.ts`).
+  - Tests: `apps/host/test/cnw-trust.test.ts` (turned off or unpaired during the retry wait; a key that would not open is not kept).
+- **L2:** an instruction pin's read-back also checks the pins on disk are the ones written. A re-pin that fails is recorded as `instructions_repin_failed`, not as done (`hooks.ts`).
+- **L3:** the plugin limit is checked on Codehouse's own `HostServer` (`server-plugin-timeout.test.ts`).
+- **L4:** CLAUDE.md's sequencing line cites FI-093 with FI-087.
+
 ### Settings opens faster; fewer PowerShell starts; Everworld's sessions come back first (N25, N30, R-398; feat/stall-watch, 30 Dec)
 
 - **Settings (owner, 30 Dec: "Accessing codehouse settings pages is slow and shows loading quite often").** Every group's parts were made at once, hidden, so opening Settings asked the Host about twenty things together, some slow: a PowerShell query for the graphics card, Foundry's status, Neighbourhood Watch and GitHub over the network, and unsealing transfer files. A group's parts are now made when its section is first opened, or while you search (search reads their words), and kept from then on (`Group` in `apps/web/src/surfaces/Settings.tsx`). Test: `apps/web/test/settings-search.test.tsx` (N25).

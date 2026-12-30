@@ -173,7 +173,7 @@ import {
 import { AccountMonitor, type QueryFn } from "./account.js"
 import { Accounts, MAIN_ACCOUNT, type AccountEntry } from "./accounts.js"
 import { AccountReader, everyAccount } from "./account-history.js"
-import { APPROVER_TIMEOUT_MS, ApproverClient } from "./approver-client.js"
+import { APPROVER_TIMEOUT_MS, ApproverClient, FLOOR_HOOK_TIMEOUT_S } from "./approver-client.js"
 import { ApproverProcess, freePort, generateToken } from "./approver-process.js"
 import { Broker } from "./broker.js"
 import { CheckpointManager } from "./checkpoints.js"
@@ -532,7 +532,7 @@ export function createHost(opts: HostOptions = {}): Host {
       message: "This is an account check, not a session.",
     }),
     hooks: {
-      PreToolUse: [{ hooks: [async () => denyOutput("This is an account check, not a session.")] }],
+      PreToolUse: [{ hooks: [async () => denyOutput("This is an account check, not a session.")], timeout: FLOOR_HOOK_TIMEOUT_S, onFailure: "block" }],
     },
   })
   const account = new AccountMonitor({
@@ -550,7 +550,7 @@ export function createHost(opts: HostOptions = {}): Host {
       }),
       hooks: {
         PreToolUse: [
-          { hooks: [async () => denyOutput("This is an account check, not a session.")] },
+          { hooks: [async () => denyOutput("This is an account check, not a session.")], timeout: FLOOR_HOOK_TIMEOUT_S, onFailure: "block" },
         ],
       },
     }),

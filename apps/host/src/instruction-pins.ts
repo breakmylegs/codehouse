@@ -168,11 +168,14 @@ export class InstructionPins {
    * R-370 (b): whether the pin file as it now is on disk matches its seal under the key as it now is on disk, unsealed
    * afresh rather than the copy this Host holds, so a pin a later start could not verify is caught when it is written.
    */
-  async #verifies(root: string): Promise<{ ok: boolean; key: Buffer }> {
+  async #verifies(root: string, written: Record<string, string>): Promise<{ ok: boolean; key: Buffer }> {
     const key = await this.#unseal(path.join(this.#d.dir, "key.sealed"))
     try {
       const raw = JSON.parse(fs.readFileSync(path.join(this.#folder(root), "pins.json"), "utf8")) as Partial<PinFile>
       const files = raw.files && typeof raw.files === "object" ? (raw.files as Record<string, string>) : {}
+      // REV-015 L2: the pins on disk are the ones just written, not only a seal that matches whatever is there.
+      const sorted = (f: Record<string, string>) => JSON.stringify(Object.entries(f).sort(([a], [b]) => a.localeCompare(b)))
+      if (sorted(files) !== sorted(written)) return { ok: false, key }
       return { ok: typeof raw.mac === "string" && raw.mac === (await this.#mac(files, key)), key }
     } catch {
       return { ok: false, key }
@@ -241,12 +244,12 @@ export class InstructionPins {
     await put()
     // R-370 (b): read it back and check it as a later start would. A key held in memory that is not the one on disk is
     // dropped and the pins written once more with the one on disk; one that still does not verify fails loudly.
-    const first = await this.#verifies(root)
+    const first = await this.#verifies(root, files)
     if (first.ok) return
     if (this.#key && !first.key.equals(this.#key)) {
       this.#key = first.key
       await put()
-      if ((await this.#verifies(root)).ok) return
+      if ((await this.#verifies(root, files)).ok) return
     }
     this.#mismatch(root, "write")
     throw new PinWriteError(root)

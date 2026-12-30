@@ -263,6 +263,63 @@ describe.skipIf(!opensslPath)("CNW's certificate, trusted through caddy's root (
     expect(svc.saved()).toMatchObject({ computerId: "c1", on: true })
   }, 60_000)
 
+  // REV-015 M2 (QA-006, 30 Dec): turning CNW off or unpairing while the key is being retried leaves nothing connected and
+  // nothing still trying; two connects never leave a connection nothing can stop.
+  it.each(["off", "unpair"] as const)("stops retrying and never connects when CNW is turned %s during the key's retry wait", async (how) => {
+    const cnw = await fakeCnw({ tls: served(makeLeaf(int), int), root: root.cert })
+    const { p, key } = await paired(cnw.url)
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gh-cnw-cancel-"))
+    close.push(async () => fs.rmSync(dir, { recursive: true, force: true }))
+    let tries = 0
+    let opens = false
+    const svc = new CnwService({
+      dataDir: dir,
+      version: "x",
+      audit: { record: async () => true } as never,
+      seal: async (b) => b,
+      open: async (b) => {
+        tries++
+        if (!opens) throw new Error("not yet")
+        return b
+      },
+      log: () => undefined,
+      openWaitsMs: [10],
+      openRetryMs: 100,
+    })
+    close.push(async () => svc.stop())
+    fs.writeFileSync(path.join(dir, "neighbourhood-watch.json"), JSON.stringify({ url: cnw.url, computerId: "c1", certSha256: p.certSha256, trust: p.trust, on: true }))
+    fs.writeFileSync(path.join(dir, "neighbourhood-watch.key"), key)
+    // Two starts at once, as a pairing and a turn-on racing: only one may ever connect.
+    await Promise.all([svc.start(() => undefined), svc.setOn(true)])
+    if (how === "off") await svc.setOn(false)
+    else await svc.unpair()
+    const after = tries
+    opens = true
+    await new Promise((r) => setTimeout(r, 600))
+    expect(tries).toBe(after)
+    expect(cnw.state.agents.length).toBe(0)
+    expect(svc.status().state).toBe("off")
+  }, 60_000)
+
+  it("pairs only when the sealed key opens again to the same key, and keeps nothing otherwise", async () => {
+    const cnw = await fakeCnw({ tls: served(makeLeaf(int), int), root: root.cert })
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gh-cnw-sealcheck-"))
+    close.push(async () => fs.rmSync(dir, { recursive: true, force: true }))
+    const svc = new CnwService({
+      dataDir: dir,
+      version: "x",
+      audit: { record: async () => true } as never,
+      // A sealer that hands back nothing usable, as the helper did on 30 Dec.
+      seal: async () => Buffer.alloc(0),
+      open: async (b) => b,
+      log: () => undefined,
+    })
+    close.push(async () => svc.stop())
+    await expect(svc.pair(cnw.url, "K7M2-9QXP", "Desk")).rejects.toThrow(/could not be sealed/)
+    expect(fs.existsSync(path.join(dir, "neighbourhood-watch.key"))).toBe(false)
+    expect(svc.saved()).toBeUndefined()
+  }, 60_000)
+
   it("pins nothing it was given unless CNW's own certificate checks against it", async () => {
     const cnw = await fakeCnw({ tls: served(makeLeaf(int), int), root: makeRoot("Not the issuer").cert })
     await expect(trustFor(new URL(cnw.url))).rejects.toThrow(/does not check against the root it gave/)

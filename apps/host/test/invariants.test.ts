@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import type { HookCallback, Options } from "@anthropic-ai/claude-agent-sdk"
 import { checkOrg } from "../src/account.js"
 import { createFloorHook, denyOutput } from "../src/hooks.js"
+import { ApproverClient, EVALUATE_BUDGET_MS, FLOOR_HOOK_TIMEOUT_S } from "../src/approver-client.js"
 import {
   assertSafeOptions,
   isAllowedMode,
@@ -30,7 +31,7 @@ function safe(over: Partial<Options> = {}): Options {
     permissionMode: "default",
     env: { PATH: "x" },
     canUseTool: async () => ({ behavior: "deny", message: "x" }),
-    hooks: { PreToolUse: [{ hooks: [async () => ({})] }] },
+    hooks: { PreToolUse: [{ hooks: [async () => ({})], timeout: FLOOR_HOOK_TIMEOUT_S, onFailure: "block" }] },
     ...over,
   } as Options
 }
@@ -143,6 +144,52 @@ describe("invariant 5, 6 and the required hooks", () => {
     expect(() => assertSafeOptions(safe({ hooks: {} }))).toThrow(/floor hook/)
     expect(() => assertSafeOptions(safe({ hooks: { PreToolUse: [] } }))).toThrow(/floor hook/)
   })
+
+  // REV-015 M1 (QA-006, 30 Dec): Claude Code lets a call through when a PreToolUse hook fails or times out, unless its
+  // matcher says "block". In Auto and Accept-edits, where Claude Code approves by itself, that would be an allow.
+  it("needs every PreToolUse hook to block on failure, with a timeout above the longest evaluation", () => {
+    const h = async () => ({})
+    expect(() => assertSafeOptions(safe({ hooks: { PreToolUse: [{ hooks: [h], timeout: FLOOR_HOOK_TIMEOUT_S }] } }))).toThrow(/block on failure/)
+    expect(() =>
+      assertSafeOptions(safe({ hooks: { PreToolUse: [{ hooks: [h], timeout: FLOOR_HOOK_TIMEOUT_S, onFailure: "continue" }] } })),
+    ).toThrow(/block on failure/)
+    expect(() => assertSafeOptions(safe({ hooks: { PreToolUse: [{ hooks: [h], onFailure: "block" }] } }))).toThrow(/timeout/)
+    expect(() =>
+      assertSafeOptions(safe({ hooks: { PreToolUse: [{ hooks: [h], timeout: EVALUATE_BUDGET_MS / 1000, onFailure: "block" }] } })),
+    ).toThrow(/timeout/)
+    expect(FLOOR_HOOK_TIMEOUT_S * 1000).toBeGreaterThan(EVALUATE_BUDGET_MS)
+    for (const mode of ["auto", "acceptEdits"] as const)
+      expect(() => assertSafeOptions(safe({ permissionMode: mode })), mode).not.toThrow()
+  })
+})
+
+describe("invariant 2 with a slow evaluator (REV-015 M1)", () => {
+  it("asks, never allows, when the evaluator times out, in Auto and Accept-edits", async () => {
+    // An Approver that never answers within its limit.
+    const slow = new ApproverClient({ url: "http://127.0.0.1:9/mcp", token: "t".repeat(32), timeoutMs: 50 })
+    for (const mode of ["auto", "acceptEdits"]) {
+      const hook = createFloorHook({
+        mode: () => mode,
+        approver: slow,
+        verdicts: new Map(),
+        sessionId: "s",
+        cwd: s.repo,
+        policy: () => s.store.current,
+        pwsh: undefined,
+        audit: s.audit,
+        kill: () => false,
+        decided: new Set<string>(),
+        onEvent: () => undefined,
+        log: () => undefined,
+      } as never)
+      const out = (await hook(
+        { hook_event_name: "PreToolUse", tool_name: "Read", tool_input: { file_path: "src/a.ts" }, tool_use_id: "t", cwd: s.repo, session_id: "x" } as never,
+        "t",
+        { signal: new AbortController().signal },
+      )) as { hookSpecificOutput?: { permissionDecision?: string } }
+      expect(["ask", "deny"], mode).toContain(out.hookSpecificOutput?.permissionDecision)
+    }
+  }, 60_000)
 
   it("carries the invariant number so a failure says what it broke", () => {
     try {
