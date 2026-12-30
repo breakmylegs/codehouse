@@ -21,6 +21,20 @@ import {
 // REV-018 F5 (QA-006, 30 Dec): Codehouse-Helper.exe answers the power state with no PowerShell, so it is read every two
 // minutes again; without a helper that can, the PowerShell reading is taken every ten.
 describe("the power reading from Codehouse-Helper.exe", () => {
+  it("asks how long to wait before each reading, so a fallback to PowerShell reads less often (REV-024 L3)", async () => {
+    let reads = 0
+    let asked = 0
+    const p = new Power({ read: async () => (reads++, "mains" as const), audit: async () => undefined, pauseExtremeOnBattery: () => false })
+    p.start(() => (asked++, 30))
+    await new Promise((r) => setTimeout(r, 200))
+    p.stop()
+    const after = reads
+    await new Promise((r) => setTimeout(r, 100))
+    expect(asked).toBeGreaterThanOrEqual(2)
+    expect(reads).toBeGreaterThanOrEqual(3)
+    expect(reads).toBe(after)
+  })
+
   it("understands the helper's answer", () => {
     expect(parseHelperPower('{"ac":0,"percent":64}')).toEqual({ source: "battery", percent: 64 })
     expect(parseHelperPower('{"ac":1,"percent":255}')).toEqual({ source: "mains" })

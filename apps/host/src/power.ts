@@ -1,13 +1,15 @@
 /**
- * E-089 (expansion, Wave E1): battery-aware scheduling. Every ten minutes (N30; it was two) the Host reads whether the computer runs on
- * battery (Windows: Win32_Battery's status through PowerShell; a Mac: pmset). On battery, the heavy jobs Codehouse
+ * E-089 (expansion, Wave E1): battery-aware scheduling. The Host reads whether the computer runs on battery: on Windows
+ * from Codehouse-Helper.exe --power every two minutes, or Win32_Battery through PowerShell every ten when the helper cannot
+ * answer (N30, REV-018 F5); on a Mac from pmset every ten. On battery, the heavy jobs Codehouse
  * starts by itself (routines, the timeline's summaries) wait and run when mains power is back, and new sessions start
  * at a lower resource level. Extreme approval keeps running unless you turned on "Pause Extreme on battery". Each change
  * of power state is in the audit log.
  *
  * Mac fork (owner, 25 Nov): a Mac's reading also gives the charge. On battery at LOW_BATTERY_PERCENT or less, the
  * battery is low: Extreme approval pauses whatever the setting says, and the Mac is no longer kept awake (main.ts), so
- * an unattended run does not drain it. Both come back on mains power. Windows' reading has no charge, so it is never low.
+ * an unattended run does not drain it. Both come back on mains power. REV-024 L2: the helper's Windows reading gives the
+ * charge too, so the same low-battery rule now applies on Windows (it only pauses; PowerShell's reading has no charge).
  */
 import { execFile } from "node:child_process"
 
@@ -192,13 +194,26 @@ export class Power {
    * 3 s; every two minutes was the most frequent start Codehouse made by itself. Every ten minutes is enough to hold
    * back heavy jobs on battery.
    */
-  start(everyMs = POWER_CHECK_MS): void {
-    void this.check()
-    this.#timer = setInterval(() => void this.check(), everyMs)
-    this.#timer.unref?.()
+  /**
+   * REV-024 L3: the wait is asked again before each reading, so when the helper stops answering and the PowerShell
+   * reading takes over, it is taken every ten minutes, not every two.
+   */
+  start(everyMs: number | (() => number) = POWER_CHECK_MS): void {
+    const wait = typeof everyMs === "function" ? everyMs : () => everyMs
+    const next = () => {
+      if (this.#stopped) return
+      this.#timer = setTimeout(() => {
+        void this.check().finally(next)
+      }, wait())
+      this.#timer.unref?.()
+    }
+    void this.check().finally(next)
   }
 
   stop(): void {
-    clearInterval(this.#timer)
+    clearTimeout(this.#timer)
+    this.#timer = undefined
+    this.#stopped = true
   }
+  #stopped = false
 }

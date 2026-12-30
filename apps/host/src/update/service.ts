@@ -59,8 +59,13 @@ export const AUTO_LATER_MS = 60 * 60_000
 export const AUTO_MAX_WAIT_DEFAULT_MINUTES = 10
 export const autoMaxWaitMs = (s: UpdateSettings) =>
   Math.min(24 * 60, Math.max(1, s.autoMaxWaitMinutes ?? AUTO_MAX_WAIT_DEFAULT_MINUTES)) * 60_000
-/** N34: how long a tool call already running may take to finish before Codehouse restarts for an update anyway. */
+/**
+ * N34: how long, from the start of a drain, the tool calls already running may take to finish before Codehouse restarts
+ * for an update anyway (one window for all of them, REV-024 I2).
+ */
 export const DRAIN_CAP_MS = 2 * 60_000
+/** REV-024 M2: after handing over, Codehouse is expected to be gone within this; if not, the hold is lifted. */
+export const HANDOVER_WATCHDOG_MS = 5 * 60_000
 
 export interface UpdateResult {
   ok: boolean
@@ -135,9 +140,11 @@ export interface UpdateServiceOptions {
    * N34: after the longest wait, refuse new tool calls and wait up to capMs for those running to finish; resolves with
    * what it waited for, for the record. Absent: Codehouse restarts without waiting.
    */
-  drain?: (capMs: number) => Promise<Record<string, unknown>>
+  drain?: (capMs: number, signal?: AbortSignal) => Promise<Record<string, unknown>>
   /** N34: the drained update did not go ahead; tool calls are allowed again. */
   undrain?: () => void
+  /** For tests: the handover watchdog's wait (HANDOVER_WATCHDOG_MS). */
+  handoverWatchdogMs?: number
 }
 
 /** E-098: the new version's rehearsal failed, so Codehouse stays where it is; the version stays ready to switch anyway. */
@@ -322,7 +329,23 @@ export class UpdateService extends EventEmitter<{
    * rehearsed first, and Codehouse-Update.exe goes back to this version by itself if the new one does not start. A
    * failed rehearsal keeps this version and is not retried by itself. Returns what it did, for the record and tests.
    */
-  async autoInstallNow(): Promise<"off" | "nothing" | "cancelled" | "outside-window" | "notice" | "waiting" | "busy" | "gave-up" | "installing"> {
+  async autoInstallNow(): Promise<"off" | "nothing" | "cancelled" | "outside-window" | "notice" | "waiting" | "busy" | "gave-up" | "installing" | "draining"> {
+    // REV-024 M1 (QA-006): the 15 s look comes round while a drain of up to two minutes runs. One run at a time, so there
+    // is never a second drain or apply, and only the run that set the hold lifts it.
+    if (this.#autoRun) return "draining"
+    this.#autoRun = true
+    try {
+      return await this.#autoInstallOnce()
+    } finally {
+      this.#autoRun = false
+    }
+  }
+
+  #autoRun = false
+  /** REV-024 L1: Cancel, Later or turning automatic installs off during a drain stops it (for a person; HQ decides on nodes). */
+  #drainStop: AbortController | undefined
+
+  async #autoInstallOnce(): Promise<"off" | "nothing" | "cancelled" | "outside-window" | "notice" | "waiting" | "busy" | "gave-up" | "installing"> {
     const s = this.#o.settings()
     if (!s.autoInstall || this.#why) return this.#clearNotice("off")
     const v = this.#ready
@@ -345,25 +368,51 @@ export class UpdateService extends EventEmitter<{
     // DRAIN_CAP_MS to finish (drain), and Codehouse restarts; the sessions carry on after it.
     let overBusy = false
     let drained: Record<string, unknown> | undefined
-    if (this.#o.quiet && !this.#o.quiet()) {
-      if (now < this.#notice.dueAt + autoMaxWaitMs(s)) return "busy"
-      overBusy = true
-      drained = await this.#o.drain?.(DRAIN_CAP_MS)
-    }
-    this.#notice = undefined
-    await this.#o.audit("update_auto_install", { from: this.current, to: v, ...(s.autoWindow ? { window: `${s.autoWindow.start}-${s.autoWindow.end}` } : {}), ...(overBusy ? { overBusy: true } : {}), ...(drained ? { drained } : {}) }).catch(() => undefined)
+    // REV-024 M2: whatever happens from here, a hold this run set is lifted unless Codehouse is handing over, and then
+    // a watchdog lifts it if Codehouse is still running a while later (the updater never started, say).
+    let held = false
+    let handedOver = false
     try {
-      await this.apply(v)
-    } catch (e) {
-      // N34: the update did not go ahead, so the sessions may make tool calls again.
-      if (drained) this.#o.undrain?.()
-      this.#autoGaveUp = v
-      this.#error = (e as Error).message
-      await this.#o.audit("update_auto_install_stopped", { version: v, why: (e as Error).message }).catch(() => undefined)
-      this.#changed()
-      return "gave-up"
+      if (this.#o.quiet && !this.#o.quiet()) {
+        if (now < this.#notice.dueAt + autoMaxWaitMs(s)) return "busy"
+        overBusy = true
+        held = Boolean(this.#o.drain)
+        this.#drainStop = new AbortController()
+        drained = await this.#o.drain?.(DRAIN_CAP_MS, this.#drainStop.signal)
+        if (this.#drainStop.signal.aborted) {
+          await this.#o.audit("update_auto_drain_stopped", { version: v, why: String(this.#drainStop.signal.reason ?? "stopped") }).catch(() => undefined)
+          return "cancelled"
+        }
+      }
+      this.#notice = undefined
+      await this.#o.audit("update_auto_install", { from: this.current, to: v, ...(s.autoWindow ? { window: `${s.autoWindow.start}-${s.autoWindow.end}` } : {}), ...(overBusy ? { overBusy: true } : {}), ...(drained ? { drained } : {}) }).catch(() => undefined)
+      try {
+        await this.apply(v)
+      } catch (e) {
+        this.#autoGaveUp = v
+        this.#error = (e as Error).message
+        await this.#o.audit("update_auto_install_stopped", { version: v, why: (e as Error).message }).catch(() => undefined)
+        this.#changed()
+        return "gave-up"
+      }
+      handedOver = true
+      if (held) this.#watchHandover(v)
+      return "installing"
+    } finally {
+      this.#drainStop = undefined
+      // N34: the update did not go ahead (or the drain failed), so the sessions may make tool calls again.
+      if (held && !handedOver) this.#o.undrain?.()
     }
-    return "installing"
+  }
+
+  /** REV-024 M2: Codehouse should be gone soon after handing over; if it is still here, the hold is lifted. */
+  #watchHandover(version: string): void {
+    const t = setTimeout(() => {
+      this.#o.undrain?.()
+      this.#o.log(`update: Codehouse was still running ${Math.round(HANDOVER_WATCHDOG_MS / 60_000)} minutes after handing over to ${version}; tool calls are allowed again`)
+      void this.#o.audit("update_handover_stalled", { version }).catch(() => undefined)
+    }, this.#o.handoverWatchdogMs ?? HANDOVER_WATCHDOG_MS)
+    t.unref?.()
   }
 
   #clearNotice<T>(why: T): T {
@@ -376,6 +425,8 @@ export class UpdateService extends EventEmitter<{
 
   /** FI-022: Later on the notice: the automatic update waits an hour more. */
   async autoLater(): Promise<UpdateStatus> {
+    // REV-024 L1: a drain under way stops too; its hold is lifted by the run that set it.
+    this.#drainStop?.abort("Later")
     if (this.#notice) {
       this.#notice = { ...this.#notice, dueAt: (this.#o.now?.() ?? new Date()).getTime() + AUTO_LATER_MS }
       await this.#o.audit("update_auto_later", { version: this.#notice.version, dueAt: new Date(this.#notice.dueAt).toISOString() }).catch(() => undefined)
@@ -386,6 +437,7 @@ export class UpdateService extends EventEmitter<{
 
   /** FI-022: Cancel on the notice: this version is not installed by itself; a newer one gives a new notice. */
   async autoCancel(): Promise<UpdateStatus> {
+    this.#drainStop?.abort("Cancel")
     if (this.#notice) {
       this.#autoCancelled = this.#notice.version
       await this.#o.audit("update_auto_cancel", { version: this.#notice.version }).catch(() => undefined)
@@ -747,6 +799,7 @@ export class UpdateService extends EventEmitter<{
   }
 
   async setSettings(p: UpdateSettingsPatch): Promise<UpdateStatus> {
+    if (p.autoInstall === false) this.#drainStop?.abort("automatic installs turned off")
     if (
       p.checkEveryMinutes !== undefined &&
       !(UPDATE_INTERVALS as readonly number[]).includes(p.checkEveryMinutes)

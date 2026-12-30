@@ -11,6 +11,8 @@ export interface DrainDeps {
   sleep?: (ms: number) => Promise<void>
   /** How often it looks again. */
   everyMs?: number
+  /** REV-024 L1: stops the wait (Cancel, Later, or automatic installs turned off). */
+  signal?: AbortSignal
 }
 
 export interface DrainResult {
@@ -35,7 +37,7 @@ export async function drainToolCalls(capMs: number, d: DrainDeps): Promise<Drain
         waitedSeconds[id] = Math.round((now() - started) / 1000)
         d.log(`update: session ${id} finished its tool calls after ${waitedSeconds[id]} s`)
       }
-    if (!still.size || now() - started >= capMs) break
+    if (!still.size || now() - started >= capMs || d.signal?.aborted) break
     await sleep(d.everyMs ?? 1_000)
   }
   const cut = live().map((s) => s.id)

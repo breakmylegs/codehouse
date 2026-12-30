@@ -251,10 +251,6 @@ function floorHookBody(deps: SessionHookDeps): HookCallback {
         return denyOutput(
           "The Codehouse kill switch is engaged. Everything is denied until the user re-arms it.",
         )
-      // N34 (Everworld R-406): Codehouse is about to restart for an update, waiting only for calls already running. A new
-      // call is refused (never held past the hook's limit), and the session carries on after the restart.
-      const holding = deps.updateHold?.()
-      if (holding) return denyOutput(holding)
       const policy = deps.policy()
       // E-018: a planted decoy credential touched: a floor deny, and the session is paused. Checked before the floor
       // rules, which deny some of the same calls (secrets-files) without the pause. A fault in the check is a fault of the
@@ -288,6 +284,11 @@ function floorHookBody(deps: SessionHookDeps): HookCallback {
         deps.onTripwire?.(input.tool_name, tripped)
         return denyOutput(`${tripped} The session is paused until the person looks at it. (rule ${HONEYTOKEN_RULE})`)
       }
+      // N34 (Everworld R-406): Codehouse is about to restart for an update, waiting only for calls already running. A new
+      // call is refused (never held past the hook's limit), and the session carries on after the restart. After the decoy
+      // check (REV-024 I1), so a decoy touched during a drain is still recorded and the session paused.
+      const holding = deps.updateHold?.()
+      if (holding) return denyOutput(holding)
       // ADR 0086: the same floor as the engine's, secret exceptions included, so the two agree.
       const hit = await evaluateFloorWithExceptions(
         policy,

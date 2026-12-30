@@ -197,6 +197,34 @@ describe("an update about to restart Codehouse (N34)", () => {
       expect((await call()).hookSpecificOutput?.permissionDecision, mode).not.toBe("deny")
     }
   })
+
+  it("still trips a decoy during the hold, so it is recorded and the session paused (REV-024 I1)", async () => {
+    const tripped: string[] = []
+    const hook = createFloorHook({
+      mode: () => "default",
+      approver: s.approver,
+      verdicts: new Map(),
+      sessionId: "s",
+      cwd: s.repo,
+      policy: () => s.store.current,
+      pwsh: undefined,
+      audit: s.audit,
+      kill: () => false,
+      updateHold: () => "Codehouse is restarting in a moment to install an update.",
+      tripwire: () => "A decoy credential was touched.",
+      onTripwire: (tool: string) => tripped.push(tool),
+      decided: new Set<string>(),
+      onEvent: () => undefined,
+      log: () => undefined,
+    } as never)
+    const out = (await hook(
+      { hook_event_name: "PreToolUse", tool_name: "Read", tool_input: { file_path: "decoy.env" }, tool_use_id: "t", cwd: s.repo, session_id: "x" } as never,
+      "t",
+      { signal: new AbortController().signal },
+    )) as { hookSpecificOutput?: { permissionDecisionReason?: string } }
+    expect(tripped).toEqual(["Read"])
+    expect(out.hookSpecificOutput?.permissionDecisionReason).toMatch(/decoy/)
+  })
 })
 
 describe("invariant 2 with a slow evaluator (REV-015 M1)", () => {

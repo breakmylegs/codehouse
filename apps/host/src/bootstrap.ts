@@ -1882,12 +1882,13 @@ export function createHost(opts: HostOptions = {}): Host {
     quiet: () => !manager.list().some((s) => s.state === "starting" || s.state === "running" || s.state === "waiting"),
     // N34 (Everworld R-406, owner FI-113): after the longest wait, new tool calls are refused and those running get up to
     // capMs to finish; each session's wait is logged. The sessions carry on after the restart (open-sessions.ts).
-    drain: async (capMs) => {
+    drain: async (capMs, signal) => {
       updateHoldReason =
         "Codehouse is restarting in a moment to install an update. This call was not run; the session carries on after the restart, so try it again then."
       return { ...(await drainToolCalls(capMs, {
         sessions: () => manager.list().map((i) => ({ id: i.id, inFlight: manager.get(i.id)?.toolsInFlight() ?? 0 })),
         log,
+        ...(signal ? { signal } : {}),
       })) }
     },
     undrain: () => {
@@ -3203,7 +3204,7 @@ export function createHost(opts: HostOptions = {}): Host {
       // O42: the ten-minute summaries for each session's timeline.
       timeline.start()
       settler.start()
-      power.start(process.platform === "win32" ? powerReader.everyMs() : undefined)
+      power.start(process.platform === "win32" ? powerReader.everyMs : undefined)
       // E-040: only when switched on; one that cannot start (its port taken) says so and the rest go on.
       if (config.traceReceiver?.enabled)
         void startReceiver(config.traceReceiver.port ?? 4318, { tokens: traceTokens, store: traces, redact: (t) => redactString(t, { terms: config.redactTerms }), log })

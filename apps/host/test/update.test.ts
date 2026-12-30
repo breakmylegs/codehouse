@@ -509,7 +509,7 @@ describe("the update service", () => {
   })
   afterAll(async () => gh.close())
 
-  function service(o: { installed?: string | false; settings?: Partial<UpdateSettings>; rehearse?: (staged: string) => Promise<{ state: "passed" | "failed" | "skipped"; why: string }>; quiet?: () => boolean; drain?: (capMs: number) => Promise<Record<string, unknown>>; undrain?: () => void; now?: () => Date } = {}) {
+  function service(o: { installed?: string | false; settings?: Partial<UpdateSettings>; rehearse?: (staged: string) => Promise<{ state: "passed" | "failed" | "skipped"; why: string }>; quiet?: () => boolean; drain?: (capMs: number, signal?: AbortSignal) => Promise<Record<string, unknown>>; undrain?: () => void; handoverWatchdogMs?: number; now?: () => Date } = {}) {
     const base = path.join(root, `svc${n++}`)
     const installDir = path.join(base, "Programs", "Codehouse")
     if (o.installed !== false) makeBuild(installDir, { app: "a1" })
@@ -541,6 +541,7 @@ describe("the update service", () => {
         ...(o.quiet ? { quiet: o.quiet } : {}),
         ...(o.drain ? { drain: o.drain } : {}),
         ...(o.undrain ? { undrain: o.undrain } : {}),
+        ...(o.handoverWatchdogMs ? { handoverWatchdogMs: o.handoverWatchdogMs } : {}),
         ...(o.now ? { now: o.now } : {}),
       })
       return svc
@@ -660,6 +661,66 @@ describe("the update service", () => {
     expect(s.audited.find((a) => a.event === "update_auto_install")?.input).toMatchObject({ to: "1.0.6", overBusy: true, drained: { sessions: 2 } })
     // The longest wait is a setting.
     expect(autoMaxWaitMs({ checkEveryMinutes: 30, skipped: [], downloadInBackground: true, autoMaxWaitMinutes: 3 })).toBe(180_000)
+  })
+
+  // REV-024 (QA-006): one run at a time; only the run that set the hold lifts it; a failed drain, a stalled handover and a
+  // person's Cancel all lift it.
+  async function drainReady(o: Parameters<typeof service>[0]) {
+    await publish(gh, "1.0.6", { app: "a6" })
+    let now = new Date(2026, 11, 30, 9, 0)
+    const s = service({ settings: { autoInstall: true, autoMaxWaitMinutes: 1 }, quiet: () => false, now: () => now, rehearse: async () => ({ state: "passed", why: "it started" }), ...o })
+    const svc = await s.make()
+    const ready = new Promise<void>((r) => svc.on("status", (st) => st.phase === "ready" && r()))
+    await svc.check()
+    if (svc.status().phase !== "ready") await ready
+    expect(await svc.autoInstallNow()).toBe("notice")
+    now = new Date(2026, 11, 30, 9, 7)
+    return { s, svc }
+  }
+
+  it("REV-024 M1: a look that comes round during a drain does nothing; there is one drain and one apply", async () => {
+    let drains = 0
+    let release: () => void = () => undefined
+    const { svc } = await drainReady({ drain: async () => (drains++, await new Promise<void>((r) => (release = r)), {}), undrain: () => undefined })
+    let applies = 0
+    svc.on("apply", () => void applies++)
+    const first = svc.autoInstallNow()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(await svc.autoInstallNow()).toBe("draining")
+    expect(await svc.autoInstallNow()).toBe("draining")
+    release()
+    expect(await first).toBe("installing")
+    expect(drains).toBe(1)
+    expect(applies).toBe(1)
+  })
+
+  it("REV-024 M2: a drain that fails lifts the hold, and a handover that stalls is lifted by the watchdog", async () => {
+    let undrained = 0
+    const failing = await drainReady({ drain: async () => Promise.reject(new Error("drain broke")), undrain: () => void undrained++ })
+    await expect(failing.svc.autoInstallNow()).rejects.toThrow(/drain broke/)
+    expect(undrained).toBe(1)
+
+    let lifted = 0
+    const stalled = await drainReady({ drain: async () => ({}), undrain: () => void lifted++, handoverWatchdogMs: 50 })
+    expect(await stalled.svc.autoInstallNow()).toBe("installing")
+    expect(lifted).toBe(0)
+    await new Promise((r) => setTimeout(r, 150))
+    expect(lifted).toBe(1)
+    expect(stalled.s.audited.map((a) => a.event)).toContain("update_handover_stalled")
+  })
+
+  it("REV-024 L1: Cancel during a drain stops it, and the hold is lifted", async () => {
+    let undrained = 0
+    const { s, svc } = await drainReady({
+      drain: (_cap, signal) => new Promise((r) => signal!.addEventListener("abort", () => r({}))),
+      undrain: () => void undrained++,
+    })
+    const run = svc.autoInstallNow()
+    await new Promise((r) => setTimeout(r, 20))
+    await svc.autoCancel()
+    expect(await run).toBe("cancelled")
+    expect(undrained).toBe(1)
+    expect(s.audited.map((a) => a.event)).toContain("update_auto_drain_stopped")
   })
 
   it("N34: a drained update that does not go ahead lets the sessions make tool calls again", async () => {

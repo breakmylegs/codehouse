@@ -2764,13 +2764,27 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - Lint: one error was this change's, an eslint-disable for a rule the project does not load. It is removed in 510e31d9, and lint on the changed files is clean.
   - Tests: four failures, none of them this change's. `account-history.test.ts` fails on main's code too, as recorded on 19 Dec. The two "Slow down fast approvals" tests in `server.test.ts` and the pairing test in `cnw-e2e.test.ts` time out waiting for an approval prompt, and fail the same way on main (4cc53315) and on 661a15e4, before 2.0.1027. They are left to look at under N25.
 
+### N34 fixed after QA-006's pre-release review (REV-024; feat/n34-update-drain, 30 Dec)
+
+- REV-024 returned NO-GO. The hold was found sound: it only denies, comes after the kill switch, and its cap is enforced. Two Medium findings and the Lows are fixed:
+  - **M1:** the 15 s automatic-install look came round during a drain of up to two minutes, so two drains or applies could run in parallel, a later look could lift the hold before Codehouse exited, and a false `update_auto_install_stopped` could be recorded. Now one run at a time (`autoInstallNow` returns `draining` meanwhile), and only the run that set the hold lifts it.
+  - **M2:** the hold could stay for ever, denying every call in every session, if the updater never started (a console launcher) or the drain failed. Now the drain and the install sit in `try`/`finally`, which lifts the hold unless Codehouse handed over. After a handover, a watchdog (`HANDOVER_WATCHDOG_MS`, 5 minutes) lifts it, logs it and records `update_handover_stalled` if Codehouse is still running.
+  - **L1:** Cancel, Later or turning automatic installs off during a drain now stops it (`update_auto_drain_stopped`), and the hold is lifted. This is for a person on a public install; on enrolled nodes, HQ's policy will decide (N26).
+  - **L2:** the low-battery rule now applies on Windows too, since the helper's reading gives the charge. It only pauses, so it is kept, and the power.ts comment now says so.
+  - **L3:** the power reading's wait is asked again before each reading, so a helper that stops answering falls back to PowerShell every ten minutes, not every two.
+  - **L4:** CLAUDE.md's release-review list adds autonomy caps, `packages/policy`, secret redaction and scanning (decoy tripwires included), and the native helpers in `packaging/`.
+  - **I1:** the decoy tripwire is checked before the update hold, so a decoy touched during a drain is still recorded and the session paused.
+  - **I2:** the wording below now says the two minutes are one window from the start of the drain.
+  - **I3:** setting the longest wait from HQ (N26) will need its own review.
+- Tests: `update.test.ts` (single-flight; a failed drain lifts the hold; the handover watchdog; Cancel during a drain), `update-drain.test.ts` (the drain stops when asked), `power.test.ts` (the wait is asked each time), `invariants.test.ts` (a decoy during a hold is still tripped).
+
 ### Updates never stall on busy sessions (N34); QA-006's review of 2.0.1027 fixed (REV-018; feat/n34-update-drain, 30 Dec)
 
 - **N34 (Everworld R-406, owner FI-113).** 2.0.1027's automatic update ran its countdown, then fell back to "as soon as no session is working", which never comes with Everworld's sessions always at work.
   - Now an update waits at most `autoMaxWaitMinutes` (10 by default; a setting, for HQ to set under N26) past its notice for a natural gap.
   - Then it drains:
     - New tool calls are refused by the floor hook with the reason (`updateHold`), never held past the hook's limit.
-    - Calls already running get up to `DRAIN_CAP_MS` (2 minutes) to finish, counted from tool requests without a result in each session's stream (`toolsInFlight`).
+    - Calls already running get one window of `DRAIN_CAP_MS` (2 minutes from the start of the drain, for all of them, not per call) to finish, counted from tool requests without a result in each session's stream (`toolsInFlight`).
     - Each session's wait is logged.
   - Then Codehouse switches, and the sessions come back in `restorePriority` order, those that were working carrying on as before.
   - A drained update that does not go ahead (a failed rehearsal) lifts the hold. Later and Cancel stay for a person.
