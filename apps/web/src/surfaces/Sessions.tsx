@@ -27,7 +27,7 @@ import {
   type EffortId,
   type UiMode,
 } from "../lib/modes"
-import { accountForNew, send, useSessionList, useStore } from "../store"
+import { accountForNew, send, useMainSessionList, useStore } from "../store"
 import { EarlierSessions } from "../components/EarlierSessions"
 import { titleOf } from "../lib/sessionActions"
 import { SessionCode } from "../components/SessionCode"
@@ -129,7 +129,7 @@ export function StartProgress({
 }
 
 export function Sessions() {
-  const sessions = useSessionList()
+  const sessions = useMainSessionList()
   const usage = useStore((s) => s.usage)
   const setRoute = useStore((s) => s.setRoute)
   const selectSession = useStore((s) => s.selectSession)

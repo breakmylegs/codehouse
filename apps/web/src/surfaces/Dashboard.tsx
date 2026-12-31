@@ -13,7 +13,7 @@ import { titleOf } from "../lib/sessionActions"
 import { dayOf } from "../lib/usage"
 import { useNow } from "../lib/useNow"
 import { modelLabel } from "../lib/modelLabel"
-import { send, usePending, useSessionList, useStore } from "../store"
+import { send, usePending, useMainSessionList, useStore } from "../store"
 
 const STATE: Record<string, string> = {
   starting: "Starting",
@@ -45,7 +45,7 @@ export function Dashboard() {
   const selectSession = useStore((s) => s.selectSession)
   const selectRequest = useStore((s) => s.selectRequest)
   const pending = usePending()
-  const list = useSessionList()
+  const list = useMainSessionList()
   // The board keeps up within a second (B08): how long each has waited, what it is doing now.
   const now = useNow(1000)
   const [digest, setDigest] = useState<{ text: string; askedYou?: number }>()

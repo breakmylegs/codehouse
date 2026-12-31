@@ -1382,6 +1382,28 @@ export function useSessionList(): SessionInfo[] {
   )
 }
 
+/**
+ * N35 (Everworld R-442, owner FI-128: "lets get HQ sorting out a single session on the codehouse view and under that are
+ * multiple sessions that it needs including code house but they are viewable only in the Panel of that main session"):
+ * the sessions the main list, the tabs and the boards show: everything but those Everworld HQ manages, whose programme
+ * session stays as their one row. Approvals from them still reach you (Needs you is not filtered).
+ */
+export function useMainSessionList(): SessionInfo[] {
+  const all = useSessionList()
+  return useMemo(() => all.filter((s) => !isHqPanelSession(s)), [all])
+}
+
+/** N35: shown only in the programme session's HQ-managed sessions panel. */
+export function isHqPanelSession(s: { hq?: string }): boolean {
+  return s.hq !== undefined && s.hq !== "programme"
+}
+
+/** N35: the sessions in the programme session's panel, newest activity first. */
+export function useHqSessions(): SessionInfo[] {
+  const all = useSessionList()
+  return useMemo(() => all.filter(isHqPanelSession), [all])
+}
+
 /** The account new sessions start on, as the Host wants it: nothing for the main one. */
 export function accountForNew(): { account?: string } {
   const a = useStore.getState().activeAccount

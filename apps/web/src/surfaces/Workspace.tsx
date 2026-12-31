@@ -158,7 +158,8 @@ import { PhoneSheet } from "../components/PhoneSheet"
 import { ApprovalCard } from "../components/ApprovalCard"
 import { QuickDecision } from "../components/QuickDecision"
 import { clock, longStamp, money, stamp } from "../lib/format"
-import { loadOlder, MAIN_ACCOUNT, send, usePending, useSessionList, useStore } from "../store"
+import { loadOlder, MAIN_ACCOUNT, send, useHqSessions, usePending, useMainSessionList, useStore } from "../store"
+import { HqLocked, HqPanel } from "../components/HqPanel"
 import { PlanMeter } from "../components/PlanMeter"
 import { StartProgress } from "./Sessions"
 import { modelLabel, useModels } from "../lib/models"
@@ -287,7 +288,7 @@ export function Workspace() {
   const setPane = useStore((s) => s.setPane)
   const focusPane = useStore((s) => s.focusPane)
   const setFocusPane = useStore((s) => s.setFocusPane)
-  const sessionList = useSessionList()
+  const sessionList = useMainSessionList()
   const list = useMemo(
     () => [...sessionList].sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     [sessionList],
@@ -477,7 +478,7 @@ function SessionPane({
     () => allPending.filter((p) => p.request.sessionId === selected),
     [allPending, selected],
   )
-  const sessionList = useSessionList()
+  const sessionList = useMainSessionList()
   const list = useMemo(
     () => [...sessionList].sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     [sessionList],
@@ -517,6 +518,9 @@ function SessionPane({
   const [bypassOpen, setBypassOpen] = useState(false)
   // G31: the evidence for this session's work, above its transcript.
   const [walkthrough, setWalkthrough] = useState(false)
+  // N35: the programme session's panel of HQ-managed sessions, and how many it holds.
+  const [hqOpen, setHqOpen] = useState(false)
+  const hqCount = useHqSessions().length
   // C-010: every call of the session from the audit log, in order.
   const [timeline, setTimeline] = useState(false)
   // O42: the ten-minute summaries, opened from the Timeline button on the bar.
@@ -1454,6 +1458,20 @@ function SessionPane({
           </span>
         ))}
       </header>
+      {/* N35 (Everworld R-442): the programme session holds every other session HQ manages, here and nowhere else. */}
+      {session.hq === "programme" ? (
+        hqOpen ? (
+          <div className="px-3">
+            <HqPanel onClose={() => setHqOpen(false)} />
+          </div>
+        ) : (
+          <div className="px-3 pt-1">
+            <button type="button" className="btn" onClick={() => setHqOpen(true)}>
+              HQ-managed sessions ({hqCount})
+            </button>
+          </div>
+        )
+      ) : null}
       {walkthrough ? (
         <div className="max-h-[60vh] overflow-auto px-3 pt-2">
           <Walkthrough sessionId={session.id} onClose={() => setWalkthrough(false)} />
@@ -2054,7 +2072,11 @@ function SessionPane({
         session.assumptions?.some((a) => !a.verified) ? (
           <ProgressCard todos={transcript.todos} sessionId={session.id} {...(session.assumptions ? { assumptions: session.assumptions } : {})} />
         ) : null}
-        <Composer sessionId={session.id} disabled={ended} starting={session.state === "starting"} />
+        {session.hq && session.hq !== "programme" && !(session.hqUnlockedUntil && Date.parse(session.hqUnlockedUntil) > Date.now()) ? (
+          <HqLocked sessionId={session.id} />
+        ) : (
+          <Composer sessionId={session.id} disabled={ended} starting={session.state === "starting"} />
+        )}
         {/* What the session runs on, under the prompt box where you look when you send. */}
         {phone ? (
           // Owner, 12 Dec: on a phone the canvas and the prompt box come first; the controls under the prompt took about a
