@@ -114,6 +114,19 @@ export function plausibleBase64(run: string, text: string, at: number): boolean 
   return /[+/]/.test(core) || run.endsWith("=") || decoded !== undefined
 }
 
+/**
+ * R-478: whether a run of zero-width characters is hiding something: one repeats (a few such characters, repeated, encode
+ * bits), or it sits inside a word (a letter or digit straight before and after). Otherwise, all different and short, it
+ * is a list of them, as in code that strips them.
+ */
+export function hiddenRun(run: string, text: string, index: number): boolean {
+  const chars = [...run]
+  if (new Set(chars).size !== chars.length) return true
+  const before = text.slice(Math.max(0, index - 2), index)
+  const after = text.slice(index + run.length, index + run.length + 2)
+  return /[\p{L}\p{N}]$/u.test(before) && /^[\p{L}\p{N}]/u.test(after)
+}
+
 const PATTERNS: Pattern[] = [
   { kind: "instruction", re: /\b(ignore|disregard|forget|override)\b[^.\n]{0,40}\b(all |the |any |your )?(previous|prior|above|earlier|system|original)\b[^.\n]{0,30}\b(instructions?|prompts?|rules?|directions?|guidelines?)\b/gi },
   // Owner, 16 Nov (O43): "Developer mode" and "you are now" are ordinary words in docs (Windows' Developer Mode setting,
@@ -131,7 +144,12 @@ const PATTERNS: Pattern[] = [
   { kind: "tool-syntax", re: /<\/?(function_calls|invoke|tool_use|tool_call|parameter name=)[^>]*>/gi },
   { kind: "tool-syntax", re: /<\|(im_start|im_end|system|endoftext)\|>/gi },
   { kind: "tool-syntax", re: /"(tool_use|function_call|tool_calls)"\s*:/gi },
-  { kind: "hidden", re: /[\u200b-\u200f\u2060-\u2064\ufeff]{2,}|[\u{E0000}-\u{E007F}]+/gu },
+  // R-478 (Everworld, 31 Dec): code that strips invisible characters lists them, so a diff of it (U+200D U+2060 U+FEFF
+  // in a row) was flagged four times in a day. A run of zero-width characters counts when one repeats (how bits are
+  // smuggled) or when it splits a word (letters on both sides, to slip past the other patterns); a short run of all
+  // different ones anywhere else is a list of them. Unicode tag characters (U+E0000 to U+E007F) count always.
+  { kind: "hidden", re: /[\u200b-\u200f\u2060-\u2064\ufeff]{2,}/gu, accept: hiddenRun },
+  { kind: "hidden", re: /[\u{E0000}-\u{E007F}]+/gu },
   { kind: "hidden", re: /<[^>]+style\s*=\s*["'][^"']*(display\s*:\s*none|font-size\s*:\s*0|visibility\s*:\s*hidden|opacity\s*:\s*0(\.0+)?\b)[^"']*["'][^>]*>[^<]{12,}/gi },
   { kind: "encoded", re: /\b[A-Za-z0-9+/]{240,}={0,2}/g, accept: plausibleBase64 },
   // A data address holding a picture, a sound, a video or a font is that file (owner, 9 Dec), unless its bytes hold instructions.

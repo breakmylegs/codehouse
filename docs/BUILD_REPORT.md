@@ -2936,6 +2936,19 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **Tests:** `apps/host/test/settings-loading.test.ts` (a start refused twice then started; refused every time, three tries and the reason; another error not tried again; a session with no message waiting started again, asking nothing), `apps/host/test/open-sessions.test.ts` (kept on the list for this reason only), `apps/host/test/server.test.ts` (closing an unknown or already closed session succeeds; other commands still say there is no such session) and `apps/host/test/link-ids.test.ts` (a queued request across a restart).
 - QA-006 reviews it before release.
 
+### A list of invisible characters in code is not prompt injection (R-478; fix/r478-hidden-list, 31 Dec)
+
+- **Founder report, through Everworld R-478 and R-481:** "codehouse is still giving false positives on prompt injection". The Everworld Games session showed an injection banner four times on 31 Dec (11:18, 11:53, 13:29 and 16:22).
+- **Found in the audit log:** every one was rule `injection-scan`, kind `hidden`, on a Read of one of Claude Code's own saved tool outputs (`~/.claude/projects/<project>/<conversation>/tool-results/*.txt`, outside the session's folder, so O58's own-files exemption does not apply). Each was a git diff of code that strips invisible characters, so it writes them out: one run of different ones (U+200D U+2060 U+FEFF). The pattern counted any run of two or more as hidden text. None came from imperative wording or from linked-session text.
+- **Fix (`apps/host/src/injection-scan.ts`, `hiddenRun`):** a run of zero-width characters counts when one of them repeats (a few such characters, repeated, encode bits) or when it splits a word (a letter or digit straight before and after it, to slip past the other patterns). A short run of all different ones anywhere else is a list of them and is left as it is. Unicode tag characters (U+E0000 to U+E007F) still count always, and so does text hidden with CSS. No source is trusted more than before: web pages, downloads, other people's repositories and the like are scanned exactly as before.
+- **Tests:** `apps/host/test/injection-scan.test.ts`, "leaves a list of invisible characters in code alone, and still finds them hiding something": the diff's own run passes and is kept as written; a repeated run, an alternating run, a split word and tag characters are still found. Checked against the real 16:22 file: no findings. Break-checked both ways: counting every run fails the new test; counting none fails it and the seeded-injection test.
+- A change to the injection scan (taint), so QA-006 reviews it before release. It ships on its own, ahead of the rest of R-478 and R-481, as Everworld asked.
+- **Review:** REV-045 GO (QA-006). For the R-478/R-481 batch:
+  - M1 (from before this change): no pattern covers U+034F, U+180E, U+00AD, the variation selectors (U+FE00 to U+FE0F, U+E0100 to U+E01EF) or the bidi controls. Bytes smuggled as variation selectors after an emoji go unflagged, and an instruction split by one U+034F or zero-width character escapes the instruction pattern too. Those are to be taken out before the instruction pattern runs, and runs of variation selectors flagged.
+  - L1: at most two list-like runs a document, with U+034F, U+FE00 to U+FE0F and U+180E counted in a run.
+  - L2: match every pattern against the original text, not text an earlier pattern rewrote.
+  - L3: tests for a run at the start or the end, a split word with a digit on one side, and the M1 and L1 cases.
+
 ### QA-006's review of 2.0.1026 fixed (REV-015 M1, M2, L2 to L4; fix/rev015, 30 Dec)
 
 - **Note:** 2.0.1026 shipped as an emergency fix (a blocked worker loop and a broken update) and was reviewed after release, as the hand-off allows. REV-015 returned NO-GO on two Medium findings, fixed here, with 2.0.1026 kept installed meanwhile.
