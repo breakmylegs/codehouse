@@ -581,6 +581,11 @@ export const ClientCommand = z.discriminatedUnion("type", [
      */
     page: z.object({ limit: z.number().int().min(1).max(500), cursor: z.string().min(1).max(2000).optional() }).optional(),
   }),
+  /**
+   * N35 (Everworld R-450): the founder's break-glass: typing into an HQ-managed session for 15 minutes, from the
+   * desktop only, with the word UNLOCK typed to confirm; audited, and it locks again by itself.
+   */
+  z.object({ type: z.literal("hq_unlock"), sessionId: z.string().min(1).max(200), confirm: z.literal("UNLOCK") }),
   /** Past sessions whose words contain the query. */
   z.object({ type: z.literal("search_history"), query: z.string().min(2).max(200), account: z.string().max(20).optional() }),
   /** How full a session's context is. */
@@ -629,6 +634,13 @@ export const ClientMessage = z.object({ cmdId: Id.optional(), command: ClientCom
 export type ClientMessage = z.infer<typeof ClientMessage>
 
 export const SessionInfo = z.object({
+  /**
+   * N35 (Everworld R-442): how Everworld HQ manages it, from hq-managed.json and how it started: the programme session
+   * (one row in the main list), and every other (workers, HQ's other sessions, acquired businesses) only in its panel.
+   */
+  hq: z.enum(["programme", "worker", "hq", "acquired"]).optional(),
+  /** N35 (R-450): human input is locked for an HQ-managed session; set while the founder's 15-minute unlock lasts. */
+  hqUnlockedUntil: z.string().optional(),
   /** E-048: you asked to be told once when its turn next ends. */
   watched: z.boolean().optional(),
   /** ADR 0088: how many sessions it is linked to, and the messages on those links you have not seen. */

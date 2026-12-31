@@ -266,6 +266,8 @@ export interface HostApp {
   restart?: () => void
   /** Past sessions, your titles, pins and archives, and search. Absent in tests that do not need them. */
   history?: SessionHistory
+  /** N35: the founder's 15-minute unlock of an HQ-managed session; audited first; resolves with when it ends (ISO). */
+  hqUnlock?: (sessionId: string) => Promise<string>
   /** Past sessions from the SDK. */
   listHistory: (dir?: string, account?: string) => Promise<unknown>
   log: (line: string) => void
@@ -1231,6 +1233,12 @@ export class HostServer {
         return { cleared: true }
       case "prompt": {
         const s = this.#session(cmd.sessionId)
+        // N35 (Everworld R-450, owner FI-127): people no longer work in HQ-managed sessions directly; Everworld directs
+        // them through linked-session messages, which do not come this way and still arrive. The founder may unlock one
+        // for 15 minutes with a typed confirmation (hq_unlock), audited; it locks again by itself.
+        const hqInfo = s.info() as { hq?: string; hqUnlockedUntil?: string }
+        if (hqInfo.hq && hqInfo.hq !== "programme" && !(hqInfo.hqUnlockedUntil && Date.parse(hqInfo.hqUnlockedUntil) > Date.now()))
+          throw new CommandError("not-allowed", "Everworld HQ manages this session, so it does not take typed prompts. Unlock it for 15 minutes from its panel if you must.")
         a.effort?.active(s.project)
         // E-073: a request for an explanation, by the area of the first project file it names, or the project.
         if (a.skills && asksToExplain(cmd.text)) {
@@ -3310,6 +3318,15 @@ export class HostServer {
               ...(cmd.recent ? { recent: cmd.recent } : {}),
               ...(cmd.trim ? { trim: cmd.trim } : {}),
             })
+      case "hq_unlock": {
+        // N35 (Everworld R-450): the founder's break-glass, from this computer's window only (never CNW or the phone).
+        if (VIA.getStore()) throw new CommandError("desktop-only", "Unlocking an HQ-managed session is on this computer's Codehouse window only.")
+        const s = this.#session(cmd.sessionId)
+        if (!(s.info() as { hq?: string }).hq) throw new CommandError("not-allowed", "This session is not managed by Everworld HQ.")
+        if (!a.hqUnlock) throw new CommandError("unavailable", "Unlocking is not available in this Codehouse.")
+        const until = await a.hqUnlock(s.id)
+        return { until }
+      }
       case "search_history":
         return await this.#history().search(cmd.query, cmd.account)
       case "stop_task": {
