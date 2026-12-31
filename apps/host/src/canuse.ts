@@ -509,6 +509,11 @@ export function createCanUseTool(deps: CanUseDeps): CanUseTool {
           deps.instructionCalls?.set(toolUseID, files)
         }
       }
+      // REV-035 M1 (QA-006, 31 Dec): an overlay above (git-redirect, a link, a lock and the like) relabels a verdict, so
+      // a failure escalation (the evaluator, audit or policy unavailable) could reach Max approval under a rule it answers.
+      // What could not be decided is decided on its original verdict; only a deny from an overlay goes further.
+      if (FAILURE_ESCALATIONS.has(judged.ruleId) && verdict.outcome !== "deny")
+        verdict = { ...judged, risk: Math.max(verdict.risk, judged.risk) }
       if (!early) deps.onDecision?.(toolUseID, verdict)
       if (verdict.outcome === "allow") {
         // C-013: a remembered rule that has used its allowed number of calls asks instead.

@@ -117,6 +117,20 @@ describe("Extreme approval mode", () => {
     expect(watched.request).toHaveBeenCalledTimes(1)
   })
 
+  // REV-035 M1 (QA-006): an overlay that relabels a verdict (here git-redirect, for GIT_DIR named in a comment) must
+  // not hide that the call could not be evaluated; Max approval would otherwise answer it under the new rule.
+  it("decides a failure escalation on its original verdict, whatever an overlay relabels it as", async () => {
+    const t = setup({ extreme: true, v: verdict("escalate", "evaluator-unavailable") })
+    const r = await t.call("Bash", { command: `git push --force github main ${" ".repeat(4000)}# GIT_DIR=/tmp/x` })
+    expect(r?.behavior).toBe("deny")
+    expect((r as { message?: string }).message).toMatch(/Try it again in a moment/)
+    expect(t.notified).toEqual([])
+    const audit = setup({ extreme: true, v: verdict("escalate", "audit-failure") })
+    await audit.call("Bash", { command: "GIT_DIR=/tmp/x git push --force github main" })
+    expect(audit.notified).toEqual([])
+    expect(audit.request.mock.calls[0]?.[0]).toMatchObject({ verdict: { ruleId: "audit-failure" } })
+  })
+
   it("never approves an escalation that came from a failure, nor a chat's hand-off", async () => {
     for (const id of EXTREME_ASKS) {
       // N36: this one is refused on Max approval (the test above), so it is not asked.

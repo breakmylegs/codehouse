@@ -2863,6 +2863,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - M1: decide on the original verdict when the Approver failed, so a later Host check cannot relabel the failure as its own escalation and let Max approval allow it. This goes in the N35 batch.
   - L2: the Approver's normal path to apply Group Policy and signed-pack deny rules as the Host's fallback does.
 
+### A failure escalation is decided on its original verdict (REV-035 M1; fix/restore-cleanup, 31 Dec)
+
+- **Finding (QA-006, REV-035 M1):** canUseTool's later checks (`git-redirect`, a link's gate, a lock and the others) relabel a verdict with their own rule. When the Approver had failed (`evaluator-unavailable`, `audit-failure` and the other failure escalations), a relabel hid the failure, so Max approval could allow, under the new rule, a call nothing had evaluated. For example, a padded `git push --force` with `GIT_DIR` in a comment.
+- **Fix (`apps/host/src/canuse.ts`):** after every check, a failure escalation goes back to its original verdict (the highest risk is kept), so Max approval refuses it or asks as invariant 1 needs. A deny from a check still stands.
+- **Test:** `apps/host/test/extreme.test.ts`, "decides a failure escalation on its original verdict". Taking the fix out fails it: the padded push is allowed.
+- Security-relevant: reviewed by QA-006 with the N35 batch before release.
+
 ### QA-006's review of 2.0.1026 fixed (REV-015 M1, M2, L2 to L4; fix/rev015, 30 Dec)
 
 - **Note:** 2.0.1026 shipped as an emergency fix (a blocked worker loop and a broken update) and was reviewed after release, as the hand-off allows. REV-015 returned NO-GO on two Medium findings, fixed here, with 2.0.1026 kept installed meanwhile.
