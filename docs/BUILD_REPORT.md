@@ -2883,6 +2883,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **Known failures, not this change's:** in `commit-scan.test.ts`, "(c) reads the remote as it is now" expects `ls-remote` to a local bare repository to answer within R1's 5 s. On this laptop it takes 7.5 to 10 s with the old hidden console (5.7 to 6.5 s with none), so the scan falls back and reads more, which is the safe direction. "(e)" fails removing its temporary folder (EPERM). Both were already on the list of tests that fail on main.
 - **Left for N37:** the Host starts other programs hidden too, so each pays the same start-up cost. Orphaned `git ls-files` checks were seen stuck under load.
 
+### A failure escalation is decided on its original verdict (REV-035 M1; fix/restore-cleanup, 31 Dec)
+
+- **Finding (QA-006, REV-035 M1):** canUseTool's later checks (`git-redirect`, a link's gate, a lock and the others) relabel a verdict with their own rule. When the Approver had failed (`evaluator-unavailable`, `audit-failure` and the other failure escalations), a relabel hid the failure, so Max approval could allow, under the new rule, a call nothing had evaluated. For example, a padded `git push --force` with `GIT_DIR` in a comment.
+- **Fix (`apps/host/src/canuse.ts`):** after every check, a failure escalation goes back to its original verdict (the highest risk is kept), so Max approval refuses it or asks as invariant 1 needs. A deny from a check still stands.
+- **Test:** `apps/host/test/extreme.test.ts`, "decides a failure escalation on its original verdict". Taking the fix out fails it: the padded push is allowed.
+- Security-relevant: reviewed by QA-006 with the N35 batch before release.
+
 ### QA-006's review of 2.0.1026 fixed (REV-015 M1, M2, L2 to L4; fix/rev015, 30 Dec)
 
 - **Note:** 2.0.1026 shipped as an emergency fix (a blocked worker loop and a broken update) and was reviewed after release, as the hand-off allows. REV-015 returned NO-GO on two Medium findings, fixed here, with 2.0.1026 kept installed meanwhile.
