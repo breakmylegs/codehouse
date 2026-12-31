@@ -5,9 +5,10 @@
  */
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { PwshWorker } from "@gatehouse/policy"
-import { auditDir, gatehouseDataDir, loadConfig, managedPolicyDir, watchStalls } from "@gatehouse/shared/node"
+import { PwshWorker, readGroupPolicy } from "@gatehouse/policy"
+import { auditDir, loadConfig, watchStalls } from "@gatehouse/shared/node"
 import { assertUsableToken } from "./guard.js"
+import { approverRuleOptions } from "./rule-options.js"
 import { ApproverServer } from "./server.js"
 import { createSdkJudge } from "./sdk-judge.js"
 
@@ -19,26 +20,11 @@ const log = (line: string) => process.stderr.write(`[approver] ${line}\n`)
 try {
   const token = assertUsableToken(env.GATEHOUSE_APPROVER_TOKEN)
   const config = loadConfig(env)
-  const rulesPath =
-    env.GATEHOUSE_RULES_PATH ?? config.rulesPath ?? path.resolve(here, "../../../policy/rules.yaml")
-  const rulesDir = path.dirname(rulesPath)
   const server: ApproverServer = new ApproverServer({
     token,
     port: Number(env.GATEHOUSE_APPROVER_PORT ?? 47821),
-    rules: {
-      rulesPath,
-      overlayDir: env.GATEHOUSE_OVERLAY_DIR ?? path.join(rulesDir, "projects"),
-      localPath: env.GATEHOUSE_LOCAL_RULES ?? path.join(rulesDir, "rules.local.yaml"),
-      // ADR 0086: the same secret exceptions as the Host, so the two always decide alike.
-      secretExceptionsPath: path.join(gatehouseDataDir(env), "secret-exceptions.json"),
-      // The same library and rules of yours as the Host, so the two always decide alike.
-      libraryDir: env.GATEHOUSE_LIBRARY_DIR ?? path.join(rulesDir, "library"),
-      userRulesPath: env.GATEHOUSE_USER_RULES ?? path.join(rulesDir, "rules.user.yaml"),
-      // B37: IT's signed policy, the same one the Host checks.
-      managedDir: managedPolicyDir(env),
-      ...(config.workspaceRoots ? { workspaceRootsOverride: config.workspaceRoots } : {}),
-      ...(config.projectsFolder ? { extraWorkspaceRoots: [config.projectsFolder] } : {}),
-    },
+    // The same rules as the Host's engine, Group Policy and signed rule packs included (REV-035 L2).
+    rules: approverRuleOptions(env, config, path.resolve(here, "../../../policy/rules.yaml"), readGroupPolicy()),
     auditDir: auditDir(env),
     redactTerms: config.redactTerms,
     promptCwd: env.GATEHOUSE_PROMPT_CWD ?? process.cwd(),
