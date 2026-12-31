@@ -2776,6 +2776,8 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
     - The window shows why.
     - On this computer's window only, the founder can unlock one for 15 minutes by typing UNLOCK (`hq_unlock`). The unlock is recorded first (`hq_session_unlocked`), held in memory and locks again by itself.
     - The full lock (N32) comes at cut-over.
+- **Not built (REV-038):** the design's main-list order by last activity. The main list keeps its existing order; only the panel lists newest activity first.
+- **Known (REV-038 L2):** with the programme session closed, HQ's other sessions and this Codehouse's show in no list but the command palette. For after.
 - **Tests:** `apps/host/test/hq-unlock.test.ts`, `apps/web/test/hq-panel.test.ts`, and the clean-up tests below.
 
 ### Finished routine runs are archived, not brought back; who HQ manages (N35 clean-up; fix/restore-cleanup, 31 Dec)
@@ -2896,9 +2898,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **Fix:**
   - The Approver builds its rule options in one function, `approverRuleOptions` (`apps/approver/src/rule-options.ts`), with the same three sources as the Host: the Group Policy overlay, `rule-packs` in Codehouse's data folder, and `rulePackKeys` from the settings.
   - Reading Group Policy moved from the Host to `@gatehouse/policy` (`group-policy-read.ts`), so both read it the same way. `apps/host/src/group-policy.ts` re-exports it. `reg.exe`'s own error text, printed when there is no policy key, is no longer passed through.
-  - Both sources only tighten, so the Approver can only become stricter.
+  - Corrected (REV-038 L3): Group Policy only tightens, but a signed shared pack can add allow rules as well as deny rules (C-055: signed by a key you trust in Settings). The Approver now decides exactly as the Host's engine does, which is the point of the fix; it is not only stricter.
 - **Tests:** `apps/approver/test/rule-options.test.ts`. It checks the options, how Group Policy is read, and an Approver started from these options that refuses `git status` when Group Policy refuses it (allowed without). Leaving the overlay out fails two of them: the call is allowed.
-- Security-relevant (the Approver): QA-006 reviews it before release.
+- **Review:** REV-038 GO (QA-006). Known, for after (REV-038):
+  - L4: a Group Policy read that fails counts as no policy, and the Host and the Approver read it separately, so they can disagree. Reading it can hold the Approver's start for up to 10 s.
+  - L5: on a risk tie, a built-in ask the judge may answer can win over a Group Policy or pack ask.
+  - L6: no tests yet for a pack deny or a bad pack on the Approver's path.
+- **Conditions (REV-038), for the next security release at the latest:** M1, the floor hook keeps the Approver's original verdict in Auto and Accept edits, so a taint, egress or fetch relabel cannot hide a failure from Max approval; M2, a restored session keeps `unattended`. Each with a test.
 
 ### QA-006's review of 2.0.1026 fixed (REV-015 M1, M2, L2 to L4; fix/rev015, 30 Dec)
 
