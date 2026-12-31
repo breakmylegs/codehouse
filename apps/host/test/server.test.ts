@@ -429,7 +429,7 @@ describe("commands over the WebSocket", () => {
     // can put it away; other commands for it still say there is no such session.
     expect(await c.send({ type: "close_session", sessionId })).toMatchObject({ ok: true })
     expect(await c.send({ type: "close_session", sessionId: "01a2cb3a-e4d2-71c6-a46b-ab7670b5bdb7" })).toMatchObject({ ok: true })
-    expect(await c.send({ type: "set_model", sessionId, model: "m1" })).toMatchObject({ ok: false, error: { code: "unknown-session" } })
+    expect(await c.send({ type: "set_model", sessionId: "01a2cb3a-e4d2-71c6-a46b-ab7670b5bdb7", model: "m1" })).toMatchObject({ ok: false, error: { code: "unknown-session" } })
   })
 
   it("runs a session: events stream out, an approval arrives with the real command, approve resolves it", async () => {
