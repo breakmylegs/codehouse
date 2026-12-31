@@ -101,8 +101,26 @@ describe("Extreme approval mode", () => {
     expect(t.notified).toEqual([])
   })
 
+  // N36 (Everworld R-443, owner FI-129): on Max approval, a call that could not be checked is refused back to the
+  // session (it may try again), not allowed and not put to the founder.
+  it("refuses, never allows and never asks, a call the rules could not be evaluated for", async () => {
+    const t = setup({ extreme: true, v: verdict("escalate", "evaluator-unavailable") })
+    const r = await t.call()
+    expect(r?.behavior).toBe("deny")
+    expect((r as { message?: string }).message).toMatch(/Try it again in a moment/)
+    expect(t.request).not.toHaveBeenCalled()
+    expect(t.notified).toEqual([])
+    expect(t.records.at(-1)?.verdict).toMatchObject({ outcome: "deny" })
+    // Without Max approval a person is still asked, as before.
+    const watched = setup({ extreme: false, v: verdict("escalate", "evaluator-unavailable") })
+    await watched.call()
+    expect(watched.request).toHaveBeenCalledTimes(1)
+  })
+
   it("never approves an escalation that came from a failure, nor a chat's hand-off", async () => {
     for (const id of EXTREME_ASKS) {
+      // N36: this one is refused on Max approval (the test above), so it is not asked.
+      if (id === "evaluator-unavailable") continue
       const t = setup({ extreme: true, v: verdict("escalate", id) })
       await t.call()
       expect(t.request, id).toHaveBeenCalledTimes(1)
@@ -163,7 +181,8 @@ describe("Extreme approval mode", () => {
     for (const id of MAX_ASKS) {
       const t = setup({ extreme: true, v: verdict("escalate", id) })
       await t.call()
-      expect(t.request, id).toHaveBeenCalledTimes(1)
+      // N36: a call that could not be checked is refused on Max approval, not put to you (tested above).
+      expect(t.request, id).toHaveBeenCalledTimes(id === "evaluator-unavailable" ? 0 : 1)
     }
     expect(MAX_ASKS.has("evaluator-unavailable")).toBe(true)
     expect(MAX_ASKS.has(HANDOFF_RULE)).toBe(true)

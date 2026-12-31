@@ -2764,6 +2764,24 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - Lint: one error was this change's, an eslint-disable for a rule the project does not load. It is removed in 510e31d9, and lint on the changed files is clean.
   - Tests: four failures, none of them this change's. `account-history.test.ts` fails on main's code too, as recorded on 19 Dec. The two "Slow down fast approvals" tests in `server.test.ts` and the pairing test in `cnw-e2e.test.ts` time out waiting for an approval prompt, and fail the same way on main (4cc53315) and on 661a15e4, before 2.0.1027. They are left to look at under N25.
 
+### The Host no longer freezes on the audit log; the rules decide in the Host when the Approver cannot; Max approval refuses what could not be checked (N36; fix/n36-host-stalls, 31 Dec)
+
+- **Owner FI-129, through Everworld R-443:** "This session just asked this which is an issue for something that should have full control". A session on Max approval was asked about a read-only git grep because "the policy evaluator could not be reached (timed out)".
+- **Diagnosis:**
+  - The stall notes (2.0.1027) showed the Host's own event loop held for 8 to 20 s at a time, again and again, before it stopped with 0xC0000409 at 19:47 and 22:11 on 30 Dec (memory stayed under 1 GB).
+  - The health score checked the whole audit chain synchronously, and read the last two month files, on the Host's thread about once a minute while a window asked. Measured on this laptop's 246 MB of audit files: 3.0 s on its own, more inside the busy Host.
+  - So most "evaluator unavailable" waits were the Host frozen, not the Approver.
+- **Built:**
+  - `verifyAuditAsync`: the same chain check, streamed. It finds exactly what `verifyAudit` finds, a torn last line included.
+  - The health score is worked out in the background with both reads streamed, at most every 10 minutes, and answered from the last result.
+  - `hostFallback` (`approver-fallback.ts`): when the Approver times out or drops the connection, the Host's own PolicyEngine, on the same signed PolicyStore, decides at once. The order is the kill switch first, then the engine, then a record (`evaluate_permission_host`, `evaluator: host`). An allow it cannot record is not decided. A broken answer from the Approver is not load, so it escalates as before. The floor and the decoy tripwires have already run in the floor hook.
+  - On Max approval, a call neither could check is refused back to the session ("Try it again in a moment", `evaluator_unavailable_refused`) instead of put to you. Sessions without Max approval still ask, as before.
+- **For the owner to confirm:** invariant 3's text (14 Nov) says failure escalations still wait for you on Max approval. This makes that one stricter: a refusal instead of a wait, never an allow. It is what FI-129 asked for; the invariant's text is left for the founder.
+- **Tests:**
+  - `packages/shared/test/audit.test.ts`: the streamed check finds the same as the synchronous one.
+  - `apps/host/test/approver-fallback.test.ts`.
+  - `apps/host/test/extreme.test.ts` (N36).
+
 ### N34 fixed after QA-006's pre-release review (REV-024; feat/n34-update-drain, 30 Dec)
 
 - REV-024 returned NO-GO. The hold was found sound: it only denies, comes after the kill switch, and its cap is enforced. Two Medium findings and the Lows are fixed:

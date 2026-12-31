@@ -607,6 +607,17 @@ export function createCanUseTool(deps: CanUseDeps): CanUseTool {
       if (GRANTABLE_TOOLS.has(toolName) && deps.toolGranted?.(toolName) === true && !NEVER_AUTO_APPROVED.has(verdict.ruleId))
         return await grantApprove(deps, toolName, input, toolUseID, verdict)
       if (deps.extreme?.() === true) {
+        // N36 (Everworld R-443, owner FI-129: "an issue for something that should have full control"): on Max approval,
+        // a call neither the Approver nor the Host's own copy of the rules could check is refused back to the session,
+        // which may try it again, rather than put to you. Unchecked is never allowed; it is no longer a question either.
+        // A refusal only tightens, so it holds even when its record cannot be written.
+        if (verdict.ruleId === "evaluator-unavailable") {
+          const reason = "Codehouse could not check this call just now (its rules could not be evaluated in time), so it was not run. Try it again in a moment."
+          await deps.audit
+            .record({ session: deps.sessionId, event: "evaluator_unavailable_refused", channel: "host", tool: toolName, toolUseId: toolUseID, cwd: deps.cwd, project: deps.project, input, verdict: { ...verdict, outcome: "deny", reason }, latencyMs: 0 })
+            .catch(() => false)
+          return deny(`${reason} (rule evaluator-unavailable)`, toolUseID)
+        }
         // O45 (owner, 20 Nov): one kind, Max approval: it answers every request a rule makes, whatever its risk; a
         // failure (invariant 1) and a chat's hand-off (O34) still wait for you, and a floor deny stays a deny.
         // E-032: a project under the two-person rule leaves its Severe requests to the desktop and the phone.

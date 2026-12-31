@@ -175,6 +175,7 @@ import { AccountMonitor, type QueryFn } from "./account.js"
 import { Accounts, MAIN_ACCOUNT, type AccountEntry } from "./accounts.js"
 import { AccountReader, everyAccount } from "./account-history.js"
 import { APPROVER_TIMEOUT_MS, ApproverClient, FLOOR_HOOK_TIMEOUT_S } from "./approver-client.js"
+import { hostFallback } from "./approver-fallback.js"
 import { ApproverProcess, freePort, generateToken } from "./approver-process.js"
 import { Broker } from "./broker.js"
 import { CheckpointManager } from "./checkpoints.js"
@@ -490,11 +491,21 @@ export function createHost(opts: HostOptions = {}): Host {
   const approverRetry = (call: { toolName: string }) => log(`approver: an evaluation of ${call.toolName} timed out; trying once more with twice the time`)
   const approverPortPromise = spawnApprover ? freePort() : Promise.resolve(0)
   let approverUrl = spawnApprover ? "" : (opts.approver as { url: string }).url
+  // N36 (Everworld R-443, owner FI-129): when the Approver cannot answer in time, the same signed rules decide here.
+  const approverFallback = hostFallback({
+    engine,
+    policyHash: () => store.current?.hash,
+    killed: () => kill.isEngaged(),
+    audit: (r) =>
+      audit.record({ session: r.session, event: r.event, channel: "host", tool: r.tool, ...(r.toolUseId ? { toolUseId: r.toolUseId } : {}), cwd: r.cwd, input: r.input, verdict: r.verdict, latencyMs: r.latencyMs }),
+    log,
+  })
   approverClient = new ApproverClient({
     url: approverUrl || "http://127.0.0.1:9/mcp",
     token: approverToken,
     timeoutMs: approverTimeout,
     onRetry: approverRetry,
+    fallback: approverFallback,
   })
 
   // Assigned once, below, after the kill switch that needs it is built, so it cannot be a const here.
@@ -2992,6 +3003,7 @@ export function createHost(opts: HostOptions = {}): Host {
           token: approverToken,
           timeoutMs: approverTimeout,
           onRetry: approverRetry,
+          fallback: approverFallback,
         })
       }
       await kill.syncApprover()

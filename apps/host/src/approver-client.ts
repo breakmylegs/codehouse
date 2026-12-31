@@ -15,6 +15,12 @@ export interface ApproverClientOptions {
    * in the Host's log instead of looking like rules that do not work.
    */
   onRetry?: (call: EvaluateCall, why: string) => void
+  /**
+   * N36 (Everworld R-443, owner FI-129): when the Approver cannot answer (a timeout or a dropped connection), the same
+   * signed rules decide in the Host instead (approver-fallback.ts), at once rather than after retries. Undefined from
+   * it means it could not decide either, and the usual retries follow. Never an allow without a rule.
+   */
+  fallback?: (call: EvaluateCall, ctx: EvaluateCtx) => Promise<Verdict | undefined>
 }
 
 export interface EvaluateCall {
@@ -86,7 +92,7 @@ export function unavailableVerdict(why: string): Verdict {
  * invariant 1: the Host never turns a failure into an allow, and this never throws.
  */
 export class ApproverClient {
-  readonly #opts: Omit<Required<ApproverClientOptions>, "onRetry"> & Pick<ApproverClientOptions, "onRetry">
+  readonly #opts: Omit<Required<ApproverClientOptions>, "onRetry" | "fallback"> & Pick<ApproverClientOptions, "onRetry" | "fallback">
   #id = 0
   /** E-026: how long the last evaluations took (ms), and when one timed out, for the computer's health. */
   #took: number[] = []
@@ -122,7 +128,15 @@ export class ApproverClient {
       }
       return v
     }
-    let v = await afterDrops(await once(1), 1)
+    let v = await once(1)
+    // N36: the Approver could not answer (a timeout or a dropped connection): the same signed rules decide in the Host,
+    // at once. Only when that cannot decide either do the retries below follow.
+    if (this.#opts.fallback && unavailable(v) && (v.reason.includes("(timed out)") || DROPPED.test(v.reason))) {
+      this.#opts.onRetry?.(call, "decided in the Host")
+      const f = await this.#opts.fallback(call, ctx).catch(() => undefined)
+      if (f) return this.#noted(started, f, v.reason.includes("(timed out)"))
+    }
+    v = await afterDrops(v, 1)
     let timedOut = false
     if (unavailable(v) && v.reason.includes("(timed out)") && left() > MIN_TRY_MS) {
       this.#opts.onRetry?.(call, "timed out")
