@@ -83,6 +83,8 @@ describe("the sessions Codehouse brings back after a restart", () => {
         effort: "max",
         extreme: true,
         running: true,
+        // N35: how it started is kept for every session.
+        unattended: false,
         createdAt: "2026-10-30T10:00:01Z",
         resources: "low",
       },
@@ -242,6 +244,39 @@ describe("the sessions Codehouse brings back after a restart", () => {
     expect(said.find((l) => l.startsWith("restore: C:/ClaudeDev/EverworldGames"))).toMatch(/1 session\(s\) could not be brought back/)
     expect(restoreTier("c:/claudedev/everworldgames/work/x", ["C:\\ClaudeDev\\EverworldGames"])).toBe(0)
     expect(restoreTier("C:/dev", [])).toBe(0)
+  })
+
+  // N35 clean-up (Everworld R-438/R-447): finished routine runs are archived, never deleted and never brought back; one
+  // that was working comes back; an entry from before the marker is retired only where HQ's rule says so.
+  it("archives finished routine runs rather than bringing them back, and keeps a person's sessions as before", async () => {
+    const f = file()
+    const store = new OpenSessionsStore(f)
+    const id = (n: number) => `019a0000-0000-7000-8000-0000000002${String(n).padStart(2, "0")}`
+    store.note({ ...info(id(1), { cwd: "C:/ew/work/t1" }), unattended: true } as never)
+    store.note({ ...info(id(2), { cwd: "C:/ew/work/t2", state: "running" }), unattended: true } as never)
+    store.note(info(id(3), { cwd: "C:/dev/mine" }))
+    await store.flush()
+    // An entry from before the marker (no unattended field at all), in HQ's worker folder.
+    const raw = JSON.parse(fs.readFileSync(f, "utf8")) as { sessions: Array<Record<string, unknown>> }
+    raw.sessions.push({ id: id(4), cwd: "C:/ew/work/old", mode: "default", extreme: false, running: false, createdAt: "2026-12-29T10:00:00Z", sdkSessionId: "sdk-4" })
+    fs.writeFileSync(f, JSON.stringify(raw))
+    const loaded = new OpenSessionsStore(f)
+    const started: string[] = []
+    const archived: string[] = []
+    const logged: string[] = []
+    await restoreOpenSessions(loaded, {
+      start: async (o) => void started.push(o.restore!.id),
+      killed: () => false,
+      audit: async () => undefined,
+      log: (l) => logged.push(l),
+      archive: async (o) => void archived.push(o.id),
+      legacyWorker: (o) => o.cwd.startsWith("C:/ew/work"),
+    })
+    expect(archived.sort()).toEqual([id(1), id(4)].sort())
+    expect(started.sort()).toEqual([id(2), id(3)].sort())
+    expect(logged).toContain("restore: 2 finished routine run(s) archived rather than brought back")
+    await loaded.flush()
+    expect(new OpenSessionsStore(f).list().map((o) => o.id).sort()).toEqual([id(2), id(3)].sort())
   })
 
   it("brings two back at a time, so a slow one does not hold up all the rest", async () => {

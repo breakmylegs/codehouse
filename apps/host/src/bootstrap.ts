@@ -176,6 +176,7 @@ import { Accounts, MAIN_ACCOUNT, type AccountEntry } from "./accounts.js"
 import { AccountReader, everyAccount } from "./account-history.js"
 import { APPROVER_TIMEOUT_MS, ApproverClient, FLOOR_HOOK_TIMEOUT_S } from "./approver-client.js"
 import { hostFallback } from "./approver-fallback.js"
+import { seedHqManaged, within } from "./hq-managed.js"
 import { ApproverProcess, freePort, generateToken } from "./approver-process.js"
 import { Broker } from "./broker.js"
 import { CheckpointManager } from "./checkpoints.js"
@@ -581,6 +582,8 @@ export function createHost(opts: HostOptions = {}): Host {
   }
 
   const sessionMeta = new SessionMetaStore(path.join(gatehouseDataDir(env), "sessions.json"))
+  // N35 (Everworld R-450): which sessions HQ manages; this node's default is written once when Everworld's folder is here.
+  const hqManaged = seedHqManaged(gatehouseDataDir(env))
   // Every account's past sessions, each added one read in a worker with its own folder, so a session on an added
   // account shows its conversation again after a restart. `accounts` is made further down and asked only when read.
   const accountReader = new AccountReader({ log })
@@ -3186,6 +3189,12 @@ export function createHost(opts: HostOptions = {}): Host {
           log,
           // R-398: the folders whose sessions come back first (Settings: restorePriority).
           priority: () => config.restorePriority ?? [],
+          // N35 clean-up: a finished routine run is archived (kept), not brought back.
+          archive: async (o) => {
+            if (o.sdkSessionId) await sessionMeta.set(o.sdkSessionId, { archived: true })
+          },
+          // N35 one-off (Everworld R-447): entries saved before runs were marked, in HQ's worker folder.
+          legacyWorker: (o) => Boolean(hqManaged.hqFolder && within(o.cwd, path.join(hqManaged.hqFolder, "work"))),
           audit: (o) =>
             audit.record({
               session: o.id,
