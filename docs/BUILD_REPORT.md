@@ -2764,6 +2764,20 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - Lint: one error was this change's, an eslint-disable for a rule the project does not load. It is removed in 510e31d9, and lint on the changed files is clean.
   - Tests: four failures, none of them this change's. `account-history.test.ts` fails on main's code too, as recorded on 19 Dec. The two "Slow down fast approvals" tests in `server.test.ts` and the pairing test in `cnw-e2e.test.ts` time out waiting for an approval prompt, and fail the same way on main (4cc53315) and on 661a15e4, before 2.0.1027. They are left to look at under N25.
 
+### One Everworld row, an HQ-managed sessions panel, and typing locked in HQ's sessions (N35; fix/restore-cleanup, 31 Dec)
+
+- **Owner FI-128, through Everworld R-442:** "lets get HQ sorting out a single session on the codehouse view and under that are multiple sessions that it needs including code house but they are viewable only in the Panel of that main session. A similar view should be on CNW." Design v1 was approved in R-450.
+- **Built:**
+  - Each session's info says how Everworld HQ manages it (`hq`: programme, worker, hq, acquired), from `hq-managed.json` and how it started, never its name.
+  - The main list, the rail, the tabs, the Sessions page, the command deck and the dashboard show HQ's programme session as its one row, and none of its others (`useMainSessionList`). Approvals from them still reach Needs you.
+  - The programme session has "HQ-managed sessions (n)": a panel listing the others, newest activity first, with state (or why one failed to start), kind, start time, last activity and Open (`HqPanel`). CNW serves the same window, so it has the same view.
+  - People no longer type into an HQ-managed session other than the programme session (R-450 answer 2):
+    - The Host refuses a typed prompt to it. Everworld's linked-session messages still arrive, since they come another way.
+    - The window shows why.
+    - On this computer's window only, the founder can unlock one for 15 minutes by typing UNLOCK (`hq_unlock`). The unlock is recorded first (`hq_session_unlocked`), held in memory and locks again by itself.
+    - The full lock (N32) comes at cut-over.
+- **Tests:** `apps/host/test/hq-unlock.test.ts`, `apps/web/test/hq-panel.test.ts`, and the clean-up tests below.
+
 ### Finished routine runs are archived, not brought back; who HQ manages (N35 clean-up; fix/restore-cleanup, 31 Dec)
 
 - **Owner FI-124, through Everworld R-438:** "There are so many unused sessions on CNW ... it's causing me to lose track". The founder saw about seven worker runs stuck at "Starting", the oldest over an hour.

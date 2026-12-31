@@ -12,7 +12,7 @@ import {
   readHideEnded,
   saveHideEnded,
 } from "../lib/rail"
-import { type Route, usePendingCount, useSessionList, useStore } from "../store"
+import { type Route, usePendingCount, useMainSessionList, useStore } from "../store"
 import { unread, useViewed } from "../lib/sessionTriage"
 import { startViewTracking } from "../lib/viewTracking"
 import { sessionRibbon } from "../lib/codes"
@@ -104,7 +104,7 @@ export function Rail({ onHide, soft = false }: { onHide: () => void; soft?: bool
     work: Object.values(allSessions).filter((x) => x.kind !== "chat" && x.state !== "ended" && !x.archived).length,
     safety: pendingCount,
   }
-  const sessions = useSessionList()
+  const sessions = useMainSessionList()
   const [hideEnded, setHideEnded] = useState(readHideEnded)
   // The palette's "Hide ended sessions" reaches the list through an event, as Search reaches the palette.
   useEffect(() => {

@@ -7,7 +7,7 @@ import { useRailMode } from "../lib/railMode"
 import { sessionRibbon } from "../lib/codes"
 import { titleOf } from "../lib/sessionActions"
 import { keyLabel } from "../lib/platform-mac" // Mac fork
-import { usePendingCount, useSessionList, useStore } from "../store"
+import { usePendingCount, useMainSessionList, useStore } from "../store"
 import { Icon, type IconName } from "./Icon"
 import { openPalette } from "./Rail"
 import { NAV_SECTIONS, openingPage, sectionOf } from "../lib/sections"
@@ -37,7 +37,7 @@ export function RailMini({ onShow }: { onShow?: () => void }) {
   const selectSession = useStore((s) => s.selectSession)
   const pending = useStore((s) => s.pending)
   const pendingCount = usePendingCount()
-  const sessions = useSessionList()
+  const sessions = useMainSessionList()
   const mode = useRailMode()
   const shown = new Set(route === "workspace" ? (panes.length ? panes : [selected]) : [])
   // The same sessions as the full sidebar lists, in its order: this side's, snoozed ones left out unless urgent or open.

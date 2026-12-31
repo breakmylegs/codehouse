@@ -6,7 +6,7 @@ import { useF6 } from "../lib/f6"
 import { useNavHistory } from "../lib/navHistory"
 import { notifyLine } from "../lib/rail"
 import { titleOf } from "../lib/sessionActions"
-import { MAIN_ACCOUNT, send, useSessionList, useStore } from "../store"
+import { MAIN_ACCOUNT, send, useMainSessionList, useStore } from "../store"
 import { AccountsDialog } from "./AccountsDialog"
 import { Menu } from "./Menu"
 import { openPalette } from "./Rail"
@@ -137,7 +137,7 @@ export function CommandDeck({
   const selected = useStore((s) => s.selectedSession)
   const selectSession = useStore((s) => s.selectSession)
   const health = useStore((s) => s.health)
-  const live = byActivity(useSessionList().filter((s) => s.state !== "ended"))
+  const live = byActivity(useMainSessionList().filter((s) => s.state !== "ended"))
   const killed = health?.killSwitch.engaged ?? false
   const [confirmKill, setConfirmKill] = useState(false)
   // Owner, 9 Dec (ADR 0087): on a phone the confirmation is a sheet on top of the page.
