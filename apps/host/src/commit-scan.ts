@@ -259,10 +259,15 @@ export const GIT_WAIT_MS = 20_000
  * is read, never less (fail closed). What it started is stopped as well as can be (taskkill /T, which on a busy
  * computer does not always reach a grandchild); the answer never waits on that.
  */
-export function runBounded(file: string, args: string[], o: { cwd: string; env?: NodeJS.ProcessEnv }, ms = GIT_WAIT_MS): Promise<string> {
+export function runBounded(file: string, args: string[], o: { cwd: string; env?: NodeJS.ProcessEnv; noConsole?: boolean }, ms = GIT_WAIT_MS): Promise<string> {
   return new Promise((resolve, reject) => {
     let done = false
-    const child = execFile(file, args, { cwd: o.cwd, windowsHide: true, maxBuffer: 64 * 1024 * 1024, ...(o.env ? { env: o.env } : {}) }, (e, stdout) => {
+    // R-466: `noConsole` starts the command with no console at all (detached) rather than a hidden one. On this
+    // Windows 11 laptop a hidden console costs about 1.7 s a start (git --version: 1.9 s hidden, 0.26 s detached), which
+    // a push scan paid six times before any load. Only for a command that starts no console program of its own (a
+    // credential helper would get a window), so not for one that asks a remote.
+    const show = o.noConsole && process.platform === "win32" ? { detached: true } : { windowsHide: true }
+    const child = execFile(file, args, { cwd: o.cwd, ...show, maxBuffer: 64 * 1024 * 1024, ...(o.env ? { env: o.env } : {}) }, (e, stdout) => {
       if (done) return
       done = true
       clearTimeout(t)
@@ -297,13 +302,20 @@ function stopTree(pid: number | undefined): void {
 // it for the whole of GIT_WAIT_MS, and a few remotes in one push used up the floor hook's deadline. Unanswered is "could
 // not ask", which reads more, never less (pushedLogs falls back to the tracking ref or to what no remote has).
 export const LS_REMOTE_WAIT_MS = 5_000
-export const git: Git = (cwd, args) =>
-  runBounded(
+// R-466 (Everworld, 31 Dec): every push from the programme session was refused as unchecked under load. Measured: each
+// git start cost about 2 s (a hidden console), and asking GitHub (ls-remote through the GitHub command line's credential
+// helper) took 11.5 s, past its 5 s limit every time, leaving the helper running. Now the local, read-only steps start
+// with no console (about 0.25 s; core.fsmonitor off, so none starts a program of its own), and asking a remote uses no
+// credential helper: a remote that needs a sign-in is "could not ask" at once, which reads more, never less.
+export const git: Git = (cwd, args) => {
+  const asks = args.includes("ls-remote")
+  return runBounded(
     "git",
-    args,
-    { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", GCM_GUI_PROMPT: "false" } },
-    args.includes("ls-remote") ? LS_REMOTE_WAIT_MS : GIT_WAIT_MS,
+    asks ? ["-c", "credential.helper=", ...args] : ["-c", "core.fsmonitor=false", ...args],
+    { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", GCM_GUI_PROMPT: "false" }, noConsole: !asks },
+    asks ? LS_REMOTE_WAIT_MS : GIT_WAIT_MS,
   )
+}
 
 /** A new file larger than this is not read (a secret is in text, and the commit would be odd anyway). */
 const MAX_NEW_FILE = 1024 * 1024
@@ -339,7 +351,8 @@ async function pushedLogs(cwd: string, words: string[], run: Git): Promise<Array
   const slash = up ? up.indexOf("/") : -1
   const upstream = up && slash > 0 ? { remote: up.slice(0, slash), branch: up.slice(slash + 1) } : undefined
   const t = pushTargets(words, current, upstream)
-  const log = ["-c", "core.quotepath=off", "log", "-p", "--no-color", "--no-ext-diff", "-U0", "--format=%x00commit %h"]
+  // --no-textconv (R-466): what is sent, not a filter's view of it, and no filter program started.
+  const log = ["-c", "core.quotepath=off", "log", "-p", "--no-color", "--no-ext-diff", "--no-textconv", "-U0", "--format=%x00commit %h"]
   // A remote name that is a path or an address: no remote-tracking refs, so what no remote has.
   const named = /^[\w.-]+$/.test(t.remote)
   const remoteRefs = named ? `--remotes=${t.remote}` : "--remotes"
@@ -396,7 +409,7 @@ export async function commitAdditions(
 ): Promise<{ diff: string; untracked: string[] }> {
   const adds = /\bgit\b[^;&|\n]*\badd\b/.test(command)
   const all = adds || /\bcommit\b[^;&|\n]*(?:\s-[A-Za-z]*a[A-Za-z]*\b|\s--all\b)/.test(command)
-  const base = ["-c", "core.quotepath=off", "diff", "--no-color", "--no-ext-diff", "-U0"]
+  const base = ["-c", "core.quotepath=off", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-U0"]
   let diff: string
   if (all) {
     // HEAD is missing before the first commit: then everything staged is what is new.

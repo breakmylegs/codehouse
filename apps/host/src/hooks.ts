@@ -209,6 +209,9 @@ export interface SessionHookDeps {
  * floor is asked, so it reaches the Approver whatever another hook says. Anything else is left to the mode.
  * It never allows. If anything goes wrong it denies, which keeps it fail closed.
  */
+/** R-466: a commit or push scan that failed sooner than this is tried once more (two fit inside the hook's deadline). */
+export const SCAN_RETRY_WITHIN_MS = 40_000
+
 export function createFloorHook(deps: SessionHookDeps): HookCallback {
   const body = floorHookBody(deps)
   // REV-021 N1 (QA-006, 30 Dec): the evaluator's 90 s budget is not all the hook does (the PowerShell parse, the commit
@@ -329,7 +332,19 @@ function floorHookBody(deps: SessionHookDeps): HookCallback {
       ) {
         let found: Found[]
         try {
-          found = await (deps.commitScanner ?? scanCommit)(cwd, String(toolInput.command))
+          // R-466: a scan that fails quickly (a git step cut off by a busy computer) is tried once more, well inside the
+          // hook's deadline; the reason is logged either way, so a refusal can be traced to its step.
+          const scan = deps.commitScanner ?? scanCommit
+          const t0 = performance.now()
+          found = await scan(cwd, String(toolInput.command)).catch(async (e: Error) => {
+            const took = performance.now() - t0
+            deps.log(`commit scan: ${input.tool_name} not scanned in ${Math.round(took / 1000)} s (${e.message.split("\n")[0]})${took < SCAN_RETRY_WITHIN_MS ? "; trying once more" : ""}`)
+            if (took >= SCAN_RETRY_WITHIN_MS) throw e
+            return await scan(cwd, String(toolInput.command)).catch((e2: Error) => {
+              deps.log(`commit scan: ${input.tool_name} not scanned on the second try (${e2.message.split("\n")[0]})`)
+              throw e2
+            })
+          })
         } catch {
           // REV-021 R1: marked, so canUseTool never allows it on the rules alone (it does not repeat the scan).
           deps.uncheckedCalls?.set(String(input.tool_use_id), "the secret scan of this commit or push could not be completed")

@@ -212,6 +212,17 @@ describe("the secret commit block (D-058)", () => {
     }
   })
 
+  // R-466: a diff filter (textconv) that shows something else, here nothing, neither hides what is sent nor is started.
+  it("reads what a commit or push sends, not what a textconv filter shows", async () => {
+    fs.writeFileSync(path.join(dir, ".gitattributes"), "*.ts diff=hide\n")
+    git("config", "diff.hide.textconv", `"${process.execPath.replace(/\\/g, "/")}" -e 0`)
+    fs.writeFileSync(path.join(dir, "keys.ts"), `export const k = "${AWS}"\n`)
+    git("add", ".gitattributes", "keys.ts")
+    expect(await scanCommit(dir, "git commit -m keys")).toEqual([{ file: "keys.ts", kind: "an AWS access key", line: 1 }])
+    git("commit", "--quiet", "-m", "keys")
+    expect(await scanCommit(dir, "git push origin main")).toMatchObject([{ file: "keys.ts", kind: "an AWS access key", line: 1, branch: "main" }])
+  })
+
   it("denies a commit that stages a test AWS key in every mode, naming the file and line, never the value", async () => {
     fs.writeFileSync(path.join(dir, "cfg.ts"), `export const region = "eu-west-2"\nexport const key = "${AWS}"\n`)
     git("add", "cfg.ts")

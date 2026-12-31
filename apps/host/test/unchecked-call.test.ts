@@ -65,6 +65,41 @@ describe("a call the floor hook could not finish checking (REV-021 R1)", () => {
     expect(unchecked.get("scan-2")).toMatch(/time limit/)
   })
 
+  // R-466 (Everworld, 31 Dec): on a busy computer one git step of the scan can be cut off. A scan that fails quickly is
+  // tried once more, and the reason is logged; only a scan that fails both times is unchecked.
+  it("tries a failed scan once more, and is unchecked only when that fails too", async () => {
+    const unchecked = new Map<string, string>()
+    const logged: string[] = []
+    const base = {
+      mode: () => "auto",
+      approver: { evaluate: async () => allow },
+      verdicts: new Map(),
+      sessionId: "s",
+      cwd: process.cwd(),
+      policy: () => undefined,
+      pwsh: undefined,
+      audit: { record: async () => true },
+      kill: () => false,
+      decided: new Set<string>(),
+      onEvent: () => undefined,
+      log: (l: string) => logged.push(l),
+      uncheckedCalls: unchecked,
+    }
+    const push = { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "git push origin main" }, tool_use_id: "retry-1", cwd: process.cwd(), session_id: "x" }
+    let tries = 0
+    const flaky = createFloorHook({ ...base, commitScanner: async () => (++tries === 1 ? Promise.reject(new Error("git did not answer in 20 seconds")) : []) } as never)
+    await flaky(push as never, "retry-1", { signal: new AbortController().signal })
+    expect(tries).toBe(2)
+    expect(unchecked.has("retry-1")).toBe(false)
+    expect(logged.join("\n")).toMatch(/not scanned in \d+ s \(git did not answer in 20 seconds\); trying once more/)
+    let always = 0
+    const broken = createFloorHook({ ...base, commitScanner: async () => (always++, Promise.reject(new Error("could not read"))) } as never)
+    const out = (await broken({ ...push, tool_use_id: "retry-2" } as never, "retry-2", { signal: new AbortController().signal })) as { hookSpecificOutput?: { permissionDecision?: string } }
+    expect(always).toBe(2)
+    expect(out.hookSpecificOutput?.permissionDecision).toBe("ask")
+    expect(unchecked.get("retry-2")).toMatch(/secret scan/)
+  })
+
   it("is asked, never allowed, in a watched session, though the rules allow it", async () => {
     const t = canUseWith({ unchecked: new Map([["t1", "the secret scan of this commit or push could not be completed"]]) })
     await t.call()

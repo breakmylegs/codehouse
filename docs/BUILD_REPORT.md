@@ -2835,6 +2835,26 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - M1: decide on the original verdict when the Approver failed, so a later Host check cannot relabel the failure as its own escalation and let Max approval allow it. This goes in the N35 batch.
   - L2: the Approver's normal path to apply Group Policy and signed-pack deny rules as the Host's fallback does.
 
+### Every push refused as unchecked under load: the push scan made fast (R-466, emergency fix; fix/r466-push-scan, 31 Dec)
+
+- **Emergency fix** (a security fault blocking work), shipped once gated and reviewed by QA-006 straight after, as the hand-off allows.
+- **What happened:** after 2.0.1040, every `git push` from the Everworld programme session was refused with `unchecked-call` ("the secret scan of this commit or push could not be completed"), including a plain push of a one-commit docs branch, while an HQ test suite was running. R1 worked as designed (an unscanned push is never allowed). The scan was too slow to finish.
+- **Measured (read-only, on the studio repository):**
+  - Every git start from the Host cost about 2 s, from the hidden console (`windowsHide`): `git --version` took 1.9 s hidden against 0.14 s to 0.26 s with no console. The real git binary does the same, so it is not Git for Windows' launcher. A push scan makes about six git calls: 12 s at rest, and far more under load, where its last step (`git log`, 20 s limit) is cut off.
+  - Asking GitHub (`ls-remote`, through the GitHub command line's credential helper) took 11.5 s, so it missed its 5 s limit every time and fell back to the tracking ref. Each try left `gh auth git-credential` running.
+  - The hook did not log why a scan failed.
+- **Fix (`apps/host/src/commit-scan.ts`, `apps/host/src/hooks.ts`):**
+  - The scan's local, read-only git steps (and the commit diff D-062 and D-057 share) start with no console (`detached`, Windows only) and with `core.fsmonitor` off, so none starts a program of its own: about 0.25 s each.
+  - Asking a remote keeps the hidden console and uses no credential helper. A remote that needs a sign-in is "could not ask" at once, and the scan reads from the tracking ref, or from what that remote has nowhere: more, never less, so every commit sent is still scanned.
+  - `--no-textconv` on the push log and the commit diff: the scan reads the bytes sent, never a filter's view of them, and starts no filter program.
+  - A scan that fails within 40 s (`SCAN_RETRY_WITHIN_MS`) is tried once more, well inside the hook's 100 s deadline, and the reason is logged each time. A push still not scanned is unchecked and never allowed (R1).
+- **Tests:**
+  - `apps/host/test/unchecked-call.test.ts`: a scan that fails once is tried again and the push is not marked, with the reason logged. One that fails twice is asked and marked.
+  - `apps/host/test/commit-scan.test.ts`: a textconv filter that shows nothing hides neither a commit's nor a push's AWS key.
+  - Break-checked: without `--no-textconv` the push's key is missed (a gap in the existing scan, closed here), and without the retry the scanner runs once.
+- **Known failures, not this change's:** in `commit-scan.test.ts`, "(c) reads the remote as it is now" expects `ls-remote` to a local bare repository to answer within R1's 5 s. On this laptop it takes 7.5 to 10 s with the old hidden console (5.7 to 6.5 s with none), so the scan falls back and reads more, which is the safe direction. "(e)" fails removing its temporary folder (EPERM). Both were already on the list of tests that fail on main.
+- **Left for N37:** the Host starts other programs hidden too, so each pays the same start-up cost. Orphaned `git ls-files` checks were seen stuck under load.
+
 ### QA-006's review of 2.0.1026 fixed (REV-015 M1, M2, L2 to L4; fix/rev015, 30 Dec)
 
 - **Note:** 2.0.1026 shipped as an emergency fix (a blocked worker loop and a broken update) and was reviewed after release, as the hand-off allows. REV-015 returned NO-GO on two Medium findings, fixed here, with 2.0.1026 kept installed meanwhile.
