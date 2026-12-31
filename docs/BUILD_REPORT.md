@@ -2819,6 +2819,22 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - Tests: `open-sessions.test.ts`, `power.test.ts`, `stalls.test.ts`.
   - Gate evidence goes in each release report from now on.
 
+### 2.0.1031: QA-006 GO (REV-035), and REV-021 R1 (31 Dec)
+
+- **Release:** 2.0.1031 ships `fix/rev015`, N34 and N36 together at 6811f05c (range daa03384..6811f05c), reviewed GO in REV-035, with REV-021 R1 closed.
+- **R1 (REV-021, I3), a call the floor hook could not finish checking is never allowed on the rules alone.**
+  - The problem: when the hook's deadline fired, or its commit or push secret scan could not complete or be read, the hook answered ask. But canUseTool allows what the rules allow and does not repeat the scan, so an allowed commit or push could run unscanned. A session could force this with slow local remotes.
+  - The fix: the hook now marks such a call (`uncheckedCalls`), and the hook body never clears the mark. canUseTool then asks a person (rule `unchecked-call`), or refuses it with a retryable message in a session no one watches or one on Max approval (`unchecked_call_refused`). A deny from the rules stays a deny.
+  - `git ls-remote` has its own 5 s limit (`LS_REMOTE_WAIT_MS`), with the same fallback that reads more, never less.
+  - I4: a decoy tripwire's deny no longer waits on its audit write.
+  - Test: `apps/host/test/unchecked-call.test.ts`.
+- **Gate evidence (gate-combined.log on 6811f05c):** two files failed, re-checked individually:
+  - `git-bounded.test.ts` passes on its own (2 of 2). Its gate failure was the file not running under load, not a test result.
+  - `auto-mode.test.ts`'s "still asks a person about a High risk request" waits for a pending card whose rule is `git-remote`. Under this laptop's load the Approver's answer timed out, so the rule was `evaluator-unavailable` and the test's check inside the turn failed. It fails the same way on main (daa03384). My first note blamed the push scan's `ls-remote`, which does not fit: that repository has no remote. It is kept for N25.
+- **Conditions from REV-035, for the next batches:**
+  - M1: decide on the original verdict when the Approver failed, so a later Host check cannot relabel the failure as its own escalation and let Max approval allow it. This goes in the N35 batch.
+  - L2: the Approver's normal path to apply Group Policy and signed-pack deny rules as the Host's fallback does.
+
 ### QA-006's review of 2.0.1026 fixed (REV-015 M1, M2, L2 to L4; fix/rev015, 30 Dec)
 
 - **Note:** 2.0.1026 shipped as an emergency fix (a blocked worker loop and a broken update) and was reviewed after release, as the hand-off allows. REV-015 returned NO-GO on two Medium findings, fixed here, with 2.0.1026 kept installed meanwhile.
