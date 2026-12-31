@@ -48,6 +48,8 @@ export interface CanUseDeps {
   provenance?: Provenance
   /** Verdicts the PreToolUse hook already got from the Approver (Auto and Accept edits), used instead of asking again. */
   verdicts?: Map<string, Verdict>
+  /** REV-021 R1: calls the floor hook could not finish checking, by toolUseID, with why: never allowed here. */
+  uncheckedCalls?: Map<string, string>
   sessionId: string
   cwd: string
   projectRoot?: string
@@ -295,6 +297,22 @@ export function createCanUseTool(deps: CanUseDeps): CanUseTool {
               : {}),
           },
         ))
+      // REV-021 R1 (QA-006, 31 Dec): the floor hook could not finish its checks for this call (its deadline, or a commit
+      // or push secret scan that could not complete or be read). The rules alone may allow it, but nothing here repeats
+      // the scan, so it is never allowed: a session no one watches, or one on Max approval, has it refused (it may try
+      // again, N36); any other asks you. A deny from the rules stays a deny.
+      const unchecked = deps.uncheckedCalls?.get(toolUseID)
+      deps.uncheckedCalls?.delete(toolUseID)
+      if (unchecked && judged.outcome !== "deny") {
+        const reason = `Codehouse could not finish checking this call (${unchecked}), so it was not run without a check.`
+        if (deps.refuseUnattended?.() === true || deps.extreme?.() === true) {
+          await deps.audit
+            .record({ session: deps.sessionId, event: "unchecked_call_refused", channel: "host", tool: toolName, toolUseId: toolUseID, cwd: deps.cwd, project: deps.project, input, verdict: { ...judged, outcome: "deny", ruleId: UNCHECKED_RULE, reason }, latencyMs: 0 })
+            .catch(() => false)
+          return deny(`${reason} Try it again in a moment. (rule ${UNCHECKED_RULE})`, toolUseID)
+        }
+        return await escalate(deps, toolName, input, options, { ...judged, outcome: "escalate", ruleId: UNCHECKED_RULE, reason, risk: Math.max(judged.risk, 50) })
+      }
       // B32: the hook already applied it to an early verdict; applying it again changes nothing.
       let verdict = withProvenance(judged, toolName, input, deps.provenance, deps.cwd)
       // O34's forced ask is gone (owner, 29 Dec): a chat's prompt for its own code session is decided by its rule,
@@ -707,6 +725,8 @@ export const FAILURE_ESCALATIONS: ReadonlySet<string> = new Set([
 // ADR 0088: a request to a linked session and a link suggestion are yours to answer each time; Max approval never does.
 /** Owner, 27 Dec (R-278): what would have asked, refused in a session no one is watching. */
 export const UNATTENDED_REFUSE_RULE = "unattended-refuse"
+/** REV-021 R1: a call the floor hook could not finish checking. */
+export const UNCHECKED_RULE = "unchecked-call"
 /** N13: environment and settings that change where git connects, anywhere in a shell line. */
 export const GIT_REDIRECT_ENV = /\bGIT_(SSH_COMMAND|SSH|CONFIG\w*|DIR|PROXY_COMMAND|ASKPASS|EXEC_PATH)\b|core\.sshCommand|core\.gitProxy/i
 

@@ -951,6 +951,8 @@ export class Session extends EventEmitter<SessionEvents> {
   })
   /** The Approver's verdicts from the PreToolUse hook (Auto and Accept edits), by toolUseID, for canUseTool. */
   readonly #verdicts = new Map<string, Verdict>()
+  /** REV-021 R1: calls the floor hook could not finish checking, by toolUseID; canUseTool never allows them. */
+  readonly #unchecked = new Map<string, string>()
   /** Background tasks still working (subagents, shell commands), by task id, from Claude Code's own list. */
   /** O21: each task's description and when it began, for how long it has run. */
   readonly #background = new Map<string, { description: string; startedAt: number; type?: string; progress?: string }>()
@@ -1681,6 +1683,7 @@ export class Session extends EventEmitter<SessionEvents> {
       promotes: (command: string) => promotionFor(readEnvironments(findProjectRoot(this.cwd)).environments, command)?.name,
       approver: d.approver,
       verdicts: this.#verdicts,
+      uncheckedCalls: this.#unchecked,
       onWritten: (file) => {
         this.#written.add(writtenKey(file, this.cwd))
         // E-050: a file this session wrote is its own until it ends.
@@ -1852,6 +1855,7 @@ export class Session extends EventEmitter<SessionEvents> {
       ...(d.localRulesPath !== undefined ? { localRulesPath: d.localRulesPath } : {}),
       decided: this.#decided,
       verdicts: this.#verdicts,
+      uncheckedCalls: this.#unchecked,
       extreme: () => this.#extreme,
       // O36: Max, or Rules-based at the limit in Settings, read at each call.
       toolGranted: (tool: string) => this.#toolGrants.has(tool),

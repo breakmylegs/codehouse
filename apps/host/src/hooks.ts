@@ -194,6 +194,8 @@ export interface SessionHookDeps {
   log: (line: string) => void
   /** For tests: the floor hook's own deadline (FLOOR_HOOK_DEADLINE_MS). */
   hookDeadlineMs?: number
+  /** REV-021 R1: calls this hook could not finish checking, by toolUseID, with why; canUseTool never allows them. */
+  uncheckedCalls?: Map<string, string>
 }
 
 /**
@@ -210,13 +212,17 @@ export function createFloorHook(deps: SessionHookDeps): HookCallback {
   // REV-021 N1 (QA-006, 30 Dec): the evaluator's 90 s budget is not all the hook does (the PowerShell parse, the commit
   // and push secret scan, checkpoints and the checks after the evaluator take their time too), and the SDK documents
   // "block" for a callback that throws or answers wrongly, not for one cut off by its timeout. So the hook has its own
-  // deadline, FLOOR_HOOK_DEADLINE_MS, safely below the matcher's timeout: past it, the call is asked (it goes through
-  // canUseTool to a person, and an unattended run refuses it), never let through.
+  // deadline, FLOOR_HOOK_DEADLINE_MS, safely below the matcher's timeout: past it, the call is asked. REV-021 R1: asking
+  // alone is not enough, because canUseTool allows what the rules allow and does not repeat the hook's checks (the secret
+  // scan above all), so the call is also marked unchecked (uncheckedCalls): canUseTool then never allows it; it asks a
+  // person, or refuses it in a session no one watches or one on Max approval. The hook body, which may still be running,
+  // never clears that mark.
   return async (input, toolUseId, options) => {
     if (input.hook_event_name !== "PreToolUse") return NO_DECISION
     let timer: NodeJS.Timeout | undefined
     const deadline = new Promise<HookJSONOutput>((resolve) => {
       timer = setTimeout(() => {
+        deps.uncheckedCalls?.set(String(input.tool_use_id), "its checks ran past their time limit")
         deps.log(`floor hook: ${input.tool_name} not decided within ${Math.round((deps.hookDeadlineMs ?? FLOOR_HOOK_DEADLINE_MS) / 1000)} s; asked`)
         resolve(askOutput("Codehouse could not finish checking this call in time, so it needs your approval. (rule floor-hook-deadline)"))
       }, deps.hookDeadlineMs ?? FLOOR_HOOK_DEADLINE_MS)
@@ -257,17 +263,22 @@ function floorHookBody(deps: SessionHookDeps): HookCallback {
           decidedBy: "floor",
           policyHash: policy?.hash ?? "none",
         }
-        await deps.audit.record({
-          session: deps.sessionId,
-          event: "floor_deny",
-          channel: "host",
-          tool: input.tool_name,
-          toolUseId: input.tool_use_id,
-          cwd,
-          input: toolInput,
-          verdict,
-          latencyMs: 0,
-        })
+        // REV-021 I4: the deny and the pause do not wait on the record. A slow write could otherwise let the hook's
+        // deadline answer ask first, and canUseTool knows nothing of decoys. A deny only tightens, so it stands even if
+        // the record fails, which is logged.
+        void deps.audit
+          .record({
+            session: deps.sessionId,
+            event: "floor_deny",
+            channel: "host",
+            tool: input.tool_name,
+            toolUseId: input.tool_use_id,
+            cwd,
+            input: toolInput,
+            verdict,
+            latencyMs: 0,
+          })
+          .catch((e: Error) => deps.log(`decoy deny record: ${e.message}`))
         deps.onTripwire?.(input.tool_name, tripped)
         return denyOutput(`${tripped} The session is paused until the person looks at it. (rule ${HONEYTOKEN_RULE})`)
       }
@@ -313,6 +324,8 @@ function floorHookBody(deps: SessionHookDeps): HookCallback {
         try {
           found = await (deps.commitScanner ?? scanCommit)(cwd, String(toolInput.command))
         } catch {
+          // REV-021 R1: marked, so canUseTool never allows it on the rules alone (it does not repeat the scan).
+          deps.uncheckedCalls?.set(String(input.tool_use_id), "the secret scan of this commit or push could not be completed")
           return askOutput(
             "Codehouse could not check this commit or push for secrets, so it asks you before it runs.",
           )

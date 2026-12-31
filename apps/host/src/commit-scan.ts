@@ -293,7 +293,17 @@ function stopTree(pid: number | undefined): void {
 
 // Never a credential prompt: asking a remote what it has (ls-remote) fails rather than waits.
 // N18 (30 Dec): nor a Git Credential Manager window, which could hold a push check for its whole limit.
-export const git: Git = (cwd, args) => runBounded("git", args, { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", GCM_GUI_PROMPT: "false" } })
+// REV-021 R1 (31 Dec): asking a remote (ls-remote) has its own, shorter limit. On Windows a local-path remote can hold
+// it for the whole of GIT_WAIT_MS, and a few remotes in one push used up the floor hook's deadline. Unanswered is "could
+// not ask", which reads more, never less (pushedLogs falls back to the tracking ref or to what no remote has).
+export const LS_REMOTE_WAIT_MS = 5_000
+export const git: Git = (cwd, args) =>
+  runBounded(
+    "git",
+    args,
+    { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", GCM_GUI_PROMPT: "false" } },
+    args.includes("ls-remote") ? LS_REMOTE_WAIT_MS : GIT_WAIT_MS,
+  )
 
 /** A new file larger than this is not read (a secret is in text, and the commit would be odd anyway). */
 const MAX_NEW_FILE = 1024 * 1024
