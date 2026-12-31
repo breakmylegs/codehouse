@@ -2870,6 +2870,16 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **Test:** `apps/host/test/extreme.test.ts`, "decides a failure escalation on its original verdict". Taking the fix out fails it: the padded push is allowed.
 - Security-relevant: reviewed by QA-006 with the N35 batch before release.
 
+### The Approver applies Group Policy and signed rule packs on its normal path (REV-035 L2; fix/rev035-l2, 31 Dec)
+
+- **Finding (QA-006, REV-035 L2):** the Host's engine, and so N36's fallback, loads Group Policy (D-095) and signed shared rule packs with the keys you trust (C-055). The Approver did not. A deny from either was applied when the Host decided but lost when the Approver did, which is most of the time.
+- **Fix:**
+  - The Approver builds its rule options in one function, `approverRuleOptions` (`apps/approver/src/rule-options.ts`), with the same three sources as the Host: the Group Policy overlay, `rule-packs` in Codehouse's data folder, and `rulePackKeys` from the settings.
+  - Reading Group Policy moved from the Host to `@gatehouse/policy` (`group-policy-read.ts`), so both read it the same way. `apps/host/src/group-policy.ts` re-exports it. `reg.exe`'s own error text, printed when there is no policy key, is no longer passed through.
+  - Both sources only tighten, so the Approver can only become stricter.
+- **Tests:** `apps/approver/test/rule-options.test.ts`. It checks the options, how Group Policy is read, and an Approver started from these options that refuses `git status` when Group Policy refuses it (allowed without). Leaving the overlay out fails two of them: the call is allowed.
+- Security-relevant (the Approver): QA-006 reviews it before release.
+
 ### QA-006's review of 2.0.1026 fixed (REV-015 M1, M2, L2 to L4; fix/rev015, 30 Dec)
 
 - **Note:** 2.0.1026 shipped as an emergency fix (a blocked worker loop and a broken update) and was reviewed after release, as the hand-off allows. REV-015 returned NO-GO on two Medium findings, fixed here, with 2.0.1026 kept installed meanwhile.

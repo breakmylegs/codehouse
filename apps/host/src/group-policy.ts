@@ -1,24 +1,12 @@
 /**
- * D-095: Group Policy, read once when Codehouse starts (a policy refresh applies at the next start), from
- * HKLM\Software\Policies\Codehouse with reg.exe (no native code). Tightening only; see registry-policy.ts. Shown in
- * Doctor with what was applied and anything ignored.
+ * D-095: Group Policy, read once when Codehouse starts (a policy refresh applies at the next start). The reading is in
+ * @gatehouse/policy (REV-035 L2), so the Approver reads the same. Shown in Doctor with what was applied and anything
+ * ignored.
  */
-import { execFileSync } from "node:child_process"
-import { GPO_KEY, overlayEmpty, parseRegQuery, registryOverlay, type RegistryOverlay } from "@gatehouse/policy"
+import { overlayEmpty, type RegistryOverlay } from "@gatehouse/policy"
 import type { DoctorCheck } from "./doctor.js"
 
-/** The overlay, or undefined when there is no policy key (or this is not Windows). */
-export function readGroupPolicy(platform: NodeJS.Platform = process.platform, run: (key: string) => string = (key) => execFileSync("reg", ["query", key], { encoding: "utf8", windowsHide: true, timeout: 10_000 })): RegistryOverlay | undefined {
-  if (platform !== "win32") return undefined
-  let out: string
-  try {
-    out = run(GPO_KEY)
-  } catch {
-    return undefined
-  }
-  const values = parseRegQuery(out)
-  return values.size ? registryOverlay(values) : undefined
-}
+export { readGroupPolicy } from "@gatehouse/policy"
 
 export function groupPolicyCheck(o: RegistryOverlay | undefined): DoctorCheck {
   if (!o) return { id: "group-policy", label: "Group Policy", state: "ok", detail: "None set for Codehouse on this computer." }
