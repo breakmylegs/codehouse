@@ -82,6 +82,8 @@ export async function closeSession(s: SessionInfo): Promise<boolean> {
     toast.error(`${titleOf(s)}: ${r.error?.message ?? "it did not close"}`, { id: "session" })
     return false
   }
+  // R-473: one that had ended or failed already leaves the list now, rather than staying until a restart.
+  if (s.state === "ended" || s.state === "error") useStore.getState().forgetSession(s.id)
   toast(`Closed ${titleOf(s)}.`, { id: "session", action: { label: "Reopen", onClick: () => void reopenSession(s) } })
   return true
 }
@@ -97,6 +99,18 @@ export async function archiveSession(s: SessionInfo): Promise<void> {
       toast.error(`${titleOf(s)} did not stop, so it was not archived: ${r.error?.message ?? "no reason given"}`, { id: "session" })
       return
     }
+  }
+  // R-473: one that ended before Claude Code gave it an id has nothing to archive. Before, Archive did nothing for it
+  // and it stayed until a restart; now it is closed on the Host (which already forgot it, or puts it away) and leaves.
+  if (!s.sdkSessionId) {
+    const r = await send({ type: "close_session", sessionId: s.id })
+    if (!r.ok) {
+      toast.error(`${titleOf(s)} was not put away: ${r.error?.message ?? "no reason given"}`, { id: "session" })
+      return
+    }
+    useStore.getState().forgetSession(s.id)
+    toast(`Put away ${titleOf(s)}. It ended before it started, so there is nothing to archive.`, { id: "session" })
+    return
   }
   await setSessionMeta(
     s,

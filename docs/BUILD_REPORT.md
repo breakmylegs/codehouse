@@ -2906,6 +2906,23 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - L6: no tests yet for a pack deny or a bad pack on the Approver's path.
 - **Conditions (REV-038), for the next security release at the latest:** M1, the floor hook keeps the Approver's original verdict in Auto and Accept edits, so a taint, egress or fetch relabel cannot hide a failure from Max approval; M2, a restored session keeps `unattended`. Each with a test.
 
+### Sessions refused while Claude Code loads the organisation's settings are tried again, not lost (R-473; fix/r473-settings-retry, 31 Dec)
+
+- **Founder report, through Everworld R-473:** at about 10:44 the Everworld Games session stopped with "Claude Code is still loading your organization's settings. ACN - Premium requires them before a session can start". It then showed "This session has ended" and could be neither closed nor archived until Codehouse was restarted, after which every session came back as a new one.
+- **Found in the Host log (31 Dec):**
+  - The error is not rare. It refused a session restore, a routine run or a new session more than 20 times that morning, and on most mornings since 19 Dec. It is worst under load: from 09:49 to 11:02, 126 of 140 session starts were finished HQ worker runs being brought back (N35's clean-up, in review, stops that), at 58 s each on average.
+  - Only a running session with a message of yours waiting was started again (owner, 18 Dec). A restore, a routine run and a new session failed at once.
+  - A restore that failed dropped the session from the saved list, so it never came back. That is the "came back as a new one".
+  - The stuck session had ended before Claude Code gave it an id. Archive needs that id, so it did nothing, and Close failed with `unknown-session` (11:02:30), because the Host no longer had it.
+- **Fix:**
+  - Every start (`SessionManager.start`: a new session, a routine run, a restore, a start again) refused for this reason is tried again after 10 s, 30 s and 90 s (`SETTINGS_BACKOFF_MS`), never with the kill switch engaged nor once you have closed it meanwhile. Each wait is logged. Any other failure fails at once, as before.
+  - A running session that meets it with no message of yours waiting is started again too: one that was working carries on, and nothing is asked. The waits grow (5 s, then 10 s and 30 s), still at most three times in ten minutes.
+  - A session refused only for this reason stays on the saved list (`open-sessions.ts`), so the next start brings it back. Any other failure is forgotten as before.
+  - Closing a session the Host no longer has succeeds (`server.ts`), and the window then puts it away (`forgetSession`). Archive puts away one with no Claude Code id, as there is nothing to archive.
+  - Queued linked-session messages already survive a restart (they are on disk, and the link follows its folder and title to a new conversation). A test now guards it.
+- **Tests:** `apps/host/test/settings-loading.test.ts` (a start refused twice then started; refused every time, three tries and the reason; another error not tried again; a session with no message waiting started again, asking nothing), `apps/host/test/open-sessions.test.ts` (kept on the list for this reason only), `apps/host/test/server.test.ts` (closing an unknown or already closed session succeeds; other commands still say there is no such session) and `apps/host/test/link-ids.test.ts` (a queued request across a restart).
+- QA-006 reviews it before release.
+
 ### QA-006's review of 2.0.1026 fixed (REV-015 M1, M2, L2 to L4; fix/rev015, 30 Dec)
 
 - **Note:** 2.0.1026 shipped as an emergency fix (a blocked worker loop and a broken update) and was reviewed after release, as the hand-off allows. REV-015 returned NO-GO on two Medium findings, fixed here, with 2.0.1026 kept installed meanwhile.

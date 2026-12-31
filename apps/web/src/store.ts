@@ -191,6 +191,8 @@ export interface State {
   linkPrompt?: string
   openLinkPrompt: (prompt: string | undefined) => void
   selectSession: (id: string | undefined) => void
+  /** R-473: an ended or failed session the Host no longer has is put away here, as a restart would. */
+  forgetSession: (id: string) => void
   /** Sessions shown side by side in the workspace, left to right. At most MAX_PANES. */
   panes: string[]
   /** The pane you last clicked or typed in: a session chosen in the sidebar that is not on screen shows there. */
@@ -433,6 +435,17 @@ export const useStore = create<State>((set, get) => ({
   openFolder: (startFolder) => (startFolder ? set({ startFolder, route: "sessions" }) : set({ startFolder: undefined })),
   openLinkPrompt: (linkPrompt) => (linkPrompt ? set({ linkPrompt, route: "sessions" }) : set({ linkPrompt: undefined })),
   openImported: (importedChat) => set({ importedChat, route: "imported" }),
+  forgetSession: (id) =>
+    set((s) => {
+      if (!s.sessions[id]) return {}
+      const sessions = { ...s.sessions }
+      delete sessions[id]
+      return {
+        sessions,
+        panes: s.panes.filter((p) => p !== id),
+        ...(s.selectedSession === id ? { selectedSession: undefined } : {}),
+      }
+    }),
   selectSession: (selectedSession) =>
     set((s) => {
       if (selectedSession === undefined) return { selectedSession }

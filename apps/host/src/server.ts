@@ -1207,6 +1207,9 @@ export class HostServer {
         a.terminal?.stop(cmd.sessionId)
         // One that could not come back after a restart is only put away.
         if (!a.manager.get(cmd.sessionId) && a.manager.dismiss(cmd.sessionId)) return undefined
+        // R-473 (Everworld, 31 Dec): one the Host no longer has (it ended while starting, say) is closed already. Closing
+        // it succeeds, so the window can put it away; before, it failed with "There is no such session" until a restart.
+        if (!a.manager.get(cmd.sessionId)) return undefined
         await this.#session(cmd.sessionId).close()
         return undefined
       case "term_run": {

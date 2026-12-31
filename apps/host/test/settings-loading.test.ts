@@ -40,13 +40,48 @@ describe("Claude Code still loading the organisation's settings", () => {
     await again?.close()
   }, 30_000)
 
-  it("leaves a session with no message waiting stopped, with the reason", async () => {
+  // R-473 (Everworld, 31 Dec): before, a session with no message waiting was left ended, and could not be closed.
+  it("starts a session with no message waiting again too, asking nothing", async () => {
     s.sdk.turn = async (api) => api.say("Done.")
     const session = await s.manager.start({ cwd: s.repo })
     const before = s.sdk.queries.length
     s.sdk.queries.at(-1)?.crash(LOADING)
-    await vi.waitFor(() => expect(session.info().state).toBe("error"))
-    await new Promise((r) => setTimeout(r, 300))
-    expect(s.sdk.queries.length).toBe(before)
-  })
+    await vi.waitFor(() => expect(s.sdk.queries.length).toBe(before + 1), { timeout: 15_000 })
+    const again = s.manager.get(session.id)
+    expect(again).toBeDefined()
+    expect(again).not.toBe(session)
+    await vi.waitFor(() => expect(again?.info().state).toBe("idle"), { timeout: 15_000 })
+    expect(s.sdk.queries.at(-1)?.prompts ?? []).toEqual([])
+    await again?.close()
+  }, 30_000)
+
+  // R-473: a start Claude Code refuses while loading the settings (a new session, a routine run, a restore) is tried
+  // again after each wait; anything else fails at once.
+  it("tries a refused start again, then gives up with the reason", async () => {
+    const real = s.deps.queryFn
+    let refusals = 2
+    s.deps.settingsBackoffMs = [20, 20, 20]
+    s.deps.queryFn = ((...a: Parameters<typeof real>) => {
+      if (refusals-- > 0) throw new Error(LOADING)
+      return real(...a)
+    }) as typeof real
+    try {
+      const ok = await s.manager.start({ cwd: s.repo })
+      expect(refusals).toBe(-1)
+      expect(s.logs.filter((l) => /still loading the organisation's settings; trying again/.test(l))).toHaveLength(2)
+      await ok.close()
+      // Refused every time: three tries again, then the reason.
+      refusals = 99
+      await expect(s.manager.start({ cwd: s.repo })).rejects.toThrow(/still loading/)
+      expect(refusals).toBe(95)
+      // Anything else is not tried again.
+      s.deps.queryFn = (() => {
+        throw new Error("Claude Code process exited with code 1")
+      }) as unknown as typeof real
+      await expect(s.manager.start({ cwd: s.repo })).rejects.toThrow(/code 1/)
+    } finally {
+      s.deps.queryFn = real
+      delete s.deps.settingsBackoffMs
+    }
+  }, 60_000)
 })

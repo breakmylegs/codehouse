@@ -242,6 +242,19 @@ describe("the sessions Codehouse brings back after a restart", () => {
       priority: () => ["C:/ClaudeDev/EverworldGames"],
     })
     expect(said.find((l) => l.startsWith("restore: C:/ClaudeDev/EverworldGames"))).toMatch(/1 session\(s\) could not be brought back/)
+    // R-473: refused only for the settings still loading, it stays on the list for the next start, even when the window
+    // is told it failed; any other failure is forgotten as before.
+    failing.note(info(id(22), { cwd: "C:/ClaudeDev/EverworldGames/b", state: "error", error: "Codehouse could not bring this session back: Claude Code is still loading your organization's settings" }))
+    await failing.flush()
+    const kept: string[] = []
+    await restoreOpenSessions(new OpenSessionsStore(f3), { start: async (o) => void kept.push(o.restore!.id), killed: () => false, audit: async () => undefined, log: () => undefined })
+    expect(kept).toContain(id(22))
+    const gone = new OpenSessionsStore(f3)
+    await restoreOpenSessions(gone, { start: async () => Promise.reject(new Error("Claude Code process exited with code 1")), killed: () => false, audit: async () => undefined, log: () => undefined })
+    await gone.flush()
+    const none: string[] = []
+    await restoreOpenSessions(new OpenSessionsStore(f3), { start: async (o) => void none.push(o.restore!.id), killed: () => false, audit: async () => undefined, log: () => undefined })
+    expect(none).toEqual([])
     expect(restoreTier("c:/claudedev/everworldgames/work/x", ["C:\\ClaudeDev\\EverworldGames"])).toBe(0)
     expect(restoreTier("C:/dev", [])).toBe(0)
   })

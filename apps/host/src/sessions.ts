@@ -122,6 +122,7 @@ import {
   CrashRestarts,
   describeStop,
   isProcessCrash,
+  SETTINGS_BACKOFF_MS,
   SETTINGS_TRIES,
   SETTINGS_WAIT_MS,
   settingsStillLoading,
@@ -609,7 +610,7 @@ export interface SessionEvents {
   /** Its Claude Code process crashed (not a stop Codehouse made), and whether it was working then. */
   crashed: [{ wasRunning: boolean; message: string }]
   /** Owner, 18 Dec: Claude Code was still loading the organisation's settings; your message, to ask again. */
-  settingsLoading: [{ text: string }]
+  settingsLoading: [{ text: string | undefined; wasRunning: boolean }]
   /** You sent a message. For the Host only (Chat's store, CH-03): it goes to no screen and no phone. */
   prompted: [string]
 }
@@ -622,6 +623,8 @@ export const START_TIMEOUT_MS = 300_000
 
 
 export interface SessionDeps {
+  /** R-473: the waits before a start Claude Code refused while loading the organisation's settings is tried again (tests). */
+  settingsBackoffMs?: readonly number[]
   /** ADR 0086: secret exceptions: claimed and hashed when you approve a use, the output masked, each use recorded. */
   secretExceptions?: import("./secret-exceptions-service.js").SecretExceptionsService
   queryFn: QueryFn
@@ -2429,8 +2432,10 @@ export class Session extends EventEmitter<SessionEvents> {
     if (before === "error" || before === "ended") return
     // Owner, 18 Dec: Claude Code was still loading the organisation's settings. It passes in seconds: started again and
     // asked again by the manager, with your message as you wrote it.
-    if (settingsStillLoading(e.message) && this.#unanswered !== undefined) {
-      this.emit("settingsLoading", { text: this.#unanswered })
+    // R-473: and one with no message of yours waiting (a session brought back, or carrying on by itself) is started
+    // again too, rather than left ended.
+    if (settingsStillLoading(e.message)) {
+      this.emit("settingsLoading", { text: this.#unanswered, wasRunning })
       return
     }
     if (e instanceof SafetyError || e instanceof OrgGuardError || !isProcessCrash(e.message)) return
@@ -4034,9 +4039,23 @@ export class SessionManager extends EventEmitter<ManagerEvents> {
     const id = opts.restore?.id
     try {
       if (id && this.#dismissed.has(id)) throw new Error("It was closed before it started")
-      const s = await this.#start(opts)
-      if (id) this.#coming.delete(id)
-      return s
+      // R-473: Claude Code still loading the organisation's settings passes by itself, if slowly under load. Every start
+      // (a new session, a routine run, a restore, a start again) tries again after each wait; never with the kill switch
+      // engaged, nor once you have closed it meanwhile. Anything else fails at once, as before.
+      const waits = this.#deps.settingsBackoffMs ?? SETTINGS_BACKOFF_MS
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const s = await this.#start(opts)
+          if (id) this.#coming.delete(id)
+          return s
+        } catch (e) {
+          const wait = waits[attempt]
+          if (wait === undefined || !settingsStillLoading((e as Error).message)) throw e
+          this.#deps.log(`session ${id ?? "(new)"} (${path.basename(opts.cwd)}): Claude Code is still loading the organisation's settings; trying again in ${Math.round(wait / 1000)} s (${attempt + 1} of ${waits.length})`)
+          await new Promise((r) => setTimeout(r, wait))
+          if (this.#deps.kill.isEngaged() || (id && this.#dismissed.has(id))) throw e
+        }
+      }
     } catch (e) {
       const c = id ? this.#coming.get(id) : undefined
       if (id && this.#dismissed.delete(id)) {
@@ -4334,9 +4353,9 @@ export class SessionManager extends EventEmitter<ManagerEvents> {
       if (hidden()) void this.#dropWarm("its Claude Code stopped")
       else void this.#afterCrash(session, c)
     })
-    session.on("settingsLoading", (c: { text: string }) => {
+    session.on("settingsLoading", (c: { text: string | undefined; wasRunning: boolean }) => {
       if (hidden()) void this.#dropWarm("its Claude Code was not ready")
-      else void this.#afterSettingsLoading(session, c.text)
+      else void this.#afterSettingsLoading(session, c.text, c.wasRunning)
     })
   }
 
@@ -4699,7 +4718,7 @@ export class SessionManager extends EventEmitter<ManagerEvents> {
    * settings. After a few seconds the session is started again on the same id and asked your message again, up to
    * three times in ten minutes; then it stays stopped with Claude Code's reason, and Start again.
    */
-  async #afterSettingsLoading(s: Session, text: string): Promise<void> {
+  async #afterSettingsLoading(s: Session, text: string | undefined, wasRunning = false): Promise<void> {
     const now = Date.now()
     const tries = (this.#settingsTries.get(s.id) ?? []).filter((t) => now - t < 10 * 60_000)
     if (tries.length >= SETTINGS_TRIES) {
@@ -4707,12 +4726,15 @@ export class SessionManager extends EventEmitter<ManagerEvents> {
       return
     }
     this.#settingsTries.set(s.id, [...tries, now])
-    await new Promise((r) => setTimeout(r, SETTINGS_WAIT_MS))
+    // R-473: longer each time (5 s, then the start backoff's waits), as it can take minutes under load.
+    const waits = this.#deps.settingsBackoffMs ?? SETTINGS_BACKOFF_MS
+    await new Promise((r) => setTimeout(r, tries.length === 0 ? Math.min(SETTINGS_WAIT_MS, waits[0] ?? SETTINGS_WAIT_MS) : (waits[tries.length - 1] ?? SETTINGS_WAIT_MS)))
     // You may have closed it, or engaged the kill switch, meanwhile.
     if (this.#deps.kill.isEngaged() || this.#sessions.get(s.id) !== s) return
+    // With your message, it is asked again; without one, one that was working carries on (R-473).
     const opts: StartSessionOptions = {
       ...s.restartOptions(),
-      restore: { id: s.id, createdAt: s.createdAt, wasRunning: false, ask: text },
+      restore: { id: s.id, createdAt: s.createdAt, wasRunning: text === undefined && wasRunning, ...(text !== undefined ? { ask: text } : {}) },
     }
     this.#sessions.delete(s.id)
     await s.close()

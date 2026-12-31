@@ -66,6 +66,12 @@ export function settingsStillLoading(message: string): boolean {
 /** How long to wait before starting such a session again, and how many times at most. */
 export const SETTINGS_WAIT_MS = 5_000
 export const SETTINGS_TRIES = 3
+/**
+ * R-473 (Everworld, 31 Dec): under load it does not pass in seconds. Since 19 Dec it refused restores, routine runs and
+ * new sessions most mornings (20 times on 31 Dec). Every start now tries again after these waits, one after another,
+ * before it gives up: about two minutes in all.
+ */
+export const SETTINGS_BACKOFF_MS: readonly number[] = [10_000, 30_000, 90_000]
 
 /**
  * A crash of the process itself: a Windows error code (0xC0000000 and up), other than being stopped on purpose. A

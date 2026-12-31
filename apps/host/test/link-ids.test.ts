@@ -49,4 +49,24 @@ describe("a link follows its session's conversation, not its name", () => {
     expect((await svc.client("s2").list()).text).toMatch(/Linked sessions:/)
     expect(store.get(l.id)!.a.conversation).toBe("conv-2")
   })
+
+  // R-473 (Everworld, 31 Dec): after a forced restart every session came back as a new one. What one session sent another
+  // and the other had not taken in is kept on disk, and reaches the session now at that end.
+  it("keeps a request not yet received across a restart, for the session that comes back at that end", async () => {
+    const X = path.join(dir, "hq")
+    const Y = path.join(dir, "codehouse-2")
+    const linksDir = path.join(dir, "links-restart")
+    const before = new LinkStore(linksDir)
+    const l = before.add({ cwd: X, title: "Everworld", conversation: "conv-e1" }, { cwd: Y, title: "Codehouse", conversation: "conv-c1" }, "work", "you")
+    const sent = before.post(l.id, "a", { kind: "request" }, "please look at this")
+    before.markQueued([sent.seq])
+    // Codehouse restarts: the store is read again from disk, and both sessions are new conversations.
+    const after = new LinkStore(linksDir)
+    expect(after.pendingFor(l.id, "b").map((m) => m.ref)).toEqual([sent.ref])
+    const hq = fake("e2", X, "Everworld", "conv-e2")
+    const ch = fake("c2", Y, "Codehouse", "conv-c2")
+    const svc = new LinkService({ store: after, sessions: () => [hq.session, ch.session], record: async () => true, redact: (t) => t, strip: (t) => t, selfLinking: () => false, log: () => undefined })
+    expect((await svc.client("c2").thread("Everworld")).text).toContain(`${sent.ref} from them`)
+    expect(after.get(l.id)!.b.conversation).toBe("conv-c2")
+  })
 })

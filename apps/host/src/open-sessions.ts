@@ -6,6 +6,7 @@ import {
   type SessionInfo,
 } from "@gatehouse/shared/ws-protocol"
 import { writeFileAtomic } from "@gatehouse/shared/node"
+import { settingsStillLoading } from "./crash.js"
 import type { StartSessionOptions } from "./sessions.js"
 
 /** A session that was open, kept so Codehouse brings it back after a restart or an update (owner, 30 Oct). */
@@ -168,6 +169,9 @@ export class OpenSessionsStore {
       }
       return
     }
+    // R-473: refused only because Claude Code was still loading the organisation's settings (after every retry): kept as
+    // it was, so the next start brings it back. Before, such a session was lost for good and came back as a new one.
+    if (info.state === "error" && settingsStillLoading(info.error ?? "")) return
     if (info.state === "ended" || info.state === "error") this.#entries.delete(info.id)
     else
       this.#entries.set(info.id, {
@@ -368,7 +372,8 @@ export async function restoreOpenSessions(
         await d.audit(o).catch(() => undefined)
       } catch (e) {
         d.log(`session ${o.id} was not brought back: ${(e as Error).message}`)
-        store.forget(o.id)
+        // R-473: kept for the next start when Claude Code was only still loading the organisation's settings.
+        if (!settingsStillLoading((e as Error).message)) store.forget(o.id)
       }
       tierDone(o, ok)
     }
