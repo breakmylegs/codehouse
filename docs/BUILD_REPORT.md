@@ -2764,6 +2764,20 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - Lint: one error was this change's, an eslint-disable for a rule the project does not load. It is removed in 510e31d9, and lint on the changed files is clean.
   - Tests: four failures, none of them this change's. `account-history.test.ts` fails on main's code too, as recorded on 19 Dec. The two "Slow down fast approvals" tests in `server.test.ts` and the pairing test in `cnw-e2e.test.ts` time out waiting for an approval prompt, and fail the same way on main (4cc53315) and on 661a15e4, before 2.0.1027. They are left to look at under N25.
 
+### Finished routine runs are archived, not brought back; who HQ manages (N35 clean-up; fix/restore-cleanup, 31 Dec)
+
+- **Owner FI-124, through Everworld R-438:** "There are so many unused sessions on CNW ... it's causing me to lose track". The founder saw about seven worker runs stuck at "Starting", the oldest over an hour.
+- **Diagnosis:**
+  - They were not stuck. Of the 129 sessions saved as open, 116 were the worker routine's finished runs. After every start all of them were listed as "Starting" at once and brought back two at a time, at about 50 s each, so the last waited about an hour.
+  - Each one started a Claude process for a run that had already finished.
+- **Built:**
+  - A saved session now records how it started (`unattended`).
+  - At start, a routine's run that was not working is archived and dropped from the list to bring back. It is kept in full under Earlier sessions, never deleted. One that was working comes back as before. A person's sessions are unchanged.
+  - For entries saved before the marker existed, a one-off rule (Everworld R-447) retires those in HQ's worker folder (`<HQ folder>\work`). That rule is a folder Everworld named, not a session name.
+  - A restore that fails already shows "Codehouse could not bring this session back: <reason>". With the queue gone, nothing sits at "Starting" for long.
+  - `hq-managed.json` (`hq-managed.ts`) says which sessions Everworld HQ manages: its folder, and acquired folders (today this Codehouse). Everworld sets it, not Settings: for now this node's default, written once and only where `C:\ClaudeDev\EverworldGames` exists, and later by HQ (N26). The N35 panel builds on it.
+- **Tests:** `apps/host/test/open-sessions.test.ts` (N35 clean-up) and `apps/host/test/hq-managed.test.ts`.
+
 ### The Host no longer freezes on the audit log; the rules decide in the Host when the Approver cannot; Max approval refuses what could not be checked (N36; fix/n36-host-stalls, 31 Dec)
 
 - **Owner FI-129, through Everworld R-443:** "This session just asked this which is an issue for something that should have full control". A session on Max approval was asked about a read-only git grep because "the policy evaluator could not be reached (timed out)".

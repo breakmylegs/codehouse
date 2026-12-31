@@ -21,6 +21,8 @@ export interface OpenSession {
   extreme: boolean
   /** A turn was running, or waiting on you, when this was last written. */
   running: boolean
+  /** N35: a routine started it, with no one watching (how it started, never its name). */
+  unattended?: boolean
   createdAt: string
   resources?: ResourceLevel
   /** The account it runs on; the main one when absent. */
@@ -102,6 +104,7 @@ function read(e: Record<string, unknown>): OpenSession | undefined {
     ...(effort ? { effort } : {}),
     extreme: e.extreme === true,
     running: e.running === true,
+    ...(typeof e.unattended === "boolean" ? { unattended: e.unattended } : {}),
     createdAt: str(e.createdAt) ?? new Date(0).toISOString(),
     ...((RESOURCE_LEVELS as readonly unknown[]).includes(e.resources)
       ? { resources: e.resources as ResourceLevel }
@@ -189,6 +192,9 @@ export class OpenSessionsStore {
         ...(info.about ? { about: info.about } : {}),
         // Always written, so a run that ended (or a new message's fresh run) is not kept from the entry before.
         carry: info.carryOn && !info.carryOn.ended ? { turns: info.carryOn.turns, spentUsd: info.carryOn.spentUsd } : undefined,
+        // N35: how it started, so a finished routine run is archived rather than brought back (written for every
+        // session, so an entry from before the marker is told apart from one that was not a routine's).
+        unattended: (info as { unattended?: boolean }).unattended === true,
       })
     this.#later()
   }
@@ -246,6 +252,10 @@ export interface RestoreDeps {
    * before the rest (the setting restorePriority). Empty: the order they were in.
    */
   priority?: () => readonly string[]
+  /** N35 clean-up: archives a session (kept, never deleted), so a finished routine run is not brought back. */
+  archive?: (o: OpenSession) => Promise<void>
+  /** N35 one-off: an entry saved before runs were marked, which is one (decided by Everworld's HQ folder, not a name). */
+  legacyWorker?: (o: OpenSession) => boolean
 }
 
 /** The tier of a folder: the index of the first priority folder it is in, or the number of them when none. */
@@ -268,6 +278,24 @@ export async function restoreOpenSessions(
   store: OpenSessionsStore,
   d: RestoreDeps,
 ): Promise<number> {
+  // N35 clean-up (Everworld R-438/R-447, owner FI-124): a routine's run that was not working when Codehouse closed has
+  // finished; it is archived (kept in full under Earlier sessions, never deleted) rather than brought back. On 30 Dec
+  // 116 of 129 sessions brought back were such runs, two at a time at about 50 s each, so "Starting" sat for an hour.
+  // A run that was working comes back as before. Entries saved before runs were marked are retired by `legacyWorker`.
+  if (d.archive) {
+    let retired = 0
+    for (const o of store.list()) {
+      if (o.running || !(o.unattended === true || (o.unattended === undefined && d.legacyWorker?.(o) === true))) continue
+      try {
+        await d.archive(o)
+      } catch (e) {
+        d.log(`restore: could not archive finished run ${o.id}: ${(e as Error).message}`)
+      }
+      store.forget(o.id)
+      retired++
+    }
+    if (retired) d.log(`restore: ${retired} finished routine run(s) archived rather than brought back`)
+  }
   const priority = d.priority?.() ?? []
   // R-398: by tier, and within a tier those that were working first; otherwise in the order they were (a stable sort).
   const tierOf = new Map(store.list().map((o) => [o.id, restoreTier(o.cwd, priority)]))
