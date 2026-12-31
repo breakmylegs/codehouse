@@ -431,6 +431,10 @@ export function isTaskOutputFile(file: string, taskId: string): boolean {
 export type SessionState = "starting" | "idle" | "running" | "waiting" | "error" | "ended"
 
 export interface SessionInfo {
+  /** N35: how Everworld HQ manages it (ws-protocol SessionInfo.hq). */
+  hq?: "programme" | "worker" | "hq" | "acquired"
+  /** N35: the founder's unlock for typing into an HQ-managed session lasts until then. */
+  hqUnlockedUntil?: string
   id: string
   cwd: string
   project: string
@@ -717,6 +721,10 @@ export interface SessionDeps {
   kill: HostKillSwitch
   /** N34: while Codehouse waits to restart for an update, the reason a new tool call is refused; otherwise undefined. */
   updateHold?: () => string | undefined
+  /** N35: how Everworld HQ manages a session in this folder, by how it started (hq-managed.ts), or undefined. */
+  hqKind?: (cwd: string, unattended: boolean) => "programme" | "worker" | "hq" | "acquired" | undefined
+  /** N35 (R-450): until when the founder unlocked typing into this HQ-managed session (ISO), or undefined. */
+  hqUnlockedUntil?: (sessionId: string) => string | undefined
   usage: UsageStore
   /** E-063: the effort and billing log. */
   effort?: import("./effort-log.js").EffortLog
@@ -1415,6 +1423,12 @@ export class Session extends EventEmitter<SessionEvents> {
       extreme: this.#extreme,
       ...(this.#extreme && this.#extremeMax ? { extremeMax: true } : {}),
       ...(this.#opts.unattended ? { unattended: true } : {}),
+      // N35: how Everworld HQ manages it, and whether the founder's unlock for typing in it is running.
+      ...((): { hq?: NonNullable<SessionInfo["hq"]>; hqUnlockedUntil?: string } => {
+        const hq = this.#deps.hqKind?.(this.cwd, this.#opts.unattended === true)
+        const until = hq ? this.#deps.hqUnlockedUntil?.(this.id) : undefined
+        return { ...(hq ? { hq } : {}), ...(until ? { hqUnlockedUntil: until } : {}) }
+      })(),
       state: this.#state,
       ...(this.#sdkSessionId !== undefined ? { sdkSessionId: this.#sdkSessionId } : {}),
       pendingApprovals: this.#deps.broker.countFor(this.id),

@@ -176,7 +176,8 @@ import { Accounts, MAIN_ACCOUNT, type AccountEntry } from "./accounts.js"
 import { AccountReader, everyAccount } from "./account-history.js"
 import { APPROVER_TIMEOUT_MS, ApproverClient, FLOOR_HOOK_TIMEOUT_S } from "./approver-client.js"
 import { hostFallback } from "./approver-fallback.js"
-import { seedHqManaged, within } from "./hq-managed.js"
+import { hqKind, seedHqManaged, within } from "./hq-managed.js"
+import { HqUnlocks } from "./hq-unlock.js"
 import { ApproverProcess, freePort, generateToken } from "./approver-process.js"
 import { Broker } from "./broker.js"
 import { CheckpointManager } from "./checkpoints.js"
@@ -1329,6 +1330,25 @@ export function createHost(opts: HostOptions = {}): Host {
   // N34: set while Codehouse waits to restart for an update (the update service's drain), so new tool calls are refused.
   let updateHoldReason: string | undefined
   deps.updateHold = () => updateHoldReason
+  // N35 (Everworld R-442, R-450): which sessions HQ manages, and the founder's 15-minute unlock for typing into one.
+  const hqUnlocks = new HqUnlocks({
+    audit: (sessionId, until) =>
+      audit.record({
+        session: sessionId,
+        event: "hq_session_unlocked",
+        channel: "desktop",
+        tool: "hq-managed",
+        input: { until },
+        verdict: { outcome: "allow", ruleId: "hq-unlock", reason: "You unlocked typing into a session Everworld HQ manages, for 15 minutes.", risk: 0, decidedBy: "human-desktop", policyHash: "" },
+        latencyMs: 0,
+      }),
+    changed: (id) => {
+      const s = manager.get(id)
+      if (s) s.emit("state", s.info())
+    },
+  })
+  deps.hqKind = (cwd, unattended) => hqKind({ cwd, unattended }, hqManaged)
+  deps.hqUnlockedUntil = (id) => hqUnlocks.until(id)
   // D-002: sealed held-out checks, run under a job object where Codehouse-Limits.exe can be had.
   const limitsExe = findLimitsExe({
     installDir: env.GATEHOUSE_PACKAGED === "1" ? path.dirname(REPO_ROOT) : undefined,
@@ -2904,6 +2924,8 @@ export function createHost(opts: HostOptions = {}): Host {
     phone,
     listHistory: (d, account) => history.list(d, account),
     history,
+    // N35 (R-450): the founder's 15-minute unlock of an HQ-managed session.
+    hqUnlock: (id) => hqUnlocks.unlock(id),
     log,
   }
 
