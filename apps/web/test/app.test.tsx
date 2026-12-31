@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { App } from "../src/App"
@@ -172,6 +172,23 @@ describe("kill switch", () => {
     expect(screen.queryByRole("group", { name: "Confirm the kill switch" })).toBeNull()
     expect(screen.getByRole("button", { name: /^Stop everything/ })).toHaveFocus()
     expect(sent).toEqual([])
+  })
+
+  // R-479 (owner FI-144): two quick presses of the shortcut stop everything, nothing to type; a held key never does.
+  it("answers yes to Ctrl+Shift+K pressed again while the question is open, never to a held key", async () => {
+    sent.length = 0
+    useStore.setState({ route: "approvals" })
+    useStore.getState().handleEvent({ type: "hello", sessions: [], pending: [], health, usage: {} })
+    render(<App />)
+    const key = (repeat: boolean) => fireEvent.keyDown(document.body, { key: "K", code: "KeyK", ctrlKey: true, shiftKey: true, repeat })
+    key(false)
+    key(true)
+    key(true)
+    expect(screen.getByRole("group", { name: "Confirm the kill switch" })).toBeInTheDocument()
+    expect(sent).toEqual([])
+    key(false)
+    expect(sent).toEqual([{ type: "kill" }])
+    expect(screen.queryByRole("group", { name: "Confirm the kill switch" })).toBeNull()
   })
 
   it("names the sessions it would stop before you confirm (Stitch, R9)", async () => {

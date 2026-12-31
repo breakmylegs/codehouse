@@ -116,7 +116,11 @@ describe("a message sent while Claude works", () => {
       sessionId: ID,
       text: "also count the words",
     })
+    // R-479: two presses, and the turn only (its background work goes on).
+    const before = sent.length
     fireEvent.click(screen.getByRole("button", { name: "Interrupt now" }))
-    expect(sent.at(-1)).toEqual({ type: "stop_session", sessionId: ID })
+    expect(sent.length).toBe(before)
+    fireEvent.click(screen.getByRole("button", { name: "Press again to interrupt" }))
+    expect(sent.at(-1)).toEqual({ type: "interrupt", sessionId: ID })
   })
 })

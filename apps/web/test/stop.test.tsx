@@ -5,6 +5,8 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const sent: Array<Record<string, unknown>> = []
+/** What was sent that stops something (the window asks for other things as it draws). */
+const stops = () => sent.filter((c) => ["interrupt", "stop_session", "force_stop", "kill"].includes(String(c.type)))
 vi.mock("../src/lib/connection", () => ({
   takeToken: () => "token",
   Connection: class {
@@ -41,6 +43,7 @@ globalThis.ResizeObserver ??= class {
 
 const { startConnection, useStore } = await import("../src/store")
 const { Workspace, FORCE_AFTER_MS } = await import("../src/surfaces/Workspace")
+const { ARM_MS } = await import("../src/lib/twoStep")
 const { Rail } = await import("../src/components/Rail")
 startConnection()
 
@@ -86,16 +89,48 @@ describe("work in the background", () => {
     expect(row.textContent).toContain("Working")
   })
 
-  it("stops everything with Stop, and offers Force stop if it is still working", () => {
+  // R-479 (owner FI-144): two presses; with only background work, the second stops it, and says how much.
+  it("stops background work on a second press of Stop, and offers Force stop if it is still working", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     render(<Workspace />)
     expect(screen.queryByRole("button", { name: "Force stop" })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Stop" }))
+    expect(stops()).toEqual([])
+    fireEvent.click(screen.getByRole("button", { name: "Press again to stop 2 background tasks" }))
     expect(sent.at(-1)).toEqual({ type: "stop_session", sessionId: ID })
     expect(screen.getByRole("button", { name: "Stopping" })).toBeTruthy()
     act(() => vi.advanceTimersByTime(FORCE_AFTER_MS + 1000))
     fireEvent.click(screen.getByRole("button", { name: "Force stop" }))
     expect(sent.at(-1)).toEqual({ type: "force_stop", sessionId: ID })
+  })
+
+  // R-479: an accidental press stops nothing; the first press only arms Stop, for a few seconds.
+  it("stops nothing on one press, and the press wears off", () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    render(<Workspace />)
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }))
+    expect(screen.getByRole("button", { name: "Press again to stop 2 background tasks" })).toBeTruthy()
+    act(() => vi.advanceTimersByTime(ARM_MS + 100))
+    expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }))
+    expect(stops()).toEqual([])
+  })
+
+  // R-479: with a turn running, the second press stops the turn only; the background agents go on unless you stop them
+  // too, with their own button that says how many.
+  it("stops the turn only on a second press while it works, and the background tasks only when asked", () => {
+    useStore.setState({ sessions: { [ID]: session({ state: "running", background: ["Sweep the auth module", "Sweep billing", "Sweep docs", "Sweep tests"] }) } })
+    render(<Workspace />)
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }))
+    expect(screen.getByRole("button", { name: "Also stop 4 background tasks" })).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Press again to stop" }))
+    expect(stops()).toEqual([{ type: "interrupt", sessionId: ID }])
+    cleanup()
+    sent.length = 0
+    render(<Workspace />)
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }))
+    fireEvent.click(screen.getByRole("button", { name: "Also stop 4 background tasks" }))
+    expect(stops()).toEqual([{ type: "stop_session", sessionId: ID }])
   })
 
   it("offers nothing to stop once the session has nothing to do", () => {

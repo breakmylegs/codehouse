@@ -2979,6 +2979,19 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Interface only, so it ships once gated and QA-006 reviews it after. The typed-prompt lock part of R-497 follows separately.
 - Touches the floor hook's checkpoint and the Approver's start, so QA-006 reviews it before release.
 
+### Stop takes two presses, and stops the turn only (R-479, owner FI-144; fix/r479-two-step-stop, 31 Dec)
+
+- **Owner, through Everworld R-479:** "I accidentally pressed stop on codehouse. That needs to be a 2 part confirm as it's an issue". A tap on the phone stopped the Everworld session's turn and four background agents. The founder's request is his approval of the change.
+- **What changed (apps/web):**
+  - A session's Stop (`StopButton`, desktop and phone, which CNW shows) takes two presses. The first arms it for 4 s (`ARM_MS`, `lib/twoStep.ts`) and the label says "Press again to stop". Nothing to type.
+  - The second press stops the turn only (`interrupt`), so background agents and tasks go on. While it is armed and background work is running, "Also stop N background tasks" stops that too (`stop_session`, as Stop did before). A session doing only background work says "Press again to stop N background tasks". Force stop is unchanged.
+  - A queued message's "Interrupt now" takes two presses too, and now interrupts the turn only (it used `stop_session`).
+  - On a phone, Stop is a thumb-sized button (44 px) at the left of the row under the prompt box, with a 12 px gap, away from Send on the right. Before, it sat at the right, under Send.
+  - Stop everything already asked first, with Cancel focused. Ctrl+Shift+K pressed again within 4 s while its question is open now answers yes. A held key's repeats never count.
+  - Unchanged: the kill switch itself, the phone's own kill path, the Host's kill paths and every hardware stop.
+- **Tests:** `apps/web/test/stop.test.tsx` (one press stops nothing and wears off; the second press stops the turn only; background tasks only by their own button; background-only work on the second press), `apps/web/test/queue.test.tsx` (Interrupt now, two presses, the turn only) and `apps/web/test/app.test.tsx` (Ctrl+Shift+K twice; a held key never confirms). Break-checked: acting on the first press, or counting a held key, fails five of them.
+- A stop control, so QA-006 reviews it before release. apps/web changes, so CNW is updated after release.
+
 ### QA-006's review of 2.0.1026 fixed (REV-015 M1, M2, L2 to L4; fix/rev015, 30 Dec)
 
 - **Note:** 2.0.1026 shipped as an emergency fix (a blocked worker loop and a broken update) and was reviewed after release, as the hand-off allows. REV-015 returned NO-GO on two Medium findings, fixed here, with 2.0.1026 kept installed meanwhile.

@@ -825,6 +825,17 @@
 :root[data-layout="phone"] .phone-session-bar {
   padding: 0;
 }
+/* R-479 (owner FI-144): Stop on a phone is a thumb-sized button on the left, a clear gap below the prompt box and away
+   from Send, so a tap meant for either cannot land on the other. It still takes two presses. */
+:root[data-layout="phone"] .phone-session-bar:has(.phone-stop) {
+  margin-top: 12px;
+}
+:root[data-layout="phone"] .phone-stop .btn {
+  min-height: 44px !important;
+  min-width: 88px;
+  padding: 0 14px;
+  font-size: 15px;
+}
 /* The prompt box: a rounded field, as on a phone's messaging apps, one line until you type more. */
 :root[data-layout="phone"] .composer-box {
   padding: 2px 4px;

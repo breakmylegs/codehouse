@@ -6,6 +6,7 @@ import { useF6 } from "../lib/f6"
 import { useNavHistory } from "../lib/navHistory"
 import { notifyLine } from "../lib/rail"
 import { titleOf } from "../lib/sessionActions"
+import { ARM_MS } from "../lib/twoStep"
 import { MAIN_ACCOUNT, send, useMainSessionList, useStore } from "../store"
 import { AccountsDialog } from "./AccountsDialog"
 import { Menu } from "./Menu"
@@ -143,8 +144,25 @@ export function CommandDeck({
   // Owner, 9 Dec (ADR 0087): on a phone the confirmation is a sheet on top of the page.
   const onPhone = usePhone()
   const killButton = useRef<HTMLButtonElement>(null)
+  // R-479 (owner FI-144): Ctrl+Shift+K opens the question with Cancel focused; pressed again within a few seconds while
+  // it is open, it answers yes, so the emergency stop stays two quick key presses with nothing to type.
+  const keyOpenedAt = useRef<number | undefined>(undefined)
+  const confirmOpen = useRef(false)
+  confirmOpen.current = confirmKill
   useEffect(() => {
-    const ask = () => setConfirmKill(true)
+    if (!confirmKill) keyOpenedAt.current = undefined
+  }, [confirmKill])
+  useEffect(() => {
+    const ask = (e: Event) => {
+      const byKey = (e as CustomEvent).detail === "key"
+      if (byKey && confirmOpen.current && keyOpenedAt.current !== undefined && Date.now() - keyOpenedAt.current <= ARM_MS) {
+        setConfirmKill(false)
+        void send({ type: "kill" })
+        return
+      }
+      if (byKey && !confirmOpen.current) keyOpenedAt.current = Date.now()
+      setConfirmKill(true)
+    }
     window.addEventListener("codeh:kill", ask)
     return () => window.removeEventListener("codeh:kill", ask)
   }, [])

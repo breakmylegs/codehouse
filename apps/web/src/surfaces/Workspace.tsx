@@ -151,6 +151,7 @@ import {
   readViewerPrefs,
   useOpenWhatClaudeWrites,
 } from "../lib/viewerPrefs"
+import { useTwoStep } from "../lib/twoStep"
 import { useNow } from "../lib/useNow"
 import { usePhone } from "../lib/phone"
 import { PhonePanels, PhoneSessionBack } from "../components/Phone"
@@ -2087,12 +2088,14 @@ function SessionPane({
         {phone ? (
           // Owner, 12 Dec: on a phone the canvas and the prompt box come first; the controls under the prompt took about a
           // quarter of the screen. One row: what is set, as a button that opens them all in a sheet, and Stop while busy.
+          // R-479: Stop comes first, on the left and a gap below the prompt box, away from Send on the right, and big
+          // enough for a thumb (an accidental tap stopped a session and four background agents).
           <div className="composer-bar phone-session-bar" role="group" aria-label="Session controls">
+            <StopButton sessionId={session.id} busy={busy} phone />
             <button type="button" className="phone-session-chip" aria-haspopup="dialog" onClick={() => setControlsOpen(true)}>
               <span className="min-w-0 truncate">{settingsSummary(session, chat)}</span>
               <span aria-hidden="true">&#9662;</span>
             </button>
-            <StopButton sessionId={session.id} busy={busy} />
           </div>
         ) : barFolded ? (
           <div className="composer-bar" role="group" aria-label="Session bar, folded">
@@ -2851,16 +2854,44 @@ function LoadBars({ sessionId }: { sessionId: string }) {
   )
 }
 
-function StopButton({ sessionId, busy }: { sessionId: string; busy: boolean }) {
+/**
+ * Owner FI-144 (R-479, 31 Dec): Stop takes two presses. The first arms it ("Press again to stop") for a few seconds; the
+ * second stops the turn only, so the session's background agents and tasks keep going. They stop only by their own
+ * button, which says how many. A session doing only background work says that on the second press.
+ */
+function StopButton({ sessionId, busy, phone = false }: { sessionId: string; busy: boolean; phone?: boolean }) {
   const [askedAt, setAskedAt] = useState<number>()
   const now = useNow(1000)
+  const two = useTwoStep()
+  const state = useStore((s) => s.sessions[sessionId]?.state)
+  const background = useStore((s) => s.sessions[sessionId]?.background?.length ?? s.sessions[sessionId]?.backgroundTasks?.length ?? 0)
   useEffect(() => {
-    if (!busy) setAskedAt(undefined)
-  }, [busy])
+    if (!busy) {
+      setAskedAt(undefined)
+      two.disarm()
+    }
+  }, [busy, two.disarm])
   if (!busy) return null
+  const turn = state === "running" || state === "waiting"
   const stuck = askedAt !== undefined && now - askedAt >= FORCE_AFTER_MS
+  const tasks = `${background} background ${background === 1 ? "task" : "tasks"}`
+  const stopAll = () => {
+    setAskedAt(Date.now())
+    void send({ type: "stop_session", sessionId })
+  }
+  const press = () =>
+    two.press(() => {
+      if (!turn) return stopAll()
+      setAskedAt(Date.now())
+      void send({ type: "interrupt", sessionId })
+    })
   return (
-    <span className="flex gap-2">
+    <span className={clsx("flex gap-2", phone && "phone-stop")}>
+      {two.armed && turn && background > 0 ? (
+        <button type="button" className="btn btn-deny !min-h-7" onClick={() => (two.disarm(), stopAll())}>
+          Also stop {tasks}
+        </button>
+      ) : null}
       {stuck ? (
         <button
           type="button"
@@ -2877,14 +2908,36 @@ function StopButton({ sessionId, busy }: { sessionId: string; busy: boolean }) {
       <button
         type="button"
         className="btn btn-deny !min-h-7"
-        onClick={() => {
-          setAskedAt(Date.now())
-          void send({ type: "stop_session", sessionId })
-        }}
+        aria-live="polite"
+        onClick={press}
       >
-        {askedAt !== undefined && !stuck ? "Stopping" : "Stop"}
+        {two.armed
+          ? turn
+            ? "Press again to stop"
+            : `Press again to stop ${tasks}`
+          : askedAt !== undefined && !stuck
+            ? "Stopping"
+            : "Stop"}
       </button>
     </span>
+  )
+}
+
+/**
+ * A queued message's "Interrupt now": it stops the turn so Claude reads the message at once. Two presses too (R-479),
+ * and the turn only, as Stop: background work goes on.
+ */
+function InterruptNow({ sessionId }: { sessionId: string }) {
+  const two = useTwoStep()
+  return (
+    <button
+      type="button"
+      className="btn !min-h-7 !text-[13px]"
+      aria-live="polite"
+      onClick={() => two.press(() => void send({ type: "interrupt", sessionId }))}
+    >
+      {two.armed ? "Press again to interrupt" : "Interrupt now"}
+    </button>
   )
 }
 
@@ -4392,15 +4445,7 @@ export const ItemView = memo(function ItemView({
           {item.queued ? (
             <p className="m-0 mt-1 flex flex-wrap items-center justify-end gap-2 text-[13px] text-mut">
               Queued: Claude reads it at its next step.
-              {sessionId ? (
-                <button
-                  type="button"
-                  className="btn !min-h-7 !text-[13px]"
-                  onClick={() => void send({ type: "stop_session", sessionId })}
-                >
-                  Interrupt now
-                </button>
-              ) : null}
+              {sessionId ? <InterruptNow sessionId={sessionId} /> : null}
             </p>
           ) : (
             <Stamp at={item.at} end />

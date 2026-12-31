@@ -126,9 +126,10 @@ export function App() {
         e.preventDefault()
         useStore.getState().setRoute("settings")
       } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === "KeyK") {
-        // The kill switch asks first; this only opens the question.
+        // The kill switch asks first; this opens the question, and pressed again while it is open answers yes (R-479).
+        // A key held down repeats: only a fresh press counts, so holding it never answers yes.
         e.preventDefault()
-        window.dispatchEvent(new Event("codeh:kill"))
+        if (!e.repeat) window.dispatchEvent(new CustomEvent("codeh:kill", { detail: "key" }))
       } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && /^[1-9]$/.test(e.key)) {
         const st = useStore.getState()
         const shown = new Set(
