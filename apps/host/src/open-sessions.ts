@@ -14,7 +14,7 @@ import type { StartSessionOptions } from "./sessions.js"
 export const SETTINGS_KEEP_MS = 24 * 60 * 60_000
 
 /** An entry as it was, without the mark that it has been refused for the settings (it came back). */
-const withoutKept = (e: OpenSession | undefined): Partial<OpenSession> => {
+const withoutKept = (e: Record<string, unknown> | undefined): Record<string, unknown> => {
   if (!e) return {}
   const { keptSince: _kept, ...rest } = e
   return rest
@@ -187,9 +187,10 @@ export class OpenSessionsStore {
     if (info.state === "error" && settingsStillLoading(info.error ?? "")) {
       const kept = this.#entries.get(info.id)
       if (!kept) return
-      const since = kept.keptSince ? Date.parse(kept.keptSince) : NaN
+      const keptSince = typeof kept.keptSince === "string" ? kept.keptSince : undefined
+      const since = keptSince ? Date.parse(keptSince) : NaN
       if (Number.isFinite(since) && Date.now() - since > SETTINGS_KEEP_MS) this.#entries.delete(info.id)
-      else if (!kept.keptSince) this.#entries.set(info.id, { ...kept, keptSince: new Date().toISOString() })
+      else if (!keptSince) this.#entries.set(info.id, { ...kept, keptSince: new Date().toISOString() })
       else return
       this.#later()
       return
