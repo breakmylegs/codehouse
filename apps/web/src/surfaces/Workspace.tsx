@@ -151,7 +151,7 @@ import {
   readViewerPrefs,
   useOpenWhatClaudeWrites,
 } from "../lib/viewerPrefs"
-import { useTwoStep } from "../lib/twoStep"
+import { ARM_MS, useTwoStep } from "../lib/twoStep"
 import { useNow } from "../lib/useNow"
 import { usePhone } from "../lib/phone"
 import { PhonePanels, PhoneSessionBack } from "../components/Phone"
@@ -830,7 +830,8 @@ function SessionPane({
         ]
       : []),
     {
-      label: "Stop",
+      // REV-046 L3: named for what it does, as /stop is; the Stop button stops the turn only.
+      label: "Stop the turn and background tasks",
       disabled: !busy,
       onSelect: () => void send({ type: "stop_session", sessionId: session.id }),
     },
@@ -2090,7 +2091,7 @@ function SessionPane({
           // quarter of the screen. One row: what is set, as a button that opens them all in a sheet, and Stop while busy.
           // R-479: Stop comes first, on the left and a gap below the prompt box, away from Send on the right, and big
           // enough for a thumb (an accidental tap stopped a session and four background agents).
-          <div className="composer-bar phone-session-bar" role="group" aria-label="Session controls">
+          <div className={clsx("composer-bar phone-session-bar", busy && "has-stop")} role="group" aria-label="Session controls">
             <StopButton sessionId={session.id} busy={busy} phone />
             <button type="button" className="phone-session-chip" aria-haspopup="dialog" onClick={() => setControlsOpen(true)}>
               <span className="min-w-0 truncate">{settingsSummary(session, chat)}</span>
@@ -2860,35 +2861,65 @@ function LoadBars({ sessionId }: { sessionId: string }) {
  * button, which says how many. A session doing only background work says that on the second press.
  */
 function StopButton({ sessionId, busy, phone = false }: { sessionId: string; busy: boolean; phone?: boolean }) {
-  const [askedAt, setAskedAt] = useState<number>()
+  // What you asked to stop, and when: the turn (interrupt) or everything (stop_session).
+  const [asked, setAsked] = useState<{ what: "turn" | "all"; at: number }>()
   const now = useNow(1000)
   const two = useTwoStep()
   const state = useStore((s) => s.sessions[sessionId]?.state)
   const background = useStore((s) => s.sessions[sessionId]?.background?.length ?? s.sessions[sessionId]?.backgroundTasks?.length ?? 0)
+  const turn = state === "running" || state === "waiting"
   useEffect(() => {
     if (!busy) {
-      setAskedAt(undefined)
+      setAsked(undefined)
       two.disarm()
     }
   }, [busy, two.disarm])
+  // REV-046 M2: a turn you stopped has stopped once it is no longer running; what goes on in the background was kept on
+  // purpose, so nothing says "Stopping" about it, and Force stop (which would end it) is not offered.
+  useEffect(() => {
+    if (asked?.what === "turn" && !turn) setAsked(undefined)
+  }, [asked?.what, turn])
   if (!busy) return null
-  const turn = state === "running" || state === "waiting"
-  const stuck = askedAt !== undefined && now - askedAt >= FORCE_AFTER_MS
+  const stuck = asked !== undefined && now - asked.at >= FORCE_AFTER_MS
   const tasks = `${background} background ${background === 1 ? "task" : "tasks"}`
+  // REV-046 M3: what the press stops is fixed when it is armed. If the turn ends meanwhile, the next press arms the
+  // background tasks instead, and says so, rather than stopping them unannounced.
+  const target = turn ? "turn" : "background"
   const stopAll = () => {
-    setAskedAt(Date.now())
+    setAsked({ what: "all", at: Date.now() })
     void send({ type: "stop_session", sessionId })
   }
   const press = () =>
-    two.press(() => {
-      if (!turn) return stopAll()
-      setAskedAt(Date.now())
+    two.press(target, () => {
+      if (target === "background") return stopAll()
+      setAsked({ what: "turn", at: Date.now() })
       void send({ type: "interrupt", sessionId })
     })
+  const armedTurn = two.armedFor === "turn"
+  const label = two.armed
+    ? armedTurn
+      ? "Press again to stop"
+      : `Press again to stop ${tasks}`
+    : asked !== undefined && !stuck
+      ? "Stopping"
+      : "Stop"
   return (
-    <span className={clsx("flex gap-2", phone && "phone-stop")}>
-      {two.armed && turn && background > 0 ? (
-        <button type="button" className="btn btn-deny !min-h-7" onClick={() => (two.disarm(), stopAll())}>
+    // REV-046 H1: the second press is always on this same Stop button, in the same place: it comes first and nothing is
+    // put before it. "Also stop" comes after it, smaller (below it on a phone), so a quick second tap cannot land on it.
+    <span className={clsx("flex gap-2", phone ? "phone-stop flex-col items-start" : "items-center")}>
+      <button
+        type="button"
+        className="btn btn-deny !min-h-7"
+        // REV-046 M4: a key held down on Stop repeats; only a fresh press counts.
+        onKeyDown={(e) => {
+          if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault()
+        }}
+        onClick={press}
+      >
+        {label}
+      </button>
+      {two.armed && armedTurn && background > 0 ? (
+        <button type="button" className="btn btn-deny !min-h-6 !text-[12px] stop-also" onClick={() => (two.disarm(), stopAll())}>
           Also stop {tasks}
         </button>
       ) : null}
@@ -2905,20 +2936,10 @@ function StopButton({ sessionId, busy, phone = false }: { sessionId: string; bus
           Force stop
         </button>
       ) : null}
-      <button
-        type="button"
-        className="btn btn-deny !min-h-7"
-        aria-live="polite"
-        onClick={press}
-      >
-        {two.armed
-          ? turn
-            ? "Press again to stop"
-            : `Press again to stop ${tasks}`
-          : askedAt !== undefined && !stuck
-            ? "Stopping"
-            : "Stop"}
-      </button>
+      {/* REV-046 L2: said to a screen reader as it changes. */}
+      <span className="sr-only" aria-live="polite" data-stop-status="">
+        {two.armed ? `${label}, within ${ARM_MS / 1000} seconds.` : asked !== undefined && !stuck ? "Stopping." : ""}
+      </span>
     </span>
   )
 }
@@ -2934,7 +2955,10 @@ function InterruptNow({ sessionId }: { sessionId: string }) {
       type="button"
       className="btn !min-h-7 !text-[13px]"
       aria-live="polite"
-      onClick={() => two.press(() => void send({ type: "interrupt", sessionId }))}
+      onKeyDown={(e) => {
+        if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault()
+      }}
+      onClick={() => two.press("turn", () => void send({ type: "interrupt", sessionId }))}
     >
       {two.armed ? "Press again to interrupt" : "Interrupt now"}
     </button>

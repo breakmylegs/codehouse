@@ -185,10 +185,28 @@ describe("kill switch", () => {
     key(true)
     key(true)
     expect(screen.getByRole("group", { name: "Confirm the kill switch" })).toBeInTheDocument()
+    // REV-046 L1: the question says so.
+    expect(screen.getByText(/press Ctrl.?Shift.?K again within 4 seconds/i)).toBeInTheDocument()
     expect(sent).toEqual([])
+    // REV-046 M4: a second press straight after the first is a bounce.
+    key(false)
+    expect(sent).toEqual([])
+    await new Promise((r) => setTimeout(r, 450))
     key(false)
     expect(sent).toEqual([{ type: "kill" }])
     expect(screen.queryByRole("group", { name: "Confirm the kill switch" })).toBeNull()
+  })
+
+  // REV-046 L1: opened from the button, the shortcut confirms too, as the question says.
+  it("answers yes to Ctrl+Shift+K when the question was opened from the button", async () => {
+    sent.length = 0
+    useStore.setState({ route: "approvals" })
+    useStore.getState().handleEvent({ type: "hello", sessions: [], pending: [], health, usage: {} })
+    render(<App />)
+    await userEvent.click(screen.getByRole("button", { name: /^Stop everything/ }))
+    await new Promise((r) => setTimeout(r, 450))
+    fireEvent.keyDown(document.body, { key: "K", code: "KeyK", ctrlKey: true, shiftKey: true })
+    expect(sent).toEqual([{ type: "kill" }])
   })
 
   it("names the sessions it would stop before you confirm (Stitch, R9)", async () => {

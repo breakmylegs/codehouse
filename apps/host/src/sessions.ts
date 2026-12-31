@@ -3095,6 +3095,9 @@ export class Session extends EventEmitter<SessionEvents> {
 
   /** Stops the running turn. The screen hears first, so the result that follows reads as stopped, not failed. */
   async interrupt(by: "you" | "kill-switch" | "plan-limit" | "loop" = "you"): Promise<void> {
+    // REV-046 M1: Stop now interrupts the turn only (R-479), so a /loop repeat ends here too when you stop it; before,
+    // only stop() ended it, and the loop started the next turn.
+    if (by === "you") this.#endRepeat("you stopped the session", true)
     // Stopping a turn stops Extreme carrying on, until your next message, and a compact that was to follow it.
     this.#carry.stopped()
     this.#dropCarry()

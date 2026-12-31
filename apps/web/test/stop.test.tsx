@@ -43,7 +43,10 @@ globalThis.ResizeObserver ??= class {
 
 const { startConnection, useStore } = await import("../src/store")
 const { Workspace, FORCE_AFTER_MS } = await import("../src/surfaces/Workspace")
-const { ARM_MS } = await import("../src/lib/twoStep")
+const { ARM_MS, MIN_GAP_MS } = await import("../src/lib/twoStep")
+/** Past the gap a second press needs (REV-046 M4). Needs fake timers. */
+const gap = () => act(() => vi.advanceTimersByTime(MIN_GAP_MS + 50))
+const FOUR = ["Sweep the auth module", "Sweep billing", "Sweep docs", "Sweep tests"]
 const { Rail } = await import("../src/components/Rail")
 startConnection()
 
@@ -96,6 +99,7 @@ describe("work in the background", () => {
     expect(screen.queryByRole("button", { name: "Force stop" })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Stop" }))
     expect(stops()).toEqual([])
+    gap()
     fireEvent.click(screen.getByRole("button", { name: "Press again to stop 2 background tasks" }))
     expect(sent.at(-1)).toEqual({ type: "stop_session", sessionId: ID })
     expect(screen.getByRole("button", { name: "Stopping" })).toBeTruthy()
@@ -119,10 +123,12 @@ describe("work in the background", () => {
   // R-479: with a turn running, the second press stops the turn only; the background agents go on unless you stop them
   // too, with their own button that says how many.
   it("stops the turn only on a second press while it works, and the background tasks only when asked", () => {
-    useStore.setState({ sessions: { [ID]: session({ state: "running", background: ["Sweep the auth module", "Sweep billing", "Sweep docs", "Sweep tests"] }) } })
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    useStore.setState({ sessions: { [ID]: session({ state: "running", background: FOUR }) } })
     render(<Workspace />)
     fireEvent.click(screen.getByRole("button", { name: "Stop" }))
     expect(screen.getByRole("button", { name: "Also stop 4 background tasks" })).toBeTruthy()
+    gap()
     fireEvent.click(screen.getByRole("button", { name: "Press again to stop" }))
     expect(stops()).toEqual([{ type: "interrupt", sessionId: ID }])
     cleanup()
@@ -131,6 +137,69 @@ describe("work in the background", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stop" }))
     fireEvent.click(screen.getByRole("button", { name: "Also stop 4 background tasks" }))
     expect(stops()).toEqual([{ type: "stop_session", sessionId: ID }])
+  })
+
+  // REV-046 H1: the second press lands where the first did. Stop stays first and in place when armed; "Also stop"
+  // comes after it, never in its place.
+  it("keeps Stop first and in place when armed, with Also stop after it", () => {
+    useStore.setState({ sessions: { [ID]: session({ state: "running", background: FOUR }) } })
+    render(<Workspace />)
+    const stop = screen.getByRole("button", { name: "Stop" })
+    const group = stop.parentElement as HTMLElement
+    fireEvent.click(stop)
+    const buttons = within(group).getAllByRole("button")
+    expect(buttons[0]).toBe(stop)
+    expect(buttons[0]?.textContent).toBe("Press again to stop")
+    expect(buttons[1]?.textContent).toBe("Also stop 4 background tasks")
+  })
+
+  // REV-046 M4: a second press sooner than MIN_GAP_MS (a bounce, a double tap) does nothing, and a held key never counts.
+  it("ignores a second press that comes too soon, and a held key", () => {
+    vi.useFakeTimers({ shouldAdvanceTime: false })
+    useStore.setState({ sessions: { [ID]: session({ state: "running" }) } })
+    render(<Workspace />)
+    const stop = screen.getByRole("button", { name: "Stop" })
+    fireEvent.click(stop)
+    act(() => vi.advanceTimersByTime(MIN_GAP_MS - 100))
+    fireEvent.click(stop)
+    expect(stops()).toEqual([])
+    expect(fireEvent.keyDown(stop, { key: "Enter", repeat: true })).toBe(false)
+    act(() => vi.advanceTimersByTime(200))
+    fireEvent.click(stop)
+    expect(stops()).toEqual([{ type: "interrupt", sessionId: ID }])
+  })
+
+  // REV-046 M3: armed to stop the turn, then the turn ends: the next press arms the background tasks and says so; it never
+  // stops them unannounced.
+  it("re-arms rather than stops the background tasks when the turn ends while armed", () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    useStore.setState({ sessions: { [ID]: session({ state: "running", background: FOUR }) } })
+    render(<Workspace />)
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }))
+    act(() => useStore.setState({ sessions: { [ID]: session({ state: "idle", background: FOUR }) } }))
+    gap()
+    fireEvent.click(screen.getByRole("button", { name: "Press again to stop" }))
+    expect(stops()).toEqual([])
+    expect(screen.getByRole("button", { name: "Press again to stop 4 background tasks" })).toBeTruthy()
+    gap()
+    fireEvent.click(screen.getByRole("button", { name: "Press again to stop 4 background tasks" }))
+    expect(stops()).toEqual([{ type: "stop_session", sessionId: ID }])
+  })
+
+  // REV-046 M2: once the turn you stopped has stopped, nothing says Stopping and Force stop is not offered, as the
+  // background tasks were kept on purpose.
+  it("clears Stopping, and offers no Force stop, once the stopped turn has ended", () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    useStore.setState({ sessions: { [ID]: session({ state: "running", background: FOUR }) } })
+    render(<Workspace />)
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }))
+    gap()
+    fireEvent.click(screen.getByRole("button", { name: "Press again to stop" }))
+    expect(screen.getByRole("button", { name: "Stopping" })).toBeTruthy()
+    act(() => useStore.setState({ sessions: { [ID]: session({ state: "idle", background: FOUR }) } }))
+    expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy()
+    act(() => vi.advanceTimersByTime(FORCE_AFTER_MS + 1000))
+    expect(screen.queryByRole("button", { name: "Force stop" })).toBeNull()
   })
 
   it("offers nothing to stop once the session has nothing to do", () => {

@@ -827,8 +827,16 @@
 }
 /* R-479 (owner FI-144): Stop on a phone is a thumb-sized button on the left, a clear gap below the prompt box and away
    from Send, so a tap meant for either cannot land on the other. It still takes two presses. */
-:root[data-layout="phone"] .phone-session-bar:has(.phone-stop) {
+/* REV-046 L4: a class the bar sets while Stop shows, rather than :has(), which older WebViews lack. */
+:root[data-layout="phone"] .phone-session-bar.has-stop {
   margin-top: 12px;
+  align-items: flex-start;
+}
+/* REV-046 H1: "Also stop" sits under Stop, smaller, never where Stop is. */
+:root[data-layout="phone"] .phone-stop .stop-also {
+  min-height: 32px !important;
+  min-width: 0;
+  font-size: 13px;
 }
 :root[data-layout="phone"] .phone-stop .btn {
   min-height: 44px !important;

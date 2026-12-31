@@ -2991,6 +2991,14 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - Unchanged: the kill switch itself, the phone's own kill path, the Host's kill paths and every hardware stop.
 - **Tests:** `apps/web/test/stop.test.tsx` (one press stops nothing and wears off; the second press stops the turn only; background tasks only by their own button; background-only work on the second press), `apps/web/test/queue.test.tsx` (Interrupt now, two presses, the turn only) and `apps/web/test/app.test.tsx` (Ctrl+Shift+K twice; a held key never confirms). Break-checked: acting on the first press, or counting a held key, fails five of them.
 - A stop control, so QA-006 reviews it before release. apps/web changes, so CNW is updated after release.
+- **REV-046 (QA-006, NO-GO), fixed:**
+  - H1: on a phone, arming Stop put "Also stop N background tasks" where Stop had been and pushed Stop aside, so a quick second tap sent `stop_session`, the founder's incident again. Now Stop comes first and stays in place when armed; "Also stop" comes after it, smaller, and below it on a phone.
+  - M1: Stop now interrupts the turn only, and only `stop()` ended a /loop repeat, so the loop started the next turn. An interrupt from you (`Session.interrupt("you")`, also the phone's Interrupt) now ends the repeat. One from the loop guard or a limit leaves it set.
+  - M2: after an interrupt that worked, with background work kept, the button went on saying "Stopping" and then offered Force stop, which would end the kept agents. Once the stopped turn is no longer running, both clear.
+  - M3: if the turn ended within the 4 s, the second press stopped the background tasks unannounced. What a press stops is fixed when it is armed (`useTwoStep` names it). If it has changed, the press arms the new thing and says so ("Press again to stop N background tasks").
+  - M4: a second press sooner than 400 ms after the first (`MIN_GAP_MS`) does nothing, and a key held on Stop or Interrupt now repeats nothing. The 4 s stays.
+  - L1: the Stop everything question says "Or press Ctrl+Shift+K again within 4 seconds" (not on a phone), and the shortcut answers yes however the question was opened, not sooner than 400 ms after it opened. L2: Stop's state is read out by screen readers (a polite live region). L3: the pane menu's Stop is named "Stop the turn and background tasks", as /stop is. L4: the phone row has a class while Stop shows, rather than `:has()`.
+  - Tests: `stop.test.tsx` (Stop first and in place when armed; too soon and a held key; re-armed when the turn ends; Stopping and Force stop cleared), `repeat.test.ts` (an interrupt from you ends the repeat; the loop guard's does not), `app.test.tsx` (the question's words; the bounce; the shortcut after opening from the button) and `queue.test.tsx`. Break-checked: H1, M1, M2, M3 and M4 each fail their test without the fix.
 
 ### QA-006's review of 2.0.1026 fixed (REV-015 M1, M2, L2 to L4; fix/rev015, 30 Dec)
 

@@ -120,6 +120,8 @@ describe("a message sent while Claude works", () => {
     const before = sent.length
     fireEvent.click(screen.getByRole("button", { name: "Interrupt now" }))
     expect(sent.length).toBe(before)
+    // REV-046 M4: a second press needs a moment after the first.
+    await new Promise((r) => setTimeout(r, 450))
     fireEvent.click(screen.getByRole("button", { name: "Press again to interrupt" }))
     expect(sent.at(-1)).toEqual({ type: "interrupt", sessionId: ID })
   })

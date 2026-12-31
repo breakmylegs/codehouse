@@ -6,7 +6,7 @@ import { useF6 } from "../lib/f6"
 import { useNavHistory } from "../lib/navHistory"
 import { notifyLine } from "../lib/rail"
 import { titleOf } from "../lib/sessionActions"
-import { ARM_MS } from "../lib/twoStep"
+import { ARM_MS, MIN_GAP_MS } from "../lib/twoStep"
 import { MAIN_ACCOUNT, send, useMainSessionList, useStore } from "../store"
 import { AccountsDialog } from "./AccountsDialog"
 import { Menu } from "./Menu"
@@ -146,21 +146,27 @@ export function CommandDeck({
   const killButton = useRef<HTMLButtonElement>(null)
   // R-479 (owner FI-144): Ctrl+Shift+K opens the question with Cancel focused; pressed again within a few seconds while
   // it is open, it answers yes, so the emergency stop stays two quick key presses with nothing to type.
-  const keyOpenedAt = useRef<number | undefined>(undefined)
+  // REV-046 L1: however the question was opened (the button, More, the shortcut), the shortcut pressed again within a few
+  // seconds of it opening answers yes, as the question says. Not sooner than MIN_GAP_MS (a bounce), and never a phone's
+  // button (only the shortcut's own event counts).
+  const openedAt = useRef<number | undefined>(undefined)
   const confirmOpen = useRef(false)
   confirmOpen.current = confirmKill
   useEffect(() => {
-    if (!confirmKill) keyOpenedAt.current = undefined
+    openedAt.current = confirmKill ? Date.now() : undefined
   }, [confirmKill])
   useEffect(() => {
     const ask = (e: Event) => {
       const byKey = (e as CustomEvent).detail === "key"
-      if (byKey && confirmOpen.current && keyOpenedAt.current !== undefined && Date.now() - keyOpenedAt.current <= ARM_MS) {
-        setConfirmKill(false)
-        void send({ type: "kill" })
-        return
+      const since = openedAt.current === undefined ? undefined : Date.now() - openedAt.current
+      if (byKey && confirmOpen.current && since !== undefined) {
+        if (since < MIN_GAP_MS) return
+        if (since <= ARM_MS) {
+          setConfirmKill(false)
+          void send({ type: "kill" })
+          return
+        }
       }
-      if (byKey && !confirmOpen.current) keyOpenedAt.current = Date.now()
       setConfirmKill(true)
     }
     window.addEventListener("codeh:kill", ask)
@@ -191,6 +197,11 @@ export function CommandDeck({
           Every turn and background task stops, and every request is denied until you
           re-arm.
         </span>
+        {onPhone ? null : (
+          <span className="text-[13px] text-shell-mut">
+            Or press {keyLabel("Ctrl Shift K")} again within {ARM_MS / 1000} seconds.
+          </span>
+        )}
         {live.length ? (
           <ul className="kill-list" aria-label="Sessions that stop">
             {live.map((s) => {

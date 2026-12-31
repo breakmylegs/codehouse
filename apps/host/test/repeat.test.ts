@@ -61,6 +61,24 @@ describe("a repeating prompt", () => {
     expect(s.sdk.queries.at(-1)?.prompts ?? []).not.toContain("never sent")
   })
 
+  // REV-046 M1: Stop now interrupts the turn only (R-479), so the repeat must end on an interrupt from you too; one from
+  // the loop guard or a limit leaves it set.
+  it("ends with an interrupt from you, as with Stop", async () => {
+    let release!: () => void
+    s.sdk.turn = () => new Promise<void>((r) => (release = r))
+    const session = await s.manager.start({ cwd: s.repo })
+    await idle(session)
+    session.prompt("a long job")
+    await vi.waitFor(() => expect(session.info().state).toBe("running"))
+    await session.setRepeat({ prompt: "and again", everySeconds: 60 })
+    expect(session.info().repeat).toBeDefined()
+    await session.interrupt("loop")
+    expect(session.info().repeat).toBeDefined()
+    await session.interrupt()
+    release()
+    expect(session.info().repeat).toBeUndefined()
+  })
+
   it("is refused when it cannot be recorded, and only with a prompt, an interval of 1 minute to a day, and 1 to 100 runs", async () => {
     const session = await s.manager.start({ cwd: s.repo })
     const original = s.audit.record.bind(s.audit)
