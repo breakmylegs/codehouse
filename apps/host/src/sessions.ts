@@ -1528,10 +1528,11 @@ export class Session extends EventEmitter<SessionEvents> {
     }
   }
 
-  #setState(state: SessionState): void {
+  #setState(state: SessionState, closedByYou = false): void {
     if (this.#state === state) return
-    // An error is final. A result or an end-of-stream that arrives afterwards must not hide it.
-    if (this.#state === "error") return
+    // An error is final. A result or an end-of-stream that arrives afterwards must not hide it. Only your Close ends one
+    // (REV-041 H2).
+    if (this.#state === "error" && !closedByYou) return
     this.#state = state
     // /loop: nothing repeats in a session that has ended.
     if (state === "ended" || state === "error") this.#endRepeat("the session ended", false)
@@ -2434,11 +2435,13 @@ export class Session extends EventEmitter<SessionEvents> {
     // asked again by the manager, with your message as you wrote it.
     // R-473: and one with no message of yours waiting (a session brought back, or carrying on by itself) is started
     // again too, rather than left ended.
+    // REV-041 M2: a stop Codehouse made for safety, or the organisation check, is never started again, whatever it says.
+    if (e instanceof SafetyError || e instanceof OrgGuardError || e instanceof KillSwitchEngagedError) return
     if (settingsStillLoading(e.message)) {
       this.emit("settingsLoading", { text: this.#unanswered, wasRunning })
       return
     }
-    if (e instanceof SafetyError || e instanceof OrgGuardError || !isProcessCrash(e.message)) return
+    if (!isProcessCrash(e.message)) return
     this.emit("crashed", { wasRunning, message: e.message })
   }
 
@@ -3923,7 +3926,7 @@ export class Session extends EventEmitter<SessionEvents> {
     return this.#running
   }
 
-  async close(): Promise<void> {
+  async close(o: { byYou?: boolean } = {}): Promise<void> {
     this.#stuck.stop()
     // G26: its proxy token stops working.
     this.#deps.egress?.release(this.id)
@@ -3935,7 +3938,9 @@ export class Session extends EventEmitter<SessionEvents> {
     this.#q?.close()
     this.#deps.broker.off("created", this.#onBrokerChange)
     this.#deps.broker.off("resolved", this.#onBrokerChange)
-    if (this.#state !== "error") this.#setState("ended")
+    // REV-041 H2: closed by you, one that stopped with an error ends too, so it is not kept to bring back. Closed by
+    // Codehouse (to start it again), it keeps its error.
+    if (this.#state !== "error" || o.byYou) this.#setState("ended", o.byYou === true)
   }
 }
 
@@ -4043,6 +4048,8 @@ export class SessionManager extends EventEmitter<ManagerEvents> {
       // (a new session, a routine run, a restore, a start again) tries again after each wait; never with the kill switch
       // engaged, nor once you have closed it meanwhile. Anything else fails at once, as before.
       const waits = this.#deps.settingsBackoffMs ?? SETTINGS_BACKOFF_MS
+      // REV-041 H1, M1, L2: Close or Stop for this id, at any point from here, ends the tries at once.
+      const gen = id ? this.#retryGen(id) : 0
       for (let attempt = 0; ; attempt++) {
         try {
           const s = await this.#start(opts)
@@ -4050,10 +4057,12 @@ export class SessionManager extends EventEmitter<ManagerEvents> {
           return s
         } catch (e) {
           const wait = waits[attempt]
-          if (wait === undefined || !settingsStillLoading((e as Error).message)) throw e
+          // REV-041 M2: a safety stop, the organisation check or the kill switch is never tried again, whatever it says.
+          if (wait === undefined || e instanceof SafetyError || e instanceof OrgGuardError || e instanceof KillSwitchEngagedError) throw e
+          if (!settingsStillLoading((e as Error).message)) throw e
           this.#deps.log(`session ${id ?? "(new)"} (${path.basename(opts.cwd)}): Claude Code is still loading the organisation's settings; trying again in ${Math.round(wait / 1000)} s (${attempt + 1} of ${waits.length})`)
-          await new Promise((r) => setTimeout(r, wait))
-          if (this.#deps.kill.isEngaged() || (id && this.#dismissed.has(id))) throw e
+          const wanted = id ? await this.#waitRetry(id, gen, wait) : await new Promise<boolean>((r) => setTimeout(() => r(true), wait))
+          if (!wanted || this.#deps.kill.isEngaged() || (id && this.#dismissed.has(id))) throw e
         }
       }
     } catch (e) {
@@ -4714,6 +4723,56 @@ export class SessionManager extends EventEmitter<ManagerEvents> {
   readonly #settingsTries = new Map<string, number[]>()
 
   /**
+   * REV-041 H1, M1, L2: tries again pending for a session, by id. Close or Stop moves its count on and wakes what waits,
+   * so no try begun before it carries on, at a wait or between starts.
+   */
+  readonly #retryGens = new Map<string, number>()
+  readonly #retryWakers = new Map<string, Set<() => void>>()
+
+  #retryGen(id: string): number {
+    return this.#retryGens.get(id) ?? 0
+  }
+
+  /** Waits `ms`; true if the try is still wanted then (nothing closed or stopped the session meanwhile). */
+  #waitRetry(id: string, gen: number, ms: number): Promise<boolean> {
+    if (this.#retryGen(id) !== gen) return Promise.resolve(false)
+    return new Promise((resolve) => {
+      const set = this.#retryWakers.get(id) ?? new Set<() => void>()
+      this.#retryWakers.set(id, set)
+      const done = (wanted: boolean) => {
+        clearTimeout(t)
+        set.delete(wake)
+        if (!set.size) this.#retryWakers.delete(id)
+        resolve(wanted && this.#retryGen(id) === gen)
+      }
+      const wake = () => done(false)
+      const t = setTimeout(() => done(true), ms)
+      set.add(wake)
+    })
+  }
+
+  /** REV-041: you closed or stopped this session: every try again pending for it ends now. Whether one was waiting. */
+  cancelRetries(id: string): boolean {
+    this.#retryGens.set(id, this.#retryGen(id) + 1)
+    const set = this.#retryWakers.get(id)
+    const waiting = !!set?.size
+    for (const wake of [...(set ?? [])]) wake()
+    return waiting
+  }
+
+  /**
+   * REV-041 H1, H2: Close from you. Tries again pending end; one still starting is put away; one that stopped with an
+   * error ends, so it leaves the saved sessions and does not come back at the next start. True if there was one.
+   */
+  async closeByYou(id: string): Promise<boolean> {
+    this.cancelRetries(id)
+    const s = this.#sessions.get(id)
+    if (!s) return this.dismiss(id)
+    await s.close({ byYou: true })
+    return true
+  }
+
+  /**
    * Owner, 18 Dec ("Ask - didnt work"): Claude Code refused to start because it was still loading the organisation's
    * settings. After a few seconds the session is started again on the same id and asked your message again, up to
    * three times in ten minutes; then it stays stopped with Claude Code's reason, and Start again.
@@ -4728,9 +4787,11 @@ export class SessionManager extends EventEmitter<ManagerEvents> {
     this.#settingsTries.set(s.id, [...tries, now])
     // R-473: longer each time (5 s, then the start backoff's waits), as it can take minutes under load.
     const waits = this.#deps.settingsBackoffMs ?? SETTINGS_BACKOFF_MS
-    await new Promise((r) => setTimeout(r, tries.length === 0 ? Math.min(SETTINGS_WAIT_MS, waits[0] ?? SETTINGS_WAIT_MS) : (waits[tries.length - 1] ?? SETTINGS_WAIT_MS)))
-    // You may have closed it, or engaged the kill switch, meanwhile.
-    if (this.#deps.kill.isEngaged() || this.#sessions.get(s.id) !== s) return
+    // REV-041 H1, L2: Close or Stop during the wait ends it at once, and nothing starts afterwards.
+    const gen = this.#retryGen(s.id)
+    const wanted = await this.#waitRetry(s.id, gen, tries.length === 0 ? Math.min(SETTINGS_WAIT_MS, waits[0] ?? SETTINGS_WAIT_MS) : (waits[tries.length - 1] ?? SETTINGS_WAIT_MS))
+    // You may have closed or stopped it, or engaged the kill switch, meanwhile.
+    if (!wanted || this.#deps.kill.isEngaged() || this.#sessions.get(s.id) !== s) return
     // With your message, it is asked again; without one, one that was working carries on (R-473).
     const opts: StartSessionOptions = {
       ...s.restartOptions(),
@@ -4738,6 +4799,12 @@ export class SessionManager extends EventEmitter<ManagerEvents> {
     }
     this.#sessions.delete(s.id)
     await s.close()
+    // REV-041 M1: closed or stopped while the old one was put away: it ends, and is not started.
+    if (this.#retryGen(s.id) !== gen) {
+      await s.close({ byYou: true })
+      return
+    }
+    if (this.#deps.kill.isEngaged()) return
     this.expect(opts)
     try {
       await this.start(opts)

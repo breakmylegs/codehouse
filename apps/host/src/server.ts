@@ -1205,12 +1205,10 @@ export class HostServer {
       }
       case "close_session":
         a.terminal?.stop(cmd.sessionId)
-        // One that could not come back after a restart is only put away.
-        if (!a.manager.get(cmd.sessionId) && a.manager.dismiss(cmd.sessionId)) return undefined
-        // R-473 (Everworld, 31 Dec): one the Host no longer has (it ended while starting, say) is closed already. Closing
-        // it succeeds, so the window can put it away; before, it failed with "There is no such session" until a restart.
-        if (!a.manager.get(cmd.sessionId)) return undefined
-        await this.#session(cmd.sessionId).close()
+        // One that could not come back after a restart is only put away. R-473: one the Host no longer has (it ended while
+        // starting, say) is closed already, so closing it succeeds and the window can put it away. REV-041: and every try
+        // again pending for it ends, and one that stopped with an error is not kept to bring back (closeByYou).
+        await a.manager.closeByYou(cmd.sessionId)
         return undefined
       case "term_run": {
         const t = a.terminal
@@ -1321,6 +1319,13 @@ export class HostServer {
         return undefined
       case "stop_session":
         a.scheduler?.cancelSession(cmd.sessionId)
+        // REV-041 L2: Stop ends tries again pending too (a start refused while the organisation's settings load), at once.
+        // One still starting is put away, as Close does.
+        if (a.manager.cancelRetries(cmd.sessionId) && !a.manager.get(cmd.sessionId)) {
+          a.manager.dismiss(cmd.sessionId)
+          return undefined
+        }
+        if (!a.manager.get(cmd.sessionId) && a.manager.dismiss(cmd.sessionId)) return undefined
         await this.#session(cmd.sessionId).stop()
         return undefined
       case "resume_session": {

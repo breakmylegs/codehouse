@@ -60,7 +60,9 @@ export function describeStop(message: string): string {
  * started, as Ask does, can meet it. It passes by itself, so the session is started again and asked again.
  */
 export function settingsStillLoading(message: string): boolean {
-  return /still loading your organi[sz]ation's settings/i.test(message)
+  // REV-041 M2: only Claude Code's own refusal, at the start of what it said (after Codehouse's own "could not bring back"
+  // words, as a failed restore shows it), never the phrase somewhere in a message, such as a plugin's or file's name.
+  return /^(?:Codehouse could not bring this session back: )?(?:Claude Code returned an error result: )?Claude Code is still loading your organi[sz]ation's settings\b/i.test(message.trim())
 }
 
 /** How long to wait before starting such a session again, and how many times at most. */

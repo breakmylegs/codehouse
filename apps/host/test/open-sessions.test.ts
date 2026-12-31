@@ -2,8 +2,8 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import type { SessionInfo } from "@gatehouse/shared/ws-protocol"
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
-import { OpenSessionsStore, restoreOpenSessions, restoreTier } from "../src/open-sessions.js"
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
+import { OpenSessionsStore, restoreOpenSessions, restoreTier, SETTINGS_KEEP_MS } from "../src/open-sessions.js"
 import type { StartSessionOptions } from "../src/sessions.js"
 import { buildStack, type Stack } from "./stack.js"
 
@@ -249,6 +249,24 @@ describe("the sessions Codehouse brings back after a restart", () => {
     const kept: string[] = []
     await restoreOpenSessions(new OpenSessionsStore(f3), { start: async (o) => void kept.push(o.restore!.id), killed: () => false, audit: async () => undefined, log: () => undefined })
     expect(kept).toContain(id(22))
+    // REV-041 L1: not for ever. Refused like this for more than a day on end, it is dropped; coming back clears the mark.
+    const t0 = Date.now()
+    vi.useFakeTimers({ now: t0 })
+    try {
+      const aging = new OpenSessionsStore(f3)
+      const refused = info(id(22), { cwd: "C:/ClaudeDev/EverworldGames/b", state: "error", error: "Codehouse could not bring this session back: Claude Code is still loading your organization's settings" })
+      aging.note(refused)
+      vi.setSystemTime(t0 + SETTINGS_KEEP_MS - 60_000)
+      aging.note(refused)
+      await aging.flush()
+      expect(fs.readFileSync(f3, "utf8")).toContain(id(22))
+      vi.setSystemTime(t0 + SETTINGS_KEEP_MS + 1_000)
+      aging.note(refused)
+      await aging.flush()
+      expect(fs.readFileSync(f3, "utf8")).not.toContain(id(22))
+    } finally {
+      vi.useRealTimers()
+    }
     const gone = new OpenSessionsStore(f3)
     await restoreOpenSessions(gone, { start: async () => Promise.reject(new Error("Claude Code process exited with code 1")), killed: () => false, audit: async () => undefined, log: () => undefined })
     await gone.flush()

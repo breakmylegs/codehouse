@@ -10,7 +10,19 @@ import { settingsStillLoading } from "./crash.js"
 import type { StartSessionOptions } from "./sessions.js"
 
 /** A session that was open, kept so Codehouse brings it back after a restart or an update (owner, 30 Oct). */
+/** REV-041 L1: how long a session refused only while the organisation's settings load is kept to bring back. */
+export const SETTINGS_KEEP_MS = 24 * 60 * 60_000
+
+/** An entry as it was, without the mark that it has been refused for the settings (it came back). */
+const withoutKept = (e: OpenSession | undefined): Partial<OpenSession> => {
+  if (!e) return {}
+  const { keptSince: _kept, ...rest } = e
+  return rest
+}
+
 export interface OpenSession {
+  /** REV-041 L1: since when it has been kept only because the organisation's settings were still loading. */
+  keptSince?: string
   id: string
   cwd: string
   kind?: "chat"
@@ -171,11 +183,21 @@ export class OpenSessionsStore {
     }
     // R-473: refused only because Claude Code was still loading the organisation's settings (after every retry): kept as
     // it was, so the next start brings it back. Before, such a session was lost for good and came back as a new one.
-    if (info.state === "error" && settingsStillLoading(info.error ?? "")) return
+    // REV-041 L1: not for ever. Refused like this for a day on end, it is dropped as any other failure is.
+    if (info.state === "error" && settingsStillLoading(info.error ?? "")) {
+      const kept = this.#entries.get(info.id)
+      if (!kept) return
+      const since = kept.keptSince ? Date.parse(kept.keptSince) : NaN
+      if (Number.isFinite(since) && Date.now() - since > SETTINGS_KEEP_MS) this.#entries.delete(info.id)
+      else if (!kept.keptSince) this.#entries.set(info.id, { ...kept, keptSince: new Date().toISOString() })
+      else return
+      this.#later()
+      return
+    }
     if (info.state === "ended" || info.state === "error") this.#entries.delete(info.id)
     else
       this.#entries.set(info.id, {
-        ...this.#entries.get(info.id),
+        ...withoutKept(this.#entries.get(info.id)),
         id: info.id,
         cwd: info.cwd,
         ...(info.kind === "chat" ? { kind: "chat" } : {}),
