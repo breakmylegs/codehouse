@@ -68,7 +68,11 @@ export function HqPanel({ onClose }: { onClose: () => void }) {
       {list.length === 0 ? (
         <p className="m-0 text-mut">None open. Finished worker runs are under Earlier sessions.</p>
       ) : (
-        <ul className="m-0 grid list-none gap-1 p-0">
+        // R-496 (owner FI-149, "I want the codehouse app to show me what's going on in this session as a priority"):
+        // the list scrolls within at most a third of the pane, and the heading with Close stays put above it, so the
+        // session's own text always keeps its place. Without a limit, about a hundred open worker runs filled the pane.
+        <ul className="m-0 grid max-h-[22vh] list-none gap-1 overflow-auto p-0" data-hq-list="">
+
           {list.map((s) => (
             <li key={s.id} className="flex items-center gap-3 text-[13px]">
               <span className="w-28 shrink-0">{s.error ? `${STATE.error}` : (STATE[s.state] ?? s.state)}</span>

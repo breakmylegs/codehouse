@@ -737,6 +737,17 @@ else if (view === "working")
     pending: {},
     activity: { s1: { phase: "running", since: Date.now() - 12_000, tool: "Bash", toolUseId: "t9", target: "npm test" } },
   })
+// R-496 (owner FI-149): Everworld's programme session with 80 open worker runs, for phone-browser.test.ts to open the
+// HQ panel and check the session's own text keeps its place.
+else if (view === "hq-programme")
+  useStore.setState((st) => {
+    const s1 = st.sessions.s1
+    if (!s1) return {}
+    const workers = Object.fromEntries(
+      Array.from({ length: 80 }, (_, i) => [`w${i}`, { ...s1, id: `w${i}`, hq: "worker" as const, state: "idle" as const, title: `Worker run ${i + 1}` }]),
+    )
+    return { route: "workspace", selectedSession: "s1", pending: {}, sessions: { ...st.sessions, ...workers, s1: { ...s1, hq: "programme" as const } } }
+  })
 else if (view === "perf") {
   // W1-18: one session with 10,000 messages, for scripts/perf-check.ts to scroll and measure.
   const fence = "```"

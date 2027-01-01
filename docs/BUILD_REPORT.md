@@ -2967,6 +2967,16 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - REV-050 L1: `node:inspector` is loaded only when a sample is taken, so a Node without it loses the sample, not the process.
 - **Tests:** `packages/shared/test/quiet-start.test.ts` (no console on Windows, as before elsewhere; output still comes back), and the checkpoint tests (`shadow-checkpoint.test.ts`, `checkpoint-beside-escalation.test.ts`) run git started this way.
 - **For after:** the floor hook's own PowerShell parse, and the other helpers, the same way; and the updater, which must not report a rollback it could not make (with the update end-to-end checks, as CLAUDE.md asks).
+
+### The Everworld programme session's text shows again (R-496, owner FI-149; fix/r496-hq-panel-display, 1 Jan)
+
+- **Founder, through Everworld:** "I can't see the text on the Everworld session. This session." Then: "I want the codehouse app to show me what's going on in this session as a priority".
+- **Cause, found in a real browser:** a session's pane is a grid with three rows: the header, the session's text (the rest of the space) and the foot. Every panel that opens under the header (Walkthrough, Timeline and about sixty more) was a grid item of its own, so whichever was there took the text's row and the text was left with no height. N35 (2.0.1047) put the "HQ-managed sessions (n)" button under the programme session's header, always, so that session's text had no height at all, panel open or closed: 0 px at 390 px wide. The transcript itself was fine.
+- **Fix (apps/web only):**
+  - Everything that opens under the header now shares one row of its own (`pane-extras`), at most half the pane, scrolling there, and the grid has four rows. No panel can take the text's row again.
+  - The HQ panel's list scrolls within 22% of the screen's height, under a heading that keeps Close in reach. The panel starts closed and its open state is not kept.
+- **Test:** `apps/web/test/phone-browser.test.ts`, "keeps the programme session's text on screen with its HQ panel open", uses a demo view of the programme session with 80 open worker runs (`screens.html?view=hq-programme`) at 390 px and 1440 px. With the panel closed the text has at least a third of the screen; open, the list is capped and scrolls, Close is on screen, and the text keeps at least a quarter. Break-checked in the browser: with the old three rows the text is 0 px high with the panel closed, the founder's case.
+- Interface only, so it ships once gated and QA-006 reviews it after. The typed-prompt lock part of R-497 follows separately.
 - Touches the floor hook's checkpoint and the Approver's start, so QA-006 reviews it before release.
 
 ### QA-006's review of 2.0.1026 fixed (REV-015 M1, M2, L2 to L4; fix/rev015, 30 Dec)

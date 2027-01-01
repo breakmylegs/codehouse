@@ -1274,7 +1274,7 @@ function SessionPane({
       }}
       // One column as wide as the pane: an auto column grew to its widest content, so with two panes the request card
       // and the prompt area ran over the next pane (16 Nov).
-      className="pane relative grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto]"
+      className="pane relative grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)_auto]"
       // Owner, 9 Dec (ADR 0087): on a phone the side panel and the viewer are sheets on top, so the pane never splits.
       data-rail={side && !phone ? "open" : undefined}
       data-density={view.density}
@@ -1458,6 +1458,11 @@ function SessionPane({
           </span>
         ))}
       </header>
+      {/* R-496 (owner FI-149): every panel opened under the header shares one row of its own, at most half the pane, and
+          scrolls there. The pane is a grid with a row for the header, one for these, one for the session's own text and
+          one for the foot; before, each panel was a grid item of its own and took the text's row, leaving it no height.
+          The programme session's HQ-managed sessions button is always there, so its text was never seen. */}
+      <div className="pane-extras min-h-0 max-h-[50vh] overflow-auto" data-pane-extras="">
       {/* N35 (Everworld R-442): the programme session holds every other session HQ manages, here and nowhere else. */}
       {session.hq === "programme" ? (
         hqOpen ? (
@@ -1834,6 +1839,7 @@ function SessionPane({
         />
       ) : null}
 
+      </div>
       <div className="pane-body min-h-0" style={{ ["--side-w" as string]: `${sideWidth}px` }}>
         <DetailView.Provider value={view.detail}>
           <OpenLocalPage.Provider value={openLocalPage}>

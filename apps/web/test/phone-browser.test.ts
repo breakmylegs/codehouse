@@ -398,6 +398,37 @@ describe.skipIf(!browserPath)("the phone layout in a browser (O55)", () => {
     expect(m.transcript).toBeGreaterThanOrEqual(844 / 3)
   }, 60_000)
 
+  // R-496 (owner FI-149): "I want the codehouse app to show me what's going on in this session as a priority". With the
+  // programme session's HQ panel open over 80 worker runs, the session's own text keeps most of its place, the list
+  // scrolls within itself, and Close stays where it can be pressed; on a phone and on the desktop.
+  it("keeps the programme session's text on screen with its HQ panel open", async () => {
+    for (const [w, h, mobile] of [
+      [390, 844, true],
+      [1440, 900, false],
+    ] as const) {
+      await open("hq-programme", "light", w, h)
+      if (!mobile) {
+        await cdp("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false })
+        await sleep(500)
+      }
+      // With the panel closed first: the founder's case. Its button alone took the text's row before, leaving it none.
+      const closed = await value<number>(`Math.round(document.querySelector(".pane-transcript").getBoundingClientRect().height)`)
+      expect(closed, `${w} px, panel closed: transcript ${closed}`).toBeGreaterThanOrEqual(h / 3)
+      await click("button", "HQ-managed sessions (80)")
+      const m = await value<{ transcript: number; list: number; listScrolls: boolean; closeOnScreen: boolean }>(`(() => {
+        const t = document.querySelector(".pane-transcript").getBoundingClientRect().height
+        const l = document.querySelector("[data-hq-list]")
+        const c = [...document.querySelectorAll(".hq-panel button")].find((b) => b.textContent.trim() === "Close").getBoundingClientRect()
+        return { transcript: Math.round(t), list: Math.round(l.getBoundingClientRect().height), listScrolls: l.scrollHeight > l.clientHeight, closeOnScreen: c.top >= 0 && c.bottom <= innerHeight }
+      })()`)
+      expect(m.list, `${w} px`).toBeLessThanOrEqual(Math.ceil(h * 0.35) + 1)
+      expect(m.listScrolls, `${w} px`).toBe(true)
+      expect(m.closeOnScreen, `${w} px`).toBe(true)
+      // The session's own text keeps a real share of the pane: a quarter of the screen at least.
+      expect(m.transcript, `${w} px: transcript ${m.transcript}`).toBeGreaterThanOrEqual(h / 4)
+    }
+  }, 120_000)
+
   it("keeps the tab bar off the home indicator", async () => {
     await open("approvals", "light", 390, 844)
     // A stand-in for the home indicator's inset: what env(safe-area-inset-bottom) gives on an iPhone.
