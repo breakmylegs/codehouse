@@ -2949,6 +2949,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - L2: match every pattern against the original text, not text an earlier pattern rewrote.
   - L3: tests for a run at the start or the end, a split word with a digit on one side, and the M1 and L1 cases.
 
+### The Host says what holds its event loop (N36; perf/stall-profile, 1 Jan)
+
+- **What happened (31 Dec, from about 20:00):** after the 2.0.1054 restart, the Host's event loop was held for 8 s to 20 s every 15 s to 25 s, 30 to 36 times every ten minutes, whatever the sessions were doing. The processor was at about a third and the heap at 80 MB. Floor-hook calls missed their 100 s deadline, so file edits were refused as unchecked (R1, as designed) for hours. Slowing HQ's routine from every 5 minutes to every 30 changed nothing, and the restore had brought back only 13 sessions. The stall note says that the loop was held and when, not by what.
+- **Built (`packages/shared/src/node/stall-profile.ts`, `stalls.ts`, `apps/host/src/bootstrap.ts`):** when the Host's loop is held three times within a minute, it samples where its time goes for 20 s, at most once every 30 minutes, and logs one line with the eight functions with the most time of their own, by name, file and line, with milliseconds and share (`stall profile: ...`). It uses Node's inspector inside the Host only (`inspector.Session`), which opens no port and no listener (invariant 7), and logs no values.
+- **Tests:** `packages/shared/test/stalls.test.ts`: sampled once when stalls repeat and not again within the gap, never for stalls spread over more than a minute; the functions with the most time of their own, idle left out; a real sample of the test process in one line. Breaking the trigger fails the first.
+- Performance and logging only, so it ships once gated and QA-006 reviews it after. The cause it finds is fixed next.
+
 ### QA-006's review of 2.0.1026 fixed (REV-015 M1, M2, L2 to L4; fix/rev015, 30 Dec)
 
 - **Note:** 2.0.1026 shipped as an emergency fix (a blocked worker loop and a broken update) and was reviewed after release, as the hand-off allows. REV-015 returned NO-GO on two Medium findings, fixed here, with 2.0.1026 kept installed meanwhile.

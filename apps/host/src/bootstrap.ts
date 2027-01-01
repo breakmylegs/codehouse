@@ -170,6 +170,7 @@ import {
   managedPolicyDir,
   useShadowCheckpoints,
   watchStalls,
+  profileFor,
 } from "@gatehouse/shared/node"
 import { AccountMonitor, type QueryFn } from "./account.js"
 import { Accounts, MAIN_ACCOUNT, type AccountEntry } from "./accounts.js"
@@ -313,7 +314,9 @@ export function createHost(opts: HostOptions = {}): Host {
   reportLastStop(gatehouseDataDir(env), (t) => redactString(t, { terms: config.redactTerms }), log)
   noteMemory(log)
   // N25: a held event loop is noted with how long, so slow spells can be traced to the process that was stuck.
-  watchStalls("Host", log)
+  // N36 (31 Dec): and when stalls repeat (3 in a minute), where the time goes is sampled for 20 s, in this process only,
+  // at most every 30 minutes, and the functions that held it are logged, so the cause can be found.
+  watchStalls("Host", log, { profiling: { after: 3, forMs: 20_000, gapMs: 30 * 60_000, profile: (ms) => profileFor(ms, log, "Host") } })
   // C-015: adaptive autonomy that only lowers: each project's cap, kept in the data folder.
   const autonomy = new AutonomyStore(path.join(gatehouseDataDir(env), "autonomy.json"), () => gpo?.cap)
   // T-135: secrets you give a session for one command, desktop only; their values are redacted like the above.

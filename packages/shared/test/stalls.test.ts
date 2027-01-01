@@ -34,4 +34,71 @@ describe("watchStalls", () => {
     expect(said[2]).toBe("stall: the Host's event loop was held for 2500 ms")
     w.stop()
   })
+
+  // N36 (31 Dec): when stalls repeat, where the time goes is sampled, once, and not again until the gap has passed.
+  it("samples where the time goes when stalls repeat, at most once per gap", () => {
+    vi.useFakeTimers()
+    let clock = 0
+    const sampled: number[] = []
+    const w = watchStalls("Host", () => undefined, {
+      everyMs: 500,
+      limitMs: 1_000,
+      now: () => clock,
+      profiling: { after: 3, forMs: 20_000, gapMs: 30 * 60_000, profile: async (ms) => void sampled.push(ms) },
+    })
+    const tick = (lateBy = 0) => {
+      clock += 500 + lateBy
+      vi.advanceTimersByTime(500)
+    }
+    tick(2_000)
+    tick(2_000)
+    expect(sampled).toEqual([])
+    tick(2_000)
+    expect(sampled).toEqual([20_000])
+    // More stalls straight after: not sampled again within the gap.
+    for (let i = 0; i < 6; i++) tick(2_000)
+    expect(sampled).toHaveLength(1)
+    // Stalls spread more than a minute apart never reach three in a minute.
+    clock += 31 * 60_000
+    tick(2_000)
+    clock += 61_000
+    tick(2_000)
+    clock += 61_000
+    tick(2_000)
+    expect(sampled).toHaveLength(1)
+    w.stop()
+  })
+})
+
+describe("topSelfTime", () => {
+  it("names the functions with the most time of their own, idle left out", async () => {
+    const { topSelfTime } = await import("../src/node/stall-profile.js")
+    const node = (id: number, functionName: string, url: string, lineNumber: number, hitCount: number) => ({ id, callFrame: { functionName, url, lineNumber }, hitCount })
+    const top = topSelfTime({
+      startTime: 0,
+      endTime: 10_000_000,
+      nodes: [
+        node(1, "(idle)", "", -1, 500),
+        node(2, "forEachLineBackward", "file:///C:/app/packages/shared/dist/audit/lines.js", 89, 300),
+        node(3, "parse", "", -1, 150),
+        node(4, "forEachLineBackward", "file:///C:/app/packages/shared/dist/audit/lines.js", 89, 50),
+      ],
+    })
+    expect(top[0]).toEqual({ name: "forEachLineBackward", where: "audit/lines.js:90", ms: 3500, share: 35 })
+    expect(top[1]).toMatchObject({ name: "parse", where: "(native)" })
+    expect(top.some((t) => t.name === "(idle)")).toBe(false)
+  })
+
+  it("samples this process for real and says so in one line", async () => {
+    const { profileFor } = await import("../src/node/stall-profile.js")
+    const said: string[] = []
+    const busy = setInterval(() => {
+      const until = Date.now() + 20
+      while (Date.now() < until) Math.sqrt(Math.random())
+    }, 25)
+    await profileFor(300, (l) => said.push(l), "test")
+    clearInterval(busy)
+    expect(said).toHaveLength(1)
+    expect(said[0]).toMatch(/^stall profile: the test over 0 s, by time of its own: /)
+  })
 })
