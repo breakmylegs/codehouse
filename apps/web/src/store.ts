@@ -12,6 +12,7 @@ import type {
   ServerEvent,
   SessionInfo,
 } from "@gatehouse/shared/ws-protocol"
+import { hqManagedAway } from "@gatehouse/shared/ws-protocol"
 import { toast } from "sonner"
 import { api } from "./lib/api"
 import { useMemo } from "react"
@@ -1408,7 +1409,8 @@ export function useMainSessionList(): SessionInfo[] {
 
 /** N35: shown only in the programme session's HQ-managed sessions panel. */
 export function isHqPanelSession(s: { hq?: string }): boolean {
-  return s.hq !== undefined && s.hq !== "programme"
+  // R-497 (owner FI-157): worker runs and acquired businesses only; the founder's own sessions stay in the main list.
+  return hqManagedAway(s.hq)
 }
 
 /** N35: the sessions in the programme session's panel, newest activity first. */

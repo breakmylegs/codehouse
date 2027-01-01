@@ -82,6 +82,7 @@ import { InjectionFlags } from "../components/InjectionFlags"
 import { BranchNav, BranchSteps, useBranchSteps } from "../components/BranchNav"
 import {
   aboveCap,
+  hqManagedAway,
   type PendingView,
   type ResourceLevel,
   type SessionInfo,
@@ -1466,7 +1467,9 @@ function SessionPane({
       {/* N35 (Everworld R-442): the programme session holds every other session HQ manages, here and nowhere else. */}
       {session.hq === "programme" ? (
         hqOpen ? (
-          <div className="px-3">
+          // R-496 (owner FI-149): the panel scrolls within itself and keeps to a part of the pane, so the session's own
+          // text always keeps its place. Without a limit, a hundred open worker runs filled the pane and hid it.
+          <div className="max-h-[35vh] overflow-auto px-3" data-hq-panel-wrap="">
             <HqPanel onClose={() => setHqOpen(false)} />
           </div>
         ) : (
@@ -2078,7 +2081,7 @@ function SessionPane({
         session.assumptions?.some((a) => !a.verified) ? (
           <ProgressCard todos={transcript.todos} sessionId={session.id} {...(session.assumptions ? { assumptions: session.assumptions } : {})} />
         ) : null}
-        {session.hq && session.hq !== "programme" && !(session.hqUnlockedUntil && Date.parse(session.hqUnlockedUntil) > Date.now()) ? (
+        {hqManagedAway(session.hq) && !(session.hqUnlockedUntil && Date.parse(session.hqUnlockedUntil) > Date.now()) ? (
           <HqLocked sessionId={session.id} />
         ) : (
           <Composer sessionId={session.id} disabled={ended} starting={session.state === "starting"} />

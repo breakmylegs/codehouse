@@ -1,5 +1,6 @@
 import { processesUnder, stopUnder, taskkill, windowsSnapshot } from "./session-procs.js"
 import { addSecurityHeaders } from "@gatehouse/shared/security-headers"
+import { hqManagedAway } from "@gatehouse/shared/ws-protocol"
 import type { LocalRuntimeConfig } from "./providers/local-runtime.js"
 import { AdversaryStore, adversaryOf, applyChange, BREAKER_PROMPT } from "./adversary.js"
 import { reviewerRuntime, sessionDiff } from "./review.js"
@@ -1237,8 +1238,9 @@ export class HostServer {
         // N35 (Everworld R-450, owner FI-127): people no longer work in HQ-managed sessions directly; Everworld directs
         // them through linked-session messages, which do not come this way and still arrive. The founder may unlock one
         // for 15 minutes with a typed confirmation (hq_unlock), audited; it locks again by itself.
+        // R-497 (owner FI-157): worker runs and acquired businesses only; never the founder's own sessions.
         const hqInfo = s.info() as { hq?: string; hqUnlockedUntil?: string }
-        if (hqInfo.hq && hqInfo.hq !== "programme" && !(hqInfo.hqUnlockedUntil && Date.parse(hqInfo.hqUnlockedUntil) > Date.now()))
+        if (hqManagedAway(hqInfo.hq) && !(hqInfo.hqUnlockedUntil && Date.parse(hqInfo.hqUnlockedUntil) > Date.now()))
           throw new CommandError("not-allowed", "Everworld HQ manages this session, so it does not take typed prompts. Unlock it for 15 minutes from its panel if you must.")
         a.effort?.active(s.project)
         // E-073: a request for an explanation, by the area of the first project file it names, or the project.

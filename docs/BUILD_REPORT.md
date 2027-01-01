@@ -2986,6 +2986,19 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Logging only, so it ships once gated and QA-006 reviews it after. The next stall spell names the callers to move off a hidden console or off the event loop.
 - Touches the floor hook's checkpoint and the Approver's start, so QA-006 reviews it before release.
 
+### The founder's own Everworld sessions stay fully shown and usable (R-496, R-497, owner FI-149 and FI-157; fix/r497-founder-sessions, 1 Jan)
+
+- **Founder reports, through Everworld:** "I can't see the text on the Everworld session. This session." And FI-157: "If the purpose of not showing output in this session is because HQ has taken over then that's sort of the right direction but I only want that sort of things to happen once Everworld has been fully establish and running for a few months".
+- **Found:**
+  - The transcript was fine. The programme session's conversation (65 MB, 23,183 lines, one line of 1.2 million characters) pages correctly (53 messages in 10 ms).
+  - N35's "HQ-managed sessions" panel in the programme session, once opened, had no height limit and listed every HQ session, about a hundred open worker runs on 31 Dec. It filled the pane and left the transcript none, on the desktop and on CNW, which shows the same window.
+  - N35 also moved every attended session in a folder below `C:\ClaudeDev\EverworldGames` (kind `hq`) out of the main list and refused typed prompts to it. Those are the founder's own sessions.
+- **Fix:**
+  - The panel keeps to at most 35% of the pane and scrolls within itself (`Workspace.tsx`), as the Walkthrough and Timeline panels do.
+  - One rule, `hqManagedAway` (`packages/shared/src/ws-protocol.ts`), decides what leaves the main list and takes no typed prompts: HQ's worker runs (unattended) and an acquired business's sessions only. The programme session and every attended session in Everworld's folder are shown and take typing. The Host's prompt lock (`server.ts`), the window's lock (`Workspace.tsx`) and the main list (`store.ts`) all use it.
+- **Tests:** `apps/web/test/hq-panel.test.ts` (the main list and the lock by the one rule; the founder's own sessions kept). Putting `hq` back into the rule fails both.
+- Touches the typed-prompt lock, so QA-006 reviews it before release.
+
 ### QA-006's review of 2.0.1026 fixed (REV-015 M1, M2, L2 to L4; fix/rev015, 30 Dec)
 
 - **Note:** 2.0.1026 shipped as an emergency fix (a blocked worker loop and a broken update) and was reviewed after release, as the hand-off allows. REV-015 returned NO-GO on two Medium findings, fixed here, with 2.0.1026 kept installed meanwhile.

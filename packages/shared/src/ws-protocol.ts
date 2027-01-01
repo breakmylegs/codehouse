@@ -1046,3 +1046,13 @@ export type ServerEvent = z.infer<typeof ServerEvent>
 
 export const WS_SUBPROTOCOL = "gatehouse.v1"
 export const WS_TOKEN_PREFIX = "token."
+
+/**
+ * Owner FI-157, through Everworld R-497 (1 Jan): "I only want that sort of things to happen once Everworld has been fully
+ * establish and running for a few months". Only HQ's worker runs (unattended) and an acquired business's sessions are
+ * kept out of the main list and take no typed prompts. The programme session and every attended session in Everworld's
+ * folder are the founder's own: fully shown and usable. The Host's prompt lock and the window use this one rule.
+ */
+export function hqManagedAway(hq: string | undefined): boolean {
+  return hq === "worker" || hq === "acquired"
+}
