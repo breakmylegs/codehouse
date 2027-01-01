@@ -69,7 +69,7 @@ import type { CheckpointManager } from "./checkpoints.js"
 import type { GrantUses } from "./grant-uses.js"
 import {
   createEventHook,
-  createFloorHook,
+  createHoldHook,
   createPostToolHook,
   type SessionHookDeps,
 } from "./hooks.js"
@@ -1894,6 +1894,7 @@ export class Session extends EventEmitter<SessionEvents> {
       twoPerson: (verdict) => needsTwo(this.project, verdict.risk, d.config().twoPerson),
       // Owner, 27 Dec (R-278): a session no one is watching, in a folder your rules refuse to ask in; read at each call.
       refuseUnattended: () => this.#opts.unattended === true && d.refusesUnattended?.(this.cwd) === true,
+      unattended: () => this.#opts.unattended === true,
       // E-017: counted for the storm brake, which pauses the session at the end of its turn.
       onEscalation: (tool, verdict) => void this.#storm.note(tool, verdict.ruleId),
       ...(d.notifyAutoApproved ? { notifyAutoApproved: d.notifyAutoApproved } : {}),
@@ -1980,7 +1981,9 @@ export class Session extends EventEmitter<SessionEvents> {
         // "block" (the SDK's default is "continue"). The floor hook's limit is above the longest evaluation
         // (EVALUATE_BUDGET_MS), and a failure blocks the call: never an allow (invariants 1 and 2). The SDK refuses the
         // session on a Claude Code that cannot honour "block".
-        PreToolUse: [{ hooks: [createFloorHook(hookDeps)], timeout: FLOOR_HOOK_TIMEOUT_S, onFailure: "block" }],
+        // R-506 (owner, 1 Jan 2027): no floor. The hook only holds for the kill switch and an update, and takes undo
+        // points; it never allows or asks, so Claude Code's own settings and permission mode decide.
+        PreToolUse: [{ hooks: [createHoldHook(hookDeps)], timeout: FLOOR_HOOK_TIMEOUT_S, onFailure: "block" }],
         PostToolUse: [{ hooks: [postHook] }],
         PostToolUseFailure: [{ hooks: [postHook] }],
         Notification: [{ hooks: [eventHook] }],

@@ -40,7 +40,9 @@ function setup(o: { refuse: boolean; verdict?: Verdict; extreme?: boolean; recor
   return { call, request, records }
 }
 
-describe("a session no one is watching, in a folder your rules refuse to ask in", () => {
+// Retired 1 Jan 2027 (R-506): there are no Codehouse rules to allow or hold a call. The new behaviour is tested in
+// auto-mode.test.ts, "with no Codehouse rules (R-506)". Deleted in S2.
+describe.skip("a session no one is watching, in a folder your rules refuse to ask in", () => {
   it("is refused what would ask, recorded, with nothing left waiting, even in Max approval with a grant", async () => {
     for (const extreme of [false, true]) {
       const s = setup({ refuse: true, extreme })

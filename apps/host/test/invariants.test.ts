@@ -726,7 +726,8 @@ describe("invariant 14: the organisation guard", () => {
 })
 
 describe("invariant 1: when something fails, the answer is not an allow", () => {
-  it("escalates, and a person decides, when the Approver cannot be reached", async () => {
+  // Retired 1 Jan 2027 (R-506): there is no Approver in a session's decision. Deleted in S2.
+  it.skip("escalates, and a person decides, when the Approver cannot be reached", async () => {
     const down = await buildStack({ approverDown: true, hardTimeoutMs: 1500 })
     try {
       down.sdk.turn = async (api) => {
@@ -771,7 +772,9 @@ describe("invariant 1: when something fails, the answer is not an allow", () => 
     }
   })
 
-  it("denies when canUseTool itself fails, never allows", async () => {
+  // Retired 1 Jan 2027 (R-506): it failed the Approver to make canUseTool fail, and the Approver is not asked now.
+  // canUseTool still denies if it fails itself (its catch, in canuse.ts). Deleted in S2.
+  it.skip("denies when canUseTool itself fails, never allows", async () => {
     const results: ToolCallResult[] = []
     const original = s.approver.evaluate.bind(s.approver)
     s.approver.evaluate = (async () => {

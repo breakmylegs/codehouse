@@ -212,6 +212,32 @@ export interface SessionHookDeps {
 /** R-466: a commit or push scan that failed sooner than this is tried once more (two fit inside the hook's deadline). */
 export const SCAN_RETRY_WITHIN_MS = 40_000
 
+/**
+ * R-506 (owner, 1 Jan 2027): what runs before each call now that Codehouse has no rules of its own. It never allows and
+ * never asks, so Claude Code's own settings and permission mode decide. It only:
+ * - refuses while the kill switch is engaged (kept);
+ * - refuses a new call while Codehouse drains for an update (N34, kept with updates);
+ * - takes the undo points before edits and before commands that would throw work away (G27).
+ * A fault in the undo points is logged and the call goes on, since they are not a check.
+ */
+export function createHoldHook(deps: SessionHookDeps): HookCallback {
+  return async (input) => {
+    if (input.hook_event_name !== "PreToolUse") return NO_DECISION
+    if (deps.kill()) return denyOutput("The Codehouse kill switch is engaged. Everything is denied until the user re-arms it.")
+    const holding = deps.updateHold?.()
+    if (holding) return denyOutput(holding)
+    try {
+      const toolInput = asRecord(input.tool_input)
+      const cwd = typeof input.cwd === "string" && input.cwd !== "" ? input.cwd : deps.cwd
+      await deps.checkpoints?.noteEdit(deps.sessionId, cwd, input.tool_name)
+      await deps.checkpoints?.beforeEffects(deps.sessionId, cwd, input.tool_name, toolInput)
+    } catch (e) {
+      deps.log(`undo point before ${input.tool_name}: ${(e as Error).message}`)
+    }
+    return NO_DECISION
+  }
+}
+
 export function createFloorHook(deps: SessionHookDeps): HookCallback {
   const body = floorHookBody(deps)
   // REV-021 N1 (QA-006, 30 Dec): the evaluator's 90 s budget is not all the hook does (the PowerShell parse, the commit
@@ -590,6 +616,9 @@ function searchedWhere(input: Record<string, unknown>, cwd: string): string {
   return abs.replace(/\\/g, "/").toLowerCase().replace(/\/+$/, "")
 }
 
+/** R-506: the injection scan is switched off; S2 deletes it. */
+const INJECTION_SCAN_REMOVED: boolean = true
+
 export function createPostToolHook(deps: SessionHookDeps): HookCallback {
   // D-075: words for Claude about the call just ended (it is repeating itself), by tool use id, for the hook's answer.
   const notes = new Map<string, string>()
@@ -597,6 +626,8 @@ export function createPostToolHook(deps: SessionHookDeps): HookCallback {
   const replacements = new Map<string, string>()
   /** D-061: a result from an untrusted source, scanned; a finding raises the taint, is told, and replaces what Claude reads. */
   const scan = (id: string, tool: string, response: unknown, where: string) => {
+    // R-506 (owner, 1 Jan 2027): no prompt-injection scan, banner or taint. What Claude reads is left as it came.
+    if (INJECTION_SCAN_REMOVED) return
     let text: string
     try {
       text = typeof response === "string" ? response : JSON.stringify(response)

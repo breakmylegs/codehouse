@@ -2986,6 +2986,22 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Logging only, so it ships once gated and QA-006 reviews it after. The next stall spell names the callers to move off a hidden console or off the event loop.
 - Touches the floor hook's checkpoint and the Approver's start, so QA-006 reviews it before release.
 
+### R-506 S1: sessions rely on Claude Code's own controls; Codehouse's rules no longer decide (owner, 1 Jan 2027; feat/r506-remove-gates)
+
+- **Decision:** the owner, typed in the Codehouse session: "Remove Codehouse's rule and gate layer as R-506 describes, and let Everworld's exec team hold owner authority over Codehouse." Recorded at the top of CLAUDE.md, with the invariants it retires.
+- **S1, the switch (this change):**
+  - The PreToolUse hook (`createHoldHook`) only refuses while the kill switch is engaged or an update drains, and takes the undo points. It never allows and never asks, so Claude Code's own settings and permission mode decide.
+  - `canUseTool`: after the kill switch, a question or plan, and Plan mode's edits, a call is put to a person as it is (`PERSON_ASKS`, rule `claude-code-asks`, risk 0). No rules, no Approver, no edited-input recheck, no remembered rule. In a session no one watches, it is refused at once and recorded, with the reason naming the project's `.claude/settings.json` as where to allow it. A question or a plan there is refused as before.
+  - Max approval no longer answers a question or approves a plan by itself.
+  - No prompt-injection scan, banner or taint (the PostToolUse hook's scan is switched off).
+  - CNW's Severe step-up no longer triggers, as nothing is rated Severe.
+- **Left for S2 and S3:** the code these switches leave unused (the floor hook, the rule path in canUseTool, the Approver process, risk in the interface, the Policy page, rule packs, the commit scan, the injection scan, `packages/policy` apart from redaction), which S2 and S3 delete.
+- **Release:** held until Everworld confirms `work\.claude\settings.json` is installed, because an unattended worker now refuses whatever Claude Code's settings do not allow. QA-006 checks for breakage before release: Stop and kill paths intact, the updater safe, nothing half-removed.
+- **Tests:**
+  - `auto-mode.test.ts`, "with no Codehouse rules (R-506)": Auto mode's own approvals are left alone and nothing is judged; a question goes to a person with no rule and no risk, and a deny stops the call; an unattended session refuses it, names the settings file and leaves nothing waiting.
+  - Break-checked: with the unattended refusal off, its test fails.
+  - Tests of the removed behaviour are skipped with the reason and deleted in S2: Extreme approval (`extreme.test.ts`), the rules-based unattended refusal, the floor in Auto and Accept edits, and invariant 1's two Approver-failure tests.
+
 ### The founder's own Everworld sessions stay fully shown and usable (R-496, R-497, owner FI-149 and FI-157; fix/r497-founder-sessions, 1 Jan)
 
 - **Founder reports, through Everworld:** "I can't see the text on the Everworld session. This session." And FI-157: "If the purpose of not showing output in this session is because HQ has taken over then that's sort of the right direction but I only want that sort of things to happen once Everworld has been fully establish and running for a few months".

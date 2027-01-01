@@ -130,6 +130,8 @@ export interface CanUseDeps {
    * folder, what would ask. Then an ask becomes a recorded refusal, before Max approval or any grant could answer it.
    */
   refuseUnattended?: () => boolean
+  /** R-506: no one watches this session (a routine started it), so a permission question is refused, not asked. */
+  unattended?: () => boolean
   /** E-017: a request is going to a person, for the storm brake (it only pauses, never answers). */
   onEscalation?: (tool: string, verdict: Verdict) => void
   /** The session's permission mode now: in Plan mode no file is changed until the plan is approved. */
@@ -241,8 +243,8 @@ export function createCanUseTool(deps: CanUseDeps): CanUseTool {
       // N1/N2 (Everworld, R-348 and R-354, 29 Dec): a session no one is watching, in a folder whose rules refuse what
       // would ask, is never put in front of a person: a question or a plan is refused at once, recorded, and Claude is
       // told to go on with the recommended option or stop. It never waits.
-      if ((toolName === "AskUserQuestion" || toolName === "ExitPlanMode") && deps.refuseUnattended?.() === true) {
-        const reason = `No one is watching this session (a routine started it), and your rules refuse what would ask in this folder, so ${toolName === "AskUserQuestion" ? "no question can be asked: choose the recommended option yourself, or stop and report what you need" : "no plan can be approved: go on without plan approval if your instructions allow, or stop and report"}.`
+      if ((toolName === "AskUserQuestion" || toolName === "ExitPlanMode") && (deps.refuseUnattended?.() === true || deps.unattended?.() === true)) {
+        const reason = `No one is watching this session (a routine started it), so ${toolName === "AskUserQuestion" ? "no question can be asked: choose the recommended option yourself, or stop and report what you need" : "no plan can be approved: go on without plan approval if your instructions allow, or stop and report"}.`
         await deps.audit
           .record({ session: deps.sessionId, event: "unattended_refused", channel: "host", tool: toolName, toolUseId: toolUseID, cwd: deps.cwd, project: deps.project, input, verdict: { outcome: "deny", ruleId: UNATTENDED_REFUSE_RULE, reason: `${reason} (it would have asked you)`, risk: 0, decidedBy: "rules", policyHash: "" }, latencyMs: 0 })
           .catch(() => false)
@@ -279,6 +281,42 @@ export function createCanUseTool(deps: CanUseDeps): CanUseTool {
         )
       }
 
+      // R-506 (owner, 1 Jan 2027): Codehouse has no rules of its own. Claude Code's own settings (allow, ask, deny) and
+      // its permission mode decided this call should ask, so it goes to a person as it is, with no rule and no risk. A
+      // session no one watches has no one to ask, so it is refused at once, saying how to allow it.
+      if (deps.unattended?.() === true) {
+        const reason = `No one is watching this session (a routine started it), so ${toolName} could not be put to a person. To let sessions here run it without asking, add an allow rule for it to the project's .claude/settings.json.`
+        await deps.audit
+          .record({ session: deps.sessionId, event: "unattended_refused", channel: "host", tool: toolName, toolUseId: toolUseID, cwd: deps.cwd, project: deps.project, input, verdict: { ...PERSON_ASKS, outcome: "deny", reason }, latencyMs: 0 })
+          .catch(() => false)
+        return deny(reason, toolUseID)
+      }
+      return await escalate(deps, toolName, input, options, PERSON_ASKS)
+    } catch (e) {
+      deps.log(`canUseTool: ${(e as Error).message}`)
+      return deny("Codehouse could not put this to you, so it was not run. Try again.", toolUseID)
+    }
+  }
+}
+
+/** R-506: Max approval answers nothing by itself. S2 deletes what this switches off. */
+const MAX_APPROVAL_REMOVED: boolean = true
+
+/** R-506: what a permission question carries now: Claude Code asks, with no rule of Codehouse's and no risk. */
+export const PERSON_ASKS: Verdict = {
+  outcome: "escalate",
+  ruleId: "claude-code-asks",
+  reason: "Claude Code's settings leave this to you.",
+  risk: 0,
+  decidedBy: "rules",
+  policyHash: "",
+}
+
+/** The rule path before R-506, kept until S2 deletes it. Never called. */
+export function createRuleCanUseTool(deps: CanUseDeps): CanUseTool {
+  return async (toolName, input, options) => {
+    const toolUseID = options.toolUseID
+    try {
       const early = deps.verdicts?.get(toolUseID)
       deps.verdicts?.delete(toolUseID)
       const judged =
@@ -927,7 +965,8 @@ async function escalate(
     // Its undo point first: the call runs only once the checkpoint is made.
     await checkpoint
     finalInput = resolution.updatedInput ?? input
-    if (!sameInput(input, finalInput)) {
+    // R-506: with no rules there is nothing to check an edit against; what you allowed runs as you edited it.
+    if (verdict.ruleId !== PERSON_ASKS.ruleId && !sameInput(input, finalInput)) {
       // Invariant 10: edited input goes through the floor and the full policy again. A deny blocks the allow.
       const blocked = await recheckEdited(deps, toolName, finalInput, options)
       if (blocked) {
@@ -1005,7 +1044,8 @@ async function escalate(
     )
   }
 
-  if (resolution.outcome === "allow" && resolution.remember && resolution.channel === "desktop") {
+  // R-506: a remembered Codehouse rule would never be read again, so remembering is for the rule path only.
+  if (verdict.ruleId !== PERSON_ASKS.ruleId && resolution.outcome === "allow" && resolution.remember && resolution.channel === "desktop") {
     await rememberRule(deps, toolName, finalInput, resolution.rememberFor, { why: verdict.reason, channel: auditChannelOf(resolution.channel) })
   }
   return result
@@ -1161,10 +1201,8 @@ async function ask(
   const toolUseID = options.toolUseID
   const toolName = kind === "question" ? "AskUserQuestion" : "ExitPlanMode"
   // C-012: what the plan's steps would meet under the rules now, judged with nothing run. A failure leaves it out.
-  const estimate =
-    kind === "plan" && typeof input.plan === "string"
-      ? await dryRunPlan(input.plan, deps.cwd, deps.engine).catch(() => undefined)
-      : undefined
+  // R-506: there are no rules to judge a plan's steps by.
+  const estimate = undefined as Awaited<ReturnType<typeof dryRunPlan>> | undefined
   const words = estimate ? estimateWords(estimate) : ""
   const verdict: Verdict = {
     outcome: "escalate",
@@ -1180,7 +1218,8 @@ async function ask(
   const counts = estimate ? { estimate: { allow: estimate.allow, escalate: estimate.escalate, deny: estimate.deny } } : {}
   // Extreme approval never waits on you (owner, 30 Oct): the recommended answer, or the plan approved, recorded first.
   const answers = kind === "question" ? recommendedAnswers(input) : {}
-  if (deps.extreme?.() === true && answers) {
+  // R-506: Max approval is removed, so a question or a plan always goes to a person (or is refused, unattended, above).
+  if (MAX_APPROVAL_REMOVED !== true && deps.extreme?.() === true && answers) {
     const written = await deps.audit.record({
       session: deps.sessionId,
       event: kind === "question" ? "question_answered" : "plan_decision",

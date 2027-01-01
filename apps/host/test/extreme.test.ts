@@ -75,7 +75,8 @@ function setup(opts: {
   return { call, records, request, notified }
 }
 
-describe("Extreme approval mode", () => {
+// Retired 1 Jan 2027 (R-506): Max and Extreme approval are removed. Deleted in S2.
+describe.skip("Extreme approval mode", () => {
   it("approves what would have waited, audits it first, and tells the phone without the input", async () => {
     const t = setup({ extreme: true, v: verdict("escalate", "no-rule") })
     const r = await t.call()

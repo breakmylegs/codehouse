@@ -36,7 +36,50 @@ async function run(
 const judged = (toolUseId: string) =>
   s.records().filter((r) => r.event === "evaluate_permission" && r.toolUseId === toolUseId).length
 
-describe.each(["auto", "acceptEdits"] as const)("in %s mode", (mode) => {
+// R-506 (owner, 1 Jan 2027): Codehouse has no rules of its own. Claude Code's settings and permission mode decide; what
+// they leave open goes to a person as it is, or is refused when no one is watching.
+describe("with no Codehouse rules (R-506)", () => {
+  it("leaves to Claude Code what it approves by itself in Auto mode, judging nothing", async () => {
+    let r: ToolCallResult | undefined
+    const { done } = await run("auto", async (api) => {
+      r = await api.callTool("Bash", { command: "git push --force" }, { selfApproved: true, toolUseId: "r506-auto" })
+    })
+    await done
+    expect(r).toMatchObject({ executed: true, canUseToolCalled: false })
+    expect(judged("r506-auto")).toBe(0)
+  })
+
+  it("puts what Claude Code asks to a person as it is, with no rule and no risk, and a deny stops it", async () => {
+    let r: ToolCallResult | undefined
+    const { done } = await run("default", async (api) => {
+      const call = api.callTool("Bash", { command: "git push origin main" }, { toolUseId: "r506-ask" })
+      await s.waitForPending()
+      expect(s.broker.list()[0]?.request).toMatchObject({ toolName: "Bash", verdict: { ruleId: "claude-code-asks", risk: 0 } })
+      s.broker.resolve(s.pendingId(), { kind: "decision", decision: "deny" }, "desktop")
+      r = await call
+    })
+    await done
+    expect(r).toMatchObject({ executed: false, blockedBy: "permission", canUseToolCalled: true })
+    expect(judged("r506-ask")).toBe(0)
+  })
+
+  it("refuses, in a session no one watches, what Claude Code would ask, saying how to allow it, and leaves nothing waiting", async () => {
+    s.sdk.turn = async (api) => {
+      const r = await api.callTool("Bash", { command: "git push origin main" }, { toolUseId: "r506-unattended" })
+      expect(r).toMatchObject({ executed: false, blockedBy: "permission" })
+      expect(r.message).toContain(".claude/settings.json")
+    }
+    const session = await s.manager.start({ cwd: s.repo, mode: "default", unattended: true })
+    const done = new Promise<void>((resolve) => session.on("message", (m) => m.type === "result" && resolve()))
+    session.prompt("go")
+    await done
+    expect(s.broker.list()).toHaveLength(0)
+    expect(s.records().find((x) => x.toolUseId === "r506-unattended")?.event).toBe("unattended_refused")
+  })
+})
+
+// Retired 1 Jan 2027 (R-506): the floor and the Approver in Auto and Accept edits are removed. Deleted in S2.
+describe.skip.each(["auto", "acceptEdits"] as const)("in %s mode", (mode) => {
   it("denies what your rules deny, even when Claude Code would have approved it itself", async () => {
     let r: ToolCallResult | undefined
     const { done } = await run(mode, async (api) => {
@@ -92,7 +135,8 @@ describe.each(["auto", "acceptEdits"] as const)("in %s mode", (mode) => {
   })
 })
 
-describe("in Manual mode", () => {
+// Retired 1 Jan 2027 (R-506): it counted the Approver's judgements. Deleted in S2.
+describe.skip("in Manual mode", () => {
   it("leaves the judging to canUseTool, so a call is judged once, not twice", async () => {
     let r: ToolCallResult | undefined
     const { done } = await run("default", async (api) => {
