@@ -1776,7 +1776,7 @@ export function createHost(opts: HostOptions = {}): Host {
       },
       prompt: (id, text) => manager.get(id)?.prompt(text),
       interrupt: async (id) => {
-        await manager.get(id)?.interrupt()
+        await manager.get(id)?.interrupt("you")
       },
       // E-095: every open session in the project, paused as a limit pauses it, with the reason phone, so nothing but you on
       // the desktop starts it again. Sessions in other projects keep running.

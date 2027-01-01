@@ -833,7 +833,8 @@
   align-items: flex-start;
 }
 /* REV-046 H1: "Also stop" sits under Stop, smaller, never where Stop is. */
-:root[data-layout="phone"] .phone-stop .stop-also {
+/* REV-047: more specific than the Stop button's rule below, which it used to lose to. */
+:root[data-layout="phone"] .phone-stop .btn.stop-also {
   min-height: 32px !important;
   min-width: 0;
   font-size: 13px;

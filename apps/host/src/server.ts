@@ -1312,7 +1312,7 @@ export class HostServer {
       case "interrupt":
         // E-049: its jobs waiting to start are cancelled too; Interrupt itself never waits for them.
         a.scheduler?.cancelSession(cmd.sessionId, "the session was interrupted")
-        await this.#session(cmd.sessionId).interrupt()
+        await this.#session(cmd.sessionId).interrupt("you")
         return undefined
       case "watch_session":
         this.#session(cmd.sessionId).watch(cmd.on)

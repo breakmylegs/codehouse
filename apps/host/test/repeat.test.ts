@@ -74,7 +74,7 @@ describe("a repeating prompt", () => {
     expect(session.info().repeat).toBeDefined()
     await session.interrupt("loop")
     expect(session.info().repeat).toBeDefined()
-    await session.interrupt()
+    await session.interrupt("you")
     release()
     expect(session.info().repeat).toBeUndefined()
   })

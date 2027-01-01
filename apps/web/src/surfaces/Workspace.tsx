@@ -2918,8 +2918,23 @@ function StopButton({ sessionId, busy, phone = false }: { sessionId: string; bus
       >
         {label}
       </button>
-      {two.armed && armedTurn && background > 0 ? (
-        <button type="button" className="btn btn-deny !min-h-6 !text-[12px] stop-also" onClick={() => (two.disarm(), stopAll())}>
+      {/* REV-047 H1: its space is kept while a turn runs with background work, armed or not, so arming changes nothing on
+          screen: Stop stays exactly where it was, on a phone and on the desktop alike. Until Stop is armed it is there
+          but not seen and cannot be pressed; armed, a press on it counts only after the same gap as Stop's. */}
+      {turn && background > 0 ? (
+        <button
+          type="button"
+          className="btn btn-deny !min-h-6 !text-[12px] stop-also"
+          style={two.armed && armedTurn ? undefined : { visibility: "hidden" }}
+          disabled={!(two.armed && armedTurn)}
+          aria-hidden={two.armed && armedTurn ? undefined : true}
+          tabIndex={two.armed && armedTurn ? undefined : -1}
+          onClick={() => {
+            if (!two.settled()) return
+            two.disarm()
+            stopAll()
+          }}
+        >
           Also stop {tasks}
         </button>
       ) : null}
@@ -2954,7 +2969,6 @@ function InterruptNow({ sessionId }: { sessionId: string }) {
     <button
       type="button"
       className="btn !min-h-7 !text-[13px]"
-      aria-live="polite"
       onKeyDown={(e) => {
         if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault()
       }}

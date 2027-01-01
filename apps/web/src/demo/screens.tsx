@@ -748,6 +748,17 @@ else if (view === "hq-programme")
     )
     return { route: "workspace", selectedSession: "s1", pending: {}, sessions: { ...st.sessions, ...workers, s1: { ...s1, hq: "programme" as const } } }
   })
+// REV-047 H1: the first session working with four background tasks, for phone-browser.test.ts to press Stop once
+// and check that nothing moves where the second press goes.
+else if (view === "stop-armed")
+  useStore.setState((st) => ({
+    route: "workspace",
+    selectedSession: "s1",
+    pending: {},
+    sessions: st.sessions.s1
+      ? { ...st.sessions, s1: { ...st.sessions.s1, state: "running", background: ["Sweep the auth module", "Sweep billing", "Sweep docs", "Sweep tests"] } }
+      : st.sessions,
+  }))
 else if (view === "perf") {
   // W1-18: one session with 10,000 messages, for scripts/perf-check.ts to scroll and measure.
   const fence = "```"

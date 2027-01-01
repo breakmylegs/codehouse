@@ -166,6 +166,9 @@ export function CommandDeck({
           void send({ type: "kill" })
           return
         }
+        // REV-047 L1: open for longer than that, a press starts the few seconds again, as a first press would.
+        openedAt.current = Date.now()
+        return
       }
       setConfirmKill(true)
     }

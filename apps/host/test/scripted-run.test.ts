@@ -485,7 +485,7 @@ describe("interrupt and kill", () => {
     expect(session.info()).toMatchObject({ state: "waiting", pendingApprovals: 1 })
     const told: unknown[] = []
     session.on("event", (e) => told.push(e))
-    await session.interrupt()
+    await session.interrupt("you")
     await done
     // The screen hears that you stopped it, so the result that follows does not read as an error.
     expect(told).toContainEqual({ type: "interrupted", data: { by: "you" } })

@@ -135,6 +135,7 @@ describe("work in the background", () => {
     sent.length = 0
     render(<Workspace />)
     fireEvent.click(screen.getByRole("button", { name: "Stop" }))
+    gap()
     fireEvent.click(screen.getByRole("button", { name: "Also stop 4 background tasks" }))
     expect(stops()).toEqual([{ type: "stop_session", sessionId: ID }])
   })
@@ -146,11 +147,35 @@ describe("work in the background", () => {
     render(<Workspace />)
     const stop = screen.getByRole("button", { name: "Stop" })
     const group = stop.parentElement as HTMLElement
+    // REV-047 H1: the same elements before and after arming, so nothing on screen moves. Before, Also stop is there
+    // but not seen, not pressable and not announced.
+    const before = [...group.children]
+    const also = group.querySelector(".stop-also") as HTMLButtonElement
+    expect(also).toBeTruthy()
+    expect(also.disabled).toBe(true)
+    expect(also.style.visibility).toBe("hidden")
     fireEvent.click(stop)
+    expect([...group.children]).toEqual(before)
     const buttons = within(group).getAllByRole("button")
     expect(buttons[0]).toBe(stop)
     expect(buttons[0]?.textContent).toBe("Press again to stop")
-    expect(buttons[1]?.textContent).toBe("Also stop 4 background tasks")
+    expect(buttons[1]).toBe(also)
+    expect(also.disabled).toBe(false)
+    expect(also.style.visibility).toBe("")
+  })
+
+  // REV-047: a press on Also stop counts only after the same gap as Stop's, so a quick double tap never reaches it.
+  it("ignores Also stop pressed straight after arming", () => {
+    vi.useFakeTimers({ shouldAdvanceTime: false })
+    useStore.setState({ sessions: { [ID]: session({ state: "running", background: FOUR }) } })
+    render(<Workspace />)
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }))
+    act(() => vi.advanceTimersByTime(MIN_GAP_MS - 100))
+    fireEvent.click(screen.getByRole("button", { name: "Also stop 4 background tasks" }))
+    expect(stops()).toEqual([])
+    act(() => vi.advanceTimersByTime(200))
+    fireEvent.click(screen.getByRole("button", { name: "Also stop 4 background tasks" }))
+    expect(stops()).toEqual([{ type: "stop_session", sessionId: ID }])
   })
 
   // REV-046 M4: a second press sooner than MIN_GAP_MS (a bounce, a double tap) does nothing, and a held key never counts.

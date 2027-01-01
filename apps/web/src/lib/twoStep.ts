@@ -17,6 +17,8 @@ export const MIN_GAP_MS = 400
 export function useTwoStep(ms = ARM_MS): {
   armed: boolean
   armedFor: string | undefined
+  /** REV-047: whether a press now would be a decision rather than a bounce (armed, and MIN_GAP_MS since). */
+  settled: () => boolean
   press: (what: string, act: () => void) => void
   disarm: () => void
 } {
@@ -42,5 +44,6 @@ export function useTwoStep(ms = ARM_MS): {
     },
     [armed, disarm, ms],
   )
-  return { armed: armed !== undefined, armedFor: armed?.what, press, disarm }
+  const settled = useCallback(() => armed !== undefined && Date.now() - armed.at >= MIN_GAP_MS, [armed])
+  return { armed: armed !== undefined, armedFor: armed?.what, settled, press, disarm }
 }
