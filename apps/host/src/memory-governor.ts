@@ -9,6 +9,7 @@
  * refused: the governor protects the computer, and a reading it does not have says nothing about it.
  */
 import { execFile } from "node:child_process"
+import { quietStart } from "@gatehouse/shared/node"
 import type { HostAudit } from "./hostaudit.js"
 
 export interface MemoryReading {
@@ -22,6 +23,8 @@ export interface MemoryReading {
 export const DEFAULT_MEMORY_PERCENT = 85
 /** How long one reading is used for. */
 const READING_MS = 5_000
+/** How old a reading the CNW board and Doctor may show (they look every 30 seconds). */
+export const BOARD_READING_MS = 120_000
 
 /**
  * The point from Settings: a percentage from 50 to 99 (or the default) once you switch it on, otherwise off. Owner,
@@ -64,7 +67,7 @@ export function helperReader(helper: () => string | undefined): () => Promise<Me
     new Promise((resolve) => {
       const exe = helper()
       if (!exe) return resolve(undefined)
-      execFile(exe, ["--memory"], { windowsHide: true, timeout: 5_000 }, (e, out) =>
+      execFile(exe, ["--memory"], { ...quietStart(), timeout: 5_000 }, (e, out) =>
         resolve(e ? undefined : parseReading(String(out))),
       )
     })
@@ -102,10 +105,10 @@ export class MemoryGovernor {
     this.#d = d
   }
 
-  /** The reading, at most five seconds old. */
-  async reading(): Promise<MemoryReading | undefined> {
+  /** The reading, at most five seconds old, or `maxAgeMs` where an older one will do. */
+  async reading(maxAgeMs = READING_MS): Promise<MemoryReading | undefined> {
     const now = (this.#d.now ?? Date.now)()
-    if (this.#last && now - this.#last.at < READING_MS) return this.#last.value
+    if (this.#last && now - this.#last.at < maxAgeMs) return this.#last.value
     this.#pending ??= this.#d
       .read()
       .catch(() => undefined)
@@ -118,13 +121,13 @@ export class MemoryGovernor {
   }
 
   /** Where it stands: the reading, its share, the point, and whether something heavy would be refused now. */
-  async status(): Promise<{
+  async status(maxAgeMs?: number): Promise<{
     reading?: MemoryReading
     percent?: number
     point?: number
     over: boolean
   }> {
-    const reading = await this.reading()
+    const reading = await this.reading(maxAgeMs)
     const percent = commitPercent(reading)
     const point = this.#d.point()
     return {
@@ -140,6 +143,8 @@ export class MemoryGovernor {
    * written it is still refused, since refusing is the safe side.
    */
   async admit(what: HeavyJob, detail: Record<string, unknown> = {}): Promise<void> {
+    // FI-163 (1 Jan): off (the default), nothing is refused, so nothing is read: no helper started for each session.
+    if (this.#d.point() === undefined) return
     const s = await this.status()
     if (!s.over) return
     const percent = s.percent!

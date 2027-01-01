@@ -57,7 +57,7 @@ export function readPower(platform: NodeJS.Platform = process.platform): Promise
       execFile(
         "powershell.exe",
         ["-NoProfile", "-NonInteractive", "-Command", "(Get-CimInstance -ClassName Win32_Battery).BatteryStatus"],
-        { windowsHide: true, timeout: 20_000 },
+        { ...quietStart(), timeout: 20_000 },
         done(parseWindows),
       )
     else if (platform === "darwin") execFile("pmset", ["-g", "batt"], { timeout: 10_000 }, done(parseMacReading))
@@ -80,6 +80,9 @@ export function parseHelperPower(stdout: string): PowerReading {
  */
 export function readPowerWith(helperExe: () => string | undefined, platform: NodeJS.Platform = process.platform): { read: () => Promise<PowerReading>; everyMs: () => number } {
   let helperWorks = platform === "win32"
+  // FI-163 (1 Jan): one slow answer under load (a timeout) gave up on the helper for good, and every reading after it
+  // started a PowerShell (7.1 s on the event loop, 2.0.1060's stall profile). Only three failures in a row give up.
+  let failures = 0
   return {
     read: () =>
       new Promise((resolve) => {
@@ -89,15 +92,21 @@ export function readPowerWith(helperExe: () => string | undefined, platform: Nod
           try {
             if (e) throw e
             resolve(parseHelperPower(String(out)))
+            failures = 0
           } catch {
-            helperWorks = false
-            void readPower(platform).then(resolve)
+            if (++failures >= HELPER_GIVE_UP) helperWorks = false
+            // This once, no reading rather than a PowerShell: the next check asks the helper again.
+            if (helperWorks) resolve("unknown")
+            else void readPower(platform).then(resolve)
           }
         })
       }),
     everyMs: () => (platform === "win32" && helperWorks && helperExe() ? POWER_HELPER_CHECK_MS : POWER_CHECK_MS),
   }
 }
+
+/** Failures of the helper in a row after which the PowerShell reading takes over. */
+export const HELPER_GIVE_UP = 3
 
 /** How often the power source is read when the helper answers (no PowerShell). */
 export const POWER_HELPER_CHECK_MS = 2 * 60_000

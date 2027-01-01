@@ -15,6 +15,7 @@ import {
   POWER_CHECK_MS,
   POWER_HELPER_CHECK_MS,
   readPowerWith,
+  HELPER_GIVE_UP,
   type PowerSource,
 } from "../src/power.js"
 
@@ -49,6 +50,17 @@ describe("the power reading from Codehouse-Helper.exe", () => {
     expect(await r.read()).toBe("unknown")
     expect(r.everyMs()).toBe(POWER_CHECK_MS)
   })
+
+  // FI-163 (1 Jan): one slow answer under load gave up on the helper for good, so every reading after it was a PowerShell.
+  it("keeps asking the helper after a failure, and gives up only after three in a row", async () => {
+    const r = readPowerWith(() => path.join(os.tmpdir(), "no-such-helper.exe"), "win32")
+    for (let i = 1; i < HELPER_GIVE_UP; i++) {
+      expect(await r.read()).toBe("unknown")
+      expect(r.everyMs(), `after ${i}`).toBe(POWER_HELPER_CHECK_MS)
+    }
+    await r.read()
+    expect(r.everyMs()).toBe(POWER_CHECK_MS)
+  }, 60_000)
 })
 import { SessionTimeline } from "../src/session-timeline.js"
 
