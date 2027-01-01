@@ -30,7 +30,7 @@ import { AdversaryStore } from "./adversary.js"
 import { powerShellExe } from "@gatehouse/policy"
 import { lockdownCheck, readLockdown } from "./lockdown.js"
 import { groupPolicyCheck, readGroupPolicy } from "./group-policy.js"
-import { EgressMonitor, windowsSampler } from "./egress.js"
+import { EgressMonitor, egressWaitMs, windowsSampler } from "./egress.js"
 import { KnowledgeKey } from "./knowledge-pack.js"
 import { noteMemory, reportLastStop } from "./last-stop.js"
 import { TestLocks } from "./test-locks.js"
@@ -2473,8 +2473,13 @@ export function createHost(opts: HostOptions = {}): Host {
     },
   })
   if (process.platform === "win32") {
-    const egressTimer = setInterval(() => void egress.sample().catch(() => undefined), 60_000)
-    egressTimer.unref?.()
+    // FI-163: every minute while a session works or strict mode is on, every five while all are idle (egressWaitMs).
+    // Each wait starts after the last sample ends, so samples never overlap.
+    const nextSample = () => {
+      const working = manager.liveSessions().some((s) => ["running", "starting"].includes(String(s.info().state)))
+      setTimeout(() => void egress.sample().catch(() => undefined).finally(nextSample), egressWaitMs({ working, strict: config.egress?.strict === true })).unref?.()
+    }
+    nextSample()
   }
 
   // T-119: the routine runner, set once routines start, for Run now.
