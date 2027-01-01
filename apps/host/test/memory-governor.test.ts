@@ -3,6 +3,7 @@
 // session, chat or page look, records each refusal before giving it, and offers idle sessions to suspend.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import {
+  BOARD_READING_MS,
   commitPercent,
   DEFAULT_MEMORY_PERCENT,
   MemoryGovernor,
@@ -67,6 +68,22 @@ describe("the memory governor (C-004)", () => {
     ])
     expect([memoryPoint({ percent: 70, on: true }), memoryPoint({ percent: 30, on: true })]).toEqual([70, 85])
     expect(memoryPoint({ percent: 90, on: true, off: true })).toBeUndefined()
+  })
+
+  // FI-163 (1 Jan): each reading starts Codehouse-Helper.exe, seconds under endpoint security.
+  it("reads nothing to admit a job while off, and the board takes a reading up to two minutes old", async () => {
+    let reads = 0
+    const off = governor(() => (reads++, at(99)), null)
+    await off.g.admit("session")
+    await off.g.admit("chat")
+    expect(reads).toBe(0)
+    const on = governor(() => (reads++, at(50)))
+    await on.g.status(BOARD_READING_MS) // the clock moves 10 s a look
+    await on.g.status(BOARD_READING_MS)
+    await on.g.status(BOARD_READING_MS)
+    expect(reads).toBe(1)
+    await on.g.admit("session") // a fresh reading to refuse on
+    expect(reads).toBe(2)
   })
 
   it("still refuses when the refusal cannot be recorded", async () => {

@@ -2994,6 +2994,18 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **Not covered:** a session read through the SDK instead, which happens for another account's sessions and for exports, still depends on Claude Code's own reader.
 - **Tests:** `apps/host/test/transcript-pages.test.ts`, "shows each message sent while Claude worked, where Claude took it in, after the page is read again": three messages taken in during a long turn, all shown in order as the user's. Break-checked: without the fix, it fails.
 - **Release:** an emergency fix of a display fault, shipped when its checks pass and reviewed by QA-006 after. Its checks are the file's typecheck and lint, and its tests run against the installed packages, because the full gate cannot finish on Fury under load (the same gate-equivalent Everworld approved for the performance release).
+### Fewer and quieter program starts: power, memory, egress and the timeline check (N36, FI-163 quiet-starts round 2; perf/quiet-starts-2, 1 Jan)
+
+- **Found (host.log stall profiles, 2.0.1062, 19:12 to 20:43):** starting programs held the Host's event loop for 28% to 97% of each 20 s profile. The top callers were the memory governor's reading (9.0 to 10.1 s a profile) and the egress sampler (5.6 to 7.5 s), then checkpoint git (0.5 to 2.6 s). Founder, through Everworld FI-163: "Making codehouse run more efficiently is the priority task".
+- **The memory governor (`memory-governor.ts`):**
+  - The CNW board and Doctor read it every 30 seconds, and each reading started Codehouse-Helper.exe. They now take a reading up to two minutes old (`BOARD_READING_MS`), so one start in four.
+  - Admitting a session, chat or page look reads nothing while the governor is off, which is the default. A governor that is on still reads fresh before it refuses.
+- **The power reading (`power.ts`):** one failure of the helper (a timeout under load) switched to the PowerShell reading for good, every ten minutes from then on. Only three failures in a row do that now (`HELPER_GIVE_UP`). A single failure gives no reading, and the next check asks the helper again.
+- **Quiet starts:** the memory helper, the PowerShell power fallback, the egress sampler and the timeline export's PowerShell verifier start with `quietStart()` (no console on Windows), as round 1 did for git and the others. The egress sampler's interval is unchanged. Sampling less often is an egress change, so it is kept apart, for QA-006's review before release.
+- **Tests:**
+  - `memory-governor.test.ts`, "reads nothing to admit a job while off, and the board takes a reading up to two minutes old".
+  - `power.test.ts`, "keeps asking the helper after a failure, and gives up only after three in a row".
+- Performance only, so it ships once gated, and QA-006 reviews it after.
 
 ### The founder's own Everworld sessions stay fully shown and usable (R-496, R-497, owner FI-149 and FI-157; fix/r497-founder-sessions, 1 Jan)
 

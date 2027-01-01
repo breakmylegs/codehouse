@@ -14,7 +14,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { signedBytes, verifyAudit, verifyTimelineExport } from "@gatehouse/shared/audit"
-import { writeFileAtomic } from "@gatehouse/shared/node"
+import { quietStart, writeFileAtomic } from "@gatehouse/shared/node"
 import { stageAuditBundle } from "./audit-bundle.js"
 import type { Protector } from "./relay/protector.js"
 import type { TimelineEntry } from "./timeline.js"
@@ -83,7 +83,7 @@ export function runPowerShellVerifier(script: string, dir: string): Promise<{ ok
     execFile(
       process.platform === "win32" ? "powershell.exe" : "pwsh", // Mac fork: PowerShell 7 on a Mac, when installed
       ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-Dir", dir, "-Json"],
-      { windowsHide: true, timeout: 120_000, maxBuffer: 16 * 1024 * 1024 },
+      { ...quietStart(), timeout: 120_000, maxBuffer: 16 * 1024 * 1024 },
       (_e, stdout) => {
         try {
           const r = JSON.parse(String(stdout).trim()) as { ok: boolean; problems?: unknown }

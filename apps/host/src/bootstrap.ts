@@ -45,7 +45,7 @@ import { INSTRUCTIONS_RULE, InstructionPins } from "./instruction-pins.js"
 import { drainToolCalls } from "./update-drain.js"
 import { makeClaimJudge } from "./claim-judge-run.js"
 import { TimelineSigner } from "./timeline-export.js"
-import { helperReader, commitPercent, memoryPoint, MemoryGovernor } from "./memory-governor.js"
+import { BOARD_READING_MS, helperReader, commitPercent, memoryPoint, MemoryGovernor } from "./memory-governor.js"
 import { macMemoryReader } from "./memory-governor-mac.js" // Mac fork
 import { macAway } from "./away-mac.js" // Mac fork
 import { windowsAway } from "./away-windows.js"
@@ -2264,7 +2264,9 @@ export function createHost(opts: HostOptions = {}): Host {
   let machine: Health["machine"]
   const readMachine = async () => {
     try {
-      const g = await governor.status()
+      // FI-163 (1 Jan): the board's commit charge may be two minutes old, so this is one helper start in four, not every
+      // one (a start costs seconds under endpoint security). A look that refuses still reads it fresh (admit).
+      const g = await governor.status(BOARD_READING_MS)
       const MB = 1024 * 1024
       let diskFreeMb: number | undefined
       try {

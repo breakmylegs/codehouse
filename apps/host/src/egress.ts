@@ -13,6 +13,7 @@ import { execFile } from "node:child_process"
 import crypto from "node:crypto"
 import dns from "node:dns/promises"
 import net from "node:net"
+import { quietStart } from "@gatehouse/shared/node"
 
 export interface ProcRow {
   pid: number
@@ -108,7 +109,7 @@ export type Sampler = () => Promise<{ procs: ProcRow[]; conns: ConnRow[] }>
 
 export const windowsSampler: Sampler = () =>
   new Promise((resolve, reject) =>
-    execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", QUERY], { windowsHide: true, timeout: 20_000, maxBuffer: 32 * 1024 * 1024 }, (e, out) => {
+    execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", QUERY], { ...quietStart(), timeout: 20_000, maxBuffer: 32 * 1024 * 1024 }, (e, out) => {
       if (e) return reject(e)
       try {
         const v = JSON.parse(String(out)) as { procs?: ProcRow[]; conns?: ConnRow[] }
