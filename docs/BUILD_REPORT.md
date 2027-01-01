@@ -2956,6 +2956,19 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **Tests:** `packages/shared/test/stalls.test.ts`: sampled once when stalls repeat and not again within the gap, never for stalls spread over more than a minute; the functions with the most time of their own, idle left out; a real sample of the test process in one line. Breaking the trigger fails the first.
 - Performance and logging only, so it ships once gated and QA-006 reviews it after. The cause it finds is fixed next.
 
+### The Host's helpers start with no console, so starting them no longer holds the loop (N36; perf/quiet-starts, 1 Jan)
+
+- **What the profile showed (1 Jan, 01:42 and 02:41):** `spawn` (native) took 86% and 43% of the Host's own time. On Windows a console program started with a hidden console (`windowsHide`) gets a console made for it first, about 1.7 s a start on this laptop, and that happens inside spawn, on the event loop (R-466 measured git: 1.9 s hidden, 0.25 s with no console). With about ten sessions each starting git, PowerShell and helpers, the loop was held for 8 s to 20 s every 20 s.
+- **It also broke an update:** 2.0.1055's first start had its loop held for 34 s, so the 30 s the Approver had to say it was ready ran out (that timer runs on the loop), the Host stopped, and the updater tried to roll back. It could not move the folder, as processes were still running from it, and 2.0.1055 came back up anyway, with a banner saying it had gone back to 2.0.1054.
+- **Fix:**
+  - `quietStart()` (`packages/shared/src/node/quiet-start.ts`): on Windows a program starts with no console at all (`detached`), elsewhere as before. Only for programs that start no console program of their own.
+  - Used for the checkpoint's git (several starts per edit, in the floor hook; `core.fsmonitor` off so git starts nothing), the session process and port samplers (PowerShell queries) and the power helper. Not for a session's Claude Code or its job-object wrapper, whose tools run shells.
+  - The Approver has 120 s to say it is ready (`APPROVER_READY_MS`, from 30 s). It still fails closed: without the Approver the Host does not start.
+  - REV-050 L1: `node:inspector` is loaded only when a sample is taken, so a Node without it loses the sample, not the process.
+- **Tests:** `packages/shared/test/quiet-start.test.ts` (no console on Windows, as before elsewhere; output still comes back), and the checkpoint tests (`shadow-checkpoint.test.ts`, `checkpoint-beside-escalation.test.ts`) run git started this way.
+- **For after:** the floor hook's own PowerShell parse, and the other helpers, the same way; and the updater, which must not report a rollback it could not make (with the update end-to-end checks, as CLAUDE.md asks).
+- Touches the floor hook's checkpoint and the Approver's start, so QA-006 reviews it before release.
+
 ### QA-006's review of 2.0.1026 fixed (REV-015 M1, M2, L2 to L4; fix/rev015, 30 Dec)
 
 - **Note:** 2.0.1026 shipped as an emergency fix (a blocked worker loop and a broken update) and was reviewed after release, as the hand-off allows. REV-015 returned NO-GO on two Medium findings, fixed here, with 2.0.1026 kept installed meanwhile.

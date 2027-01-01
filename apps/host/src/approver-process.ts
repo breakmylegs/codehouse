@@ -24,6 +24,14 @@ export const DEFAULT_BACKOFF: Backoff = {
 
 type Child = ChildProcessByStdio<Writable, Readable, Readable>
 
+/**
+ * How long the Approver has to say it is ready. N36 (1 Jan): 2.0.1055's first start failed, so the update rolled back.
+ * The Approver was ready in seconds, but this timer runs on the Host's event loop, which a start under load held for
+ * 34 s. Longer only delays a start that would have failed anyway: without the Approver the Host does not start (fail
+ * closed).
+ */
+export const APPROVER_READY_MS = 120_000
+
 export interface ApproverProcessOptions {
   command: string
   args: string[]
@@ -154,7 +162,7 @@ export class ApproverProcess extends EventEmitter<ApproverProcessEvents> {
           child.kill()
           reject(new Error("The Approver did not become ready in time"))
         }
-      }, this.#opts.readyTimeoutMs ?? 30_000)
+      }, this.#opts.readyTimeoutMs ?? APPROVER_READY_MS)
 
       child.stdout.setEncoding("utf8")
       child.stdout.on("data", (chunk: string) => {
