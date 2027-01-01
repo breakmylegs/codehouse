@@ -98,8 +98,12 @@ export class FakeSdk {
   holdStart: Promise<void> | undefined
   #toolCounter = 0
 
+  /** The options each session was started with, in order. */
+  readonly started: Options[] = []
+
   readonly queryFn: QueryFn = ({ prompt, options }) => {
     const opts = options ?? ({} as Options)
+    this.started.push(opts)
     const out: SDKMessage[] = []
     let wake: (() => void) | undefined
     let ended = false

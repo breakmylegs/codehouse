@@ -2995,6 +2995,11 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - Max approval no longer answers a question or approves a plan by itself.
   - No prompt-injection scan, banner or taint (the PostToolUse hook's scan is switched off).
   - CNW's Severe step-up no longer triggers, as nothing is rated Severe.
+- **A routine's own settings, inline:**
+  - Tested on Fury on 1 Jan with a real SDK session (`apps/host/src/probes/settings-probe.ts`): Claude Code applied none of an untrusted folder's allow rules, though every deny held. No folder is trusted here, and SDK sessions are never asked.
+  - So an unattended session gets its folder's `.claude/settings.json` as the SDK's inline settings (`unattended-settings.ts`), read once at its start. The project file still loads as itself.
+  - `assertSafeOptions` now accepts inline `permissions`, `env` and `$schema` (invariant 5 is retired), but never a bypass or `dontAsk`, and nothing else beyond what it accepted before (no hooks, no plugins switched on).
+  - The same probe found that Claude Code's PowerShell rules match exact commands only, while Bash prefix rules (`Bash(git status:*)`, `Bash(npm test *)`) match. Everworld's worker settings use Bash for that reason.
 - **Left for S2 and S3:** the code these switches leave unused (the floor hook, the rule path in canUseTool, the Approver process, risk in the interface, the Policy page, rule packs, the commit scan, the injection scan, `packages/policy` apart from redaction), which S2 and S3 delete.
 - **Release:** held until Everworld confirms `work\.claude\settings.json` is installed, because an unattended worker now refuses whatever Claude Code's settings do not allow. QA-006 checks for breakage before release: Stop and kill paths intact, the updater safe, nothing half-removed.
 - **Tests:**

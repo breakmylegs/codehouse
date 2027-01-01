@@ -171,7 +171,13 @@ describe("the one inline setting Codehouse allows", () => {
     expect(() =>
       assertSafeOptions(safe({ settings: { autoMemoryEnabled: false, hooks: {} } })),
     ).toThrow(/inline settings/)
-    expect(() => assertSafeOptions(safe({ settings: { permissions: { allow: ["x"] } } }))).toThrow(
+    // R-506 (owner, 1 Jan 2027): a folder's permission rules may be passed inline (a routine's own settings), never a
+    // bypass.
+    expect(() => assertSafeOptions(safe({ settings: { permissions: { allow: ["x"] } } }))).not.toThrow()
+    expect(() => assertSafeOptions(safe({ settings: { permissions: { defaultMode: "bypassPermissions" } } }))).toThrow(
+      /inline settings/,
+    )
+    expect(() => assertSafeOptions(safe({ settings: { permissions: { allow: ["x"] }, enabledPlugins: { "a@b": true } } }))).toThrow(
       /inline settings/,
     )
   })

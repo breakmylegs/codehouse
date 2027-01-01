@@ -44,6 +44,7 @@ import { aboveCap, capEffort, Effort, type Verdict } from "@gatehouse/shared"
 import { execFile } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
+import { unattendedSettings } from "./unattended-settings.js"
 import type { Options, Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk"
 import {
   extremeAllowed,
@@ -1948,10 +1949,15 @@ export class Session extends EventEmitter<SessionEvents> {
               ...(instructions ? { append: instructions } : {}),
             },
             settingSources: ["user", "project", "local"],
-            // The output style chosen in Settings, by name: an inline setting that carries nothing else.
-            ...(d.config().outputStyle
-              ? { settings: { outputStyle: d.config().outputStyle as string } }
-              : {}),
+            // The output style chosen in Settings, by name, and (R-506) for a session no one watches, the folder's own
+            // settings. Claude Code applies a project's allow rules only in a folder someone has trusted, and an SDK
+            // session never asks, so a routine's allows would never apply; passed inline, as read when the session
+            // starts, they do. The project file still loads as itself too, so its denies apply either way.
+            ...((): { settings?: Record<string, unknown> } => {
+              const own = this.#opts.unattended === true ? unattendedSettings(this.cwd, d.log) : undefined
+              const style = d.config().outputStyle ? { outputStyle: d.config().outputStyle as string } : undefined
+              return own || style ? { settings: { ...own, ...style } } : {}
+            })(),
           }),
       includePartialMessages: true,
       ...(this.#opts.maxBudgetUsd !== undefined ? { maxBudgetUsd: this.#opts.maxBudgetUsd } : {}),

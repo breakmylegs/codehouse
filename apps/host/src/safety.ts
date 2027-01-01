@@ -78,6 +78,23 @@ export function isSafeInlineSettings(settings: unknown): boolean {
   )
 }
 
+/** R-506: what a folder's own settings add inline, beyond what isSafeInlineSettings already accepts. */
+const FOLDER_KEYS = new Set(["permissions", "env", "$schema"])
+
+/**
+ * R-506: inline settings carrying a folder's permission rules and environment (a routine's own settings), with no
+ * bypass: no forbidden default mode, no dangerous skip. Anything else in them must be what was accepted before (no hooks,
+ * no plugins switched on), since a project's hooks load from its own file anyway.
+ */
+export function permissionsWithoutBypass(settings: unknown): boolean {
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) return false
+  const s = settings as Record<string, unknown>
+  const rest = Object.fromEntries(Object.entries(s).filter(([k]) => !FOLDER_KEYS.has(k)))
+  if (Object.keys(rest).length > 0 && !isSafeInlineSettings(rest)) return false
+  const text = JSON.stringify(s).replace(/"disableBypassPermissionsMode"\s*:\s*"disable"/g, "")
+  return !/bypassPermissions|dontAsk|allowDangerouslySkipPermissions|dangerously/i.test(text)
+}
+
 export function assertSafeOptions(options: Options): void {
   if (options.permissionMode === undefined) {
     throw new SafetyError(3, "the permission mode must be set explicitly on every session")
@@ -98,8 +115,10 @@ export function assertSafeOptions(options: Options): void {
       `allowedTools has bare tool names (${bare.join(", ")}), which skip canUseTool`,
     )
   }
-  if (options.settings !== undefined && !isSafeInlineSettings(options.settings)) {
-    throw new SafetyError(5, "inline settings are not allowed, they could carry permission rules")
+  // R-506 (owner, 1 Jan 2027): invariant 5 is retired. Inline settings may carry permission rules (a routine's own folder
+  // settings, which Claude Code would not apply in an untrusted folder), but never a mode invariant 3 forbids.
+  if (options.settings !== undefined && !isSafeInlineSettings(options.settings) && !permissionsWithoutBypass(options.settings)) {
+    throw new SafetyError(3, "inline settings may not set a forbidden permission mode or skip permissions")
   }
   if (options.permissionPromptToolName !== undefined) {
     throw new SafetyError(

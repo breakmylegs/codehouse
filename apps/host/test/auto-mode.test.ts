@@ -2,7 +2,11 @@
 // PreToolUse hook brings the Approver in, so your deny rules hold and High and Severe requests still reach a person.
 // Runs the real Host hooks and canUseTool against the real Approver and rules, through the fake SDK, which treats a
 // call it is told is "self approved" the way Claude Code does in these modes.
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { unattendedSettings } from "../src/unattended-settings.js"
 import type { HookCallback } from "@anthropic-ai/claude-agent-sdk"
 import type { Verdict } from "@gatehouse/shared"
 import { createFloorHook } from "../src/hooks.js"
@@ -75,6 +79,46 @@ describe("with no Codehouse rules (R-506)", () => {
     await done
     expect(s.broker.list()).toHaveLength(0)
     expect(s.records().find((x) => x.toolUseId === "r506-unattended")?.event).toBe("unattended_refused")
+  })
+})
+
+// R-506 (Fury, 1 Jan 2027): Claude Code applies a project's allow rules only in a trusted folder, and SDK sessions are
+// never asked to trust one, so a routine gets its folder's settings inline, as they were when it started.
+describe("a routine's own settings (R-506)", () => {
+  it("are passed inline to a session no one watches, read once at its start, and not to one someone watches", async () => {
+    const file = path.join(s.repo, ".claude", "settings.json")
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    const rules = { permissions: { allow: ["Read(//c/x/**)"], deny: ["Bash"] } }
+    fs.writeFileSync(file, JSON.stringify(rules))
+    try {
+      s.sdk.turn = async () => undefined
+      const before = s.sdk.started.length
+      const routine = await s.manager.start({ cwd: s.repo, mode: "default", unattended: true })
+      fs.writeFileSync(file, JSON.stringify({ permissions: { allow: ["Bash"] } })) // a later change is not taken up
+      await s.manager.start({ cwd: s.repo, mode: "default" })
+      const [un, at] = s.sdk.started.slice(before)
+      expect(un?.settings).toMatchObject(rules)
+      expect(JSON.stringify(un?.settings)).not.toContain('"allow":["Bash"]')
+      expect((at?.settings as { permissions?: unknown } | undefined)?.permissions).toBeUndefined()
+      expect(un?.settingSources).toEqual(["user", "project", "local"])
+      void routine
+    } finally {
+      fs.rmSync(file, { force: true })
+    }
+  })
+
+  it("are left out when the file is not a JSON object, so the session has only what Claude Code loads", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "r506-"))
+    try {
+      fs.mkdirSync(path.join(dir, ".claude"))
+      fs.writeFileSync(path.join(dir, ".claude", "settings.json"), "[1,2]")
+      expect(unattendedSettings(dir)).toBeUndefined()
+      fs.writeFileSync(path.join(dir, ".claude", "settings.json"), "{ not json")
+      expect(unattendedSettings(dir)).toBeUndefined()
+      expect(unattendedSettings(path.join(dir, "none"))).toBeUndefined()
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 
