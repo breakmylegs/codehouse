@@ -107,6 +107,20 @@ const QUERY = [
 
 export type Sampler = () => Promise<{ procs: ProcRow[]; conns: ConnRow[] }>
 
+/** How often the sampler runs while a session is working or strict mode is on. */
+export const EGRESS_BUSY_MS = 60_000
+/** How often it runs otherwise: idle sessions make few connections, and each sample starts a PowerShell. */
+export const EGRESS_IDLE_MS = 5 * 60_000
+
+/**
+ * FI-163 (Everworld R6, 1 Jan): each sample starts a PowerShell with two WMI and network queries, about 1,400 a day at
+ * one a minute. Every minute while a session is working (what it starts connects then) or strict mode is on (which
+ * stops a session on what is found); every five minutes while every session is idle.
+ */
+export function egressWaitMs(o: { working: boolean; strict: boolean }): number {
+  return o.working || o.strict ? EGRESS_BUSY_MS : EGRESS_IDLE_MS
+}
+
 export const windowsSampler: Sampler = () =>
   new Promise((resolve, reject) =>
     execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", QUERY], { ...quietStart(), timeout: 20_000, maxBuffer: 32 * 1024 * 1024 }, (e, out) => {

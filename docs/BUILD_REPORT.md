@@ -3023,6 +3023,18 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - `power.test.ts`, "keeps asking the helper after a failure, and gives up only after three in a row".
 - Performance only, so it ships once gated, and QA-006 reviews it after.
 
+### Egress is sampled every five minutes while every session is idle (FI-163, Everworld R6; fix/egress-idle-interval, 1 Jan)
+
+- **Why:** each egress sample starts a PowerShell that runs two WMI and network queries. At one a minute that is about 1,400 a day. In 2.0.1062's stall profiles it held the Host's loop for 5.6 to 7.5 s a profile. Everworld's R6 research ranks it second among Codehouse's quick wins.
+- **Change (`egress.ts` `egressWaitMs`, `bootstrap.ts`):**
+  - The sampler runs every minute while any session is working or starting, or while strict mode is on (which stops a session on what a sample finds).
+  - Otherwise it runs every five minutes.
+  - Each wait starts when the last sample ends, so samples never overlap.
+  - With no session running a process, a sample does nothing, as before.
+- **What it gives up:** an idle session's background process (a dev server, say) that connects somewhere outside its list and closes within five minutes can now be missed, where a minute's gap would have caught it. Strict mode keeps the minute.
+- **Review:** egress, so security-relevant. QA-006 reviews it before release.
+- **Tests:** `apps/host/test/egress.test.ts`, "every minute while a session works or strict mode is on, every five minutes otherwise".
+
 ### The founder's own Everworld sessions stay fully shown and usable (R-496, R-497, owner FI-149 and FI-157; fix/r497-founder-sessions, 1 Jan)
 
 - **Founder reports, through Everworld:** "I can't see the text on the Everworld session. This session." And FI-157: "If the purpose of not showing output in this session is because HQ has taken over then that's sort of the right direction but I only want that sort of things to happen once Everworld has been fully establish and running for a few months".

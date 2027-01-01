@@ -4,7 +4,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { classify, descendants, EgressMonitor, inRange, signReport, verifyReport, type ConnRow, type ProcRow } from "../src/egress.js"
+import { classify, descendants, EGRESS_BUSY_MS, EGRESS_IDLE_MS, EgressMonitor, egressWaitMs, inRange, signReport, verifyReport, type ConnRow, type ProcRow } from "../src/egress.js"
 import { KnowledgeKey } from "../src/knowledge-pack.js"
 
 const procs: ProcRow[] = [
@@ -28,6 +28,16 @@ beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "gh-egress-"))
 })
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }))
+
+// FI-163 (Everworld R6): each sample starts a PowerShell; idle sessions are sampled less often, strict mode never.
+describe("how often egress is sampled", () => {
+  it("every minute while a session works or strict mode is on, every five minutes otherwise", () => {
+    expect(egressWaitMs({ working: true, strict: false })).toBe(EGRESS_BUSY_MS)
+    expect(egressWaitMs({ working: false, strict: true })).toBe(EGRESS_BUSY_MS)
+    expect(egressWaitMs({ working: false, strict: false })).toBe(EGRESS_IDLE_MS)
+    expect([EGRESS_BUSY_MS, EGRESS_IDLE_MS]).toEqual([60_000, 300_000])
+  })
+})
 
 describe("the egress report", () => {
   it("finds a session's processes and checks addresses against its list", () => {
