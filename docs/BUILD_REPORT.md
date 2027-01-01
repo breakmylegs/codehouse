@@ -2977,6 +2977,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - The HQ panel's list scrolls within 22% of the screen's height, under a heading that keeps Close in reach. The panel starts closed and its open state is not kept.
 - **Test:** `apps/web/test/phone-browser.test.ts`, "keeps the programme session's text on screen with its HQ panel open", uses a demo view of the programme session with 80 open worker runs (`screens.html?view=hq-programme`) at 390 px and 1440 px. With the panel closed the text has at least a third of the screen; open, the list is capped and scrolls, Close is on screen, and the text keeps at least a quarter. Break-checked in the browser: with the old three rows the text is 0 px high with the panel closed, the founder's case.
 - Interface only, so it ships once gated and QA-006 reviews it after. The typed-prompt lock part of R-497 follows separately.
+
+### The stall profile says who started the programs (N36; perf/spawn-callers, 1 Jan)
+
+- **Why:** on 2.0.1059 (with 2.0.1058's helpers started with no console) the Host's loop was still held 30 to 35 times every ten minutes, and the profile still put most of its own time in `spawn`: 93% at start and 21% at 16:13. The first fix covered only the callers that could be named by reading the code.
+- **Built (`packages/shared/src/node/stall-profile.ts`, `callersOf`):** when the function with the most time of its own is a native one with at least 10%, a second line says whose calls of it those were: for each sample, the two nearest functions of Codehouse's own up the call tree (not Node's, not a library's), by name, file and line, with the time added up. Names only; no values.
+- **Test:** `packages/shared/test/stalls.test.ts`, "says who called a native function, by the nearest functions of our own". Counting Node's own functions as ours fails it.
+- Logging only, so it ships once gated and QA-006 reviews it after. The next stall spell names the callers to move off a hidden console or off the event loop.
 - Touches the floor hook's checkpoint and the Approver's start, so QA-006 reviews it before release.
 
 ### QA-006's review of 2.0.1026 fixed (REV-015 M1, M2, L2 to L4; fix/rev015, 30 Dec)

@@ -89,6 +89,32 @@ describe("topSelfTime", () => {
     expect(top.some((t) => t.name === "(idle)")).toBe(false)
   })
 
+  // N36 (1 Jan): the Host's time was in spawn; this says whose calls of it, by the two nearest functions of our own.
+  it("says who called a native function, by the nearest functions of our own", async () => {
+    const { callersOf } = await import("../src/node/stall-profile.js")
+    const n = (id: number, functionName: string, url: string, lineNumber: number, hitCount: number, children: number[] = []) => ({ id, callFrame: { functionName, url, lineNumber }, hitCount, children })
+    const who = callersOf(
+      {
+        startTime: 0,
+        endTime: 10_000_000,
+        nodes: [
+          n(1, "(root)", "", -1, 0, [2, 6]),
+          n(2, "scanSessions", "file:///C:/app/dist/main.mjs", 99, 0, [3]),
+          n(3, "run", "file:///C:/app/dist/main.mjs", 10, 0, [4]),
+          n(4, "execFile", "node:child_process", 1, 0, [5]),
+          n(5, "spawn", "", -1, 60),
+          n(6, "checkpoint", "file:///C:/app/dist/main.mjs", 500, 0, [7]),
+          n(7, "spawn", "", -1, 40),
+        ],
+      },
+      "spawn",
+    )
+    expect(who).toEqual([
+      { caller: "run (dist/main.mjs:11) < scanSessions (dist/main.mjs:100)", ms: 6000 },
+      { caller: "checkpoint (dist/main.mjs:501)", ms: 4000 },
+    ])
+  })
+
   it("samples this process for real and says so in one line", async () => {
     const { profileFor } = await import("../src/node/stall-profile.js")
     const said: string[] = []
