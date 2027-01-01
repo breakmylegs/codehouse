@@ -13,7 +13,7 @@ describe("quietStart", () => {
   })
 
   it("still gives a program's output back", async () => {
-    const { stdout } = await promisify(execFile)("git", ["--version"], { ...quietStart() })
+    const { stdout } = await promisify(execFile)("git", ["--version"], { encoding: "utf8", ...quietStart() })
     expect(stdout).toMatch(/^git version /)
   })
 })
