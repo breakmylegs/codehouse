@@ -429,6 +429,48 @@ describe.skipIf(!browserPath)("the phone layout in a browser (O55)", () => {
     }
   }, 120_000)
 
+  // R-479, REV-047 H1 (QA-006): the second press of Stop lands where the first did. jsdom cannot lay out a page, so this
+  // presses Stop for real on a session working with four background tasks, at a small phone, a large phone and the
+  // desktop, and checks the armed Stop still covers all of where Stop was and Also stop does not reach into it.
+  it("keeps Stop where the second press goes when it is armed, on a phone and on the desktop", async () => {
+    type Rect = { x: number; y: number; w: number; h: number }
+    const rectOf = (label: string) =>
+      value<Rect | null>(`(() => {
+        const b = [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === ${JSON.stringify(label)} && getComputedStyle(x).visibility !== "hidden" && x.offsetParent)
+        if (!b) return null
+        const r = b.getBoundingClientRect()
+        return { x: r.x, y: r.y, w: r.width, h: r.height }
+      })()`)
+    for (const [w, h, mobile] of [
+      [320, 700, true],
+      [390, 844, true],
+      [1440, 900, false],
+    ] as const) {
+      await open("stop-armed", "light", w, h)
+      if (!mobile) {
+        await cdp("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false })
+        await sleep(500)
+      }
+      let before: Rect | null = null
+      for (let i = 0; i < 40 && !before; i++) {
+        before = await rectOf("Stop")
+        if (!before) await sleep(250)
+      }
+      expect(before, `${w} px: Stop`).not.toBeNull()
+      const at = { x: before!.x + before!.w / 2, y: before!.y + before!.h / 2 }
+      await cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1 })
+      await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 })
+      await sleep(300)
+      const armed = await rectOf("Press again to stop")
+      const also = await rectOf("Also stop 4 background tasks")
+      expect(armed, `${w} px: the armed Stop`).not.toBeNull()
+      // Covers where Stop was, to half a pixel, so a second press there lands on it.
+      expect(armed!.x <= before!.x + 0.5 && armed!.y <= before!.y + 0.5 && armed!.x + armed!.w >= before!.x + before!.w - 0.5 && armed!.y + armed!.h >= before!.y + before!.h - 0.5, `${w} px: ${JSON.stringify(before)} -> ${JSON.stringify(armed)}`).toBe(true)
+      if (also)
+        expect(also.x < before!.x + before!.w - 0.5 && before!.x < also.x + also.w - 0.5 && also.y < before!.y + before!.h - 0.5 && before!.y < also.y + also.h - 0.5, `${w} px: Also stop ${JSON.stringify(also)}`).toBe(false)
+    }
+  }, 120_000)
+
   it("keeps the tab bar off the home indicator", async () => {
     await open("approvals", "light", 390, 844)
     // A stand-in for the home indicator's inset: what env(safe-area-inset-bottom) gives on an iPhone.
