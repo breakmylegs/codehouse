@@ -50,7 +50,7 @@ export async function startChild(
     | {
         id: string
         cwd: string
-        info(): { mode: Mode; model?: string; local?: boolean; account?: string; title?: string; project: string; resources?: ResourceLevel }
+        info(): { mode: Mode; model?: string; local?: boolean; account?: string; title?: string; project: string; resources?: ResourceLevel; unattended?: boolean }
         adopt(id: string): void
       }
     | undefined,
@@ -66,6 +66,7 @@ export async function startChild(
       account?: string
       title: string
       resources?: ResourceLevel
+      unattended?: boolean
     }): Promise<{ id: string; prompt(text: string): void }>
     record(input: Record<string, unknown>): Promise<unknown>
     /** E-052: told the new session's id, before its prompt is sent (so a result schema is known for it). */
@@ -87,6 +88,10 @@ export async function startChild(
       // 28 Nov: at its parent's resource level, never the default, so a session you held at Low cannot start one at
       // High (no cap) and have its work run there.
       ...(info.resources ? { resources: info.resources } : {}),
+      // REV-053 M2 (QA-006): a session a worker starts is a worker too (unattended), so it is locked as HQ's workers
+      // are and refuses what no one is there to approve. Before, it was attended, and a routine on Max approval could
+      // approve its work itself.
+      ...(info.unattended ? { unattended: true } : {}),
       title: title ?? `From ${info.title ?? info.project}`,
     })
   } catch (e) {

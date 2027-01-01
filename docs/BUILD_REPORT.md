@@ -2998,6 +2998,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - One rule, `hqManagedAway` (`packages/shared/src/ws-protocol.ts`), decides what leaves the main list and takes no typed prompts: HQ's worker runs (unattended) and an acquired business's sessions only. The programme session and every attended session in Everworld's folder are shown and take typing. The Host's prompt lock (`server.ts`), the window's lock (`Workspace.tsx`) and the main list (`store.ts`) all use it.
 - **Tests:** `apps/web/test/hq-panel.test.ts` (the main list and the lock by the one rule; the founder's own sessions kept). Putting `hq` back into the rule fails both.
 - Touches the typed-prompt lock, so QA-006 reviews it before release.
+- **Note:** the panel's height now comes from 2.0.1059's fix (one row for every panel under the header, and the HQ list scrolling within 22% of the screen). This change's own wrapper for it is dropped.
+- **REV-053 (QA-006, NO-GO), fixed.** With `hq` unlocked, a worker run that lost `unattended` escaped the lock:
+  - M1 (also REV-038 M2): the restore did not pass `unattended` back, so a worker running at a restart came back attended (classed `hq` or `programme`: shown, typeable, approvable) and was saved so for every later restart. `open-sessions.ts` now passes it back.
+  - M2: a session a worker started (`start_session`, `orchestrate.ts` `startChild`) was attended. It is now a worker too, so a routine on Max approval cannot approve its work itself.
+  - L1: a Host test for the lock, `apps/host/test/server.test.ts`, "locks typed prompts for workers and acquired sessions only, and honours an unlock".
+  - Tests: `open-sessions.test.ts` (the run still working comes back unattended; a person's session does not) and `orchestrate.test.ts` (a worker's child unattended, the founder's child attended). Break-checked: without either line, its test fails.
+  - For the next release: L2 (`hq_unlock` accepts programme and hq sessions) and L3 (a routine's worktree of the Everworld root lands in a sibling folder, unclassed).
 
 ### QA-006's review of 2.0.1026 fixed (REV-015 M1, M2, L2 to L4; fix/rev015, 30 Dec)
 

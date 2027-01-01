@@ -371,6 +371,10 @@ export async function restoreOpenSessions(
     ...(o.research ? { research: true } : {}),
     ...(o.about ? { about: o.about } : {}),
     ...(o.sdkSessionId ? { resume: o.sdkSessionId } : {}),
+    // REV-053 M1, REV-038 M2 (QA-006): a routine's run brought back after a restart stays a worker: unattended, so
+    // HQ's lock and the refusals of a session no one watches still hold. Before, it came back attended, was saved so,
+    // and could be typed in and approved like the founder's own sessions.
+    ...(o.unattended ? { unattended: true } : {}),
     restore: {
       id: o.id,
       createdAt: o.createdAt,

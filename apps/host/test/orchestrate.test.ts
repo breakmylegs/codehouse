@@ -54,6 +54,23 @@ describe("sessions starting sessions (T-121)", () => {
     expect(started[0]?.resources).toBe("low")
   })
 
+  // REV-053 M2 (QA-006): a session a worker starts is a worker too, so HQ's lock and the refusals of a session no one
+  // watches hold for it; a session the founder started starts attended ones, as before.
+  it("starts an unattended session's child unattended, and an attended one's attended", async () => {
+    const started: Array<{ unattended?: boolean }> = []
+    const d = {
+      counts: new Map<string, number>(),
+      start: async (o: { unattended?: boolean }) => (started.push(o), { id: `c${started.length}`, prompt: () => undefined }),
+      record: async () => undefined,
+    }
+    const worker = { id: "w1", cwd: "C:\\ClaudeDev\\EverworldGames\\work\\r1", info: () => ({ mode: "default" as const, project: "r1", unattended: true }), adopt: () => undefined }
+    const mine = { id: "p3", cwd: "C:\\ClaudeDev\\EverworldGames", info: () => ({ mode: "default" as const, project: "EverworldGames" }), adopt: () => undefined }
+    await startChild(worker, "Check the build", undefined, d)
+    await startChild(mine, "Check the build", undefined, d)
+    expect(started[0]?.unattended).toBe(true)
+    expect(started[1]?.unattended).toBeUndefined()
+  })
+
   it("waits until the session finishes, fails or ends, or the time is up", async () => {
     let state = "running"
     let clock = 0

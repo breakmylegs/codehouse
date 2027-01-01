@@ -1467,9 +1467,9 @@ function SessionPane({
       {/* N35 (Everworld R-442): the programme session holds every other session HQ manages, here and nowhere else. */}
       {session.hq === "programme" ? (
         hqOpen ? (
-          // R-496 (owner FI-149): the panel scrolls within itself and keeps to a part of the pane, so the session's own
-          // text always keeps its place. Without a limit, a hundred open worker runs filled the pane and hid it.
-          <div className="max-h-[35vh] overflow-auto px-3" data-hq-panel-wrap="">
+          // R-496: its list scrolls within itself (HqPanel), under a heading that keeps Close in reach, inside this
+          // pane's row for panels (pane-extras), so the session's text keeps its place.
+          <div className="px-3">
             <HqPanel onClose={() => setHqOpen(false)} />
           </div>
         ) : (

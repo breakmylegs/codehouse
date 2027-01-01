@@ -407,6 +407,34 @@ describe("commands over the WebSocket", () => {
     })
   })
 
+  // R-497, REV-053 L1 (QA-006): the Host's typed-prompt lock. HQ's workers and an acquired business's sessions take no
+  // typed prompts unless unlocked; the programme session and the founder's other sessions (hq) always do (FI-157).
+  it("locks typed prompts for workers and acquired sessions only, and honours an unlock", async () => {
+    s.sdk.turn = async () => undefined
+    const kind = s.deps.hqKind
+    const until = s.deps.hqUnlockedUntil
+    try {
+      for (const k of ["worker", "acquired", "hq", "programme"] as const) {
+        s.deps.hqKind = () => k
+        const created = await c.send({ type: "create_session", cwd: s.repo })
+        const sessionId = (created.data as { sessionId: string }).sessionId
+        const r = await c.send({ type: "prompt", sessionId, text: "hello" })
+        if (k === "worker" || k === "acquired") expect(r, k).toMatchObject({ ok: false, error: { code: "not-allowed" } })
+        else expect(r, k).toMatchObject({ ok: true })
+        if (k === "worker") {
+          // Unlocked for a while (the founder's typed UNLOCK): it takes typing until then.
+          s.deps.hqUnlockedUntil = () => new Date(Date.now() + 60_000).toISOString()
+          expect(await c.send({ type: "prompt", sessionId, text: "hello" }), "unlocked").toMatchObject({ ok: true })
+          s.deps.hqUnlockedUntil = until
+        }
+        await c.send({ type: "close_session", sessionId })
+      }
+    } finally {
+      s.deps.hqKind = kind
+      s.deps.hqUnlockedUntil = until
+    }
+  })
+
   it("never accepts a mode other than default or plan (invariant 3)", async () => {
     s.sdk.turn = async () => undefined
     const created = await c.send({ type: "create_session", cwd: s.repo })

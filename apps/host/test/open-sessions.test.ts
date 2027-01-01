@@ -295,8 +295,9 @@ describe("the sessions Codehouse brings back after a restart", () => {
     const started: string[] = []
     const archived: string[] = []
     const logged: string[] = []
+    const startedAs = new Map<string, boolean | undefined>()
     await restoreOpenSessions(loaded, {
-      start: async (o) => void started.push(o.restore!.id),
+      start: async (o) => void (started.push(o.restore!.id), startedAs.set(o.restore!.id, (o as { unattended?: boolean }).unattended)),
       killed: () => false,
       audit: async () => undefined,
       log: (l) => logged.push(l),
@@ -305,6 +306,9 @@ describe("the sessions Codehouse brings back after a restart", () => {
     })
     expect(archived.sort()).toEqual([id(1), id(4)].sort())
     expect(started.sort()).toEqual([id(2), id(3)].sort())
+    // REV-053 M1, REV-038 M2: the run still working comes back a worker (unattended); a person's session does not.
+    expect(startedAs.get(id(2))).toBe(true)
+    expect(startedAs.get(id(3))).toBeUndefined()
     expect(logged).toContain("restore: 2 finished routine run(s) archived rather than brought back")
     await loaded.flush()
     expect(new OpenSessionsStore(f).list().map((o) => o.id).sort()).toEqual([id(2), id(3)].sort())
