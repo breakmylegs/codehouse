@@ -6,6 +6,7 @@
  * session; Claude Code's own processes are never offered. One fixed PowerShell query; no input of anyone's reaches it.
  */
 import { execFile } from "node:child_process"
+import { quietStart } from "@gatehouse/shared/node"
 
 export const PORT_CLASH_RULE = "port-clash"
 
@@ -81,7 +82,7 @@ export type Snapshot = () => Promise<{ procs: ProcRow[]; listening: ListenRow[] 
 
 export const windowsSnapshot: Snapshot = () =>
   new Promise((resolve, reject) =>
-    execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", QUERY], { windowsHide: true, timeout: 20_000, maxBuffer: 32 * 1024 * 1024 }, (e, out) => {
+    execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", QUERY], { ...quietStart(), timeout: 20_000, maxBuffer: 32 * 1024 * 1024 }, (e, out) => {
       if (e) return reject(e)
       try {
         const v = JSON.parse(String(out)) as { procs?: ProcRow[]; listening?: ListenRow[] }

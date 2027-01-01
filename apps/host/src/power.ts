@@ -12,6 +12,7 @@
  * charge too, so the same low-battery rule now applies on Windows (it only pauses; PowerShell's reading has no charge).
  */
 import { execFile } from "node:child_process"
+import { quietStart } from "@gatehouse/shared/node"
 
 export type PowerSource = "battery" | "mains" | "unknown"
 /** A reading with the charge, where the computer gives it (a Mac). */
@@ -84,7 +85,7 @@ export function readPowerWith(helperExe: () => string | undefined, platform: Nod
       new Promise((resolve) => {
         const exe = platform === "win32" && helperWorks ? helperExe() : undefined
         if (!exe) return void readPower(platform).then(resolve)
-        execFile(exe, ["--power"], { windowsHide: true, timeout: 10_000 }, (e, out) => {
+        execFile(exe, ["--power"], { ...quietStart(), timeout: 10_000 }, (e, out) => {
           try {
             if (e) throw e
             resolve(parseHelperPower(String(out)))

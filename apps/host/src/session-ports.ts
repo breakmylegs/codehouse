@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process"
+import { quietStart } from "@gatehouse/shared/node"
 
 /**
  * T-113: the ports a session's processes are listening on (a dev server, a preview), so its browser panel can open
@@ -53,7 +54,7 @@ const QUERY = [
 export function sessionPorts(root: number | undefined, platform = process.platform): Promise<Listening[]> {
   if (root === undefined || platform !== "win32") return Promise.resolve([])
   return new Promise((resolve) =>
-    execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", QUERY], { windowsHide: true, timeout: 15_000, maxBuffer: 16 * 1024 * 1024 }, (e, out) => {
+    execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", QUERY], { ...quietStart(), timeout: 15_000, maxBuffer: 16 * 1024 * 1024 }, (e, out) => {
       if (e) return resolve([])
       try {
         const v = JSON.parse(String(out)) as { procs?: ProcRow[]; sockets?: SocketRow[] }

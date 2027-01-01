@@ -5,6 +5,7 @@ import os from "node:os"
 import path from "node:path"
 import { promisify } from "node:util"
 import { structuredPatch } from "diff"
+import { quietStart } from "./quiet-start.js"
 
 const run = promisify(execFile)
 
@@ -182,13 +183,17 @@ export function gitFailure(e: unknown): string {
   return [msg, how].filter(Boolean).join(", ") || "no reason given"
 }
 
+// N36: every checkpoint (one per edit, in the floor hook) starts git several times; with no console, not a hidden one.
+// core.fsmonitor off, so git starts no program of its own.
+const QUIET = ["-c", "core.fsmonitor=false"]
+
 async function git(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): Promise<string> {
   try {
-    const { stdout } = await run("git", args, {
+    const { stdout } = await run("git", [...QUIET, ...args], {
       cwd,
       env: { ...process.env, ...GIT_IDENTITY, ...envFor(cwd), ...env },
       maxBuffer: 64 * 1024 * 1024,
-      windowsHide: true,
+      ...quietStart(),
     })
     return stdout.trim()
   } catch (e) {
@@ -199,11 +204,11 @@ async function git(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): Pr
 /** Like git(), but returns stdout exactly as git wrote it (needed for -z output). */
 async function gitRaw(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): Promise<string> {
   try {
-    const { stdout } = await run("git", args, {
+    const { stdout } = await run("git", [...QUIET, ...args], {
       cwd,
       env: { ...process.env, ...GIT_IDENTITY, ...envFor(cwd), ...env },
       maxBuffer: 64 * 1024 * 1024,
-      windowsHide: true,
+      ...quietStart(),
     })
     return stdout
   } catch (e) {

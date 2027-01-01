@@ -7,7 +7,7 @@
  * It uses Node's inspector in this process only (`inspector.Session`), which opens no port and no listener
  * (invariant 7), and logs function names, files and lines only, never values.
  */
-import { Session } from "node:inspector"
+import type { Session } from "node:inspector"
 
 export interface ProfileNode {
   id: number
@@ -45,10 +45,14 @@ export function topSelfTime(
 
 /** Samples this process for `ms` and logs where the time went. Resolves when done; never throws. */
 export async function profileFor(ms: number, log: (line: string) => void, name: string): Promise<void> {
-  const s = new Session()
+  // REV-050 L1: loaded only when a sample is taken, so a Node built without the inspector loses the sample, not the
+  // whole process (everything that loads @gatehouse/shared/node would otherwise fail at start).
+  let s: Session | undefined
   const post = <T>(method: string, params?: object) =>
-    new Promise<T>((resolve, reject) => s.post(method, params ?? {}, (e, r) => (e ? reject(e) : resolve(r as T))))
+    new Promise<T>((resolve, reject) => s!.post(method, params ?? {}, (e, r) => (e ? reject(e) : resolve(r as T))))
   try {
+    const { Session: InspectorSession } = await import("node:inspector")
+    s = new InspectorSession()
     s.connect()
     await post("Profiler.enable")
     await post("Profiler.setSamplingInterval", { interval: 1000 })
@@ -61,7 +65,7 @@ export async function profileFor(ms: number, log: (line: string) => void, name: 
     log(`stall profile: could not sample the ${name} (${(e as Error).message})`)
   } finally {
     try {
-      s.disconnect()
+      s?.disconnect()
     } catch {
       // already gone
     }
