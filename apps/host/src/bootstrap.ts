@@ -30,7 +30,7 @@ import { AdversaryStore } from "./adversary.js"
 import { powerShellExe } from "@gatehouse/policy"
 import { lockdownCheck, readLockdown } from "./lockdown.js"
 import { groupPolicyCheck, readGroupPolicy } from "./group-policy.js"
-import { EgressMonitor, egressWaitMs, windowsSampler } from "./egress.js"
+import { EGRESS_BUSY_MS, EgressMonitor, egressBusy, egressDue, windowsSampler } from "./egress.js"
 import { KnowledgeKey } from "./knowledge-pack.js"
 import { noteMemory, reportLastStop } from "./last-stop.js"
 import { TestLocks } from "./test-locks.js"
@@ -2478,13 +2478,25 @@ export function createHost(opts: HostOptions = {}): Host {
     },
   })
   if (process.platform === "win32") {
-    // FI-163: every minute while a session works or strict mode is on, every five while all are idle (egressWaitMs).
-    // Each wait starts after the last sample ends, so samples never overlap.
-    const nextSample = () => {
-      const working = manager.liveSessions().some((s) => ["running", "starting"].includes(String(s.info().state)))
-      setTimeout(() => void egress.sample().catch(() => undefined).finally(nextSample), egressWaitMs({ working, strict: config.egress?.strict === true })).unref?.()
+    // FI-163: every minute while any session is busy or strict mode is on, every five while all are idle (egressWaitMs).
+    // REV-066 F1: busy is anything SessionManager.idle() does not list (working, waiting on an approval, or with
+    // background shells or subagents). F2: looked at every minute, with no program started, so new work is sampled
+    // within a minute. F3: nothing thrown here escapes (an unhandled rejection stops the Host). Samples never overlap.
+    let lastSample = 0
+    const tick = async (): Promise<void> => {
+      try {
+        const working = egressBusy(manager.liveSessions().map((s) => s.id), manager.idle().map((i) => i.id))
+        if (egressDue(Date.now(), lastSample, { working, strict: config.egress?.strict === true })) {
+          lastSample = Date.now()
+          await egress.sample()
+        }
+      } catch (e) {
+        log(`egress: a sample failed (${(e as Error).message})`)
+      } finally {
+        setTimeout(() => void tick(), EGRESS_BUSY_MS).unref?.()
+      }
     }
-    nextSample()
+    void tick()
   }
 
   // T-119: the routine runner, set once routines start, for Run now.
