@@ -29,6 +29,8 @@ export interface CanUseDeps {
   onPlanApproved?: (plan: string) => void
   /** R-506: no one watches this session (a routine started it), so a permission question is refused, not asked. */
   unattended?: () => boolean
+  /** R-506 programme policy: HQ runs this session (programme or hq), so a permission question is refused, not asked. */
+  hqRun?: () => boolean
   /** E-017: a request is going to a person, for the storm brake (it only pauses, never answers). */
   onEscalation?: (tool: string, verdict: Verdict) => void
   /** The session's permission mode now: in Plan mode no file is changed until the plan is approved. */
@@ -199,8 +201,13 @@ export function createCanUseTool(deps: CanUseDeps): CanUseTool {
       // R-506 (owner, 1 Jan 2027): Codehouse has no rules of its own. Claude Code's own settings (allow, ask, deny) and
       // its permission mode decided this call should ask, so it goes to a person as it is, with no rule and no risk. A
       // session no one watches has no one to ask, so it is refused at once, saying how to allow it.
-      if (deps.unattended?.() === true) {
-        const reason = `No one is watching this session (a routine started it), so ${toolName} could not be put to a person. To let sessions here run it without asking, add an allow rule for it to the project's .claude/settings.json.`
+      // R-506 programme policy (Everworld): a session HQ runs (the programme session and HQ's own) works only within its
+      // folder's settings too; what they leave open is refused, not asked, as for a routine.
+      const hqRun = deps.hqRun?.() === true
+      if (deps.unattended?.() === true || hqRun) {
+        const reason = hqRun
+          ? `This session runs for Everworld HQ within its folder's settings, which do not allow ${toolName}, so it was refused rather than asked. To allow it, add an allow rule for it to the project's .claude/settings.json.`
+          : `No one is watching this session (a routine started it), so ${toolName} could not be put to a person. To let sessions here run it without asking, add an allow rule for it to the project's .claude/settings.json.`
         await deps.audit
           .record({ session: deps.sessionId, event: "unattended_refused", channel: "host", tool: toolName, toolUseId: toolUseID, cwd: deps.cwd, project: deps.project, input, verdict: { ...PERSON_ASKS, outcome: "deny", reason }, latencyMs: 0 })
           .catch(() => false)

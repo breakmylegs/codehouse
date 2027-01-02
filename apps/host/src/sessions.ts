@@ -972,6 +972,14 @@ export class Session extends EventEmitter<SessionEvents> {
   readonly #carry = new CarryOn(() => carryOnLimits(this.#deps.config().extremeCarryOn))
   /** The session's total cost after its last turn, so a run counts only what it spends. */
   #lastCost = 0
+  /** R-506 redirect guard: how many shell writes it refused, for the counts-only log. */
+  #redirectRefusals = 0
+
+  /** R-506 programme policy: HQ runs this session (the programme session or one of HQ's own), someone at HQ behind it. */
+  #hqRun(): boolean {
+    const hq = this.#deps.hqKind?.(this.cwd, this.#opts.unattended === true)
+    return hq === "programme" || hq === "hq"
+  }
   #lastResult = ""
   /** Owner, 18 Dec: your last message while no result has answered it, to ask again if Claude Code was not ready. */
   #unanswered: string | undefined
@@ -1659,6 +1667,16 @@ export class Session extends EventEmitter<SessionEvents> {
       kill: () => d.kill.isEngaged(),
       // N34: while Codehouse waits to restart for an update, new tool calls are refused with the reason.
       updateHold: () => d.updateHold?.(),
+      // R-506 redirect guard: in a session HQ runs (programme, hq, worker) or one no one watches.
+      guardRedirects: () => {
+        const hq = d.hqKind?.(this.cwd, this.#opts.unattended === true)
+        return this.#opts.unattended === true || hq === "programme" || hq === "hq" || hq === "worker"
+      },
+      // Counts only: never the command, which may hold what should not be logged.
+      onRedirectRefused: () => {
+        this.#redirectRefusals++
+        d.log(`session ${this.id}: a shell write by redirect refused (${this.#redirectRefusals} so far)`)
+      },
       checkpoints: d.checkpoints,
       decided: this.#decided,
       onEvent: (type, data) => this.emit("event", { type, data }),
@@ -1776,6 +1794,7 @@ export class Session extends EventEmitter<SessionEvents> {
       decided: this.#decided,
       mode: () => this.#mode,
       unattended: () => this.#opts.unattended === true,
+      hqRun: () => this.#hqRun(),
       // E-017: counted for the storm brake, which pauses the session at the end of its turn.
       onEscalation: (tool, verdict) => void this.#storm.note(tool, verdict.ruleId),
       log: d.log,
@@ -1830,7 +1849,8 @@ export class Session extends EventEmitter<SessionEvents> {
             // session never asks, so a routine's allows would never apply; passed inline, as read when the session
             // starts, they do. The project file still loads as itself too, so its denies apply either way.
             ...((): { settings?: Record<string, unknown> } => {
-              const own = this.#opts.unattended === true ? unattendedSettings(this.cwd, d.log) : undefined
+              // R-506 programme policy: a session HQ runs gets its folder's settings inline too.
+              const own = this.#opts.unattended === true || this.#hqRun() ? unattendedSettings(this.cwd, d.log) : undefined
               const style = d.config().outputStyle ? { outputStyle: d.config().outputStyle as string } : undefined
               return own || style ? { settings: { ...own, ...style } } : {}
             })(),

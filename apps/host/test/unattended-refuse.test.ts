@@ -7,7 +7,7 @@ import { createCanUseTool, UNATTENDED_REFUSE_RULE, type CanUseDeps } from "../sr
 import { routineSessionOptions } from "../src/routines.js"
 import { UNATTENDED_GIT_ENV } from "../src/sessions.js"
 
-function setup(o: { unattended: boolean }) {
+function setup(o: { unattended: boolean; hqRun?: boolean }) {
   const request = vi.fn(async () => ({ outcome: "deny", channel: "desktop", waitedMs: 1 }))
   const records: Array<{ event: string; verdict: Verdict }> = []
   const deps = {
@@ -25,6 +25,7 @@ function setup(o: { unattended: boolean }) {
     decided: new Set<string>(),
     log: () => undefined,
     unattended: () => o.unattended,
+    hqRun: () => o.hqRun === true,
   } as unknown as CanUseDeps
   const call = (tool: string, input: Record<string, unknown>) =>
     createCanUseTool(deps)(tool, input, { toolUseID: `t${Math.random()}`, signal: new AbortController().signal } as never)
@@ -49,6 +50,23 @@ describe("a session no one is watching", () => {
     const watched = setup({ unattended: false })
     await watched.call("AskUserQuestion", { questions: [{ question: "Which?" }] })
     expect(watched.request).toHaveBeenCalled()
+  })
+
+  // R-506 programme policy (Everworld): a session HQ runs works within its folder's settings; what they leave open is
+  // refused, recorded, and never put to a person. Its questions and plans still reach one.
+  it("refuses, in a session HQ runs, a call its settings leave open, and still asks its questions", async () => {
+    const s = setup({ unattended: false, hqRun: true })
+    const r = (await s.call("Bash", { command: "rm -rf build" })) as { behavior: string; message?: string }
+    expect(r.behavior).toBe("deny")
+    expect(r.message).toMatch(/runs for Everworld HQ within its folder's settings/)
+    expect(s.request).not.toHaveBeenCalled()
+    expect(s.records.map((x) => x.event)).toContain("unattended_refused")
+    await s.call("AskUserQuestion", { questions: [{ question: "Which?" }] })
+    expect(s.request).toHaveBeenCalledTimes(1)
+    // Anyone else's session still asks.
+    const mine = setup({ unattended: false })
+    await mine.call("Bash", { command: "rm -rf build" })
+    expect(mine.request).toHaveBeenCalled()
   })
 
   it("N18: git in a session no one is watching never waits for a person (Everworld, 30 Dec)", () => {

@@ -2986,6 +2986,18 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Logging only, so it ships once gated and QA-006 reviews it after. The next stall spell names the callers to move off a hidden console or off the event loop.
 - Touches the floor hook's checkpoint and the Approver's start, so QA-006 reviews it before release.
 
+### R-506: the redirect guard and the programme policy (Everworld; feat/r506-remove-gates, 2 Jan 2027)
+
+- **Why:** Everworld's probe of its programme settings (f3e1250) found that a shell redirect (`printf x > S/x.txt`, 24b) wrote a file that the settings' deny rules could not see, because Claude Code checks redirections apart from its rules.
+- **Redirect guard (`hooks.ts`, `shellWrite`):** in a session HQ runs (programme, hq, worker) or one no one watches, the hold hook refuses a Bash or PowerShell command that writes a file:
+  - by a redirect (`>`, `>>`, `2>`, `&>`, `>|`), with quoted text left out first;
+  - by `tee`;
+  - by a writing cmdlet (`Out-File`, `Set-Content`, `Add-Content`, `Tee-Object`, `New-Item -Value`, `Export-Csv`, `Export-Clixml`, `[IO.File]::Write*`).
+  A redirect to a descriptor (`2>&1`) or the null device is allowed. Files are written with the Write and Edit tools, which the settings govern. Each refusal is logged as a count only, never with the command.
+- **Programme policy (`canuse.ts`, `sessions.ts`):** a session HQ runs (programme or hq) gets its folder's `.claude/settings.json` inline, as a routine does, and a permission question its settings leave open is refused and recorded, not asked. Its questions and plans still reach a person.
+- **Tests:** `redirect-guard.test.ts` (what is a write and what is not, the hook refusing it only in a guarded session, counted) and `unattended-refuse.test.ts` "refuses, in a session HQ runs, a call its settings leave open, and still asks its questions". Break-checked.
+- **Still to do for R-506:** Step 0 (Everworld's settings draft 73220de probed with the guard on), the docs and threat model, the QA-006 review and update-e2e.
+
 ### R-506 S2b: the Approver is not started (feat/r506-remove-gates, 2 Jan 2027)
 
 - **The Host starts no Approver (`bootstrap.ts`).**

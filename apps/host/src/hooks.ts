@@ -68,6 +68,10 @@ export interface SessionHookDeps {
   /** G19, D-075: how each call ended; words returned go to Claude with the call's result (a warning it is repeating). */
   onToolOutcome?: (tool: string, input: unknown, error: string | undefined) => string | undefined
   log: (line: string) => void
+  /** R-506 redirect guard: on for a session HQ runs (programme, hq, worker) or no one watches. */
+  guardRedirects?: () => boolean
+  /** Told each time it refuses one, for the counts-only log. */
+  onRedirectRefused?: () => void
 }
 
 /**
@@ -84,6 +88,17 @@ export function createHoldHook(deps: SessionHookDeps): HookCallback {
     if (deps.kill()) return denyOutput("The Codehouse kill switch is engaged. Everything is denied until the user re-arms it.")
     const holding = deps.updateHold?.()
     if (holding) return denyOutput(holding)
+    // R-506 redirect guard (Everworld, probe 24b): in a session HQ runs or no one watches, a shell command may not write a
+    // file by redirection, tee or a writing cmdlet, which Claude Code's own rules cannot see. Files are written with the
+    // file tools, which its settings do govern.
+    if (deps.guardRedirects?.() && (input.tool_name === "Bash" || input.tool_name === "PowerShell")) {
+      const command = asRecord(input.tool_input).command
+      const w = typeof command === "string" ? shellWrite(command, input.tool_name) : undefined
+      if (w) {
+        deps.onRedirectRefused?.()
+        return denyOutput(`Codehouse refused this command: it writes a file with ${w}. In this session, write files with the Write or Edit tool, or send output to the null device.`)
+      }
+    }
     try {
       const toolInput = asRecord(input.tool_input)
       const cwd = typeof input.cwd === "string" && input.cwd !== "" ? input.cwd : deps.cwd
@@ -94,6 +109,32 @@ export function createHoldHook(deps: SessionHookDeps): HookCallback {
     }
     return NO_DECISION
   }
+}
+
+/** The null devices a redirect may still go to. */
+const NULL_TARGETS = /^(\/dev\/null|nul|\$null|nul:)$/i
+
+/**
+ * R-506 redirect guard: how a shell command writes a file, or undefined when it does not. Quoted text is left out first,
+ * so `echo "a > b"` is not a write; a redirect to a descriptor (`2>&1`) or the null device is not one either. Reading
+ * more commands as writes than strictly do is safe; fewer is not.
+ */
+export function shellWrite(command: string, tool: "Bash" | "PowerShell" | string): string | undefined {
+  // Quoted strings out (single, double and PowerShell's backtick escapes), keeping their place.
+  const bare = command.replace(/'[^']*'/g, "''").replace(/"(?:[^"\\`]|[\\`].)*"/g, '""')
+  for (const m of bare.matchAll(/(?<![<>&|-])(\d|&)?>>?\|?\s*([^\s;|)]+)?/g)) {
+    const target = (m[2] ?? "").replace(/^['"]|['"]$/g, "")
+    if (target.startsWith("&")) continue // 2>&1, >&2
+    if (!target || target === '""' || target === "''") return "a redirect (>)"
+    if (NULL_TARGETS.test(target)) continue
+    return "a redirect (>)"
+  }
+  if (/(^|[\s;|&(])tee(\s|$)/.test(bare)) return "tee"
+  if (tool === "PowerShell" || /(^|[\s;|&(])(pwsh|powershell)(\.exe)?\s/i.test(bare)) {
+    const cmdlet = /(^|[\s;|&({])(Out-File|Set-Content|Add-Content|Tee-Object|New-Item\b[^;|]*-Value|Export-Csv|Export-Clixml|\[System\.IO\.File\]::Write\w*)/i.exec(bare)
+    if (cmdlet) return (cmdlet[2] ?? "a writing cmdlet").replace(/\s.*/, "")
+  }
+  return undefined
 }
 
 const SELF_APPROVED: Omit<Verdict, "policyHash"> = {
