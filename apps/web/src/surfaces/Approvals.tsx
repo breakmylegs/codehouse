@@ -5,7 +5,6 @@ import clsx from "clsx"
 import { ApprovalCard } from "../components/ApprovalCard"
 import { ReviewLoadMeter } from "../components/ReviewLoad"
 import { preview, QuickDecision } from "../components/QuickDecision"
-import { RiskBadge } from "../components/RiskBadge"
 import { SessionCode } from "../components/SessionCode"
 import { SessionTriage } from "../components/SessionTriage"
 import { age } from "../lib/format"
@@ -31,7 +30,7 @@ export function Approvals() {
   const now = useNow()
   const seen = useStore((s) => s.seen)
   const markSeen = useStore((s) => s.markSeen)
-  // U2: the sessions that need you, beside the requests: failed, an Extreme run stopped short, possibly stuck.
+  // U2: the sessions that need you, beside the requests: failed or possibly stuck.
   const pulse = useStore((s) => s.pulse)
   const selectSession = useStore((s) => s.selectSession)
   const setRoute = useStore((s) => s.setRoute)
@@ -152,9 +151,7 @@ export function Approvals() {
         </div>
         {pending.length === 0 ? (
           <EmptyState picture="all-done">
-            <p className="m-0 text-mut">
-              Nothing is waiting. Automatic decisions are going through.
-            </p>
+            <p className="m-0 text-mut">Nothing is waiting.</p>
             {/* E-045: a practice card, only when nothing real waits and drills are on. */}
             <ApprovalDrill waiting={pending.length} />
           </EmptyState>
@@ -206,7 +203,6 @@ export function Approvals() {
                         {preview(p).text.split("\n")[0]}
                       </code>
                     ) : null}
-                    <RiskBadge risk={p.request.verdict.risk} className="w-fit text-[12.5px]" />
                   </span>
                 </button>
                 {p.request.kind === "permission" ? (

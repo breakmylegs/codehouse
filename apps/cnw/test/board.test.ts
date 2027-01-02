@@ -1,6 +1,6 @@
 // Uplift phase 3 (owner, 17 Nov): the board across computers and the one inbox. What waits comes first; an answer goes
-// to the computer, whose rules decide; the risk is read from the computer, never from the page; and a Severe allow
-// needs a person signed in within the last five minutes, never an allowed network.
+// to the computer, whose rules decide; the risk is read from the computer, never from the page. R-506 (1 Jan 2027):
+// there is no Severe step-up, so an Allow goes in one step.
 import crypto from "node:crypto"
 import fs from "node:fs"
 import os from "node:os"
@@ -103,32 +103,17 @@ describe("the inbox", () => {
     await c.app.close()
   })
 
-  it("wants a recent sign-in to allow a Severe request, with the risk read from the computer, and never an allowed network", async () => {
+  it("sends an Allow of a high-risk request with no recent sign-in asked, as there is no Severe step-up (R-506)", async () => {
     const c = await connected([pending("r9", 90, "2026-11-18T10:00:00Z", "rm -rf build")])
-    // Signed in more than five minutes ago: not recent enough for a Severe allow.
+    // Signed in more than five minutes ago: the Allow still goes, in one step.
     c.later(FRESH_MS + 1000)
-    const stale = await c.app.inject({ method: "POST", url: "/api/inbox/answer", headers: c.headers, payload: { computer: c.id, requestId: "r9", decision: "allow" } })
-    expect(stale.statusCode).toBe(428)
-    expect(stale.json().reauth).toBe(true)
-    expect(c.commands).toHaveLength(0)
-    // Deny is always one step.
-    expect((await c.app.inject({ method: "POST", url: "/api/inbox/answer", headers: c.headers, payload: { computer: c.id, requestId: "r9", decision: "deny" } })).statusCode).toBe(200)
-    expect(c.commands.at(-1)!.data).toEqual({ command: { type: "deny", requestId: "r9" } })
-    // Signing in again makes it recent; a wrong password does not.
-    expect((await c.app.inject({ method: "POST", url: "/api/reauth", headers: c.headers, payload: { password: "wrong" } })).statusCode).toBe(403)
-    expect((await c.app.inject({ method: "POST", url: "/api/reauth", headers: c.headers, payload: { password: PW } })).statusCode).toBe(200)
-    expect((await c.app.inject({ method: "POST", url: "/api/inbox/answer", headers: c.headers, payload: { computer: c.id, requestId: "r9", decision: "allow" } })).statusCode).toBe(200)
+    const ok = await c.app.inject({ method: "POST", url: "/api/inbox/answer", headers: c.headers, payload: { computer: c.id, requestId: "r9", decision: "allow" } })
+    expect(ok.statusCode).toBe(200)
     expect(c.commands.at(-1)!.data).toEqual({ command: { type: "approve", requestId: "r9" } })
-    // From an allowed network, without signing in: refused.
-    await c.app.inject({ method: "PUT", url: "/api/allowlist", headers: c.headers, payload: { ranges: ["127.0.0.0/8"] } })
-    const n = c.commands.length
-    const net = await c.app.inject({ method: "POST", url: "/api/inbox/answer", payload: { computer: c.id, requestId: "r9", decision: "allow" } })
-    expect(net.statusCode).toBe(401)
-    expect(c.commands).toHaveLength(n)
     await c.app.close()
   })
 
-  it("wants the same of an Allow from the computer's own page, and answers a refusal at once (review, 19 Dec)", async () => {
+  it("sends an Allow from the computer's own page as it is, with no Severe step-up (R-506)", async () => {
     const c = await connected([pending("r9", 90, "2026-11-18T10:00:00Z", "rm -rf build"), pending("r1", 30, "2026-11-18T10:00:00Z")])
     // A real connection on 127.0.0.1 (injectWS sends a version header this ws refuses).
     const at = await c.app.listen({ host: "127.0.0.1", port: 0 })
@@ -137,33 +122,18 @@ describe("the inbox", () => {
       ws.once("open", ok)
       ws.once("error", no)
     })
-    const frames: Array<Record<string, unknown>> = []
-    ws.on("message", (d: Buffer) => frames.push(JSON.parse(d.toString()) as Record<string, unknown>))
-    const reply = async (cmdId: string) => {
-      for (let i = 0; i < 100 && !frames.some((f) => (f.data as { cmdId?: string } | undefined)?.cmdId === cmdId); i++) await new Promise((r) => setTimeout(r, 10))
-      return frames.find((f) => (f.data as { cmdId?: string } | undefined)?.cmdId === cmdId)?.data as { ok: boolean; error?: { code: string } } | undefined
-    }
     const settle = () => new Promise((r) => setTimeout(r, 50))
+    // Not signed in recently: as the window sends it ({ cmdId, command }), each answer goes through.
     c.later(FRESH_MS + 1000)
-    // As the window sends it: { cmdId, command }. Severe and not signed in recently: refused, with a reply that says so.
     ws.send(JSON.stringify({ cmdId: "n1", command: { type: "approve", requestId: "r9" } }))
-    expect(await reply("n1")).toMatchObject({ ok: false, error: { code: "reauth" } })
-    expect(c.commands).toHaveLength(0)
-    // Below Severe, and Deny of a Severe one, go through.
     ws.send(JSON.stringify({ cmdId: "n2", command: { type: "approve", requestId: "r1" } }))
-    ws.send(JSON.stringify({ cmdId: "n3", command: { type: "deny", requestId: "r9" } }))
     for (let i = 0; i < 100 && c.commands.length < 2; i++) await settle()
     expect(c.commands.map((m) => (m.data as { command: { type: string; requestId: string } }).command)).toEqual(
       expect.arrayContaining([
+        { type: "approve", requestId: "r9" },
         { type: "approve", requestId: "r1" },
-        { type: "deny", requestId: "r9" },
       ]),
     )
-    // Signed in again: the Severe Allow goes.
-    expect((await c.app.inject({ method: "POST", url: "/api/reauth", headers: c.headers, payload: { password: PW } })).statusCode).toBe(200)
-    ws.send(JSON.stringify({ cmdId: "n4", command: { type: "approve", requestId: "r9" } }))
-    for (let i = 0; i < 100 && c.commands.length < 3; i++) await settle()
-    expect((c.commands.at(-1)!.data as { command: unknown }).command).toEqual({ type: "approve", requestId: "r9" })
     ws.terminate()
     await c.app.close()
   })

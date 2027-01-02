@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// The request waiting in a session's workspace (Stitch, R5): its rule, its risk edge, and the same keys as the card.
+// The request waiting in a session's workspace (Stitch, R5): what it runs and why, and the same keys as the card.
+// R-506: a plain Allow or Deny, with no rule and no risk.
 import type { PendingView } from "@gatehouse/shared/ws-protocol"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -53,36 +54,25 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe("the request in the workspace", () => {
-  it("names its rule, shows the command, and marks a Severe one", () => {
-    render(<QuickDecision view={view(91)} variant="panel" />)
-    expect(screen.getByText("Rule force-push")).toBeInTheDocument()
+  it("shows why and the command, with no rule or risk (R-506)", () => {
+    render(<QuickDecision view={view(0)} variant="panel" />)
+    expect(screen.getByText("A force push can overwrite shared history.")).toBeInTheDocument()
     expect(screen.getByText("git push --force")).toBeInTheDocument()
-    expect(document.querySelector(".quick-decision")?.getAttribute("data-risk")).toBe("severe")
+    expect(screen.queryByText(/force-push/)).toBeNull()
+    expect(screen.queryByText(/risk/i)).toBeNull()
+    expect(document.querySelector(".quick-decision")?.hasAttribute("data-risk")).toBe(false)
   })
 
   it("allows only with Ctrl+Enter inside it, and Esc denies", async () => {
-    render(<QuickDecision view={view(55)} variant="panel" />)
+    render(<QuickDecision view={view(0)} variant="panel" />)
     const box = screen.getByRole("region", { name: "Run shell command" })
     fireEvent.keyDown(box, { key: "Enter" })
     fireEvent.keyDown(document.body, { key: "Enter", ctrlKey: true })
     expect(sent).toEqual([])
     fireEvent.keyDown(box, { key: "Enter", ctrlKey: true })
     await waitFor(() => expect(sent).toEqual([{ type: "approve", requestId: "q1", opened: false, shownMs: expect.any(Number) }]))
-  })
-
-  it("never allows High with one key: the first Ctrl+Enter only arms it (D-092)", async () => {
-    render(<QuickDecision view={view(80)} variant="panel" />)
-    const box = screen.getByRole("region", { name: "Run shell command" })
-    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true })
-    fireEvent.keyDown(screen.getByRole("button", { name: /Allow once/ }), { key: "Enter" })
-    await waitFor(() => expect(sent).toHaveLength(1))
-    expect(sent[0]).toMatchObject({ type: "approve", requestId: "q1" })
-    cleanup()
-    sent.length = 0
-    render(<QuickDecision view={view(80)} variant="panel" />)
-    fireEvent.keyDown(screen.getByRole("region", { name: "Run shell command" }), { key: "Enter", ctrlKey: true })
-    await new Promise((r) => setTimeout(r, 20))
-    expect(sent).toEqual([])
+    fireEvent.keyDown(box, { key: "Escape" })
+    await waitFor(() => expect(sent.at(-1)).toEqual({ type: "deny", requestId: "q1" }))
   })
 
   it("after approvals too fast to read, waits two seconds and then sends the deliberate approval (owner, 16 Nov)", async () => {
@@ -91,7 +81,7 @@ describe("the request in the workspace", () => {
       cmd.type === "approve" && !cmd.deliberate
         ? { ok: false, error: { code: "friction", message: "Look again" } }
         : { ok: true }
-    render(<QuickDecision view={view(80)} variant="panel" />)
+    render(<QuickDecision view={view(0)} variant="panel" />)
     fireEvent.click(screen.getByRole("button", { name: /Allow once/ }))
     const wait = await screen.findByRole("button", { name: /^Read it first/ })
     expect(wait).toBeDisabled()
@@ -103,21 +93,14 @@ describe("the request in the workspace", () => {
   })
 })
 
-describe("a row of the queue (backlog U4)", () => {
-  it("never allows a Severe request in one click: Read it first opens the card, and Deny still works", async () => {
-    const opened = vi.fn()
-    render(<QuickDecision view={view(91)} variant="row" onMore={opened} />)
-    expect(screen.queryByRole("button", { name: /Allow once/ })).toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: "Read it first" }))
-    expect(opened).toHaveBeenCalled()
-    expect(sent).toEqual([])
-    fireEvent.click(screen.getByRole("button", { name: /Deny/ }))
-    await waitFor(() => expect(sent).toEqual([{ type: "deny", requestId: "q1" }]))
-  })
-
-  it("keeps one-click Allow below Severe", () => {
-    render(<QuickDecision view={view(80)} variant="row" />)
-    expect(screen.getByRole("button", { name: /Allow once/ })).toBeInTheDocument()
+describe("a row of the queue", () => {
+  it("has Allow once and Deny, each one click, and no grant (R-506)", async () => {
+    render(<QuickDecision view={view(0)} variant="row" />)
     expect(screen.queryByRole("button", { name: "Read it first" })).toBeNull()
+    expect(screen.queryByRole("button", { name: /Allow all/ })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: /Allow once/ }))
+    await waitFor(() => expect(sent[0]).toMatchObject({ type: "approve", requestId: "q1" }))
+    fireEvent.click(screen.getByRole("button", { name: /Deny/ }))
+    await waitFor(() => expect(sent.at(-1)).toEqual({ type: "deny", requestId: "q1" }))
   })
 })

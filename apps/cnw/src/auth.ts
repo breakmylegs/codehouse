@@ -138,10 +138,10 @@ export function accessOf(ip: string, sessionId: string | undefined, sessions: Se
 }
 
 /**
- * The three things an allow-listed address cannot do without signing in (decided under the standing instruction):
- * change the allow list, remove a computer, and approve a Severe request.
+ * What an allow-listed address cannot do without signing in (decided under the standing instruction): change the allow
+ * list, remove a computer, update, and change the server's settings. R-506 (1 Jan 2027): there is no Severe approval.
  */
-export const NEEDS_SIGN_IN = new Set(["allowlist", "unpair", "severe-approve", "update", "server"])
+export const NEEDS_SIGN_IN = new Set(["allowlist", "unpair", "update", "server"])
 
 export function may(access: Access, action: string): boolean {
   if (access.kind === "user") return true

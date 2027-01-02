@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { api } from "../lib/api"
-import { RulesSyncPanel } from "./RulesSyncPanel"
 
 interface Status {
   paired: boolean
@@ -176,11 +175,8 @@ export function NeighbourhoodWatchPanel() {
       </label>
       <p className="m-0 text-xs text-mut">
         Anyone signed in there can see this computer&apos;s sessions, approve, answer and send prompts, as at this desk.
-        Every check here still applies, each decision from there is recorded as from Neighbourhood Watch, and a Severe
-        approval needs someone signed in.
+        Each decision from there is recorded as from Neighbourhood Watch.
       </p>
-      {/* E-003: your rules kept in step with your other computers, end to end encrypted. */}
-      <RulesSyncPanel />
       <button
         type="button"
         className="btn w-fit"

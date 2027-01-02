@@ -43,8 +43,6 @@ export const NAV_SECTIONS: readonly NavSection[] = [
     label: "Safety",
     icon: "policy",
     pages: [
-      { route: "policy", label: "What Claude may do" },
-      { route: "approver", label: "Approver" },
       { route: "audit", label: "Audit log" },
     ],
   },

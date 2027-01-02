@@ -1,7 +1,6 @@
 import { changeSize, reviewMinutes } from "@gatehouse/shared/contracts"
 import { registerWhatLeavesRoutes } from "./what-leaves.js"
 import { OWN_RECORDS } from "@gatehouse/shared/audit-own"
-import { registerSecretExceptionRoutes } from "./secret-exceptions-routes.js"
 import { readLaunch } from "./launch-config.js"
 import { remoteOf } from "./remote-context.js"
 import { RememberFor } from "@gatehouse/shared/ws-protocol"
@@ -38,7 +37,6 @@ import { staleInstructions } from "./stale-instructions.js"
 import { glossary } from "./glossary.js"
 import { TestLocks } from "./test-locks.js"
 import { agentReadiness } from "./agent-readiness.js"
-import { grantLimitsFor } from "./canuse.js"
 import { createHash, randomBytes } from "node:crypto"
 import { registerAttachRoutes } from "./attach-api.js"
 import { registerFilesRoutes } from "./files-api.js"
@@ -87,8 +85,6 @@ import { registerLocalModelsRoutes } from "./providers/local-models-api.js"
 import type { LocalModelsService } from "./providers/local-models-service.js"
 import { readItModels } from "./providers/it-models.js"
 import { registerHousekeepingRoutes } from "./housekeeping.js"
-import { registerLibraryRoutes, saveUserRules, userRulesText } from "./library-api.js"
-import { registerRulesProposalRoutes } from "./rules-proposals.js"
 import { registerSyncRoutes } from "./sync/routes.js"
 import { registerPromptSecretRoutes } from "./prompt-secrets.js"
 import { LaunchProfiles, registerLaunchProfileRoutes } from "./launch-profiles.js"
@@ -214,8 +210,6 @@ export interface AdminContext {
   loosening?: import("./loosening.js").LooseningStore
   /** D-024: tells the phone and push channels, for information only. */
   tell?: (title: string, body: string) => void
-  /** D-095: Group Policy's Doctor check. */
-  groupPolicy?: () => import("./doctor.js").DoctorCheck
   /** D-097: PowerShell's language mode for Doctor, read once. */
   lockdown?: () => Promise<import("./doctor.js").DoctorCheck>
   /** E-027: project volumes and Defender for Doctor. */
@@ -394,30 +388,6 @@ export interface AdminContext {
   claude?: () => Promise<{ found: boolean; version?: string }>
 }
 
-/** What the Approver offers over MCP, in words, for the workbench. */
-export const APPROVER_TOOLS = [
-  {
-    name: "evaluate_permission",
-    purpose:
-      "Decides one permission request: allow, deny or escalate, with the rule id, the reason and a risk score.",
-  },
-  {
-    name: "explain_verdict",
-    purpose:
-      "Explains a rule by its id: what it matches, which section it belongs to, and why it exists.",
-  },
-  {
-    name: "policy_status",
-    purpose:
-      "Reports the policy hash, load errors, overlays, remembered rules, the PowerShell parser and the audit head.",
-  },
-  {
-    name: "approval_prompt",
-    purpose:
-      "The same decision for a headless Claude Code run, where anything that would wait is denied with a clear message.",
-  },
-] as const
-
 const sha = (text: string) => createHash("sha256").update(text).digest("hex")
 const MAX_REPLAY = 5000
 
@@ -489,151 +459,6 @@ export function queryAudit(
     if (nextBefore !== undefined) return { records: out, nextBefore }
   }
   return { records: out }
-}
-
-/** D-026: how far back a save of the rules is checked against the decisions really made. */
-export const REGRESSION_DAYS = 90
-
-export function replayRecords(dir: string, opts: { since?: number } = {}): ReplayRecord[] {
-  const records: ReplayRecord[] = []
-  let old = false
-  for (const file of listAuditFiles(dir).reverse()) {
-    if (old) break
-    forEachLineBackward(path.join(dir, file), (raw) => {
-      if (records.length >= MAX_REPLAY) return false
-      try {
-        const parsed = AuditRecord.safeParse(JSON.parse(raw))
-        if (!parsed.success) return
-        const r = parsed.data
-        if (opts.since !== undefined && Date.parse(r.ts) < opts.since) {
-          old = true
-          return false
-        }
-        if (!r.cwd || r.event === "policy_activated" || r.event === "settings_changed") return
-        const input: unknown = JSON.parse(r.inputJson)
-        if (!input || typeof input !== "object" || Array.isArray(input)) return
-        records.push({
-          line: r.seq,
-          toolName: r.tool,
-          input: input as Record<string, unknown>,
-          cwd: r.cwd,
-          before: { outcome: r.verdict.outcome, ruleId: r.verdict.ruleId },
-        })
-      } catch {
-        return
-      }
-    })
-    if (records.length >= MAX_REPLAY) break
-  }
-  return records
-}
-
-/**
- * D-026: the past refusals and escalations (from the last REGRESSION_DAYS days of the audit log) that the candidate
- * rules would allow and the rules in force would not. Only these block a save; a change that only tightens saves at
- * once.
- */
-export async function regressionsOf(
-  ctx: Pick<AdminContext, "auditDir" | "engine" | "pwsh">,
-  candidate: Policy,
-  now = Date.now(),
-): Promise<{ total: number; flipped: ReplayChange[] }> {
-  const records = replayRecords(ctx.auditDir, { since: now - REGRESSION_DAYS * 86_400_000 }).filter(
-    (r) => r.before.outcome !== "allow",
-  )
-  const engine = new PolicyEngine({
-    getPolicy: () => candidate,
-    ...(ctx.pwsh ? { pwsh: ctx.pwsh } : {}),
-  })
-  const byLine = new Map(records.map((r) => [r.line, r]))
-  const flipped: ReplayChange[] = []
-  for (const c of (await replay(engine, records)).changes) {
-    const r = byLine.get(c.line)
-    if (c.after.outcome !== "allow" || !r) continue
-    const today = await ctx.engine.evaluate({ toolName: r.toolName, input: r.input }, { cwd: r.cwd })
-    if (today.outcome !== "allow") flipped.push(c)
-  }
-  return { total: records.length, flipped }
-}
-
-/** D-026: what you type to save rules that would allow what was refused or escalated before. */
-export const regressionPhrase = (n: number) => `allow ${n}`
-
-/**
- * D-026, for every save of the rules (the rules file, the Library and Your choices): replays the last 90 days of
- * real decisions. Nothing would be allowed that was refused or asked about: the save goes ahead. Otherwise it goes
- * ahead only when confirm is the phrase you typed on the desktop (the admin API is the desktop's alone, invariant 7),
- * recorded first as policy_regression_accepted; a save without it is refused and recorded as policy_regression_blocked.
- */
-export async function regressionGate(
-  ctx: AdminContext,
-  candidate: Policy,
-  confirm: unknown,
-  change: { from: string; to: string },
-): Promise<{ error: string; regression?: { total: number; phrase: string; changes: ReplayChange[] } } | undefined> {
-  const { total, flipped } = await regressionsOf(ctx, candidate)
-  if (!flipped.length) return undefined
-  const phrase = regressionPhrase(flipped.length)
-  const input = {
-    from: change.from.slice(0, 12),
-    to: change.to.slice(0, 12),
-    flipped: flipped.length,
-    records: flipped.slice(0, 50).map((c) => c.line),
-  }
-  const policyHash = ctx.store.current?.hash ?? "n/a"
-  if (confirm !== phrase) {
-    await ctx.audit.record({
-      session: "desktop",
-      event: "policy_regression_blocked",
-      channel: "desktop",
-      tool: "policy",
-      input,
-      verdict: {
-        outcome: "deny",
-        ruleId: "policy-regression",
-        reason: `The new rules would allow ${flipped.length} past calls that were refused or asked about, so they were not saved.`,
-        risk: 0,
-        decidedBy: "rules",
-        policyHash,
-      },
-      latencyMs: 0,
-    })
-    return {
-      error: `These rules would allow ${flipped.length} of the ${total} calls refused or asked about in the last ${REGRESSION_DAYS} days, so they were not saved. Type "${phrase}" to save them anyway.`,
-      regression: { total, phrase, changes: flipped.slice(0, 100) },
-    }
-  }
-  const accepted = await ctx.audit.record({
-    session: "desktop",
-    event: "policy_regression_accepted",
-    channel: "desktop",
-    tool: "policy",
-    input,
-    verdict: {
-      outcome: "allow",
-      ruleId: "policy-regression",
-      reason: `You typed the confirmation to save rules that allow ${flipped.length} past calls that were refused or asked about.`,
-      risk: 0,
-      decidedBy: "human-desktop",
-      policyHash,
-    },
-    latencyMs: 0,
-  })
-  return accepted ? undefined : { error: "Your confirmation could not be recorded, so nothing was saved." }
-}
-
-/** Loads a candidate rules file with the live overlays, without installing it. */
-function loadCandidate(ctx: AdminContext, yaml: string): { policy?: Policy; errors: string[] } {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gh-policy-"))
-  try {
-    const file = path.join(dir, "rules.yaml")
-    fs.writeFileSync(file, yaml)
-    return { policy: loadPolicy({ ...ctx.loadOptions, rulesPath: file }), errors: [] }
-  } catch (e) {
-    return { errors: e instanceof PolicyLoadError ? e.errors : [(e as Error).message] }
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true })
-  }
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -1337,210 +1162,6 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
       .send(text)
   })
 
-  app.get("/api/policy", async () => {
-    const policy = ctx.store.current
-    const read = (f: string | undefined) =>
-      f && fs.existsSync(f) ? fs.readFileSync(f, "utf8") : ""
-    const yaml = read(ctx.loadOptions.rulesPath)
-    return {
-      status: ctx.store.status(),
-      hash: policy?.hash,
-      rulesPath: ctx.loadOptions.rulesPath,
-      rulesYaml: yaml,
-      rulesYamlHash: sha(yaml),
-      rules: policy?.rules,
-      remember: policy?.remember ?? [],
-      localPath: ctx.loadOptions.localPath,
-      localYaml: read(ctx.loadOptions.localPath),
-      overlays: Object.keys(policy?.overlays ?? {}),
-    }
-  })
-
-  app.post("/api/policy/test", async (req, reply) => {
-    const b = req.body
-    if (
-      !isObject(b) ||
-      typeof b.toolName !== "string" ||
-      b.toolName === "" ||
-      b.toolName.length > 200 ||
-      !isObject(b.input) ||
-      typeof b.cwd !== "string" ||
-      b.cwd === ""
-    )
-      return bad(reply, 400, "Give toolName, input (an object) and cwd.")
-    // Evaluating here writes nothing to the audit log: it is a dry run for the person at the desk.
-    // D-020: with the stages it went through and what would change it, beside the verdict as before.
-    const x = await ctx.engine.explain({ toolName: b.toolName, input: b.input }, { cwd: b.cwd })
-    return { ...x.verdict, explain: { trace: x.trace, fixed: x.fixed, ...(x.change ? { change: x.change } : {}) } }
-  })
-
-  // D-020: why a request waiting for you was asked, stage by stage, and what would change it. The same rules judge it
-  // again here, read only; nothing is recorded or decided. What it shows is redacted like the card.
-  app.get("/api/pending/:id/explain", async (req, reply) => {
-    const view = ctx.broker?.get((req.params as { id: string }).id)
-    if (!view || view.request.kind !== "permission") return bad(reply, 404, "There is no such request waiting.")
-    const x = await ctx.engine.explain({ toolName: view.request.toolName, input: view.rawInput }, { cwd: view.request.cwd })
-    const redact = (s: string) => redactString(s, { terms: ctx.config().redactTerms })
-    // A check the session makes beyond the rules (a value read from the web, a locked test, a spent grant) asked it.
-    const asked = view.request.verdict
-    const beyond = asked.ruleId !== x.verdict.ruleId || asked.outcome !== x.verdict.outcome
-    const trace = beyond ? [...x.trace, { stage: "Session checks", result: `${asked.outcome} by ${asked.ruleId}`, rules: [asked.ruleId] }] : x.trace
-    const change = beyond ? `It was asked by ${asked.ruleId}, a check Codehouse makes beyond the rules, which no rule switches off: ${asked.reason}` : x.change
-    return {
-      trace: trace.map((t) => ({ ...t, result: redact(t.result), ...(t.rules ? { rules: t.rules.map(redact) } : {}) })),
-      fixed: asked.decidedBy === "floor" || (!beyond && x.fixed),
-      ...(change && asked.decidedBy !== "floor" ? { change: redact(change) } : {}),
-      outcome: asked.outcome,
-      ruleId: redact(asked.ruleId),
-    }
-  })
-
-  app.post("/api/policy/replay", async (req, reply) => {
-    const b = req.body
-    if (!isObject(b) || typeof b.rulesYaml !== "string")
-      return bad(reply, 400, "Send the candidate rules as rulesYaml.")
-    const cand = loadCandidate(ctx, b.rulesYaml)
-    if (!cand.policy)
-      return bad(reply, 422, "The candidate rules do not load.", { errors: cand.errors })
-    const policy = cand.policy
-    const engine = new PolicyEngine({
-      getPolicy: () => policy,
-      ...(ctx.pwsh ? { pwsh: ctx.pwsh } : {}),
-    })
-    const result = await replay(engine, replayRecords(ctx.auditDir))
-    return { ...result, capped: result.total >= MAX_REPLAY, candidateHash: policy.hash }
-  })
-
-  app.put("/api/policy/rules", async (req, reply) => {
-    const b = req.body
-    if (!isObject(b) || typeof b.yaml !== "string" || typeof b.baseHash !== "string")
-      return bad(reply, 400, "Send yaml and baseHash.")
-    const file = ctx.loadOptions.rulesPath
-    const current = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : ""
-    if (sha(current) !== b.baseHash)
-      return bad(
-        reply,
-        409,
-        "The rules file changed on disk since you opened it. Reload and try again.",
-      )
-    const cand = loadCandidate(ctx, b.yaml)
-    if (!cand.policy)
-      return bad(reply, 422, "The rules do not load, so nothing was saved.", {
-        errors: cand.errors,
-      })
-    // D-026: a change that would allow what was refused or asked about is saved only with your typed phrase.
-    const refused = await regressionGate(ctx, cand.policy, b.confirm, { from: sha(current), to: sha(b.yaml) })
-    if (refused) return bad(reply, 409, refused.error, { regression: refused.regression })
-    // D-024: and one that takes out a deny or an ask waits ten minutes after its own phrase.
-    const was = current ? loadCandidate(ctx, current).policy : undefined
-    const removed = was ? rulesRemoved(was, cand.policy) : []
-    if (removed.length) {
-      const r = await deferLoosening(ctx, "rules", `remove ${removed.join(", ")}`, { yaml: b.yaml, baseHash: sha(current) }, "rules", b.loosen)
-      return reply.code(r.status).send(r.body)
-    }
-    await writeFileAtomic(file, b.yaml)
-    ctx.store.load()
-    const hash = ctx.store.current?.hash ?? cand.policy.hash
-    const recorded = await ctx.audit.record({
-      session: "desktop",
-      event: "policy_activated",
-      channel: "desktop",
-      tool: "policy",
-      input: { from: sha(current).slice(0, 12), to: sha(b.yaml).slice(0, 12), policyHash: hash },
-      verdict: {
-        outcome: "allow",
-        ruleId: "policy-activated",
-        reason: "The rules file was replaced from the desktop.",
-        risk: 0,
-        decidedBy: "human-desktop",
-        policyHash: hash,
-      },
-      latencyMs: 0,
-    })
-    ctx.log(
-      `policy activated (${hash.slice(0, 12)}), audit ${recorded ? "recorded" : "NOT recorded"}`,
-    )
-    return { ok: true, hash, audited: recorded, rulesYamlHash: sha(b.yaml) }
-  })
-
-  // G29 (backlog): when each remembered rule was added and last used, from the audit log of the past year, so one you
-  // no longer use can be seen and removed.
-  // E-021: rules that silently do nothing, from the rules' shapes and the last 90 days of the audit log. Read only.
-  app.get("/api/policy/lint", async (_req, reply) => {
-    const policy = ctx.store.current
-    if (!policy) return bad(reply, 409, "No rules are loaded.")
-    const used = new Set<string>()
-    for (const r of recordsSince(ctx.auditDir, Date.now() - 90 * DAY)) {
-      used.add(r.verdict.ruleId)
-      for (const s of (r.verdict as { segments?: Array<{ ruleId?: string }> }).segments ?? []) if (s.ruleId) used.add(s.ruleId)
-    }
-    return { hash: policy.hash, findings: lintPolicy(policy.rules, policy.sources as Record<string, string>, { used }) }
-  })
-  app.get("/api/policy/remember/usage", async (_req, reply) => {
-    const localPath = ctx.loadOptions.localPath
-    let entries: ReturnType<typeof readRememberEntries> = []
-    try {
-      entries = localPath ? readRememberEntries(localPath) : []
-    } catch (e) {
-      return bad(reply, 422, (e as Error).message)
-    }
-    const used = new Map<string, { uses: number; lastUsed: string }>()
-    for (const r of recordsSince(ctx.auditDir, Date.now() - 365 * DAY)) {
-      if (r.verdict.outcome !== "allow" || !r.verdict.ruleId.startsWith("remember-")) continue
-      const was = used.get(r.verdict.ruleId)
-      used.set(r.verdict.ruleId, {
-        uses: (was?.uses ?? 0) + 1,
-        lastUsed: was && was.lastUsed > r.ts ? was.lastUsed : r.ts,
-      })
-    }
-    return {
-      rules: entries.map((e) => {
-        const id = `remember-${e.id}`
-        const u = used.get(id)
-        return {
-          id,
-          ...(e.createdAt ? { createdAt: e.createdAt } : {}),
-          uses: u?.uses ?? 0,
-          ...(u ? { lastUsed: u.lastUsed } : {}),
-        }
-      }),
-    }
-  })
-
-  app.post("/api/policy/remember/remove", async (req, reply) => {
-    const b = req.body
-    if (!isObject(b) || typeof b.id !== "string" || b.id === "" || b.id.length > 100)
-      return bad(reply, 400, "Send the id of the remember rule.")
-    const localPath = ctx.loadOptions.localPath
-    if (!localPath) return bad(reply, 404, "There is no local rules file.")
-    let removed: boolean
-    try {
-      removed = (await removeRemember(localPath, b.id)).removed
-    } catch (e) {
-      return bad(reply, 422, (e as Error).message)
-    }
-    if (!removed) return bad(reply, 404, "That remember rule is not there any more.")
-    ctx.store.load()
-    const hash = policyHash()
-    await ctx.audit.record({
-      session: "desktop",
-      event: "remember_removed",
-      channel: "desktop",
-      tool: "policy",
-      input: { id: b.id },
-      verdict: {
-        outcome: "allow",
-        ruleId: "remember-removed",
-        reason: "A remember rule was removed from the desktop.",
-        risk: 0,
-        decidedBy: "human-desktop",
-        policyHash: hash,
-      },
-      latencyMs: 0,
-    })
-    return { ok: true, hash }
-  })
-
   registerRelayRoutes(app, ctx)
   registerLooseningRoutes(app, ctx)
   registerInsightRoutes(app, ctx)
@@ -1564,8 +1185,6 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
   })
   registerSecretRequestRoutes(app, ctx)
   registerArtifactRoutes(app, ctx)
-  registerLibraryRoutes(app, ctx)
-  if (ctx.rulesProposals) registerRulesProposalRoutes(app, ctx, ctx.rulesProposals)
   registerFilesRoutes(app, ctx)
   registerAttachRoutes(app, ctx)
   registerUpdateRoutes(app, ctx)
@@ -1622,8 +1241,6 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
       }),
   })
   registerWorktreeRoutes(app, { ...ctx, ...(ctx.worktreeTeardown ? { teardown: ctx.worktreeTeardown } : {}) })
-  // ADR 0086: secret exceptions, on the Policy page.
-  if (ctx.secretExceptions) registerSecretExceptionRoutes(app, { service: ctx.secretExceptions, audit: ctx.audit, records: (since) => recordsSince(ctx.auditDir, since) })
   if (ctx.safeMode) registerSafeModeRoutes(app, ctx.safeMode)
   if (ctx.redactionLists)
     registerRedactionListRoutes(app, {
@@ -1667,14 +1284,6 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
   registerPromptSecretRoutes(app, () => ctx.config().redactTerms ?? [])
   // E-011: launch profiles, started through create_session like any start.
   registerLaunchProfileRoutes(app, { profiles: new LaunchProfiles(gatehouseDataDir(ctx.env)), audit: ctx.audit })
-  if (ctx.sync) {
-    // E-003: incoming rules are saved through the very checks a save from the desktop has.
-    ctx.sync.connect(
-      (rules, confirm, from) => saveUserRules(ctx, rules, confirm, from),
-      () => userRulesText(ctx),
-    )
-    registerSyncRoutes(app, ctx.sync)
-  }
   if (ctx.timeline) registerTimelineRoutes(app, ctx.timeline)
   if (ctx.mcp) registerMcpBuilderRoutes(app, ctx.mcp)
   if (ctx.links) registerLinkRoutes(app, ctx.links)
@@ -1707,68 +1316,6 @@ export function registerApi(app: FastifyInstance, ctx: AdminContext): void {
   })
   if (ctx.localModels) registerLocalModelsRoutes(app, ctx.localModels)
 
-  app.get("/api/approver", async () => {
-    const status = ctx.store.status()
-    return {
-      state: ctx.approver?.state() ?? "up",
-      supervised: ctx.approver !== undefined,
-      policy: {
-        hash: ctx.store.current?.hash ?? null,
-        errors: status.errors,
-        overlays: Object.keys(ctx.store.current?.overlays ?? {}),
-        remembered: ctx.store.current?.remember.length ?? 0,
-      },
-      pwsh: {
-        running: ctx.pwsh?.running ?? false,
-        languageMode: ctx.pwsh?.languageMode ?? null,
-      },
-      tools: APPROVER_TOOLS,
-      recent: queryAudit(ctx.auditDir, { limit: 25, channel: "approver" }).records.map((r) => ({
-        seq: r.seq,
-        ts: r.ts,
-        tool: r.tool,
-        project: r.project ?? null,
-        outcome: r.verdict.outcome,
-        ruleId: r.verdict.ruleId,
-        reason: r.verdict.reason,
-        risk: r.verdict.risk,
-        latencyMs: r.latencyMs,
-      })),
-    }
-  })
-
-  // A restart goes through the supervisor, never around it. Calls made while it restarts escalate to you.
-  app.post("/api/approver/restart", async (_req, reply) => {
-    if (!ctx.approver)
-      return bad(
-        reply,
-        409,
-        "The Approver is not run by this Host, so it cannot be restarted here.",
-      )
-    const before = ctx.approver.state()
-    try {
-      await ctx.approver.restart()
-    } catch (e) {
-      return bad(reply, 500, `The Approver did not restart: ${(e as Error).message}`)
-    }
-    await ctx.audit.record({
-      session: "desktop",
-      event: "approver_restarted",
-      channel: "desktop",
-      tool: "approver",
-      input: { before },
-      verdict: {
-        outcome: "allow",
-        ruleId: "approver-restarted",
-        reason: "The Approver was restarted from the desktop.",
-        risk: 0,
-        decidedBy: "human-desktop",
-        policyHash: ctx.store.current?.hash ?? "",
-      },
-      latencyMs: 0,
-    })
-    return { ok: true, state: ctx.approver.state() }
-  })
 
   // The Relay run inside Codehouse. Starting saves the choice so it starts again with Codehouse; stopping clears it.
   const saveLocalRelay = async (value: GatehouseConfig["localRelay"]) => {
@@ -3012,111 +2559,5 @@ function registerInsightRoutes(app: FastifyInstance, ctx: AdminContext): void {
     const to = Date.now()
     const cost = ctx.usage?.snapshot().byDay[localDay(new Date(to))]?.costUsd ?? 0
     return computeDigest(recordsSince(ctx.auditDir, to - DAY), to - DAY, to, cost)
-  })
-
-  app.get("/api/suggestions", async () => {
-    const policy = ctx.store.current
-    const from = Date.now() - 30 * DAY
-    const out: Array<{
-      candidate: SuggestionCandidate
-      preview: string
-      approvals: number
-      lastSeen: string
-      ruleIds: string[]
-    }> = []
-    for (const g of groupApprovals(recordsSince(ctx.auditDir, from), from).slice(0, 40)) {
-      // The same check the Remember button uses: one exact command or file, never a chain, never a deny.
-      const check = await checkRemember(
-        ctx.engine,
-        policy,
-        { toolName: g.tool, input: g.input },
-        { cwd: g.cwd },
-        ctx.pwsh,
-      )
-      if (check.ok)
-        out.push({
-          candidate: check.candidate,
-          preview: check.preview,
-          approvals: g.approvals,
-          lastSeen: g.lastSeen,
-          ruleIds: g.ruleIds,
-        })
-      if (out.length >= 20) break
-    }
-    return out
-  })
-
-  app.post("/api/suggestions/accept", async (req, reply) => {
-    const b = req.body as {
-      candidate?: { tool?: unknown; command?: unknown; path?: unknown }
-      cwd?: unknown
-      rememberFor?: unknown
-    } | null
-    const c = b?.candidate
-    if (
-      !c ||
-      typeof c.tool !== "string" ||
-      (typeof c.command !== "string") === (typeof c.path !== "string")
-    )
-      return bad(reply, 400, "Give a candidate with a tool and exactly one of command or path.")
-    const localPath = ctx.loadOptions.localPath
-    if (!localPath) return bad(reply, 404, "There is no local rules file.")
-    // Rebuild the call from the candidate and check it again: what is added is only ever what the Remember check allows.
-    const input =
-      typeof c.command === "string" ? { command: c.command } : { file_path: c.path as string }
-    const cwd =
-      typeof b?.cwd === "string" && b.cwd
-        ? b.cwd
-        : (ctx.store.current?.rules.workspaceRoots[0] ?? process.cwd())
-    const check = await checkRemember(
-      ctx.engine,
-      ctx.store.current,
-      { toolName: c.tool, input },
-      { cwd },
-      ctx.pwsh,
-    )
-    if (!check.ok) return bad(reply, 422, check.reason)
-    // D-015: not while what an open session read mentions it.
-    const why = ctx.untrustedMention?.(check.candidate)
-    if (why) {
-      await ctx.audit
-        .record({
-          session: "desktop",
-          event: "remember_refused_provenance",
-          channel: "desktop",
-          tool: "policy",
-          input: { candidate: check.candidate, from: "suggestion" },
-          verdict: { outcome: "deny", ruleId: "remember-provenance", reason: why, risk: 0, decidedBy: "rules", policyHash: ctx.store.current?.hash ?? "" },
-          latencyMs: 0,
-        })
-        .catch(() => false)
-      return bad(reply, 409, why.replace("It is allowed this once, not remembered.", "So it is not added."))
-    }
-    // C-013: like one remembered from a request, it lasts 30 days and only in that folder unless asked otherwise.
-    const rememberFor = RememberFor.safeParse(b?.rememberFor)
-    const r = await appendRemember(
-      localPath,
-      check.candidate,
-      undefined,
-      grantLimitsFor(rememberFor.success ? rememberFor.data : undefined, cwd),
-    )
-    ctx.store.load()
-    await ctx.audit.record({
-      session: "desktop",
-      event: "remember_added",
-      channel: "desktop",
-      tool: "policy",
-      input: { id: r.id, preview: check.preview, from: "suggestion" },
-      verdict: {
-        outcome: "allow",
-        ruleId: "remember-added",
-        reason: "A suggested remember rule was accepted on the desktop.",
-        risk: 0,
-        decidedBy: "human-desktop",
-        policyHash: ctx.store.current?.hash ?? "none",
-      },
-      latencyMs: 0,
-    })
-    return { ok: true, id: r.id, added: r.added, preview: check.preview }
   })
 }

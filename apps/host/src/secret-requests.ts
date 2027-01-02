@@ -133,8 +133,8 @@ export class SecretRequests {
 export interface SecretUseDeps {
   sessionId: string
   secrets: SecretRequests
-  /** Floor first, then the full policy: a denying verdict when the edited input must not run (invariant 10). */
-  recheck: (toolName: string, input: Record<string, unknown>, options: Parameters<CanUseTool>[2]) => Promise<Verdict | undefined>
+  /** A denying verdict when the command with the secret set must not run. R-506: the Host passes none (no rules). */
+  recheck?: (toolName: string, input: Record<string, unknown>, options: Parameters<CanUseTool>[2]) => Promise<Verdict | undefined>
   record: (name: string, ok: boolean, why: string) => Promise<boolean>
 }
 
@@ -151,7 +151,7 @@ export function withSecrets(inner: CanUseTool, d: SecretUseDeps): CanUseTool {
     if (base.command !== command) return result
     const s = d.secrets.take(d.sessionId, command)
     if (!s) return result
-    const blocked = await d.recheck(toolName, { ...base, command: withSecret(toolName, command, s.name, MASK) }, options)
+    const blocked = await d.recheck?.(toolName, { ...base, command: withSecret(toolName, command, s.name, MASK) }, options)
     if (blocked) {
       await d.record(s.name, false, `The command with ${s.name} set was blocked: ${blocked.reason}`)
       return denied(`With ${s.name} set, this command was blocked: ${blocked.reason} (rule ${blocked.ruleId})`, options.toolUseID)

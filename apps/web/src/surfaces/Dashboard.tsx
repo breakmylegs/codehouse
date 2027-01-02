@@ -2,7 +2,6 @@ import clsx from "clsx"
 import { useEffect, useMemo, useState } from "react"
 import { ApprovalCard } from "../components/ApprovalCard"
 import { HealthScore } from "../components/HealthScore"
-import { RiskBadge } from "../components/RiskBadge"
 import { QuickDecision } from "../components/QuickDecision"
 import { SessionCode } from "../components/SessionCode"
 import { describeActivity } from "../lib/activity"
@@ -83,11 +82,6 @@ export function Dashboard() {
     alerts.push({
       text: "The kill switch is engaged: every request is denied and no session can start.",
       action: { label: "Re-arm", go: () => void send({ type: "rearm" }) },
-    })
-  if (health && health.approver.state !== "up")
-    alerts.push({
-      text: `The Approver is ${health.approver.state}, so every request waits for you.`,
-      action: { label: "Open the Approver", go: () => setRoute("approver") },
     })
   if (
     health &&
@@ -237,9 +231,6 @@ export function Dashboard() {
                                 : "Claim contradicted"
                               : "Claim unverified"}
                         </span>
-                      ) : null}
-                      {asks ? (
-                        <RiskBadge risk={asks.request.verdict.risk} className="ml-auto" />
                       ) : null}
                     </span>
                     <span className="truncate text-[15px] font-semibold">{titleOf(s)}</span>

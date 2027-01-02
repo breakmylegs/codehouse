@@ -34,7 +34,7 @@ markPlatform()
 watchLook()
 const view = params.get("view") ?? "approvals"
 /** Owner, 8 Dec (more README pictures): any of these pages by its own name, with the sample data. */
-const SCREEN_ROUTES: readonly Route[] = ["home", "audit", "doctor", "marketplace", "board", "memory", "projects", "chat", "prompts", "guide", "devices", "approver"]
+const SCREEN_ROUTES: readonly Route[] = ["home", "audit", "doctor", "marketplace", "board", "memory", "projects", "chat", "prompts", "guide", "devices"]
 const theme = params.get("theme") === "dark" ? "dark" : "light"
 const now = Date.now()
 const iso = (ms: number) => new Date(now + ms).toISOString()
@@ -721,7 +721,6 @@ if (view === "workspace")
 else if (view === "workspace-one")
   useStore.setState({ route: "workspace", selectedSession: "s1", panes: ["s1"] })
 else if (view === "settings") useStore.setState({ route: "settings" })
-else if (view === "policy") useStore.setState({ route: "policy" })
 else if (view === "sessions") useStore.setState({ route: "sessions" })
 else if (view === "usage") useStore.setState({ route: "usage" })
 else if (view === "dashboard") useStore.setState({ route: "dashboard" })

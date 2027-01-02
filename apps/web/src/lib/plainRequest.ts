@@ -23,14 +23,7 @@ export interface AuditAsk {
   project?: string
   from?: string
   to?: string
-  minRisk?: number
 }
-
-const RISK: Array<[RegExp, number, string]> = [
-  [/\bsevere\b/, 85, "Severe"],
-  [/\bhigh\b/, 70, "High or Severe"],
-  [/\bmoderate\b/, 40, "Moderate or higher"],
-]
 
 const DECISION: Array<[RegExp, NonNullable<AuditAsk["decision"]>, string]> = [
   [/\b(denials?|denied|deny|refus\w*|blocked)\b/, "deny", "denials"],
@@ -93,19 +86,17 @@ export function understand(
     return { kind: "pause", sessionIds: working.map((s) => s.id), say: `Interrupt ${plural(working.length, "session", "sessions")} working${p.name ? ` in ${p.name}` : ""}` }
   }
 
-  // The audit log, filtered: a decision, a risk, a time and a project.
+  // The audit log, filtered: a decision, a time and a project.
   const decision = DECISION.find(([re]) => re.test(t))
   if (decision && /^(show|list|find|what|which|see|open)\b/.test(t)) {
-    const risk = RISK.find(([re]) => re.test(t))
     const w = when(t, o.now ?? new Date())
     const p = projectIn(t, projects)
     const filter: AuditAsk = {
       decision: decision[1],
-      ...(risk ? { minRisk: risk[1] } : {}),
       ...(w ? { from: w.from.toISOString(), to: w.to.toISOString() } : {}),
       ...(p.name || p.asked ? { project: p.name ?? p.asked } : {}),
     }
-    const say = ["Show", risk ? risk[2] : "", decision[2], filter.project ? `in ${filter.project}` : "", w ? w.say : ""].filter(Boolean).join(" ")
+    const say = ["Show", decision[2], filter.project ? `in ${filter.project}` : "", w ? w.say : ""].filter(Boolean).join(" ")
     return { kind: "audit", filter, say: `${say}, in the audit log` }
   }
 

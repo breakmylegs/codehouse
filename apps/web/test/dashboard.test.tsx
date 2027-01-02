@@ -115,7 +115,7 @@ describe("the Dashboard", () => {
     expect(useStore.getState().route).toBe("workspace")
   })
 
-  it("shows the oldest request as a full card, and its risk on the session's tile", () => {
+  it("shows the oldest request as a full card, with no risk on it or on the session's tile (R-506)", () => {
     const request = (id: string, risk: number, createdAt: string) => ({
       request: {
         id,
@@ -155,9 +155,9 @@ describe("the Dashboard", () => {
     // One full card, with every action and the deliberate Allow; the other on one line.
     expect(within(needs).getAllByRole("article")).toHaveLength(1)
     expect(within(needs).getByRole("button", { name: "Edit then allow…" })).toBeTruthy()
-    expect(within(needs).getByText(/Deny is the safe choice/)).toBeTruthy()
+    expect(within(needs).queryByText(/Deny is the safe choice/)).toBeNull()
     const tiles = screen.getByRole("region", { name: "Sessions" })
-    expect(within(tiles).getByText(/High risk 78/)).toBeTruthy()
+    expect(within(tiles).queryByText(/risk/i)).toBeNull()
   })
 
   it("is the agents board: what waits first, with its model, how long it has waited, and Decide (B08)", () => {
@@ -238,7 +238,7 @@ describe("the Dashboard", () => {
     })
     render(<Dashboard />)
     const alerts = screen.getByRole("region", { name: "Alerts" })
-    expect(alerts.textContent).toContain("The Approver is down")
+    expect(alerts.textContent).not.toContain("Approver")
     expect(alerts.textContent).toContain("not reaching your phone: ntfy (not connected)")
     fireEvent.click(within(alerts).getByRole("button", { name: "Re-arm" }))
     expect(sent.at(-1)).toEqual({ type: "rearm" })

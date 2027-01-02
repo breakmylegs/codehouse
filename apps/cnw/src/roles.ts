@@ -14,9 +14,9 @@ export const roleOf = (r: unknown): Role => (ROLES as readonly string[]).include
 
 /** What each role may do in CNW's own pages and routes. */
 const ALLOWED: Record<Role, ReadonlySet<string>> = {
-  owner: new Set(["view", "answer", "command", "pair", "unpair", "allowlist", "update", "server", "people", "owners", "severe-approve"]),
-  admin: new Set(["view", "answer", "command", "pair", "unpair", "allowlist", "update", "server", "people", "severe-approve"]),
-  approver: new Set(["view", "answer", "severe-approve"]),
+  owner: new Set(["view", "answer", "command", "pair", "unpair", "allowlist", "update", "server", "people", "owners"]),
+  admin: new Set(["view", "answer", "command", "pair", "unpair", "allowlist", "update", "server", "people"]),
+  approver: new Set(["view", "answer"]),
   viewer: new Set(["view"]),
 }
 

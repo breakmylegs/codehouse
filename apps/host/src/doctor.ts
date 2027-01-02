@@ -48,8 +48,6 @@ export interface DoctorFacts {
   canaries?: CanaryRun
   /** T-132: whether the Host has stalled or been slow to answer in the last hour. */
   responsiveness?: DoctorCheck
-  /** D-095: what Group Policy set for Codehouse, and anything it ignored. */
-  groupPolicy?: DoctorCheck
   /** D-097: PowerShell's language mode, and hints of AppLocker or WDAC. */
   powershellMode?: DoctorCheck
   /** E-027: the volume each project is on, and Defender's performance mode. */
@@ -140,7 +138,6 @@ export function doctorChecks(f: DoctorFacts): DoctorCheck[] {
   // E-100: a failing safety check stops every session, so it comes straight after Claude Code itself.
   if ("canaries" in f) add(canaryCheck(f.canaries))
   if (f.responsiveness) add(f.responsiveness)
-  if (f.groupPolicy) add(f.groupPolicy)
   if (f.powershellMode) add(f.powershellMode)
   if (f.devDrive) add(f.devDrive)
   if (f.containers) add(f.containers)
@@ -191,32 +188,6 @@ export function doctorChecks(f: DoctorFacts): DoctorCheck[] {
           },
     )
 
-  const a = h.approver
-  add(
-    a.state !== "up"
-      ? {
-          id: "approver",
-          label: "Approver",
-          state: "fail",
-          detail: `The Approver is ${a.state}, so every request waits for you.`,
-          fix: "Approver: Restart. If it does not stay up, restart Codehouse.",
-        }
-      : a.errors.length
-        ? {
-            id: "approver",
-            label: "Approver",
-            state: "warn",
-            detail: `The Approver runs, but ${a.errors.length === 1 ? "a rule file has a problem" : `${a.errors.length} rule files have problems`}, so the last rules that loaded are used.`,
-            fix: "What Claude may do: open the rules and fix what it points out.",
-          }
-        : {
-            id: "approver",
-            label: "Approver",
-            state: "ok",
-            detail: "The Approver runs, with every rule file loaded.",
-          },
-  )
-
   add(
     h.killSwitch.engaged
       ? {
@@ -244,25 +215,6 @@ export function doctorChecks(f: DoctorFacts): DoctorCheck[] {
           state: "fail",
           detail: `Codehouse is listening on ${f.listener.address ?? "an unknown address"}, not on this computer only.`,
           fix: "Quit Codehouse and start it again from its shortcut. Tell whoever set this computer up.",
-        },
-  )
-
-  add(
-    h.pwsh.running
-      ? {
-          id: "powershell",
-          label: "PowerShell checker",
-          state: "ok",
-          detail: "Runs, so PowerShell commands are read before they run.",
-        }
-      : {
-          id: "powershell",
-          label: "PowerShell checker",
-          state: "warn",
-          detail: "Not running, so every PowerShell command comes to you.",
-          // Owner, 4 Nov: it uses PowerShell 7 when installed and the Windows PowerShell every Windows has otherwise,
-          // so a checker that still does not run is almost always IT limiting PowerShell on this computer.
-          fix: "Restart Codehouse. If it still does not run, PowerShell may be limited on this computer (Constrained Language Mode or an application control policy): ask whoever looks after it.",
         },
   )
 
@@ -437,7 +389,6 @@ export function registerDoctorRoutes(
     /** T-132: stalls and slow requests. */
     stalls?: HostStalls
     /** D-095: Group Policy's check. */
-    groupPolicy?: () => DoctorCheck
     /** D-097: PowerShell's language mode, read once. */
     lockdown?: () => Promise<DoctorCheck>
     /** E-027: project volumes and Defender. */
@@ -486,7 +437,6 @@ export function registerDoctorRoutes(
       ...(ctx.cnwStatus ? { cnw: ctx.cnwStatus() } : {}),
       ...(ctx.canaries ? { canaries: ctx.canaries() } : {}),
       ...(stalls ? { responsiveness: stalls.check() } : {}),
-      ...(ctx.groupPolicy ? { groupPolicy: ctx.groupPolicy() } : {}),
       ...(powershellMode ? { powershellMode } : {}),
       ...(devDrive ? { devDrive } : {}),
       ...(ctx.containers ? { containers: ctx.containers() } : {}),

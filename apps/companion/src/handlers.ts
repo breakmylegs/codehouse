@@ -4,7 +4,7 @@ import { affectedTests } from "./test-impact.js"
 import { createCheckpoint as defaultCheckpoint } from "@gatehouse/shared/node"
 import type { Policy } from "@gatehouse/policy"
 import type { HostClient } from "./host-client.js"
-import { secretGlobs, summarisePolicy } from "./summary.js"
+import { secretGlobs } from "./summary.js"
 
 export const NOTIFY_MAX_CHARS = 140
 export const NOTIFY_INTERVAL_MS = 60_000
@@ -491,11 +491,6 @@ export class CompanionHandlers {
     return await this.#deps.routines.save(spec)
   }
 
-  async proposeRules(spec: Parameters<NonNullable<CompanionDeps["rulesProposals"]>["propose"]>[0]): Promise<ToolText> {
-    if (!this.#deps.rulesProposals) return { text: "Rules changes cannot be proposed from here.", isError: true }
-    return await this.#deps.rulesProposals.propose(spec)
-  }
-
   async removeRoutine(id: string): Promise<ToolText> {
     if (!this.#deps.routines) return { text: "Routines are not available in this session.", isError: true }
     if (!id.trim()) return { text: "Say which routine, by its id from list_routines.", isError: true }
@@ -535,17 +530,12 @@ export class CompanionHandlers {
     if (!this.#deps.memory) return { text: "There is no memory in this session.", isError: true }
     return await this.#deps.memory.forget(id)
   }
-
-  getPolicySummary(): ToolText {
-    return { text: summarisePolicy(this.#deps.policy(), this.#deps.cwd) }
-  }
 }
 
 export interface CompanionToolDef {
   name:
     | "notify_user"
     | "create_checkpoint"
-    | "get_policy_summary"
     | "remember"
     | "recall"
     | "forget"
@@ -583,7 +573,6 @@ export interface CompanionToolDef {
     | "debug_step"
     | "debug_state"
     | "debug_stop"
-    | "propose_rules"
   description: string
   shape: z.ZodRawShape
   /**
@@ -631,19 +620,8 @@ export const COMPANION_TOOLS: readonly CompanionToolDef[] = [
     },
     run: (h, a) => h.createCheckpoint(String(a.label ?? "")),
   },
-  {
-    name: "get_policy_summary",
-    description:
-      "Describe what runs without approval, so you can pick commands that will not wait for the user.",
-    shape: {},
-    annotations: {
-      readOnlyHint: true,
-      destructiveHint: false,
-      idempotentHint: true,
-      openWorldHint: false,
-    },
-    run: (h) => h.getPolicySummary(),
-  },
+  // R-506 (owner, 1 Jan 2027): get_policy_summary is gone with Codehouse's rules; Claude Code's own settings say what
+  // runs without asking.
 ]
 
 /**
@@ -852,30 +830,7 @@ export const ROUTINE_TOOLS: readonly CompanionToolDef[] = [
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     run: (h, a) => h.removeRoutine(String(a.id ?? "")),
   },
-  {
-    name: "propose_rules",
-    description:
-      "Propose a new version of the person's rules file (Codehouse's rules.user.yaml): the whole file as YAML in content, and why in reason. Nothing is applied: Codehouse loads it with the real engine, lists what it loosens and tightens, runs any check cases you send (tool, input, cwd, expect, and optionally the rule expected), and shows it to the person, who alone approves or rejects it. A review you attach (reviewer, record, verdict) is shown to them as it is. A new proposal replaces one still waiting. No session can approve or apply rules.",
-    shape: {
-      content: z.string().min(1).max(200_000),
-      reason: z.string().min(1).max(2000),
-      review: z.object({ reviewer: z.string().min(1).max(60), record: z.string().min(1).max(300), verdict: z.string().min(1).max(200) }).optional(),
-      cases: z
-        .array(
-          z.object({
-            tool: z.string().min(1).max(100),
-            input: z.record(z.string(), z.unknown()),
-            cwd: z.string().min(1).max(4096),
-            expect: z.enum(["allow", "deny", "escalate"]),
-            rule: z.string().max(100).optional(),
-          }),
-        )
-        .max(60)
-        .optional(),
-    },
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    run: (h, a) => h.proposeRules(a as Parameters<CompanionHandlers["proposeRules"]>[0]),
-  },
+  // R-506 (owner, 1 Jan 2027): propose_rules is gone with Codehouse's rules.
 ]
 
 export const ROUTINE_DRAFT_TOOLS: readonly CompanionToolDef[] = [

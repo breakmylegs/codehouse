@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The audit log (Stitch, R7): the chain check, the quick views, risk and rule on every row, and why a row was decided.
+// The audit log (Stitch, R7): the chain check, the quick views, the decision on every row, and why a row was decided.
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -78,13 +78,13 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe("the audit log", () => {
-  it("says the chain is intact, and shows risk, decision and rule on every row", async () => {
+  it("says the chain is intact, and shows the decision on every row with no risk or rule (R-506)", async () => {
     render(<Audit />)
     expect(await screen.findByText(/Chain intact: 1,234 records in 2 files/)).toBeTruthy()
     const deny = (await screen.findByText("rm -rf /")).closest("tr") as HTMLElement
-    expect(within(deny).getByText(/Severe risk 91/)).toBeTruthy()
     expect(within(deny).getByText("Denied")).toBeTruthy()
-    expect(within(deny).getByText("destructive-shell")).toBeTruthy()
+    expect(within(deny).queryByText(/risk/i)).toBeNull()
+    expect(within(deny).queryByText("destructive-shell")).toBeNull()
   })
 
   it("filters from a quick view, and shows why a row was decided", async () => {
@@ -105,7 +105,7 @@ describe("the audit log", () => {
   it("shows why when you click anywhere on a row (persona round, 20 Dec)", async () => {
     render(<Audit />)
     const cell = await screen.findByText("rm -rf /")
-    // The row's risk cell, not the words in What.
+    // The row's decision cell, not the words in What.
     fireEvent.click(cell.closest("tr")!.querySelector("td")!)
     const detail = screen.getByRole("complementary", { name: "Decision detail" })
     expect(within(detail).getByText("Deletes everything.")).toBeTruthy()

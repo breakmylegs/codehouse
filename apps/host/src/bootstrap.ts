@@ -21,7 +21,7 @@ import { NightStore } from "./night-shift.js"
 import { outcomes } from "./outcomes.js"
 import { WorkItemStore } from "./work-items.js"
 import { DodTicks, dodItems, dodStatus, readDod } from "./dod.js"
-import { findProjectRoot, refusesUnattended } from "@gatehouse/policy"
+import { findProjectRoot } from "@gatehouse/policy"
 import { changedFiles } from "./handover.js"
 import { applyPricing } from "./model-pricing.js"
 import { startReceiver, TraceStore, TraceTokens } from "./trace-receiver.js"
@@ -29,7 +29,6 @@ import { projectCommand } from "./claims.js"
 import { AdversaryStore } from "./adversary.js"
 import { powerShellExe } from "@gatehouse/policy"
 import { lockdownCheck, readLockdown } from "./lockdown.js"
-import { groupPolicyCheck, readGroupPolicy } from "./group-policy.js"
 import { EgressMonitor, windowsSampler } from "./egress.js"
 import { KnowledgeKey } from "./knowledge-pack.js"
 import { noteMemory, reportLastStop } from "./last-stop.js"
@@ -57,7 +56,6 @@ import { NtfyChannel, NtfySecretStore } from "./push/ntfy.js"
 import { ExtraSpendToday, LimitPauser, pausePoint } from "./limit-pause.js"
 import { Telemetry } from "./telemetry.js"
 import { routineSessionOptions, RoutineScheduler, RoutineStore, type Routine } from "./routines.js"
-import { proposeRules, RulesProposals } from "./rules-proposals.js"
 import { QuietRuns } from "./quiet-runs.js"
 import { INTERVAL_RUN_MAX_MS, RunWatchdog } from "./run-watchdog.js"
 import { RoutineDrafts } from "./routine-drafts.js"
@@ -127,8 +125,6 @@ import { claudeVersion } from "./doctor.js"
 import { Worktrees } from "./worktrees.js"
 import { Pairing } from "./pairing.js"
 import { watchedResult } from "./watch-session.js"
-import { SecretExceptionsService } from "./secret-exceptions-service.js"
-import { canaryProblem, runCanaries, type CanaryRun } from "./canaries.js"
 import { REASON_TEXT, SafeMode, safeModePlan, type SafeModeReason } from "./safe-mode.js"
 import { RedactionLists, withTeamTerms } from "./redaction-lists.js"
 import { readSchema, resultInstruction, TaskResults } from "./task-results.js"
@@ -175,11 +171,9 @@ import {
 import { AccountMonitor, type QueryFn } from "./account.js"
 import { Accounts, MAIN_ACCOUNT, type AccountEntry } from "./accounts.js"
 import { AccountReader, everyAccount } from "./account-history.js"
-import { APPROVER_TIMEOUT_MS, ApproverClient, FLOOR_HOOK_TIMEOUT_S } from "./approver-client.js"
-import { hostFallback } from "./approver-fallback.js"
 import { hqKind, seedHqManaged, within } from "./hq-managed.js"
 import { HqUnlocks } from "./hq-unlock.js"
-import { ApproverProcess, freePort, generateToken } from "./approver-process.js"
+import { freePort, generateToken } from "./local-net.js"
 import { Broker } from "./broker.js"
 import { CheckpointManager } from "./checkpoints.js"
 import { GrantUses } from "./grant-uses.js"
@@ -236,8 +230,6 @@ export const REPO_ROOT = path.resolve(here, "../../..")
 export interface HostOptions {
   /** Replaces the SDK's query(), for tests. */
   queryFn?: QueryFn
-  /** Do not start the Approver process (tests that bring their own). */
-  approver?: { url: string; token: string } | "spawn"
   env?: NodeJS.ProcessEnv
   config?: GatehouseConfig
   rulesPath?: string
@@ -258,7 +250,6 @@ export interface Host {
   app: HostApp
   updates: Updates
   config: GatehouseConfig
-  approverProcess: ApproverProcess | undefined
   store: PolicyStore
   pwsh: PwshWorker
   /** O41: the connection to Codehouse Neighbourhood Watch, off until paired and switched on. */
@@ -282,22 +273,7 @@ export interface Host {
  */
 export const NODE_FLAGS = ["--liftoff-only"]
 
-/**
- * R-506 S2b: what stands in for the Approver now there is none. Asked whether "the rules allow" something (log capture,
- * contract probes), it says yes, as there are no rules; it has no state to report and nothing to switch off. Sessions
- * never ask it (S1). S2c removes what still calls it.
- */
-export function noApproverClient(): ApproverClient {
-  const allowed: Verdict = { outcome: "allow", ruleId: "no-rules", reason: "Codehouse has no rules of its own (R-506).", risk: 0, decidedBy: "rules", policyHash: "" }
-  return {
-    evaluate: async () => allowed,
-    status: async () => ({ removed: true }),
-    setKillSwitch: async () => true,
-    timings: () => ({ timeouts: 0 }),
-  } as unknown as ApproverClient
-}
-
-export function childArgs(name: "approver" | "relay"): string[] {
+export function childArgs(name: "relay"): string[] {
   const built = path.join(REPO_ROOT, "apps", name, "dist", "main.mjs")
   return fs.existsSync(built)
     ? [...NODE_FLAGS, built]
@@ -333,7 +309,7 @@ export function createHost(opts: HostOptions = {}): Host {
   // at most every 30 minutes, and the functions that held it are logged, so the cause can be found.
   watchStalls("Host", log, { profiling: { after: 3, forMs: 20_000, gapMs: 30 * 60_000, profile: (ms) => profileFor(ms, log, "Host") } })
   // C-015: adaptive autonomy that only lowers: each project's cap, kept in the data folder.
-  const autonomy = new AutonomyStore(path.join(gatehouseDataDir(env), "autonomy.json"), () => gpo?.cap)
+  const autonomy = new AutonomyStore(path.join(gatehouseDataDir(env), "autonomy.json"))
   // T-135: secrets you give a session for one command, desktop only; their values are redacted like the above.
   const secretRequests = new SecretRequests(secretTerms, () => opts.onHealthChanged?.())
   const rulesPath =
@@ -345,16 +321,10 @@ export function createHost(opts: HostOptions = {}): Host {
   const localRules = env.GATEHOUSE_LOCAL_RULES ?? path.join(rulesDir, "rules.local.yaml")
   // D-097: read once, when Doctor first asks.
   let lockdownOnce: Promise<import("./doctor.js").DoctorCheck> | undefined
-  // D-095: Group Policy, read once now; tightening only, merged like IT's managed policy.
-  const gpo = readGroupPolicy()
-  if (gpo?.ignored.length) log(`group policy: ignored ${gpo.ignored.join("; ")}`)
   const loadOptions = {
-    ...(gpo ? { registryOverlay: gpo } : {}),
     rulesPath,
     overlayDir: env.GATEHOUSE_OVERLAY_DIR ?? path.join(rulesDir, "projects"),
     localPath: localRules,
-    // ADR 0086: secret exceptions, kept in Codehouse's data folder, which no session can write (D-060).
-    secretExceptionsPath: path.join(gatehouseDataDir(env), "secret-exceptions.json"),
     libraryDir: env.GATEHOUSE_LIBRARY_DIR ?? path.join(rulesDir, "library"),
     userRulesPath: env.GATEHOUSE_USER_RULES ?? path.join(rulesDir, "rules.user.yaml"),
     // B37: IT's signed policy, when there is one.
@@ -373,8 +343,6 @@ export function createHost(opts: HostOptions = {}): Host {
 
   const store = new PolicyStore(loadOptions)
   const pwsh = new PwshWorker()
-  // E-100: the last run of the invariant canaries; a failure there refuses new sessions (canaryProblem below).
-  let lastCanaries: CanaryRun | undefined
   const engine = new PolicyEngine({
     getPolicy: () => store.current,
     pwsh,
@@ -476,11 +444,6 @@ export function createHost(opts: HostOptions = {}): Host {
       })
       .catch(() => undefined),
   )
-  // 15 seconds, or 35 while the policy has the judge on (its own limit is 25). Still bounded, still fail-closed.
-  // It was 5: on a busy laptop (Claude streaming a 40,000 character file, 29 Oct) a 30 ms answer took 7 seconds
-  // to come back, and the call went to a person even in Extreme approval.
-  const approverTimeout = (): number =>
-    store.current?.rules.defaults?.judge?.enabled === true ? 35_000 : APPROVER_TIMEOUT_MS
   const usage = new UsageStore(path.join(gatehouseDataDir(env), "usage.json"))
   // E-063: your active time, the agent's time and the cost, by project and day; on this computer only.
   const effort = new EffortLog(path.join(gatehouseDataDir(env), "effort.json"))
@@ -502,37 +465,6 @@ export function createHost(opts: HostOptions = {}): Host {
   // C-013: how often each remembered rule with a use limit has allowed a call.
   const grants = new GrantUses(path.join(gatehouseDataDir(env), "grant-uses.json"), () => store.current)
 
-  // R-506 S2b (owner, 1 Jan 2027): there is no Approver. It is not started; a test may still bring its own (a URL), until
-  // S2c removes what asks it. What still asks "do the rules allow this" (log capture, contract probes) is told yes, as
-  // there are no rules; sessions never ask it (S1).
-  let approverProcess: ApproverProcess | undefined
-  let approverClient: ApproverClient
-  const spawnApprover = false
-  const noApprover = opts.approver === undefined || opts.approver === "spawn"
-  const approverToken = noApprover ? generateToken() : (opts.approver as { token: string }).token
-  // O30: an evaluation that timed out is tried once more; say so, so a stalled Approver shows in host.log.
-  const approverRetry = (call: { toolName: string }) => log(`approver: an evaluation of ${call.toolName} timed out; trying once more with twice the time`)
-  const approverPortPromise = spawnApprover ? freePort() : Promise.resolve(0)
-  let approverUrl = noApprover ? "" : (opts.approver as { url: string }).url
-  // N36 (Everworld R-443, owner FI-129): when the Approver cannot answer in time, the same signed rules decide here.
-  const approverFallback = hostFallback({
-    engine,
-    policyHash: () => store.current?.hash,
-    killed: () => kill.isEngaged(),
-    audit: (r) =>
-      audit.record({ session: r.session, event: r.event, channel: "host", tool: r.tool, ...(r.toolUseId ? { toolUseId: r.toolUseId } : {}), cwd: r.cwd, input: r.input, verdict: r.verdict, latencyMs: r.latencyMs }),
-    log,
-  })
-  approverClient = noApprover
-    ? noApproverClient()
-    : new ApproverClient({
-        url: approverUrl || "http://127.0.0.1:9/mcp",
-        token: approverToken,
-        timeoutMs: approverTimeout,
-        onRetry: approverRetry,
-        fallback: approverFallback,
-      })
-
   // Assigned once, below, after the kill switch that needs it is built, so it cannot be a const here.
   // eslint-disable-next-line prefer-const
   let manager!: SessionManager
@@ -542,8 +474,6 @@ export function createHost(opts: HostOptions = {}): Host {
   const kill = new HostKillSwitch({
     broker,
     audit,
-    // R-506 S2a/S2b: only a test's own Approver is told; with none, the Host's own flag is what refuses.
-    ...(noApprover ? {} : { approver: { setKillSwitch: (e: boolean, by?: string, reason?: string) => approverClient.setKillSwitch(e, by, reason) } }),
     // The kill switch also stops your own commands in the terminal pane.
     interruptAll: () => {
       terminal.stopAll()
@@ -661,7 +591,6 @@ export function createHost(opts: HostOptions = {}): Host {
   // B34: routines, started as normal sessions on their days and times while Codehouse is open.
   const routines = new RoutineStore(path.join(gatehouseDataDir(env), "routines.json"))
   // R-311: a rules change a session proposed, waiting for you; kept in the data folder, which no session can write.
-  const rulesProposalStore = new RulesProposals(path.join(gatehouseDataDir(env), "rules-proposal.json"))
   // A routine saved before routines kept an account runs on the account your most recent session used, which is
   // signed in, rather than the main one, which may not be (owner, 4 Dec).
   const latestAccount = (): string | undefined =>
@@ -821,8 +750,6 @@ export function createHost(opts: HostOptions = {}): Host {
   const scratchpad = new Scratchpad({ dataDir: gatehouseDataDir(env), redact: (t) => redactString(t, { terms: config.redactTerms }) })
   // E-018: the decoy credentials planted in projects, kept in the data folder, never the repository.
   const honeytokens = new Honeytokens({ file: path.join(gatehouseDataDir(env), "honeytokens.json"), log })
-  // ADR 0086 (owner, 6 Dec): secret exceptions, written only from the desktop's Policy page into the data folder.
-  const secretExceptions = new SecretExceptionsService({ dataDir: gatehouseDataDir(env), audit, log })
   const deps: SessionDeps = {
     egress: egressProxy,
     secretHolds,
@@ -834,15 +761,12 @@ export function createHost(opts: HostOptions = {}): Host {
     queryFn,
     worktrees,
     sessionMeta: (id) => sessionMeta.get(id),
-    // Owner, 27 Dec (R-278): folders where your rules refuse what would ask in a session no one is watching.
-    refusesUnattended: (cwd) => refusesUnattended(store.current, cwd),
     // A chat's first message becomes its title, unless you already gave it one.
     nameChat: async (id, title) => {
       if (!sessionMeta.get(id).title) await sessionMeta.set(id, { title })
     },
     resumeSettings: (id) => sessionMeta.settings(id),
     managedPolicyProblem: () => store.status().errors.find((e) => e.startsWith(MANAGED_ERROR)),
-    canaryProblem: () => canaryProblem(lastCanaries),
     // E-096: in safe mode, no warm chat and every installed plugin off in each session.
     safeMode: () => !plan.warmChat,
     pluginsOff: () => (plan.plugins ? [] : safePluginsOff),
@@ -896,7 +820,6 @@ export function createHost(opts: HostOptions = {}): Host {
     pwsh,
     audit,
     broker,
-    approver: undefined as unknown as ApproverClient,
     kill,
     usage,
     effort,
@@ -908,7 +831,6 @@ export function createHost(opts: HostOptions = {}): Host {
     // C-015: each project's cap, from its record.
     autonomy,
     secrets: secretRequests,
-    secretExceptions,
     account,
     // Owner, 9 Nov: a bypass that ran out pauses its session at once, not at the next look.
     limitCheck: () => limitPauser.check(),
@@ -954,13 +876,6 @@ export function createHost(opts: HostOptions = {}): Host {
                 redact: (t) => redactString(t, { terms: config.redactTerms }),
                 policyHash: () => store.current?.hash ?? "",
               }),
-              // R-311: propose a change to your rules; checked and kept for you to approve. It never applies anything.
-              rulesProposals: {
-                propose: proposeRules({ loadOptions, store, audit, pwsh }, rulesProposalStore, { session: sessionId, project: path.basename(cwd) }, (title, body) => {
-                  void phone.notify("info", { title, body, project: "Codehouse" }).catch(() => undefined)
-                  void ntfy.note(title, body, "Codehouse").catch(() => undefined)
-                }),
-              },
               // Code intelligence, read only, with the file view's checks (code-intel.ts).
               codeIntel: {
                 ask: (op, file, line, column) =>
@@ -1253,25 +1168,8 @@ export function createHost(opts: HostOptions = {}): Host {
     }),
     managedDetected,
     localRulesPath: localRules,
-    // Sealed for the phone like any other note. It names the tool and the project, never the input.
-    notifyAutoApproved: (toolName, project) =>
-      void phoneHolder.svc
-        ?.notify("notify", {
-          title: "Approved automatically",
-          body: `Max approval mode is on, so this was approved without asking: ${toolName}.`,
-          project,
-        })
-        .catch(() => undefined),
     log,
   }
-  // The client is replaced once the Approver's port is known, so the session deps hold a stable proxy.
-  const approverProxy = {
-    evaluate: (...a: Parameters<ApproverClient["evaluate"]>) => approverClient.evaluate(...a),
-    status: () => approverClient.status(),
-    setKillSwitch: (...a: Parameters<ApproverClient["setKillSwitch"]>) =>
-      approverClient.setKillSwitch(...a),
-  }
-  deps.approver = approverProxy as unknown as ApproverClient
   if (opts.limitResources) {
     const exe = findLimitsExe({
       installDir: env.GATEHOUSE_PACKAGED === "1" ? path.dirname(REPO_ROOT) : undefined,
@@ -1488,7 +1386,7 @@ export function createHost(opts: HostOptions = {}): Host {
     const s = manager.get(sessionId)
     const r = await scheduledAction(
       { sessionId, cwd, project: s?.project ?? "", command, why: "testing the tests against small changes to the new lines", level: s?.info().resources ?? "high", timeoutMs },
-      { approver: deps.approver, broker, audit, kill, extreme: () => s?.info().extreme === true, ...(limitsExe ? { limitsExe } : {}), onFinished: actionLog, container: container(sessionId) },
+      { broker, audit, kill, extreme: () => s?.info().extreme === true, ...(limitsExe ? { limitsExe } : {}), onFinished: actionLog, container: container(sessionId) },
     )
     return { exitCode: r.exitCode, output: r.output, timedOut: r.timedOut, killed: r.killed && !r.timedOut, ...(r.refused ? { refused: r.refused } : {}) }
   }
@@ -2246,10 +2144,6 @@ export function createHost(opts: HostOptions = {}): Host {
   manager.on("session", () => phoneSessions.poke())
   // T-135: a session that has ended keeps none of the secrets you gave it, and its requests go.
   manager.on("session", (info) => info.state === "ended" && secretRequests.forget(info.id))
-  // ADR 0086: an exception the session claimed ends with it (unless it was made not to).
-  manager.on("session", (info) => {
-    if (info.state === "ended") void secretExceptions.sessionEnded(info.id).catch((e: Error) => log(`secret exceptions: ${e.message}`))
-  })
   // E-051: worktree branches that would conflict, tried every five minutes while sessions work in worktrees. Each
   // session working there is told once, when a conflict first appears.
   const sameFolder = (a: string, b: string) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
@@ -2294,7 +2188,6 @@ export function createHost(opts: HostOptions = {}): Host {
       } catch {
         // no reading: left out
       }
-      const t = approverClient?.timings()
       machine = {
         at: new Date().toISOString(),
         ...(g.percent !== undefined ? { commitPercent: g.percent } : {}),
@@ -2302,8 +2195,6 @@ export function createHost(opts: HostOptions = {}): Host {
         ...(g.reading ? { physAvailMb: Math.round(g.reading.physAvail / MB), physTotalMb: Math.round(g.reading.physTotal / MB) } : {}),
         power: power.source,
         ...(diskFreeMb !== undefined ? { diskFreeMb } : {}),
-        ...(t?.p90Ms !== undefined ? { approverP90Ms: t.p90Ms } : {}),
-        ...(t ? { approverTimeouts: t.timeouts } : {}),
         suspended: manager.list().filter((i) => i.suspended === true).length,
       }
     } catch {
@@ -2320,9 +2211,9 @@ export function createHost(opts: HostOptions = {}): Host {
       // E-096: on, why and since when, for the banner and Doctor.
       ...(safeMode.on ? { safeMode: safeMode.state() } : {}),
       approver: {
-        // R-506 S2b: with no Approver there is nothing to be down; "up" keeps older screens from warning until S2c
-        // removes this field's indicators (S2b and S2c ship together).
-        state: approverProcess?.state ?? "up",
+        // R-506: there is no Approver, so nothing can be down. The field stays until the shared Health type drops it
+        // (packages/shared, S3); it carries the policy's load status meanwhile.
+        state: "up",
         ...(policy.hash ? { policyHash: policy.hash } : {}),
         errors: policy.errors,
       },
@@ -2549,25 +2440,20 @@ export function createHost(opts: HostOptions = {}): Host {
     sessionLocks: lockTable,
     repros: new ReproStore(path.join(gatehouseDataDir(env), "repros.json")),
     traces: { tokens: traceTokens, store: traces, port: () => (traceServer?.address() as { port?: number } | null)?.port ?? config.traceReceiver?.port ?? 4318, on: () => !!traceServer },
-    // E-038: a listed log file is read only when the rules allow reading it by themselves.
-    rulesAllowRead: async (sessionId: string, cwd: string, abs: string) => (await deps.approver.evaluate({ toolName: "Read", input: { file_path: abs } }, { cwd, sessionId })).outcome === "allow",
     // E-031: a contract probe's requests are judged as the same curl commands would be; only the rules' own allow sends one.
     runAction: async (sessionId: string, command: string, cwd: string, why: string, extraEnv?: Record<string, string>) => {
       // E-041: a profile run adds NODE_OPTIONS (the profiler, never an inspector); credentials are taken out as always.
       const s = manager.get(sessionId)
       const r = await scheduledAction(
         { sessionId, cwd, project: s?.project ?? "", command, why, level: s?.info().resources ?? "high", timeoutMs: 10 * 60_000, ...(extraEnv ? { env: extraEnv } : {}) },
-        { approver: deps.approver, broker, audit, kill, extreme: () => s?.info().extreme === true, ...(limitsExe ? { limitsExe } : {}), onFinished: actionLog },
+        { broker, audit, kill, extreme: () => s?.info().extreme === true, ...(limitsExe ? { limitsExe } : {}), onFinished: actionLog },
       )
       return { exitCode: r.exitCode, output: r.output, ...(r.refused ? { refused: r.refused } : {}) }
     },
     contractSnapshots: new ContractSnapshots(path.join(gatehouseDataDir(env), "contract-snapshots"), (k) => redactString(k, { terms: config.redactTerms })),
-    rulesAllow: async (sessionId: string, cwd: string, command: string) => (await deps.approver.evaluate({ toolName: "Bash", input: { command } }, { cwd, sessionId })).outcome === "allow",
     container: (id: string) => container(id)(),
     // D-080: knowledge packs are signed with a key kept sealed for this user.
     knowledgeKey: machineKey,
-    // E-092: the draft industry packs ship beside the rules; signed and installed ones live in the data folder.
-    industryPacks: { draftsDir: path.join(rulesDir, "industry"), signedDir: path.join(gatehouseDataDir(env), "industry-packs"), packsDir: path.join(gatehouseDataDir(env), "rule-packs"), checklistDir: path.join(gatehouseDataDir(env), "industry-checklists") },
     // D-094: what each session's processes reached.
     egress,
     secretHolds,
@@ -2591,8 +2477,6 @@ export function createHost(opts: HostOptions = {}): Host {
       autonomy,
       // D-019: the paired phone confirms a raise you accepted.
       broker,
-      // D-095: Group Policy's line in Doctor.
-      groupPolicy: () => groupPolicyCheck(gpo),
       // D-097: PowerShell's language mode, read the first time Doctor is opened, on Windows.
       ...(process.platform === "win32" ? { lockdown: () => (lockdownOnce ??= readLockdown(powerShellExe()).then(lockdownCheck)) } : {}),
       // E-027: the volume each open project is on, and Defender's performance mode, on Windows.
@@ -2753,7 +2637,6 @@ export function createHost(opts: HostOptions = {}): Host {
       scratchpad,
       pairing,
       testLocks: locks,
-      secretExceptions,
       // E-024: a worktree's branch brought up to date, each command a Codehouse action at the session's own level.
       ...(deps.codehouseAction ? { branchAction: deps.codehouseAction } : {}),
       worktreeTeardown: async (rec) => {
@@ -2767,13 +2650,13 @@ export function createHost(opts: HostOptions = {}): Host {
       forgeAct: (id, cwd, command, why) =>
         runCodehouseAction(
           { sessionId: id, cwd, project: manager.get(id)?.project ?? "", command, why, level: manager.get(id)?.info().resources ?? "high", timeoutMs: 120_000 },
-          { approver: deps.approver, broker, audit, kill, extreme: () => manager.get(id)?.info().extreme === true, ...(limitsExe ? { limitsExe } : {}), onFinished: actionLog },
+          { broker, audit, kill, extreme: () => manager.get(id)?.info().extreme === true, ...(limitsExe ? { limitsExe } : {}), onFinished: actionLog },
         ),
       // T-083: a fast-forward pull as a Codehouse action, judged like the same command from the session.
       pullFastForward: (id, cwd) =>
         runCodehouseAction(
           { sessionId: id, cwd, project: manager.get(id)?.project ?? "", command: PULL_FF, why: "bringing the checkout up to date by fast-forward", level: manager.get(id)?.info().resources ?? "high", timeoutMs: 120_000 },
-          { approver: deps.approver, broker, audit, kill, extreme: () => manager.get(id)?.info().extreme === true, ...(limitsExe ? { limitsExe } : {}), onFinished: actionLog },
+          { broker, audit, kill, extreme: () => manager.get(id)?.info().extreme === true, ...(limitsExe ? { limitsExe } : {}), onFinished: actionLog },
         ),
       sessionWrote: (id, abs) => manager.get(id)?.wrote(abs) ?? false,
       chat: { store: chatStore, recorder: chatRecorder },
@@ -2823,7 +2706,6 @@ export function createHost(opts: HostOptions = {}): Host {
       projects,
       memory,
       routines,
-      rulesProposals: rulesProposalStore,
       routineDrafts,
       // G24: a card moved to Running starts a normal session in its folder, with its prompt.
       board: {
@@ -2900,7 +2782,6 @@ export function createHost(opts: HostOptions = {}): Host {
       changelog,
       // G30: the verifier that goes in each audit bundle (scripts\verify-audit.ps1, in the app folder too).
       auditVerifier: path.join(REPO_ROOT, "scripts", "verify-audit.ps1"),
-      canaries: () => lastCanaries,
       safeMode,
       redactionLists,
       ownRedactTerms: teamTerms.ownTerms,
@@ -2932,20 +2813,6 @@ export function createHost(opts: HostOptions = {}): Host {
         saveSecrets: (v) => slackSecrets.save(v),
         forgetSecrets: () => slackSecrets.forget(),
       },
-      ...(spawnApprover
-        ? {
-            approver: {
-              state: () => approverProcess?.state ?? "stopped",
-              restart: async () => {
-                if (!approverProcess) throw new Error("the Approver has not started yet")
-                await approverProcess.stop()
-                await approverProcess.start()
-                await kill.syncApprover()
-                opts.onHealthChanged?.()
-              },
-            },
-          }
-        : {}),
     },
     phone,
     listHistory: (d, account) => history.list(d, account),
@@ -2962,9 +2829,6 @@ export function createHost(opts: HostOptions = {}): Host {
     power,
     presence,
     config,
-    get approverProcess() {
-      return approverProcess
-    },
     store,
     pwsh,
     async start() {
@@ -3028,78 +2892,7 @@ export function createHost(opts: HostOptions = {}): Host {
             `PowerShell parser did not start (${(e as Error).message}), PowerShell calls will escalate`,
           ),
         )
-      if (spawnApprover) {
-        step("Starting the Approver, which decides requests")
-        const port = await approverPortPromise
-        approverProcess = new ApproverProcess({
-          command: process.execPath,
-          args: childArgs("approver"),
-          cwd: REPO_ROOT,
-          env: {
-            GATEHOUSE_RULES_PATH: rulesPath,
-            GATEHOUSE_LOCAL_RULES: localRules,
-            GATEHOUSE_OVERLAY_DIR: loadOptions.overlayDir,
-            GATEHOUSE_LIBRARY_DIR: loadOptions.libraryDir,
-            GATEHOUSE_USER_RULES: loadOptions.userRulesPath,
-            GATEHOUSE_AUDIT_DIR: dir,
-          },
-          token: approverToken,
-          port,
-          onLog: (l) => log(`approver: ${l}`),
-        })
-        await approverProcess.start()
-        approverUrl = approverProcess.url
-        approverClient = new ApproverClient({
-          url: approverUrl,
-          token: approverToken,
-          timeoutMs: approverTimeout,
-          onRetry: approverRetry,
-          fallback: approverFallback,
-        })
-      }
       await kill.syncApprover()
-      // E-100: the invariant canaries, now (so after every update, which restarts the Host) and once a day, with the
-      // running Approver. A failure refuses new sessions until a later run passes; each run is in the audit log.
-      const runCanaryCheck = async (): Promise<void> => {
-        const run = await runCanaries({
-          policy: () => store.current,
-          pwsh,
-          rulesPath,
-          ...(approverUrl ? { approverUrl } : {}),
-          psVerifier: path.join(REPO_ROOT, "scripts", "verify-audit.ps1"),
-        })
-        lastCanaries = run
-        const failing = run.results.filter((r) => !r.ok).map((r) => r.id)
-        if (failing.length) {
-          log(`canaries: ${failing.length} failed (${failing.join(", ")})`)
-          // E-096: a failing canary puts Codehouse in safe mode, from the next start, and says so now.
-          await safeMode.enter("canary", { failing })
-        }
-        await audit.record({
-          session: "host",
-          event: "canary_run",
-          channel: "host",
-          tool: "canaries",
-          input: { passed: run.passed, failed: run.failed, ms: run.ms, failing },
-          verdict: {
-            outcome: failing.length ? "deny" : "allow",
-            ruleId: "invariant-canaries",
-            reason: failing.length ? "A safety canary failed, so new sessions are refused until it passes." : "Every safety canary passed.",
-            risk: 0,
-            decidedBy: "rules",
-            policyHash: store.current?.hash ?? "",
-          },
-          latencyMs: run.ms,
-        })
-        opts.onHealthChanged?.()
-      }
-      // R-506 S2b: the canaries checked the retired invariants (the floor, the Approver, fail closed), and a failure put
-      // Codehouse in safe mode, refusing sessions. With no Approver they would fail for that alone, so they no longer run;
-      // S2c deletes them. A test that brings its own Approver still runs them.
-      if (!noApprover) {
-        void runCanaryCheck().catch((e: Error) => log(`canaries could not run: ${e.message}`))
-        setInterval(() => void runCanaryCheck().catch(() => undefined), 24 * 60 * 60_000).unref()
-      }
       step("Connecting notifications and updates")
       // E-096: the push channels stay paused in safe mode.
       if (plan.pushChannels) ntfy.start()
@@ -3167,7 +2960,7 @@ export function createHost(opts: HostOptions = {}): Host {
         const lastRun = r.into === "continue" ? routines.runs().filter((x) => x.routineId === r.id).at(-1) : undefined
         const open = lastRun ? manager.get(lastRun.sessionId) : undefined
         if (open && open.info().state === "idle") {
-          open.readFromOutside(filled.untrusted, outside, filled.injection)
+          open.readFromOutside(filled.untrusted, outside)
           open.prompt(filled.text)
           await routines.noteRun({ routineId: r.id, name: r.name, sessionId: open.id, at: new Date().toISOString() }).catch((e: Error) => log(`routine run not noted: ${e.message}`))
           return open.id
@@ -3178,7 +2971,7 @@ export function createHost(opts: HostOptions = {}): Host {
         // N3: every routine run is watched for being stuck or too long.
         runWatchdog.watch(session.id, r.id, r.every ? INTERVAL_RUN_MAX_MS : undefined)
         await routines.started(r.id).catch(() => undefined)
-        session.readFromOutside(filled.untrusted, outside, filled.injection)
+        session.readFromOutside(filled.untrusted, outside)
         session.prompt(filled.text)
         // G23: kept for the review inbox in Settings; a run that cannot be noted still runs.
         const branch = session.info().worktree?.branch
@@ -3325,7 +3118,6 @@ export function createHost(opts: HostOptions = {}): Host {
       await usage.flush()
       // ADR 0091: the runtime for local models stops with Codehouse (and starts again with it if it was on).
       await localModels.close()
-      await approverProcess?.stop()
       store.close()
       pwsh.close()
     },

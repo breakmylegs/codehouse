@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Mac fork (owner, 14 Nov): the wing beside the notch shows what waits on you until it is decided, with an Approvals
-// row's own Deny and Allow once; a Severe request, a question or a plan opens the main window instead.
+// row's own Deny and Allow once; a question or a plan opens the main window instead. R-506: no risk is shown.
 import type { PendingView } from "@gatehouse/shared/ws-protocol"
 import { act, cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -72,25 +72,25 @@ describe("the wing beside the notch", () => {
     expect(screen.queryByRole("button")).toBeNull()
   })
 
-  it("shows how many wait and the highest risk, decides a routine request, and opens the rest in the window", async () => {
-    const low = view("r-low", "permission", 30, "atlas")
-    const severe = view("r-severe", "permission", 95, "billing")
-    const question = view("r-q", "question", 10, "docs")
-    useStore.setState({ pending: { [low.request.id]: low, [severe.request.id]: severe, [question.request.id]: question } })
+  it("shows how many wait, decides a permission request, and opens a question in the window", async () => {
+    const low = view("r-low", "permission", 0, "atlas")
+    const other = view("r-other", "permission", 0, "billing")
+    const question = view("r-q", "question", 0, "docs")
+    useStore.setState({ pending: { [low.request.id]: low, [other.request.id]: other, [question.request.id]: question } })
     render(<NotchMac />)
     expect(told.some((m) => m.startsWith("notch:size:"))).toBe(true)
-    await userEvent.click(screen.getByRole("button", { name: /3 waiting on you, the highest Severe risk/ }))
+    await userEvent.click(screen.getByRole("button", { name: "Open the list: 3 waiting on you" }))
     const list = screen.getByRole("list", { name: "Waiting on you" })
     expect(list.children).toHaveLength(3)
 
-    // A routine request: the Approvals row's own Allow once, sent as a decision from the desktop.
+    // A permission request: the Approvals row's own Allow once, sent as a decision from the desktop.
+    expect(screen.getAllByRole("button", { name: "Allow once" })).toHaveLength(2)
+    expect(screen.queryByText(/risk/i)).toBeNull()
     await userEvent.click(screen.getAllByRole("button", { name: "Allow once" })[0]!)
     expect(sent).toContainEqual(expect.objectContaining({ type: "approve", requestId: "r-low", opened: false }))
-    // A Severe request is never allowed here, and a question is answered in the window.
-    expect(screen.getAllByRole("button", { name: "Allow once" })).toHaveLength(1)
-    await userEvent.click(screen.getByRole("button", { name: "Read it first" }))
+    // A question is answered in the window.
     await userEvent.click(screen.getByRole("button", { name: "Open" }))
-    expect(told.filter((m) => m.startsWith("notch-open:"))).toEqual(["notch-open:r-severe", "notch-open:r-q"])
+    expect(told.filter((m) => m.startsWith("notch-open:"))).toEqual(["notch-open:r-q"])
 
     // Decided anywhere, it goes; when nothing is left the wing hides.
     act(() => useStore.setState({ pending: {} }))
@@ -109,14 +109,14 @@ describe("the wing beside the notch", () => {
     expect(box().hasAttribute("data-free")).toBe(false)
   })
 
-  it("shows the fighter's face where the dot was, ringed with the highest risk (owner, 19 Nov)", () => {
-    const high = view("r-high", "permission", 80, "gatehouse")
+  it("shows the fighter's face where the dot was (owner, 19 Nov)", () => {
+    const high = view("r-high", "permission", 0, "gatehouse")
     useStore.setState({ pending: { [high.request.id]: high } })
     const { container } = render(<NotchMac />)
     const face = container.querySelector(".notch-wing .fighter-face") as HTMLElement
     expect(face.style.backgroundImage).toContain("fighter.png")
     expect(face.style.backgroundPosition).toBe("-28px -1px")
-    expect(container.querySelector(".notch")!.getAttribute("data-risk")).toBe("high")
+    expect(container.querySelector(".notch")!.hasAttribute("data-risk")).toBe(false)
   })
 
   it("the main window opens a request it is told of, on Approvals", () => {

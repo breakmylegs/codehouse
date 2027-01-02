@@ -4,7 +4,6 @@ import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import type { ActionResult } from "../codehouse-action.js"
 import type { HostAudit } from "../hostaudit.js"
-import { scanForInjection } from "../injection-scan.js"
 import { prCommand, PrActionError, prNumber, toggleTask, type PrAction } from "./actions.js"
 import { ForgeError, listPullRequests, stackOf, viewPullRequest, viewThread, type Gh } from "./github.js"
 import type { PrWatcher } from "./watch.js"
@@ -88,7 +87,7 @@ export function registerForgeRoutes(
   app.get("/api/forge/thread", async (req, reply) => {
     const q = req.query as Record<string, unknown>
     const n = Number(q.number)
-    return read(q, { thread: n }, async (cwd) => ({ thread: await viewThread(cwd, n, (t) => scanForInjection(t).length > 0, d.gh) }), reply)
+    return read(q, { thread: n }, async (cwd) => ({ thread: await viewThread(cwd, n, () => false, d.gh) }), reply)
   })
 
   // T-075: a change to a pull request, as a gh command on the approval card. The body text goes through a file.

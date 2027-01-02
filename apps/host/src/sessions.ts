@@ -1659,54 +1659,18 @@ export class Session extends EventEmitter<SessionEvents> {
   /** Builds the options and starts the SDK process. Fails if the options are unsafe or the organisation is wrong. */
   async start(): Promise<void> {
     const d = this.#deps
-    // O58 (owner, 27 Nov): a prompt-injection flag holds network commands only with "Hold network commands after a
-    // prompt-injection flag" on (Settings, Safety), read at each call; off unless it is true.
-    this.#provenance.holdsNetwork = () => d.config().holdNetworkAfterInjection === true
     const hookDeps: SessionHookDeps = {
       sessionId: this.id,
-      ...(d.secretExceptions ? { secretExceptions: d.secretExceptions } : {}),
       cwd: this.cwd,
-      // /add-dir: the folders you added, inside for this session's calls.
-      extraRoots: () => this.#extraDirs,
-      // Owner, 8 Dec: its own memory folder, inside for the file tools only; N22: and its own tool-results folder.
-      memoryDirs: () => this.#ownFolders(),
-      // O67: an Ask about code chat reads its code session's folder on purpose: those are its own files too.
-      ...(this.#opts.kind === "chat" && this.#opts.about?.cwd ? { ownFolders: [this.#opts.about.cwd] } : {}),
-      sessionKind: this.#opts.kind === "chat" ? "chat" : "code",
       policy: d.policy,
-      pwsh: d.pwsh,
       audit: d.audit,
       kill: () => d.kill.isEngaged(),
       // N34: while Codehouse waits to restart for an update, new tool calls are refused with the reason.
       updateHold: () => d.updateHold?.(),
       checkpoints: d.checkpoints,
-      ...(d.grants ? { grants: d.grants } : {}),
-      ...(d.locks ? { locks: d.locks, lockedCalls: this.#lockedCalls } : {}),
-      ...(d.sast && this.#opts.kind !== "chat" ? { sast: d.sast } : {}),
-      ...(d.vulns && this.#opts.kind !== "chat" ? { vulns: d.vulns } : {}),
-      ...(d.instructions && this.#opts.kind !== "chat"
-        ? { instructions: d.instructions, instructionCalls: this.#instructionCalls }
-        : {}),
-      ...(d.secretHolds ? { secretHolds: d.secretHolds } : {}),
-      // E-018: a planted decoy touched is a floor deny, and the session pauses until you start it.
-      ...(d.honeytokens
-        ? {
-            tripwire: (tool: string, input: Record<string, unknown>, cwd: string) => d.honeytokens?.trip(tool, input, cwd),
-            onTripwire: (tool: string, reason: string) => void this.#tripPause(tool, reason),
-          }
-        : {}),
       decided: this.#decided,
       onEvent: (type, data) => this.emit("event", { type, data }),
-      onDecision: this.#tellDecision,
-      provenance: this.#provenance,
       log: d.log,
-      mode: () => this.#mode,
-      lease: () => this.#lease,
-      ...(this.#opts.tutor ? { tutor: () => true } : {}),
-      promotes: (command: string) => promotionFor(readEnvironments(findProjectRoot(this.cwd)).environments, command)?.name,
-      approver: d.approver,
-      verdicts: this.#verdicts,
-      uncheckedCalls: this.#unchecked,
       onWritten: (file) => {
         this.#written.add(writtenKey(file, this.cwd))
         // E-050: a file this session wrote is its own until it ends.
@@ -1717,9 +1681,6 @@ export class Session extends EventEmitter<SessionEvents> {
           .then((locked) => locked && this.emit("event", { type: "counterexample_pinned", data: { file } }))
           .catch((e: Error) => d.log(`counterexample pin: ${e.message}`))
       },
-      // D-008: a test run's output is read for counterexamples, offered on the pane to pin as regression tests.
-      untrustedFiles: () => d.config().untrustedFiles ?? UNTRUSTED_FILES,
-      onSelfApproved: (verdict) => void this.#spendRisk(verdict.risk, "self-approved"),
       ...(d.iacPlans ? { onCommandOutput: (output: unknown) => d.iacPlans!.seen(this.id, outputText(output)) } : {}),
       ...(d.sessionLocks ? { onCommandStarted: (input: Record<string, unknown>) => d.sessionLocks!.tookCall(this.id, "Bash", input) } : {}),
       ...(d.evidence ? { onCommandEnded: (id: string, error: string | undefined) => (error === undefined ? d.evidence!.results.succeeded(id) : d.evidence!.results.failed(id, error)) } : {}),
@@ -1750,22 +1711,6 @@ export class Session extends EventEmitter<SessionEvents> {
             })
           })
           .catch(() => undefined)
-      },
-      // D-061: a result that looked like prompt injection: recorded (what kind, never the result) and shown.
-      onInjection: (tool, findings, toolUseId) => {
-        this.#flagged = [...this.#flagged, { tool, at: new Date().toISOString(), findings }].slice(-20)
-        void this.#auditLimit(
-          "injection_flagged",
-          "injection-scan",
-          // D-028: and which call it was, so a change can be traced to it.
-          { tool, kinds: [...new Set(findings.map((f) => f.kind))], ...(toolUseId ? { toolUseId } : {}) },
-          d.config().holdNetworkAfterInjection === true
-            ? `A result from ${tool} held what looks like prompt injection, so it was cleaned before Claude read it and the next network call asks.`
-            : `A result from ${tool} held what looks like prompt injection, so it was cleaned before Claude read it. Network commands are not held for it (the setting is off).`,
-          "rules",
-        ).catch(() => undefined)
-        this.emit("event", { type: "injection_flagged", data: { tool, findings } })
-        this.emit("state", this.info())
       },
       onToolOutput: (_tool, output) => {
         if (this.#pins.noteOutput(output)) this.emit("state", this.info())
@@ -1824,92 +1769,31 @@ export class Session extends EventEmitter<SessionEvents> {
     const instructions = await this.#instructionsText()
     // One permission path for tool calls and for a server's request to open a page (B06).
     const canUseDeps: CanUseDeps = {
-      extraRoots: () => this.#extraDirs,
-      memoryDirs: () => this.#ownFolders(),
       ...(d.linkGate ? { linkGate: (t: string, i: Record<string, unknown>) => d.linkGate!(this.id, t, i) } : {}),
-      ...(d.secretExceptions ? { secretExceptions: d.secretExceptions } : {}),
-      // D-005: while a task writes a test for a surviving mutant, edits outside test files ask.
-      mutantTask: () => this.#mutantTask,
-      // D-036: and while it writes its tests first.
-      testsFirst: () => this.#testsFirst,
-      // D-084: a breaker's edits go to a person.
-      ...(this.#opts.breaker ? { breaker: true } : {}),
-      // E-029: a server about to start on a port in use goes to a person first.
-      ...(d.portHolder ? { portHolder: d.portHolder } : {}),
-      ...(this.#opts.role ? { role: () => ({ role: this.#opts.role!, root: findProjectRoot(this.cwd) }) } : {}),
-      ...(this.#opts.tutor ? { tutor: () => true } : {}),
-      ...(d.sessionLocks
-        ? {
-            crossLock: (toolName: string, input: Record<string, unknown>) => {
-              const l = d.sessionLocks!.holderFor(this.id, toolName, input, this.cwd)
-              return l ? { reason: lockReason(l, d.sessionName?.(l.sessionId) ?? l.sessionId) } : undefined
-            },
-          }
-        : {}),
-      ...(d.iacPlans ? { iacPlan: (command: string) => d.iacPlans!.forCommand(this.id, command, this.cwd), iacBlast: (command: string) => d.iacPlans!.blastFor(this.id, command, this.cwd), iacCost: (command: string) => d.iacPlans!.costFor(this.id, command, this.cwd, d.priceSheet?.()) } : {}),
-      // E-061: a promotion's gate; with no server to read the evidence, it cannot pass.
-      promotion: async (command: string) => {
-        if (d.promotionGate) return await d.promotionGate(this.id, this.cwd, command)
-        const e = promotionFor(readEnvironments(findProjectRoot(this.cwd)).environments, command)
-        return e ? { ruleId: PROMOTION_GATE_RULE, risk: e.production ? 90 : 70, reason: `A promotion to ${e.name}, whose gate cannot be checked here.` } : undefined
-      },
-      // D-023: the scope lease, and a plan approved to set it from.
-      lease: () => this.#lease,
+      ...(d.iacPlans ? { iacBlast: (command: string) => d.iacPlans!.blastFor(this.id, command, this.cwd), iacCost: (command: string) => d.iacPlans!.costFor(this.id, command, this.cwd, d.priceSheet?.()) } : {}),
+      // D-023: a plan approved to set the scope lease from.
       onPlanApproved: (plan) => void this.#leaseFromPlan(plan),
       sessionId: this.id,
       cwd: this.cwd,
-      sessionKind: this.#opts.kind === "chat" ? "chat" : "code",
       project: this.project,
-      approver: d.approver,
       broker: d.broker,
       audit: d.audit,
       kill: () => d.kill.isEngaged(),
       policy: d.policy,
-      engine: d.engine,
-      pwsh: d.pwsh,
       checkpoints: d.checkpoints,
-      ...(d.grants ? { grants: d.grants } : {}),
-      ...(d.locks ? { locks: d.locks, lockedCalls: this.#lockedCalls } : {}),
-      ...(d.sast && this.#opts.kind !== "chat" ? { sast: d.sast } : {}),
-      ...(d.vulns && this.#opts.kind !== "chat" ? { vulns: d.vulns } : {}),
-      ...(d.instructions && this.#opts.kind !== "chat"
-        ? { instructions: d.instructions, instructionCalls: this.#instructionCalls }
-        : {}),
-      ...(d.localRulesPath !== undefined ? { localRulesPath: d.localRulesPath } : {}),
       decided: this.#decided,
-      verdicts: this.#verdicts,
-      uncheckedCalls: this.#unchecked,
-      extreme: () => this.#extreme,
-      // O36: Max, or Rules-based at the limit in Settings, read at each call.
-      toolGranted: (tool: string) => this.#toolGrants.has(tool),
       mode: () => this.#mode,
-      // D-001: whether this project is strict about its tests, read at each call; and what was weakened.
-      onRememberRefused: (why) => this.emit("event", { type: "remember_refused", data: { why } }),
-      onAutoApproved: (verdict) => void this.#spendRisk(verdict.risk, "extreme"),
-      onTestsWeakened: (pattern, reason) => {
-        this.#testsWeakened++
-        this.emit("event", { type: "tests_weakened", data: { pattern, reason } })
-        this.emit("state", this.info())
-      },
-      // E-032: the two-person rule, read at each call.
-      twoPerson: (verdict) => needsTwo(this.project, verdict.risk, d.config().twoPerson),
-      // Owner, 27 Dec (R-278): a session no one is watching, in a folder your rules refuse to ask in; read at each call.
-      refuseUnattended: () => this.#opts.unattended === true && d.refusesUnattended?.(this.cwd) === true,
       unattended: () => this.#opts.unattended === true,
       // E-017: counted for the storm brake, which pauses the session at the end of its turn.
       onEscalation: (tool, verdict) => void this.#storm.note(tool, verdict.ruleId),
-      ...(d.notifyAutoApproved ? { notifyAutoApproved: d.notifyAutoApproved } : {}),
-      onDecision: this.#tellDecision,
-      provenance: this.#provenance,
       log: d.log,
     }
-    // T-135: a secret you gave for one command is set for it after it is allowed as it stands, and checked again.
+    // T-135: a secret you gave for one command is set for it after it is allowed as it stands.
     const secrets = d.secrets
     const canUse = secrets
       ? withSecrets(createCanUseTool(canUseDeps), {
           sessionId: this.id,
           secrets,
-          recheck: (toolName, input, o) => recheckEdited(canUseDeps, toolName, input, o),
           record: (name, ok, why) =>
             d.audit.record({
               session: this.id,

@@ -260,9 +260,7 @@ export function PhoneMore() {
     { route: "dashboard", label: "Dashboard", icon: "home" },
     { route: "usage", label: "Usage", icon: "usage" },
     { route: "board", label: "Board", icon: "projects" },
-    { route: "policy", label: "Policy", icon: "policy" },
     { route: "audit", label: "Audit log", icon: "audit-log" },
-    { route: "approver", label: "Approver", icon: "approver" },
     { route: "mcp", label: "MCP servers", icon: "marketplace" },
     { route: "marketplace", label: "Marketplace", icon: "marketplace" },
     { route: "devices", label: "Devices", icon: "devices" },
@@ -325,9 +323,7 @@ export function PhoneElsewhere({ route }: { route: Route }) {
       <div className="phone-elsewhere">
         <h1 className="m-0 text-[22px]">Open this on a computer</h1>
         <p className="text-mut">
-          {route === "policy" || route === "approver"
-            ? "Rules are edited where you can see them whole, with their tests beside them."
-            : "This page is made for a bigger screen, and a phone would squeeze it."}{" "}
+          This page is made for a bigger screen, and a phone would squeeze it.{" "}
           {/* UX audit, 18 Dec: 127.0.0.1 on a phone is the phone itself, so the address is given only when it can work. */}
           {isLoopbackHost(location.hostname) ? "Open Codehouse on your computer to change this." : "Open Codehouse on a computer, or this address in a wider window:"}
         </p>

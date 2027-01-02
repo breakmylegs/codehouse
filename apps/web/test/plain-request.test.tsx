@@ -39,14 +39,14 @@ describe("E-046: plain requests", () => {
     expect(understand("pause sessions in billing", { sessions })).toEqual({ error: "No session is open in billing." })
   })
 
-  it("filters the audit log by decision, risk, time and project", () => {
-    const y = understand("show yesterday's Severe denials", { sessions, now })
+  it("filters the audit log by decision, time and project", () => {
+    const y = understand("show yesterday's denials", { sessions, now })
     expect(y).toEqual({
       kind: "audit",
-      filter: { decision: "deny", minRisk: 85, from: new Date(2026, 11, 2).toISOString(), to: new Date(2026, 11, 3).toISOString() },
-      say: "Show Severe denials yesterday, in the audit log",
+      filter: { decision: "deny", from: new Date(2026, 11, 2).toISOString(), to: new Date(2026, 11, 3).toISOString() },
+      say: "Show denials yesterday, in the audit log",
     })
-    expect(understand("list high denials this week in shop", { sessions, now })).toMatchObject({ filter: { decision: "deny", minRisk: 70, project: "shop" } })
+    expect(understand("list denials this week in shop", { sessions, now })).toMatchObject({ filter: { decision: "deny", project: "shop" } })
     expect(understand("show approvals in the last 3 days", { sessions, now })).toMatchObject({ filter: { decision: "allow", from: new Date(2026, 11, 1).toISOString() } })
   })
 
@@ -70,9 +70,9 @@ describe("E-046: plain requests", () => {
     fireEvent.click(item)
     expect(sent).toEqual([{ type: "interrupt", sessionId: "a" }])
     window.dispatchEvent(new Event("codeh:palette"))
-    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "show severe denials today" } })
-    fireEvent.click(await screen.findByText("Show Severe denials today, in the audit log"))
+    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "show denials today" } })
+    fireEvent.click(await screen.findByText("Show denials today, in the audit log"))
     expect(useStore.getState().route).toBe("audit")
-    expect(takeAuditAsk()).toMatchObject({ filter: { decision: "deny", minRisk: 85 }, say: "Show Severe denials today" })
+    expect(takeAuditAsk()).toMatchObject({ filter: { decision: "deny" }, say: "Show denials today" })
   })
 })

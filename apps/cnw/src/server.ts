@@ -12,7 +12,7 @@ import { z } from "zod"
 import { accessOf, COOKIE, csrfOk, may, Sessions, Throttle, type Access } from "./auth.js"
 import { parseRange, type Range } from "./allowlist.js"
 import { Hub, PROTOCOL } from "./hub.js"
-import { FRESH_MS, order, SEVERE_RISK, summarise, type BoardRow } from "./board.js"
+import { FRESH_MS, order, summarise, type BoardRow } from "./board.js"
 import { checkPublicKey, newCode, redeem, type Computer, type PendingCode } from "./pairing.js"
 import { duePairings, readStale } from "./pairings.js"
 import { hashPassword, verifyPassword } from "./passwords.js"
@@ -39,7 +39,7 @@ import { alertEvents, kindsOf, nextSnapshot, type AlertEvent, type AlertKind, ty
 import { CHANNEL_KINDS, checkChannel, checkRule, ruleAllows, ruleAllowsAlert, sendMail, sendTo, type Channel, type ChannelKind } from "./channels.js"
 import { checkSubscription, sendPush, Vapid, type Subscription } from "./webpush.js"
 import { base32, hashRecovery, newSecret, otpauthUri, recoveryCodes, Sealer, verifyCode } from "./totp.js"
-import { commandAllowed, commandOf, httpAllowed, roleMay, roleOf, ROLES, seesComputer, type Role } from "./roles.js"
+import { commandAllowed, httpAllowed, roleMay, roleOf, ROLES, seesComputer, type Role } from "./roles.js"
 import { plainApiPath } from "./proxy-path.js"
 
 /**
@@ -311,9 +311,6 @@ export async function createCnw(o: CnwOptions) {
         return Object.keys(sso).length ? { sso } : {}
       })(),
       ...(a.kind === "user" && userOf(a.user)?.sso?.length ? { ssoLinked: userOf(a.user)!.sso!.length } : {}),
-      // Whether a Severe allow would go through now (signed in or again in the last five minutes); after a single
-      // sign-on it would not, until the password (and its code) or a passkey is given again.
-      ...(a.kind === "user" ? { severeReady: (o.now ?? Date.now)() - a.confirmedAt <= FRESH_MS } : {}),
       // Passkeys cannot work at an IP address; the page says so and offers the password only.
       passkeys: passkeysPossible(rpId),
       ...(passkeysPossible(rpId) ? {} : { passkeyNote: PASSKEY_ON_IP }),
@@ -1156,7 +1153,7 @@ export async function createCnw(o: CnwOptions) {
   })
 
   // An answer from the inbox: sent to that computer, whose floor and policy decide. The risk is read again from the
-  // computer, never taken from the page; a Severe allow needs a signed-in person who signed in in the last five minutes.
+  // computer, never taken from the page. R-506 (1 Jan 2027): there is no Severe step-up.
   const Answer = z.object({
     computer: z.string().min(1).max(100),
     requestId: z.string().min(1).max(100),
@@ -1175,11 +1172,6 @@ export async function createCnw(o: CnwOptions) {
     const row = await rowOf(c, user, a.kind === "user")
     const w = row.waiting.find((x) => x.requestId === b.data.requestId)
     if (!w) return reply.code(410).send({ error: "That request is no longer waiting: it was answered or ended." })
-    if (b.data.decision === "allow" && w.risk >= SEVERE_RISK) {
-      if (!may(a, "severe-approve")) return reply.code(401).send({ error: "A Severe request needs you signed in, even on an allowed network." })
-      if (a.kind === "user" && (o.now ?? Date.now)() - a.confirmedAt > FRESH_MS)
-        return reply.code(428).send({ error: "This is Severe: sign in again to allow it.", reauth: true })
-    }
     const data =
       b.data.decision === "allow"
         ? { type: "approve", requestId: w.requestId, ...(b.data.message ? { message: b.data.message } : {}) }
@@ -2014,30 +2006,9 @@ export async function createCnw(o: CnwOptions) {
         if (typeof cmdId === "string") s.send(JSON.stringify({ type: "reply", data: { type: "reply", cmdId, ok: false, error: { code: why, message } } }))
       }
       if (!commandAllowed(roleFor(now), data)) return refuse("role", "Your role in Neighbourhood Watch does not allow that here.")
-      const pass = () => {
-        const r = hub.command(id, s, raw.toString())
-        if (r !== "sent") refuse(r, r === "offline" ? "That computer is not connected to Neighbourhood Watch." : "Neighbourhood Watch did not pass that on.")
-      }
-      // Review, 19 Dec (CNW 3): an Allow of a Severe request from a tab needs a sign-in in the last five minutes, as
-      // from the inbox. The risk is read from the computer itself; if it cannot be read, the Allow is not passed on.
-      const cmd = commandOf(data)
-      if (cmd?.type !== "approve" || typeof cmd.requestId !== "string") return pass()
-      const c = hub.status().find((x) => x.id === id)
-      if (!c?.online) return refuse("offline", "That computer is not connected to Neighbourhood Watch.")
-      boardCache.delete(c.id)
-      void rowOf(c, user, now.kind === "user").then(
-        (row) => {
-          if (row.note) return refuse("unchecked", "Neighbourhood Watch could not check that request's risk, so it was not sent. Try again.")
-          const w = row.waiting.find((x) => x.requestId === cmd.requestId)
-          if (w && w.risk >= SEVERE_RISK) {
-            const fresh = access(req)
-            if (fresh.kind !== "user") return refuse("severe", "A Severe request needs you signed in, even on an allowed network.")
-            if ((o.now ?? Date.now)() - fresh.confirmedAt > FRESH_MS) return refuse("reauth", "This is Severe: sign in again on Neighbourhood Watch to allow it.")
-          }
-          pass()
-        },
-        () => refuse("unchecked", "Neighbourhood Watch could not check that request's risk, so it was not sent. Try again."),
-      )
+      // R-506 (1 Jan 2027): an Allow from a tab goes as any answer does; there is no Severe step-up.
+      const r = hub.command(id, s, raw.toString())
+      if (r !== "sent") refuse(r, r === "offline" ? "That computer is not connected to Neighbourhood Watch." : "Neighbourhood Watch did not pass that on.")
     })
     socket.on("close", stop)
   })

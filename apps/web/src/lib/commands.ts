@@ -50,9 +50,7 @@ export const PAGES: Array<{ route: Route; label: string; keywords?: string }> = 
   { route: "board", label: "Board", keywords: "task board cards kanban columns" },
   // Owner, 11 Dec: Ask about code is the Ask button on a code session, so it is not a page here.
   { route: "workspace", label: "Workspace", keywords: "session conversation panes" },
-  { route: "policy", label: "What Claude may do", keywords: "policy rules choices" },
   { route: "audit", label: "Audit log", keywords: "history decisions record" },
-  { route: "approver", label: "Approver", keywords: "rules engine" },
   { route: "devices", label: "Phone and notifications", keywords: "devices ntfy slack relay" },
   { route: "usage", label: "Usage", keywords: "cost tokens spending plan" },
   { route: "projects", label: "Projects", keywords: "chat knowledge files instructions" },

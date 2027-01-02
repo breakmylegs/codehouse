@@ -49,7 +49,6 @@ import { MigrationStore, planMigration, sourcesIn, waveState, wavePrompt, type M
 import { ensureRunner, fuzzTargets, pinLines, runFuzz } from "./fuzz.js"
 import { TerminalScrollback } from "./terminal-scrollback.js"
 import { RubberStamp } from "./rubber-stamp.js"
-import { NEVER_AUTO_APPROVED } from "./canuse.js"
 import { arc42, deploymentFiles } from "./arc42.js"
 import { decisionsIn, draftAdr, nextNumber, readAdrs, writeAdr } from "./adr.js"
 import { draftMarkdown, threatDelta } from "./threat-delta.js"
@@ -145,7 +144,6 @@ import { cardsMarkdown, patternCards } from "./patterns.js"
 import { handoverMarkdown, makeHandover, openHandover, signHandover } from "./handover-pack.js"
 import { register as exceptionsRegister, registerCsv, reminders as grantReminders } from "./exceptions-register.js"
 import { readGrantLimits, readRememberEntries } from "@gatehouse/policy"
-import { draftPacks, installIndustryPack, signIndustryPack, type SignedIndustryPack } from "./industry-packs.js"
 import { extract as extractMeeting, plan as planMeeting, writePlan as writeMeeting } from "./meeting-notes.js"
 import { retentionDays, RETENTION_KINDS, type LegalHolds, type RetentionConfig } from "./retention.js"
 import { collectNotices, noticesText } from "./notices.js"
@@ -198,8 +196,6 @@ export interface HostApp {
   knowledgeKey?: KnowledgeKey
   /** E-073: what you accepted, undid and asked to have explained, by area; on this computer only. */
   skills?: SkillLog
-  /** E-092: where the draft industry packs are, where signed ones wait, and where installed ones go. */
-  industryPacks?: { draftsDir: string; signedDir: string; packsDir: string; checklistDir: string }
   /** D-094: what each session's processes reached. */
   egress?: Pick<import("./egress.js").EgressMonitor, "report">
   /** O59: what secret-in-commit held in each repository, and findings the owner allowed once. */
@@ -212,8 +208,6 @@ export interface HostApp {
   container?: (sessionId: string) => import("./codehouse-action.js").ContainerRun | undefined
   /** E-019: signed price sheets. */
   priceSheets?: import("./price-sheet.js").PriceSheets
-  /** E-031: whether the rules allow a command by themselves for a session, as a Codehouse action's would be judged. */
-  rulesAllow?: (sessionId: string, cwd: string, command: string) => Promise<boolean>
   /** E-034: the shapes of probed answers, per project. */
   contractSnapshots?: import("./contract-snapshots.js").ContractSnapshots
   /** E-036: a command run as a Codehouse action for a session (judged, no credentials, at its level). */
@@ -239,7 +233,6 @@ export interface HostApp {
   repros?: import("./repro.js").ReproStore
   /** E-040: the trace receiver's tokens and spans, its port and whether it is on. */
   traces?: { tokens: import("./trace-receiver.js").TraceTokens; store: import("./trace-receiver.js").TraceStore; port: () => number; on: () => boolean }
-  rulesAllowRead?: (sessionId: string, cwd: string, abs: string) => Promise<boolean>
   runAction?: (sessionId: string, command: string, cwd: string, why: string, env?: Record<string, string>) => Promise<{ exitCode: number | null; output: string; refused?: string }>
   /** C-004: the memory governor, for its status and the idle sessions it offers to suspend. */
   governor?: Pick<MemoryGovernor, "status">
@@ -1398,7 +1391,7 @@ export class HostServer {
         await s.grantTool(cmd.tool)
         let allowed = 0
         for (const v of a.broker.list())
-          if (v.request.sessionId === s.id && v.request.toolName === cmd.tool && v.request.kind === "permission" && !NEVER_AUTO_APPROVED.has(v.request.verdict.ruleId))
+          if (v.request.sessionId === s.id && v.request.toolName === cmd.tool && v.request.kind === "permission")
             if (a.broker.resolve(v.request.id, { kind: "decision", decision: "allow" }, "desktop").ok) allowed++
         return { tool: cmd.tool, allowed }
       }
@@ -1457,12 +1450,10 @@ export class HostServer {
         const view = a.broker.get(cmd.requestId)
         const risk = view?.request.verdict.risk ?? 0
         const stamp = this.#rubberStamp
-        // A Severe request you typed allow for has been read on purpose: the friction does not ask again (owner, 13 Nov).
-        const typedSevere = cmd.typed === true && risk >= SEVERE_RISK
         // O57 (owner, 26 Nov): "Slow down fast approvals", off unless switched on. Off, nothing asks again or waits;
         // a run of fast approvals is still recorded in the audit log below.
         const slow = a.admin?.config().slowFastApprovals === true
-        if (slow && view && !typedSevere && stamp.needsDeliberate(risk)) {
+        if (slow && view && stamp.needsDeliberate(risk)) {
           const shownAt = this.#frictionAt.get(cmd.requestId)
           if (!cmd.deliberate || shownAt === undefined || Date.now() - shownAt < FRICTION_WAIT_MS) {
             if (shownAt === undefined) {
@@ -1495,10 +1486,6 @@ export class HostServer {
             )
           }
         }
-        // O41: from Neighbourhood Watch, a Severe approval needs someone signed in, not just an allowed network.
-        const via = VIA.getStore()
-        if (via && !via.signedIn && risk >= SEVERE_RISK)
-          throw new CommandError("sign-in", "Sign in to Neighbourhood Watch to approve a Severe request.")
         const r = a.broker.resolve(
           cmd.requestId,
           {
@@ -1506,8 +1493,6 @@ export class HostServer {
             decision: "allow",
             ...(cmd.message !== undefined ? { message: cmd.message } : {}),
             ...(cmd.updatedInput !== undefined ? { updatedInput: cmd.updatedInput } : {}),
-            ...(cmd.remember ? { remember: true } : {}),
-            ...(cmd.remember && cmd.rememberFor ? { rememberFor: cmd.rememberFor } : {}),
           },
           channelNow(),
         )
@@ -1516,7 +1501,7 @@ export class HostServer {
           const file = (view.request.input as { file_path?: unknown; notebook_path?: unknown } | undefined)?.file_path ?? (view.request.input as { notebook_path?: unknown } | undefined)?.notebook_path
           if (a.skills && typeof file === "string" && ["Edit", "Write", "MultiEdit", "NotebookEdit"].includes(view.request.toolName)) a.skills.note("accept", areaOf(findProjectRoot(view.request.cwd), file))
           this.#frictionAt.delete(cmd.requestId)
-          if (slow && (cmd.deliberate || typedSevere) && stamp.needsDeliberate(risk)) stamp.deliberate()
+          if (slow && cmd.deliberate && stamp.needsDeliberate(risk)) stamp.deliberate()
           else {
             const run = stamp.approved({ risk, ...(cmd.shownMs !== undefined ? { shownMs: cmd.shownMs } : {}), ...(cmd.opened !== undefined ? { opened: cmd.opened } : {}) })
             if (run && !slow) {
@@ -1567,22 +1552,6 @@ export class HostServer {
         return resolveResult(
           a.broker.resolve(cmd.requestId, { kind: "answers", answers: cmd.answers }, channelNow()),
         )
-      case "remember_preview": {
-        const view = a.broker.get(cmd.requestId)
-        if (!view) throw new CommandError("unknown-request", "That request is not waiting any more")
-        const check = await checkRemember(
-          a.engine,
-          a.policy(),
-          { toolName: view.request.toolName, input: view.rawInput },
-          { cwd: view.request.cwd },
-          a.pwsh,
-        )
-        if (!check.ok) return check
-        // D-015: refused when what the session read mentions it; a site is to be typed to confirm.
-        const why = a.manager.get(view.request.sessionId)?.untrustedMention(check.candidate)
-        if (why) return { ok: false, reason: why }
-        return { ...check, ...(check.candidate.host ? { typeToConfirm: check.candidate.host } : {}) }
-      }
       case "restart":
         if (!a.restart)
           throw new CommandError(
@@ -1772,71 +1741,6 @@ export class HostServer {
           latencyMs: 0,
         })
         return { deleted: n }
-      }
-      case "industry_packs": {
-        const ip = a.industryPacks
-        if (!ip) throw new CommandError("unavailable", "Industry packs are not available here.")
-        const trusted = a.admin?.config().rulePackKeys ?? []
-        const mine = a.knowledgeKey ? await a.knowledgeKey.publicKey() : undefined
-        const signedOf = (id: string): SignedIndustryPack | undefined => {
-          try {
-            return JSON.parse(fs.readFileSync(path.join(ip.signedDir, `${id}.json`), "utf8")) as SignedIndustryPack
-          } catch {
-            return undefined
-          }
-        }
-        return {
-          publicKey: mine,
-          keyTrusted: !!mine && trusted.some((k) => k.trim() === mine.trim()),
-          packs: draftPacks(ip.draftsDir).map((d) => {
-            const id = d.pack?.id
-            const signed = id ? signedOf(id) : undefined
-            return { file: d.file, ...(d.pack ? { id, industry: d.pack.industry, title: d.pack.title, status: d.pack.status, rules: [...(d.pack.rules.escalate ?? []), ...(d.pack.rules.deny ?? [])].map((r) => ({ id: r.id, message: r.message ?? "" })), checklist: d.pack.checklist } : {}), ...(d.errors ? { errors: d.errors } : {}), ...(signed ? { review: signed.review } : {}), installed: !!id && fs.existsSync(path.join(ip.packsDir, `${id}.yaml`)) }
-          }),
-        }
-      }
-      case "industry_pack_sign": {
-        const ip = a.industryPacks
-        if (!ip || !a.knowledgeKey) throw new CommandError("unavailable", "Industry packs are not available here.")
-        const pack = draftPacks(ip.draftsDir).find((d) => d.pack?.id === cmd.id)?.pack
-        if (!pack) throw new CommandError("unknown-pack", "There is no such industry pack, or it is not valid.")
-        const key = a.knowledgeKey
-        let signed: SignedIndustryPack
-        try {
-          signed = await signIndustryPack(pack, { by: cmd.by, note: cmd.note }, (b) => key.signBytes(b))
-        } catch (e) {
-          throw new CommandError("not-signed", (e as Error).message)
-        }
-        fs.mkdirSync(ip.signedDir, { recursive: true })
-        await writeFileAtomic(path.join(ip.signedDir, `${cmd.id}.json`), JSON.stringify(signed, null, 2) + "\n")
-        await a.audit.record({
-          session: "desktop", event: "industry_pack_signed", channel: "desktop", tool: "policy", input: { pack: cmd.id, by: signed.review.by, note: signed.review.note },
-          verdict: { outcome: "allow", ruleId: "industry-pack", reason: `${signed.review.by} reviewed and signed the industry pack ${cmd.id}`, risk: 0, decidedBy: "human-desktop", policyHash: "n/a" },
-          latencyMs: 0,
-        })
-        return { signed: cmd.id, review: signed.review }
-      }
-      case "industry_pack_install": {
-        const ip = a.industryPacks
-        if (!ip) throw new CommandError("unavailable", "Industry packs are not available here.")
-        let signed: SignedIndustryPack | undefined
-        try {
-          signed = JSON.parse(fs.readFileSync(path.join(ip.signedDir, `${cmd.id}.json`), "utf8")) as SignedIndustryPack
-        } catch {
-          signed = undefined
-        }
-        let r: Awaited<ReturnType<typeof installIndustryPack>>
-        try {
-          r = await installIndustryPack(signed, { trustedKeys: a.admin?.config().rulePackKeys ?? [], packsDir: ip.packsDir, checklistDir: ip.checklistDir })
-        } catch (e) {
-          throw new CommandError("not-installed", (e as Error).message)
-        }
-        await a.audit.record({
-          session: "desktop", event: "industry_pack_installed", channel: "desktop", tool: "policy", input: { pack: r.id, rules: r.rules, checklist: r.checklist, reviewedBy: signed?.review.by ?? "" },
-          verdict: { outcome: "allow", ruleId: "industry-pack", reason: `You installed the signed industry pack ${r.id}: ${r.rules} rules and ${r.checklist} checklist items`, risk: 0, decidedBy: "human-desktop", policyHash: "n/a" },
-          latencyMs: 0,
-        })
-        return r
       }
       case "sequence_diagram": {
         // E-084: read from the code with Tree-sitter; nothing is run.
@@ -2456,11 +2360,10 @@ export class HostServer {
         return { signatures: signatures.map((g) => ({ ...g, task: fixTask(g) })) }
       }
       case "logs_query": {
-        // E-038: the listed files are read first (each judged by the rules), then the store is searched; redacted.
+        // E-038: the listed files are read first (R-506: no rules judge them), then the store is searched; redacted.
         const s = this.#session(cmd.sessionId)
         if (!a.logs) throw new CommandError("unavailable", "The log viewer is not available here.")
-        const allow = a.rulesAllowRead
-        const tailed = await a.logs.tail(s.cwd, s.cwd, (abs) => (allow ? allow(s.id, s.cwd, abs) : Promise.resolve(false)))
+        const tailed = await a.logs.tail(s.cwd, s.cwd, () => Promise.resolve(true))
         const entries = a.logs.query(s.cwd, { ...(cmd.text ? { text: cmd.text } : {}), ...(cmd.level ? { level: cmd.level } : {}), ...(cmd.since ? { since: cmd.since } : {}), limit: cmd.limit ?? 500 })
         return { entries, read: tailed.read, refused: tailed.refused }
       }
@@ -2540,8 +2443,8 @@ export class HostServer {
         }
         const spec = readSpec(text)
         if (!spec) throw new CommandError("not-openapi", "That file is not an OpenAPI 3 spec.")
-        const allow = a.rulesAllow
-        const report = await probe(spec, cmd.base, { allowed: (command) => (allow ? allow(s.id, s.cwd, command) : Promise.resolve(false)) })
+        // R-506: no rules judge the probe's requests; it stays on loopback.
+        const report = await probe(spec, cmd.base, { allowed: () => Promise.resolve(true) })
         if (!report.refused) s.contractProbed({ base: report.base, operations: report.operations.length, mismatches: report.mismatches })
         // E-034: how each answer's shape changed since the last probe of this project.
         const changes = !report.refused && a.contractSnapshots ? a.contractSnapshots.record(s.cwd, report.operations) : []

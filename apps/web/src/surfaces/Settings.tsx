@@ -1,4 +1,3 @@
-import { LooseningConfirm, LooseningList, looseningIn, type LooseningAsk } from "../components/LooseningConfirm"
 import { WhatLeaves } from "../components/WhatLeaves"
 import { ApprovalDrillsSetting } from "../components/ApprovalDrill"
 import { SecretHoldsPanel } from "../components/SecretHoldsPanel"
@@ -141,11 +140,8 @@ interface Config {
   chatHandoff?: { target?: "edge" | "browser" | "app"; edgeProfile?: string; appLink?: boolean }
 }
 
-/** Extreme approval's limits after each message of yours. No limit keeps the highest number for an older version. */
-const CARRY_TURNS = ["25", "50", "100", "200", "500", "none"] as const
 /** Where sessions pause for the plan's 5-hour limit (owner): a percentage, or never. */
 const PAUSE_AT = ["80", "85", "90", "95", "99", "off"] as const
-const CARRY_USD = ["25", "50", "100", "250", "500", "1000", "none"] as const
 /** The choices, with a value saved by hand or by another version among them, in order. */
 const withCurrent = (list: readonly string[], v: string) =>
   list.includes(v)
@@ -482,7 +478,7 @@ export function bodyOf(d: SettingsData, v: Values): Record<string, unknown> {
   const keysIn = v.teamKeys.match(/-----BEGIN PUBLIC KEY-----[\s\S]*?-----END PUBLIC KEY-----/g) ?? []
   if (keysIn.length) body.redactionListKeys = keysIn.map((k) => k.trim())
   else delete body.redactionListKeys
-  // C-055: the keys trusted to sign shared rule packs, one PEM block each.
+  // C-055: the keys trusted to sign packs, one PEM block each.
   const packKeysIn = v.packKeys.match(/-----BEGIN PUBLIC KEY-----[\s\S]*?-----END PUBLIC KEY-----/g) ?? []
   if (packKeysIn.length) body.rulePackKeys = packKeysIn.map((k) => k.trim())
   else delete body.rulePackKeys
@@ -1057,9 +1053,6 @@ export function Settings() {
   const [data, setData] = useState<SettingsData>()
   const [error, setError] = useState<string>()
   const [errors, setErrors] = useState<string[]>()
-  // D-024: a save that stops a project being strict about its tests asks for its phrase, then applies after the wait.
-  const [looseAsk, setLooseAsk] = useState<{ ask: LooseningAsk; what: string }>()
-  const [looseWaiting, setLooseWaiting] = useState(0)
   const [restart, setRestart] = useState(false)
   const [restarting, setRestarting] = useState<{ busy: boolean; error?: string }>({ busy: false })
 
@@ -1122,23 +1115,13 @@ export function Settings() {
   }, [])
 
   /** Saves what is on screen now, if it changed. Saves run one at a time, in order. */
-  function save(what: string, loosen?: string) {
+  function save(what: string) {
     queue.current = queue.current.then(async () => {
       const d = dataRef.current
       const now = latest.current
       if (!d || !now || (saved.current && same(now, saved.current))) return
       const body = bodyOf(d, now)
-      const r = await api<{ restartRequired: boolean; pending?: unknown }>("PUT", `/api/settings${loosen ? `?loosen=${encodeURIComponent(loosen)}` : ""}`, body)
-      const loose = looseningIn(r.detail)
-      if (loose) {
-        setLooseAsk({ ask: loose, what })
-        return
-      }
-      setLooseAsk(undefined)
-      if (r.data?.pending) {
-        setLooseWaiting((n) => n + 1)
-        toast("A project stops being strict about its tests in 10 minutes, unless you cancel it", { id: "loosening" })
-      }
+      const r = await api<{ restartRequired: boolean }>("PUT", "/api/settings", body)
       if (!r.ok) {
         const why = r.errors ?? [r.error ?? "The settings were not saved"]
         setErrors(why)
@@ -1200,16 +1183,12 @@ export function Settings() {
   const phoneChanged = v.quiet || differs(v, ["phoneMin", "hardMin"])
   const digestChanged =
     differs(v, ["digestOn"]) || (v.digestOn && v.digestAt !== DEFAULT_VALUES.digestAt)
-  const extremeChanged = differs(v, ["ecTurns", "ecUsd"])
   const pauseChanged = differs(v, ["plPause", "plResume"])
   const memChanged = differs(v, ["memPoint"])
   const ladChanged = differs(v, ["ladPhone", "ladPush", "ladHere"])
   const tlChanged = differs(v, ["tlOn"])
-  const batChanged = differs(v, ["batPause"])
   const slowChanged = differs(v, ["slowFast"])
-  const holdChanged = differs(v, ["holdNet"])
   const decoysChanged = differs(v, ["decoys"])
-  const twoChanged = differs(v, ["twoPerson"])
   const remoteStartChanged = differs(v, ["remoteStart"])
   const psChanged = differs(v, ["psOn"])
   const cmChanged = differs(v, ["cmText"])
@@ -1218,7 +1197,6 @@ export function Settings() {
   const priceErrors = parsePricing(v.priceText).errors
   const cmErrors = parseModels(v.cmText).errors
   const tiChanged = differs(v, ["tiAll", "tiProjects"])
-  const rbChanged = differs(v, ["rbPoints"])
   const stormChanged = differs(v, ["storm"])
   const licChanged = differs(v, ["licences"])
   const evChanged = differs(v, ["evDays"])
@@ -1237,10 +1215,10 @@ export function Settings() {
   const checkpointsChanged = differs(v, ["cpEsc", "cpBurst"])
   const sectionChanged: Partial<Record<SectionId, boolean>> = {
     account: orgChanged || profileChanged,
-    sessions: extremeChanged || checkpointsChanged || instrChanged,
+    sessions: checkpointsChanged || instrChanged,
     phone: phoneChanged || digestChanged,
     privacy: privacyChanged,
-    safety: slowChanged || holdChanged,
+    safety: slowChanged,
   }
 
   return (
@@ -1258,8 +1236,6 @@ export function Settings() {
           state={restarting}
         />
       ) : null}
-      <LooseningList refresh={looseWaiting} />
-      {looseAsk ? <LooseningConfirm ask={looseAsk.ask} busy={false} onConfirm={(p) => save(looseAsk.what, p)} /> : null}
       {errors?.length ? (
         <ul role="alert" className="m-0 font-semibold text-sev">
           {errors.map((m) => (
@@ -1549,48 +1525,6 @@ export function Settings() {
               </p>
             </Group>
 
-            <Group
-              section="sessions"
-              title="Max approval"
-              gap="gap-3"
-              changed={extremeChanged}
-              keywords="carry on carrying on keep going automatic turns spending limit build queue"
-            >
-              <p className="m-0 text-xs text-mut">
-                A session in Max approval carries on by itself until Claude says its build queue
-                is empty. It also stops when two turns in a row do no work, when you press Stop, or
-                at these limits after each message of yours.
-              </p>
-              <div className="grid grid-cols-2 gap-3 max-[700px]:grid-cols-1">
-                <Field label="Most automatic turns">
-                  <select
-                    className="field"
-                    value={v.ecTurns}
-                    onChange={(e) => change({ ecTurns: e.target.value }, "Max approval")}
-                  >
-                    {withCurrent(CARRY_TURNS, v.ecTurns).map((n) => (
-                      <option key={n} value={n}>
-                        {n === "none" ? "No limit" : `${n} turns`}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Most spending">
-                  <select
-                    className="field"
-                    value={v.ecUsd}
-                    onChange={(e) => change({ ecUsd: e.target.value }, "Max approval")}
-                  >
-                    {withCurrent(CARRY_USD, v.ecUsd).map((n) => (
-                      <option key={n} value={n}>
-                        {n === "none" ? "No limit" : `${Number(n).toLocaleString("en-GB")}`}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              </div>
-            </Group>
-
             <Group section="sessions" title="Routines" gap="gap-2">
               <RoutinesPanel />
             </Group>
@@ -1779,8 +1713,8 @@ export function Settings() {
               </label>
               <p className="m-0 text-[13px] text-mut">
                 Claude pushes the session's own branch and opens the pull request with gh. Each push
-                and each gh command asks you first, as always, unless Max approval is on for that
-                session. Sessions not in a worktree are never asked to push.
+                and each gh command is decided by your Claude Code settings, as always. Sessions not in
+                a worktree are never asked to push.
               </p>
             </Group>
 
@@ -1804,29 +1738,10 @@ export function Settings() {
               </Field>
             </Group>
 
-            <Group section="sessions" title="Risk budget" gap="gap-2" changed={rbChanged}>
-              <Field
-                label="Points each session may spend on what is approved without you"
-                help="Off unless you set it. An approval given without you (Max approval, or Claude Code by itself in Auto or Accept edits) spends 1 point at Moderate risk and 3 at High. When a session has none left, an Extreme session pauses until you start it again, and any other goes back to Manual. Your own message fills it again. Your own approvals spend nothing."
-              >
-                <select
-                  className="field"
-                  value={v.rbPoints}
-                  onChange={(e) => change({ rbPoints: e.target.value }, "Risk budget")}
-                >
-                  {withCurrent(["", "3", "5", "10", "20", "50"], v.rbPoints).map((n) => (
-                    <option key={n} value={n}>
-                      {n === "" ? "No budget (off)" : `${n} points`}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </Group>
-
             <Group section="sessions" title="Storm brake" gap="gap-2" changed={stormChanged}>
               <Field
                 label="Pause a session that sends you this many requests within five minutes"
-                help="On unless you switch it off. A burst of requests is how a bad call gets allowed by a tired person, so Codehouse pauses the session at the end of its turn, with one notice of what it asked, and it starts again only when you start it. Requests Max approval answers by itself are not counted. It only pauses, and never allows anything."
+                help="On unless you switch it off. A burst of requests is how a bad call gets allowed by a tired person, so Codehouse pauses the session at the end of its turn, with one notice of what it asked, and it starts again only when you start it. It only pauses, and never allows anything."
               >
                 <select className="field" value={v.storm} onChange={(e) => change({ storm: e.target.value }, "Storm brake")}>
                   {withCurrent(["off", "5", "8", "12", "20"], v.storm).map((n) => (
@@ -1842,8 +1757,7 @@ export function Settings() {
               <p className="m-0 text-[13px] text-mut">
                 A change that weakens a project's tests (an assertion taken out, a skip added, an
                 expected value changed, a test file deleted, a coverage threshold lowered, or a flag
-                that hides a failure) always comes to you, except in Max approval, where it is
-                approved and the session says the tests were weakened.
+                that hides a failure) always comes to you.
               </p>
             </Group>
 
@@ -1874,8 +1788,8 @@ export function Settings() {
               <p className="m-0 text-[13px] text-mut">
                 A dependency a session adds that the project does not use yet has its licence read
                 from this computer (the project's packages, and the NuGet, Cargo and Python
-                folders). A licence that is not on this list comes to you, even in Extreme
-                approval, and so does one Codehouse cannot read. Your organisation's managed policy,
+                folders). A licence that is not on this list comes to you, and so does one
+                Codehouse cannot read. Your organisation's managed policy,
                 when it sets a list, is used instead of this one.
               </p>
               <Field
@@ -1962,11 +1876,9 @@ export function Settings() {
             {/* O57 (owner, 26 Nov): the D-021 and U4 slow-downs, as a choice; off unless you switch it on. */}
             <Group section="safety" title="Slow down fast approvals" gap="gap-2" changed={slowChanged}>
               <p className="m-0 text-sm text-mut">
-                When this is on and you approve several requests faster than they could be read, the next High one asks you again
-                after two seconds, and Allow on a High request waits a second after it appears. When it is off, approving never
-                asks twice or makes you wait, on this computer, from a notification, on your phone or in Neighbourhood Watch. Either
-                way a Severe request still needs you to type allow, a floor deny stays a deny, and fast approvals are recorded in
-                the audit log.
+                When this is on and you approve several requests faster than they could be read, the next one asks you again
+                after two seconds. When it is off, approving never asks twice or makes you wait, on this computer, from a
+                notification, on your phone or in Neighbourhood Watch. Either way, fast approvals are recorded in the audit log.
               </p>
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={v.slowFast} onChange={(e) => change({ slowFast: e.target.checked }, "Slow down fast approvals")} />
@@ -1989,35 +1901,6 @@ export function Settings() {
               <SecretHoldsPanel />
             </Group>
 
-            {/* O58 (owner, 27 Nov): D-061's hold on network commands after a flag, as a choice; off unless switched on. */}
-            <Group section="safety" title="Hold network commands after a prompt-injection flag" gap="gap-2" changed={holdChanged}>
-              <p className="m-0 text-sm text-mut">
-                When something a session reads from outside (a web page, a search, an outside MCP server, a file outside its folder)
-                looks like prompt injection, Claude reads it with those parts taken out, the session shows a banner, and the audit
-                log records it, whatever this says. With this on, the session's network commands (such as curl or a push) then ask
-                you, except in Max approval, which answers them. With it off, nothing is held for a flag. Its own files are never
-                scanned. A command copied word for word from a web page is decided as before, and a floor deny stays a deny.
-              </p>
-              <label className="flex items-center gap-2">
-                <input type="checkbox" checked={v.holdNet} onChange={(e) => change({ holdNet: e.target.checked }, "Hold network commands after a prompt-injection flag")} />
-                Hold network commands after a prompt-injection flag
-              </label>
-            </Group>
-
-            {/* E-032: the two-person rule, for the projects named. */}
-            <Group section="safety" title="Two-person rule" gap="gap-2" changed={twoChanged}>
-              <p className="m-0 text-sm text-mut">
-                For the projects named here, one a line, a Severe request is allowed only when you allow it on this computer and
-                with your paired phone's passkey, one after the other, before it times out. Either alone is not enough, a
-                notification's code never counts, and a deny from either is a deny. Max approval leaves these to you as well.
-                It needs a paired phone.
-              </p>
-              <label className="grid gap-1">
-                <span className="text-xs text-mut">Projects (their folder names)</span>
-                <textarea className="field mono" rows={3} value={v.twoPerson} onChange={(e) => change({ twoPerson: e.target.value }, "Two-person rule")} />
-              </label>
-            </Group>
-
             {/* E-018: honeytoken tripwires; off unless switched on, as they write a file into each project. */}
             <Group section="safety" title="Plant decoy credentials" gap="gap-2" changed={decoysChanged}>
               <p className="m-0 text-sm text-mut">
@@ -2036,24 +1919,13 @@ export function Settings() {
             <Group section="safety" title="Let Neighbourhood Watch start sessions" gap="gap-2" changed={remoteStartChanged}>
               <p className="m-0 text-sm text-mut">
                 On unless you switch it off here. On, someone signed in to Neighbourhood Watch with an owner or admin role can start
-                a session on this computer from its window there, never in Max approval; every one of its requests still comes to
+                a session on this computer from its window there; every one of its requests still comes to
                 you, and an allowed network alone cannot start one. Off, nothing starts from there by any route. Prompts to
                 sessions already running, and answers, are not affected. It can be changed only at this computer.
               </p>
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={v.remoteStart} onChange={(e) => change({ remoteStart: e.target.checked }, "Let Neighbourhood Watch start sessions")} />
                 Let Neighbourhood Watch start sessions
-              </label>
-            </Group>
-
-            <Group section="sessions" title="On battery" gap="gap-2" changed={batChanged}>
-              <p className="m-0 text-sm text-mut">
-                On battery, the routines and timeline summaries Codehouse starts by itself wait until mains power is back, and new
-                sessions start at a low resource level. Max approval keeps working unless you choose otherwise here.
-              </p>
-              <label className="flex items-center gap-2">
-                <input type="checkbox" checked={v.batPause} onChange={(e) => change({ batPause: e.target.checked }, "On battery")} />
-                Pause Max approval sessions on battery, and start them again on mains power
               </label>
             </Group>
 
@@ -2105,8 +1977,8 @@ export function Settings() {
                 Start paused sessions again by themselves when the limit resets
               </label>
               <p className="m-0 text-xs text-mut">
-                A session that was working carries on where it stopped. In Max approval its turn
-                and spending limits still apply. Off, each waits for you to press Start now.
+                A session that was working carries on where it stopped. Off, each waits for you to
+                press Start now.
               </p>
               {v.plPause === "off" || Number(v.plPause) >= 99 ? (
                 <p role="note" className="m-0 text-[13px] text-warn">
@@ -2278,13 +2150,10 @@ export function Settings() {
               </Field>
             </Group>
 
-            <Group section="privacy" title="Shared rule packs" gap="gap-3" changed={differs(v, ["packKeys"])}>
+            <Group section="privacy" title="Trusted pack keys" gap="gap-3" changed={differs(v, ["packKeys"])}>
               <p className="m-0 text-[13px] text-mut">
-                A rule pack your team signed, put in the rule-packs folder in Codehouse's data folder, adds its rules to
-                yours: its deny and ask rules always, its allow rules only where your organisation&apos;s policy does not
-                forbid them. A pack not signed with a key below, or changed after it was signed, stops the policy loading,
-                so the rules stay as they were. Takes effect when Codehouse starts again. The same keys are trusted for
-                knowledge packs (a project's ADRs, glossary and instructions).
+                The keys trusted to sign knowledge packs (a project's ADRs, glossary and instructions). Takes effect when
+                Codehouse starts again.
               </p>
               <Field label="Trusted keys" help="Your team's public keys, as PEM (BEGIN PUBLIC KEY). Saves when you leave the box.">
                 <textarea
@@ -2292,7 +2161,7 @@ export function Settings() {
                   rows={3}
                   value={v.packKeys}
                   onChange={(e) => edit({ packKeys: e.target.value })}
-                  onBlur={() => commit("Shared rule packs")}
+                  onBlur={() => commit("Trusted pack keys")}
                   spellCheck={false}
                 />
               </Field>

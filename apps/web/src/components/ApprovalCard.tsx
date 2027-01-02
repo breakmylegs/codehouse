@@ -1,12 +1,10 @@
 import type { PendingView } from "@gatehouse/shared/ws-protocol"
-import clsx from "clsx"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { GrantAll } from "./GrantAll"
 import { toast } from "sonner"
 import { decideFull } from "../lib/decide"
-import { age, clock, commandText, riskBand } from "../lib/format"
+import { age, clock, commandText } from "../lib/format"
 import { splitByHighlights } from "../lib/highlight"
-import { keyLabel, onMac } from "../lib/platform-mac" // Mac fork
+import { keyLabel } from "../lib/platform-mac" // Mac fork
 import { useNow } from "../lib/useNow"
 import { send, useStore } from "../store"
 import { CopyButton } from "./CopyButton"
@@ -15,8 +13,6 @@ import { readOffer } from "../lib/offer"
 import { ReadAloud } from "./ReadAloud"
 import { EditDiff } from "./EditDiff"
 import { editPairs } from "../lib/wordDiff"
-import { ExplainDecision } from "./ExplainDecision"
-import { useAllowChord } from "../lib/allow-chord"
 import { useLoadPreset } from "../lib/appearance"
 import { ChunkedPlan } from "./ChunkedPlan"
 import { PlanReview } from "./PlanReview"
@@ -24,7 +20,6 @@ import { minutesWords, reviewEstimate } from "./ReviewLoad"
 import { FileChip } from "./FileChip"
 import { api } from "../lib/api"
 import { attachedName } from "../lib/attachments"
-import { RiskBadge } from "./RiskBadge"
 import { SessionCode } from "./SessionCode"
 import { hasHidden, ShowHidden } from "./ShowHidden"
 
@@ -32,15 +27,7 @@ const COLLAPSE_LINES = 12
 const COLLAPSE_CHARS = 1500
 const SEP = "\x1f"
 
-interface RememberPreview {
-  ok: boolean
-  reason?: string
-  preview?: string
-  /** D-015: a whole site, the broadest kind of rule: typed to confirm. */
-  typeToConfirm?: string
-}
-
-type Panel = "none" | "deny" | "edit" | "remember"
+type Panel = "none" | "deny" | "edit"
 
 const PHONE_TEXT: Record<PendingView["phone"], string> = {
   none: "Phone not in use",
@@ -50,11 +37,6 @@ const PHONE_TEXT: Record<PendingView["phone"], string> = {
   // E-036: you chose on the phone to decide it here.
   desk: "You chose on your phone to decide this here",
 }
-
-/** U4: the risk bands that slow Allow down: High waits a moment, Severe asks you to type "allow". */
-export const HIGH_RISK = 70
-export const SEVERE_RISK = 85
-export const HIGH_DELAY_MS = 1000
 
 /** G20: what a call would delete or throw away, in words: "Deletes 12 files" or "Throws away work in 3 files". */
 export function effectsWords(e: {
@@ -102,11 +84,6 @@ export function ApprovalCard({ view }: { view: PendingView }) {
   const [expanded, setExpanded] = useState(false)
   const [confirmStop, setConfirmStop] = useState(false)
   const connected = useStore((s) => s.conn === "open")
-  const [remember, setRemember] = useState<RememberPreview>()
-  // C-013: how long a remembered rule lasts, where, and how many times; 30 days in this folder unless you choose.
-  const [lasts, setLasts] = useState("30")
-  const [where, setWhere] = useState("here")
-  const [uses, setUses] = useState("")
   // D-021: when the card appeared, and when a friction asked for a deliberate approval.
   const shownAt = useRef(Date.now())
   const [friction, setFriction] = useState<number>()
@@ -119,28 +96,14 @@ export function ApprovalCard({ view }: { view: PendingView }) {
     const t = setTimeout(() => setFrictionReady(true), 2000)
     return () => clearTimeout(t)
   }, [friction])
-  const [siteTyped, setSiteTyped] = useState("")
   const command = useMemo(
     () => commandText(req.toolName, view.rawInput),
     [req.toolName, view.rawInput],
   )
   const [edited, setEdited] = useState(command)
   const edits = useMemo(() => editPairs(req.toolName, view.rawInput), [req.toolName, view.rawInput])
-  // U4 (C2, decided 9 Nov): gestures in proportion to risk. High waits a second before Allow can be used, so a request
-  // that appears under your cursor or hands is not allowed by the click or keys meant for something else; Severe asks
-  // you to type "allow" first, which a keyboard, a mouse and a screen reader can all do.
-  const high = req.kind === "permission" && req.verdict.risk >= HIGH_RISK
-  const severe = req.kind === "permission" && req.verdict.risk >= SEVERE_RISK
-  // O57: the wait is part of "Slow down fast approvals" (Settings, Safety), off unless switched on. Severe still
-  // asks you to type allow either way.
-  const slow = useStore((s) => s.health?.slowFastApprovals === true)
-  const wait = high && slow
-  const [ready, setReady] = useState(!wait)
-  // D-092: allowing High or Severe by keyboard takes two presses within two seconds.
-  const chord = useAllowChord(high)
+  // R-506: a request carries no risk, so Allow is never slowed or held behind a typed confirmation.
   const chunked = useLoadPreset("chunked")
-  const [confirming, setConfirming] = useState<"allow" | "edited">()
-  const [typed, setTyped] = useState("")
 
   useEffect(() => {
     setPanel("none")
@@ -148,18 +111,8 @@ export function ApprovalCard({ view }: { view: PendingView }) {
     setMessage("")
     setExpanded(false)
     setConfirmStop(false)
-    setRemember(undefined)
     setEdited(command)
-    setConfirming(undefined)
-    setTyped("")
   }, [req.id, command])
-
-  useEffect(() => {
-    if (!wait) return setReady(true)
-    setReady(false)
-    const t = setTimeout(() => setReady(true), HIGH_DELAY_MS)
-    return () => clearTimeout(t)
-  }, [req.id, wait])
 
   const segments = (req.verdict.segments ?? [])
     .filter((s) => s.outcome !== "allow")
@@ -195,40 +148,14 @@ export function ApprovalCard({ view }: { view: PendingView }) {
   const [planEdit, setPlanEdit] = useState<string>()
   const planOf = req.kind === "plan" && typeof view.rawInput.plan === "string" ? view.rawInput.plan : undefined
   const editedPlan = planEdit !== undefined && planEdit !== planOf ? planEdit : undefined
-  const allowNow = (typedConfirm = false) =>
+  const allow = () =>
     run({
       type: "approve",
       requestId: req.id,
       ...(editedPlan !== undefined ? { updatedInput: { ...view.rawInput, plan: editedPlan } } : {}),
-      ...(typedConfirm ? { typed: true } : {}),
     })
-  /** Allow, once it may be used: a Severe request asks you to type "allow" first. */
-  const allow = async () => {
-    if (!ready) return false
-    if (severe) {
-      setConfirming("allow")
-      return false
-    }
-    return allowNow()
-  }
 
-  /** D-064: the same install with --ignore-scripts, sent as an edited input, so the Host checks it again. */
-  async function runWithoutScripts() {
-    const command = req.verdict.withoutScripts
-    if (!command || !ready) return
-    if (
-      await run({ type: "approve", requestId: req.id, updatedInput: { ...view.rawInput, command } })
-    )
-      toast(
-        "Allowed without install scripts. The changed command was checked against the policy again.",
-      )
-  }
-
-  async function allowEdited(typedConfirm = false) {
-    if (severe && !typedConfirm && confirming !== "edited") {
-      setConfirming("edited")
-      return
-    }
+  async function allowEdited() {
     let updatedInput: Record<string, unknown>
     if (isShell(req.toolName)) {
       updatedInput = { ...view.rawInput, command: edited }
@@ -242,26 +169,7 @@ export function ApprovalCard({ view }: { view: PendingView }) {
         return
       }
     }
-    if (
-      await run({
-        type: "approve",
-        requestId: req.id,
-        updatedInput,
-        ...(typedConfirm ? { typed: true } : {}),
-      })
-    )
-      toast("Allowed with your edit. The edited input was checked against the policy again.")
-  }
-
-  async function openRemember() {
-    setPanel("remember")
-    setRemember(undefined)
-    const r = await send({ type: "remember_preview", requestId: req.id })
-    setRemember(
-      r.ok
-        ? (r.data as RememberPreview)
-        : { ok: false, reason: r.error?.message ?? "Could not work out a rule" },
-    )
+    if (await run({ type: "approve", requestId: req.id, updatedInput })) toast("Allowed with your edit.")
   }
 
   async function stopSession() {
@@ -269,16 +177,13 @@ export function ApprovalCard({ view }: { view: PendingView }) {
       await send({ type: "close_session", sessionId: req.sessionId })
   }
 
-  // The chord and Esc work only while focus is inside this card, so a Ctrl+Enter meant to send a
+  // Ctrl+Enter and Esc work only while focus is inside this card, so a Ctrl+Enter meant to send a
   // prompt can never approve something.
   function onKeyDown(e: React.KeyboardEvent) {
     if (busy || resolved || !connected) return
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && panel === "none") {
       e.preventDefault()
-      if (ready && chord.press("ctrl-enter")) void allow()
-    } else if (e.key === "Enter" && chord.armed && panel === "none" && !typing(e.target) && !(e.target instanceof HTMLButtonElement)) {
-      e.preventDefault()
-      if (chord.press("enter")) void allow()
+      void allow()
     } else if (e.key === "Escape") {
       e.preventDefault()
       if (panel !== "none") setPanel("none")
@@ -289,7 +194,6 @@ export function ApprovalCard({ view }: { view: PendingView }) {
       if (k === "d" && !e.shiftKey) void deny()
       else if (k === "m" && !e.shiftKey) setPanel("deny")
       else if (k === "e" && !e.shiftKey && req.kind === "permission") setPanel("edit")
-      else if (k === "r" && !e.shiftKey && req.kind === "permission") void openRemember()
       else if (k === "s" && e.shiftKey) setConfirmStop(true)
       else return
       e.preventDefault()
@@ -329,7 +233,6 @@ export function ApprovalCard({ view }: { view: PendingView }) {
       onKeyDown={onKeyDown}
       aria-labelledby={`t-${req.id}`}
       className="pass"
-      data-risk={riskBand(req.verdict.risk).toLowerCase()}
     >
       <div className="grid min-w-0 content-start">
         <div className="pass-head">
@@ -344,27 +247,10 @@ export function ApprovalCard({ view }: { view: PendingView }) {
             <span className="lbl">Waiting</span>
             <span className="val">{age(req.createdAt, now)}</span>
           </span>
-          <span className="min-w-0">
-            <span className="lbl">Held by rule</span>
-            <span className="val mono !text-[14px] [overflow-wrap:anywhere]">
-              {req.verdict.ruleId}
-            </span>
-          </span>
           <span className="ml-auto flex items-center gap-2 self-center">
             <span className="pass-state">{resolved ? "Decided" : "Waiting on you"}</span>
-            <RiskBadge risk={req.verdict.risk} className="text-sm" />
           </span>
         </div>
-        {view.defaultToNo && !resolved ? (
-          <p className="pass-alert">
-            <span aria-hidden="true" className="pass-alert-icon">
-              ■
-            </span>
-            {/* Mac fork: the Mac's key names */}
-            Risk is high. Allowing takes a deliberate click or {onMac("Ctrl+Enter", "⌘↩")} inside
-            this card. Deny is the safe choice.
-          </p>
-        ) : null}
         <div className="grid content-start gap-4 p-5">
           <div className="flex flex-wrap items-baseline gap-2">
             <h2 id={`t-${req.id}`} className="m-0 text-[22px]">
@@ -375,7 +261,7 @@ export function ApprovalCard({ view }: { view: PendingView }) {
               className="ml-auto"
               what="this request"
               text={() =>
-                [title, req.project, `${riskBand(req.verdict.risk)} risk, ${req.verdict.risk}`, req.verdict.reason, command ? `It would run: ${command}` : ""]
+                [title, req.project, req.verdict.reason, command ? `It would run: ${command}` : ""]
                   .filter(Boolean)
                   .join(". ")
               }
@@ -421,7 +307,7 @@ export function ApprovalCard({ view }: { view: PendingView }) {
                     onKeyDown={(e) => e.stopPropagation()}
                   />
                   <span className="text-[12.5px] text-mut">
-                    Claude carries on with your version. It is checked against your rules again before it is approved.{" "}
+                    Claude carries on with your version.{" "}
                     <button type="button" className="composer-link" onClick={() => setPlanEdit(undefined)}>
                       Undo my edits
                     </button>
@@ -488,11 +374,6 @@ export function ApprovalCard({ view }: { view: PendingView }) {
                 </p>
               ) : null}
               <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[13px] text-mut">
-                {segments.length > 0 ? (
-                  <span>Underlined: the part that caused the escalation.</span>
-                ) : (
-                  <span>No single part was flagged. The whole input is why it was escalated.</span>
-                )}
                 <CopyButton text={command} what="what will run" />
                 {long ? (
                   <button
@@ -510,16 +391,14 @@ export function ApprovalCard({ view }: { view: PendingView }) {
           )}
 
           <dl className="m-0 grid grid-cols-[80px_1fr] gap-x-3 gap-y-1">
-            {/* Mac fork: the session, the rule and the wait are grouped rows, as in System Settings; mac-standard.css
-                hides them from the header. Owner, 25 Nov: the Mac's layout on Windows too, so on every platform. */}
+            {/* Mac fork: the session and the wait are grouped rows, as in System Settings; mac-standard.css hides them
+                from the header. Owner, 25 Nov: the Mac's layout on Windows too, so on every platform. */}
             <>
                 <dt className="text-mut">Session</dt>
                 <dd className="m-0 flex flex-wrap items-center gap-2">
                   {session ? <SessionCode session={session} /> : null}
                   <span>{req.project}</span>
                 </dd>
-                <dt className="text-mut">Rule</dt>
-                <dd className="m-0 mono [overflow-wrap:anywhere]">{req.verdict.ruleId}</dd>
                 <dt className="text-mut">Waiting</dt>
                 <dd className="m-0">{age(req.createdAt, now)}</dd>
             </>
@@ -625,7 +504,6 @@ export function ApprovalCard({ view }: { view: PendingView }) {
             <dt className="text-mut">Why</dt>
             <dd className="m-0 grid gap-1">
               <span>{req.verdict.reason}</span>
-              {req.kind === "permission" ? <ExplainDecision id={req.id} /> : null}
             </dd>
             <dt className="text-mut">Status</dt>
             <dd className="m-0">
@@ -672,9 +550,6 @@ export function ApprovalCard({ view }: { view: PendingView }) {
                 spellCheck={false}
                 autoFocus
               />
-              <p className="m-0 text-xs text-mut">
-                The edited input goes through the policy again. A deny blocks it.
-              </p>
               <div className="flex gap-2">
                 <button
                   className="btn btn-primary"
@@ -687,101 +562,6 @@ export function ApprovalCard({ view }: { view: PendingView }) {
                   Cancel
                 </button>
               </div>
-            </div>
-          ) : null}
-
-          {panel === "remember" ? (
-            <div className="grid gap-2" role="group" aria-label="Remember this decision">
-              {!remember ? (
-                <p className="m-0 text-mut">Working out the narrowest rule…</p>
-              ) : remember.ok ? (
-                <>
-                  <p className="m-0">This will add exactly one rule to your local policy:</p>
-                  <pre className="cmd">{remember.preview}</pre>
-                  <div className="flex flex-wrap gap-3">
-                    <label className="grid gap-1">
-                      <span>Lasts</span>
-                      <select value={lasts} onChange={(e) => setLasts(e.target.value)}>
-                        <option value="1">1 day</option>
-                        <option value="7">7 days</option>
-                        <option value="30">30 days (recommended)</option>
-                        <option value="90">90 days</option>
-                        <option value="never">Until you remove it</option>
-                      </select>
-                    </label>
-                    <label className="grid gap-1">
-                      <span>Where</span>
-                      <select value={where} onChange={(e) => setWhere(e.target.value)}>
-                        <option value="here">This folder only (recommended)</option>
-                        <option value="anywhere">Any folder</option>
-                      </select>
-                    </label>
-                    <label className="grid gap-1">
-                      <span>Uses</span>
-                      <select value={uses} onChange={(e) => setUses(e.target.value)}>
-                        <option value="">No limit</option>
-                        <option value="1">Once more</option>
-                        <option value="10">10 times</option>
-                        <option value="100">100 times</option>
-                      </select>
-                    </label>
-                  </div>
-                  <p className="m-0 text-[13px] text-mut">
-                    When it ends, or it has been used up, Codehouse asks you again.
-                  </p>
-                  {remember.typeToConfirm ? (
-                    <label className="grid gap-1 text-[13px]">
-                      <span>
-                        This allows every page of a whole site. Type the site to confirm:{" "}
-                        <strong className="mono">{remember.typeToConfirm}</strong>
-                      </span>
-                      <input
-                        className="field mono"
-                        value={siteTyped}
-                        onChange={(e) => setSiteTyped(e.target.value)}
-                        aria-label={`Type ${remember.typeToConfirm} to confirm`}
-                      />
-                    </label>
-                  ) : null}
-                  <div className="flex gap-2">
-                    <button
-                      className="btn btn-primary"
-                      disabled={
-                        busy ||
-                        (remember.typeToConfirm !== undefined &&
-                          siteTyped.trim().toLowerCase() !== remember.typeToConfirm)
-                      }
-                      onClick={() =>
-                        void run({
-                          type: "approve",
-                          requestId: req.id,
-                          remember: true,
-                          rememberFor: {
-                            days: lasts === "never" ? null : Number(lasts),
-                            ...(where === "anywhere" ? { anywhere: true } : {}),
-                            ...(uses ? { maxUses: Number(uses) } : {}),
-                            ...(remember.typeToConfirm ? { confirmScope: siteTyped.trim() } : {}),
-                          },
-                        })
-                      }
-                    >
-                      Allow once and remember
-                    </button>
-                    <button className="btn" onClick={() => setPanel("none")}>
-                      Cancel
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <p className="m-0">Nothing can be remembered here. {remember.reason}</p>
-                  <div>
-                    <button className="btn" onClick={() => setPanel("none")}>
-                      Close
-                    </button>
-                  </div>
-                </>
-              )}
             </div>
           ) : null}
 
@@ -819,7 +599,7 @@ export function ApprovalCard({ view }: { view: PendingView }) {
         ) : (
           <div className="pass-actions">
             <button
-              className={clsx("btn", view.defaultToNo ? "btn-primary" : "btn-strong")}
+              className="btn btn-strong"
               disabled={busy || !connected}
               onClick={() => void deny()}
               aria-keyshortcuts="Escape d"
@@ -835,33 +615,14 @@ export function ApprovalCard({ view }: { view: PendingView }) {
               Deny with message… <kbd aria-hidden="true">M</kbd>
             </button>
             {req.kind === "permission" ? (
-              <>
-                {req.verdict.withoutScripts && isShell(req.toolName) ? (
-                  <button
-                    className="btn"
-                    disabled={busy || !connected || !ready}
-                    onClick={() => void runWithoutScripts()}
-                  >
-                    Run without scripts
-                  </button>
-                ) : null}
-                <button
-                  className="btn"
-                  disabled={busy || !connected}
-                  onClick={() => setPanel(panel === "edit" ? "none" : "edit")}
-                  aria-keyshortcuts="e"
-                >
-                  Edit then allow… <kbd aria-hidden="true">E</kbd>
-                </button>
-                <button
-                  className="btn"
-                  disabled={busy || !connected}
-                  onClick={() => void openRemember()}
-                  aria-keyshortcuts="r"
-                >
-                  Remember… <kbd aria-hidden="true">R</kbd>
-                </button>
-              </>
+              <button
+                className="btn"
+                disabled={busy || !connected}
+                onClick={() => setPanel(panel === "edit" ? "none" : "edit")}
+                aria-keyshortcuts="e"
+              >
+                Edit then allow… <kbd aria-hidden="true">E</kbd>
+              </button>
             ) : null}
             <button
               className="btn"
@@ -871,28 +632,15 @@ export function ApprovalCard({ view }: { view: PendingView }) {
             >
               Stop session… <kbd aria-hidden="true">{keyLabel("Shift S")}</kbd>
             </button>
-            {connected && !busy ? <GrantAll view={view} /> : null}
             <button
-              className={clsx("btn pass-allow", view.defaultToNo ? "btn-strong" : "btn-primary")}
-              disabled={busy || !connected || !ready}
+              className="btn pass-allow btn-primary"
+              disabled={busy || !connected}
               onClick={() => void allow()}
-              // Enter or Space on Allow is a key press like any other for the chord (D-092); a pointer click is not.
-              onKeyDown={(e) => {
-                if (e.key !== "Enter" && e.key !== " ") return
-                e.preventDefault()
-                e.stopPropagation()
-                if (chord.press("button-key")) void allow()
-              }}
               aria-keyshortcuts="Control+Enter"
             >
-              {req.kind === "plan" ? (editedPlan !== undefined ? "Approve edited plan" : "Approve plan") : severe ? "Allow once…" : "Allow once"}{" "}
+              {req.kind === "plan" ? (editedPlan !== undefined ? "Approve edited plan" : "Approve plan") : "Allow once"}{" "}
               <kbd aria-hidden="true">{keyLabel("Ctrl Enter")}</kbd>
             </button>
-            {chord.armed ? (
-              <span role="status" className="text-[13px] font-semibold">
-                Press Enter again within 2 seconds to allow
-              </span>
-            ) : null}
           </div>
         )}
         {/* Next to Allow, where you clicked: above the card it was missed and the click looked ignored. */}
@@ -906,7 +654,7 @@ export function ApprovalCard({ view }: { view: PendingView }) {
             <span>
               You approved several requests faster than anyone could read them. Read what this one
               does above (its command, what it would also run, and what it would delete), then allow
-              it, or give it a limited grant instead. Denying is never slowed.
+              it. Denying is never slowed.
             </span>
             <div className="flex flex-wrap gap-2">
               <button
@@ -917,80 +665,8 @@ export function ApprovalCard({ view }: { view: PendingView }) {
               >
                 {frictionReady ? "Yes, allow it" : "Read it first"}
               </button>
-              <button
-                type="button"
-                className="btn"
-                disabled={!frictionReady || busy}
-                onClick={() =>
-                  void run({
-                    type: "approve",
-                    requestId: req.id,
-                    deliberate: true,
-                    remember: true,
-                    rememberFor: { days: 1 },
-                  })
-                }
-              >
-                Allow, and for a day in this folder only
-              </button>
             </div>
           </div>
-        ) : null}
-        {confirming && !resolved ? (
-          <form
-            className="grid gap-2 border-t border-line pt-3"
-            aria-label="Confirm a Severe request"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (typed.trim().toLowerCase() !== "allow") return
-              const what = confirming
-              setConfirming(undefined)
-              setTyped("")
-              // Typing allow is the deliberate approval itself (owner, 13 Nov).
-              void (what === "edited" ? allowEdited(true) : allowNow(true))
-            }}
-          >
-            <label className="grid gap-1">
-              <span className="font-semibold">
-                This is Severe (risk {req.verdict.risk}). Type allow to confirm.
-              </span>
-              <input
-                className="field w-48"
-                autoFocus
-                autoComplete="off"
-                spellCheck={false}
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                onKeyDown={(e) => {
-                  // Inside the box Escape closes it, and Ctrl+Enter never allows on its own.
-                  if (e.key === "Escape") {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    setConfirming(undefined)
-                    setTyped("")
-                  } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) e.stopPropagation()
-                }}
-              />
-            </label>
-            <span className="flex gap-2">
-              <button
-                className="btn btn-strong"
-                disabled={busy || !connected || typed.trim().toLowerCase() !== "allow"}
-              >
-                {confirming === "edited" ? "Allow with my edit" : "Allow once"}
-              </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  setConfirming(undefined)
-                  setTyped("")
-                }}
-              >
-                Cancel
-              </button>
-            </span>
-          </form>
         ) : null}
       </aside>
     </article>

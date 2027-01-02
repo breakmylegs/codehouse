@@ -155,22 +155,8 @@ describe("create_checkpoint", () => {
   })
 })
 
-describe("get_policy_summary", () => {
-  it("lists what is pre-approved and what is never available, in a fixed shape", () => {
-    const { handlers } = make()
-    const text = handlers.getPolicySummary().text
-    expect(text).toContain(`Codehouse policy ${policy.hash.slice(0, 12)}`)
-    expect(text).toContain("Read, Glob, Grep inside the workspace")
-    expect(text).toContain("git status*")
-    expect(text).toContain("src/**")
-    expect(text).toContain("notify_user")
-    expect(text).toContain("secrets files")
-    expect(text).toContain(
-      "Variables, substitutions, heredocs and output redirection always need approval",
-    )
-    expect(text.length).toBeLessThanOrEqual(SUMMARY_MAX_CHARS)
-  })
-
+// R-506 (1 Jan 2027): the get_policy_summary tool is gone; summarisePolicy stays until S3 removes packages/policy.
+describe("summarisePolicy", () => {
   it("keeps what always waits for approval, shortening the list instead, when there are many rules", () => {
     const many: Policy = {
       ...policy,
@@ -186,11 +172,6 @@ describe("get_policy_summary", () => {
     expect(text).toContain("Variables, substitutions, heredocs and output redirection always need approval")
     expect(text).toMatch(/- and \d+ more\./)
     expect(text.length).toBeLessThanOrEqual(SUMMARY_MAX_CHARS)
-  })
-
-  it("takes no arguments, so it cannot be used to probe a command", () => {
-    const { handlers } = make()
-    expect(handlers.getPolicySummary.length).toBe(0)
   })
 
   it("says so when no policy is loaded and notes a project overlay", () => {

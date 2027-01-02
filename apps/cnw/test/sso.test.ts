@@ -198,14 +198,11 @@ describe("OpenID Connect sign-in (O52)", () => {
     const session = cookie(back, "cnw_session")!
     expect(session).toMatch(/HttpOnly; Secure; SameSite=Strict/)
     expect(cookie(back, "cnw_sso")).toMatch(/Max-Age=0/)
-    const me = (await app.inject({ method: "GET", url: "/api/me", headers: { cookie: value(session)! } })).json() as { user: string; passkey: boolean; severeReady: boolean }
-    // Not a passkey sign-in, and not as having just signed in: a Severe allow asks for the password or a passkey again.
-    expect(me).toMatchObject({ user: "ana@example.com", passkey: false, severeReady: false })
-    const password = await app.inject({ method: "POST", url: "/api/login", payload: { login: "ana@example.com", password: "a long password here" } })
-    expect(((await app.inject({ method: "GET", url: "/api/me", headers: { cookie: value(cookie(password, "cnw_session"))! } })).json() as { severeReady: boolean }).severeReady).toBe(true)
+    const me = (await app.inject({ method: "GET", url: "/api/me", headers: { cookie: value(session)! } })).json() as { user: string; passkey: boolean }
+    // Not a passkey sign-in.
+    expect(me).toMatchObject({ user: "ana@example.com", passkey: false })
     const again = await app.inject({ method: "POST", url: "/api/reauth", headers: { origin: ORIGIN, cookie: value(session)!, "x-csrf-token": (me as unknown as { csrf: string }).csrf }, payload: { password: "a long password here" } })
     expect(again.statusCode).toBe(200)
-    expect(((await app.inject({ method: "GET", url: "/api/me", headers: { cookie: value(session)! } })).json() as { severeReady: boolean }).severeReady).toBe(true)
     expect(audit().at(-1)).toMatchObject({ user: "ana@example.com", action: "sso-sign-in", detail: `oidc ${issuer}` })
     expect(lines.some((l) => /Signed in with single sign-on: ana@example.com \(oidc\)/.test(l))).toBe(true)
   })
@@ -294,7 +291,7 @@ describe("OpenID Connect sign-in (O52)", () => {
 })
 
 describe("an SSO sign-in is not a passkey sign-in (O52)", () => {
-  it("starts as not having just signed in, so a Severe allow asks again", () => {
+  it("starts as not having just signed in, so a change that wants a recent sign-in asks again", () => {
     let now = 1_000_000
     const s = new Sessions(() => now)
     const sso = s.start("ana", false, {}, { confirmed: false })

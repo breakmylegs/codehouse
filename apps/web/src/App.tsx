@@ -39,8 +39,6 @@ import { PHONE_PAGES, PhoneElsewhere, PhoneMore, PhoneSessions, PhoneTabs } from
 import { usePhone, usePhoneMark } from "./lib/phone"
 
 const Audit = lazy(() => import("./surfaces/Audit").then((m) => ({ default: m.Audit })))
-const Policy = lazy(() => import("./surfaces/Policy").then((m) => ({ default: m.Policy })))
-const Approver = lazy(() => import("./surfaces/Approver").then((m) => ({ default: m.Approver })))
 const Settings = lazy(() => import("./surfaces/Settings").then((m) => ({ default: m.Settings })))
 const Workspace = lazy(() => import("./surfaces/Workspace").then((m) => ({ default: m.Workspace })))
 const NewChat = lazy(() => import("./surfaces/NewChat").then((m) => ({ default: m.NewChat })))
@@ -289,14 +287,12 @@ export function App() {
                   {route === "approvals" && <Approvals />}
                   {route === "sessions" && (phone ? <PhoneSessions /> : <Sessions />)}
                   {route === "workspace" && <Workspace />}
-                  {route === "policy" && <Policy />}
                   {route === "audit" && <Audit />}
                   {route === "devices" && <Devices />}
                   {route === "settings" && <Settings />}
                   {route === "first-run" && <FirstRun />}
                   {route === "setup" && <Setup />}
                   {route === "guide" && <Guide />}
-                  {route === "approver" && <Approver />}
                   {route === "usage" && <Usage />}
                   {route === "dashboard" && <Dashboard />}
                   {route === "chat" && <NewChat />}

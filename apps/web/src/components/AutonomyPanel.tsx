@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { api } from "../lib/api"
-import { LooseningConfirm, LooseningList, looseningIn, type LooseningAsk } from "./LooseningConfirm"
 
 type Level = "plan" | "default" | "acceptEdits" | "auto" | "extreme"
 interface Cap {
@@ -26,7 +25,7 @@ interface ProposalsView {
   waitingForPhone?: boolean
 }
 
-const NAMES: Record<Level, string> = { plan: "Plan", default: "Manual", acceptEdits: "Accept edits", auto: "Auto", extreme: "Max approval" }
+const NAMES: Record<Level, string> = { plan: "Plan", default: "Manual", acceptEdits: "Accept edits", auto: "Auto", extreme: "No cap" }
 const ORDER: Level[] = ["plan", "default", "acceptEdits", "auto", "extreme"]
 
 /**
@@ -39,9 +38,6 @@ export function AutonomyPanel() {
   const [raiseTo, setRaiseTo] = useState<Record<string, Level>>({})
   const [proposals, setProposals] = useState<Record<string, Proposal>>({})
   const [confirming, setConfirming] = useState<string[]>([])
-  // D-024: a raise asks for its phrase, then applies after ten minutes.
-  const [ask, setAsk] = useState<{ loosening: LooseningAsk; retry: (phrase: string) => Promise<void> }>()
-  const [waited, setWaited] = useState(0)
   const show = (v: ProposalsView) => {
     setCaps(v.caps)
     setProposals(v.proposals ?? {})
@@ -62,14 +58,10 @@ export function AutonomyPanel() {
     const t = setInterval(() => void load(), 5000)
     return () => clearInterval(t)
   }, [confirming.length])
-  async function accept(project: string, confirm?: string): Promise<void> {
-    const r = await api<ProposalsView>("POST", `/api/autonomy/${encodeURIComponent(project)}/accept`, confirm ? { confirm } : {})
-    const loose = looseningIn(r.detail)
-    if (loose) return void setAsk({ loosening: loose, retry: (p) => accept(project, p) })
+  async function accept(project: string): Promise<void> {
+    const r = await api<ProposalsView>("POST", `/api/autonomy/${encodeURIComponent(project)}/accept`, {})
     if (!r.ok || !r.data) return void toast.error(r.error ?? "Not raised", { id: "autonomy" })
-    setAsk(undefined)
     show(r.data)
-    setWaited((n) => n + 1)
     toast(r.data.waitingForPhone ? "Confirm it on your phone with your passkey; it then applies in 10 minutes" : `${project} is raised in 10 minutes`, { id: "autonomy" })
   }
   async function decline(project: string) {
@@ -84,14 +76,10 @@ export function AutonomyPanel() {
     setCaps(r.data.caps)
     toast(r.data.lowered.length ? `Lowered: ${r.data.lowered.map((l) => l.project).join(", ")}` : "Nothing to lower", { id: "autonomy" })
   }
-  async function raise(project: string, level: Level, confirm?: string): Promise<void> {
-    const r = await api<{ caps: Record<string, Cap> }>("POST", `/api/autonomy/${encodeURIComponent(project)}/raise`, { level, ...(confirm ? { confirm } : {}) })
-    const loose = looseningIn(r.detail)
-    if (loose) return void setAsk({ loosening: loose, retry: (p) => raise(project, level, p) })
+  async function raise(project: string, level: Level): Promise<void> {
+    const r = await api<{ caps: Record<string, Cap> }>("POST", `/api/autonomy/${encodeURIComponent(project)}/raise`, { level })
     if (!r.ok || !r.data) return void toast.error(r.error ?? "Not raised", { id: "autonomy" })
-    setAsk(undefined)
     setCaps(r.data.caps)
-    setWaited((n) => n + 1)
     toast(`${project} is raised to ${NAMES[level]} in 10 minutes`, { id: "autonomy" })
   }
   const entries = Object.entries(caps ?? {})
@@ -105,8 +93,6 @@ export function AutonomyPanel() {
         the cap), it proposes one step up; that applies only when you accept it, and with your phone paired, when you
         confirm on the phone too.
       </p>
-      <LooseningList refresh={waited} />
-      {ask ? <LooseningConfirm ask={ask.loosening} busy={false} onConfirm={(p) => void ask.retry(p)} /> : null}
       {caps === undefined ? null : entries.length === 0 ? (
         <p className="m-0 text-mut">No project is capped.</p>
       ) : (
@@ -125,11 +111,11 @@ export function AutonomyPanel() {
                 {p ? (
                   <span className="grid gap-1" role="group" aria-label={`${project} has earned a step up`}>
                     <span>
-                      Earned a step up to {p.to === "extreme" ? "no cap" : NAMES[p.to]}: {p.reasons.join("; ")}.
+                      Earned a step up to {NAMES[p.to]}: {p.reasons.join("; ")}.
                     </span>
                     <span className="flex flex-wrap items-center gap-2">
                       <button type="button" className="btn !min-h-7" disabled={waiting} onClick={() => void accept(project)}>
-                        {waiting ? "Waiting for your phone…" : `Raise to ${p.to === "extreme" ? "no cap" : NAMES[p.to]}`}
+                        {waiting ? "Waiting for your phone…" : `Raise to ${NAMES[p.to]}`}
                       </button>
                       <button type="button" className="btn !min-h-7" disabled={waiting} onClick={() => void decline(project)}>
                         Not now
@@ -141,7 +127,7 @@ export function AutonomyPanel() {
                   <select aria-label={`Raise ${project} to`} className="field !min-h-7" value={to} onChange={(e) => setRaiseTo({ ...raiseTo, [project]: e.target.value as Level })}>
                     {higher.map((l) => (
                       <option key={l} value={l}>
-                        {l === "extreme" ? "No cap" : NAMES[l]}
+                        {NAMES[l]}
                       </option>
                     ))}
                   </select>

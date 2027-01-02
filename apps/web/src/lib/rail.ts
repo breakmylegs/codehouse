@@ -234,16 +234,14 @@ export const RAIL_PAGES: Array<{ route: Route; label: string }> = [
   { route: "marketplace", label: "Marketplace" },
   { route: "mcp", label: "MCP servers" },
   { route: "doctor", label: "Doctor" },
-  { route: "policy", label: "What Claude may do" },
   { route: "audit", label: "Audit log" },
-  { route: "approver", label: "Approver" },
   { route: "devices", label: "Phone and notifications" },
   { route: "settings", label: "Settings" },
   { route: "guide", label: "User guide" },
 ]
 
 const KEY = "gatehouse.rail.pages"
-export const DEFAULT_RAIL_PAGES: Route[] = ["approvals", "policy"]
+export const DEFAULT_RAIL_PAGES: Route[] = ["approvals"]
 
 export function readRailPages(): Route[] {
   try {

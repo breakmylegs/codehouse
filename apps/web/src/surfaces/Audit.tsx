@@ -7,7 +7,6 @@ import { TableVirtuoso } from "react-virtuoso"
 import { api, download } from "../lib/api"
 import { clock } from "../lib/format"
 import { useStore } from "../store"
-import { RiskBadge } from "../components/RiskBadge"
 
 interface Rec {
   seq: number
@@ -36,20 +35,18 @@ interface Rec {
 }
 
 /**
- * UX audit, 18 Dec (personas 4, 3): one decision told in plain text, to paste into a report: what, when, who decided,
- * by which rule and policy, and where it sits in the chain the Export lets anyone check.
+ * UX audit, 18 Dec (personas 4, 3): one decision told in plain text, to paste into a report: what, when, who decided
+ * and why, and where it sits in the chain the Export lets anyone check.
  */
 export function explainRecord(r: Rec): string {
   const short = (h?: string) => (h ? h.slice(0, 16) : "not recorded")
   return [
     `Codehouse audit record ${r.seq}`,
     `When: ${new Date(r.ts).toISOString()}`,
-    `Decision: ${OUTCOME[r.verdict.outcome] ?? r.verdict.outcome}, risk ${r.verdict.risk}, decided by ${r.verdict.decidedBy} through ${CHANNEL[r.channel] ?? r.channel}`,
-    `Rule: ${r.verdict.ruleId}`,
+    `Decision: ${OUTCOME[r.verdict.outcome] ?? r.verdict.outcome}, decided by ${r.verdict.decidedBy} through ${CHANNEL[r.channel] ?? r.channel}`,
     `Why: ${r.verdict.reason}`,
     `Tool: ${r.tool} (${r.event})`,
     `Project: ${r.project ?? "none"}, session ${r.session}`,
-    `Policy version: ${short(r.verdict.policyHash)}`,
     `Chain: this record ${short(r.hash)}, the one before ${short(r.prevHash)}`,
     `Input as recorded (already redacted): ${r.inputJson}`,
     "Check the whole chain with Export on the audit page (it includes the verifier).",
@@ -141,9 +138,9 @@ export function Audit() {
     [selectedSeq],
   )
   const [verify, setVerify] = useState<Verify>()
-  // E-046: a filter asked for in plain words in the palette (a time, a lowest risk, a project), until you clear it.
+  // E-046: a filter asked for in plain words in the palette (a time, a project), until you clear it.
   const [asked, setAsked] = useState(takeAuditAsk)
-  const [f, setF] = useState({ decision: asked?.filter.decision ?? "", channel: "", rule: "", q: "", from: "", to: "" })
+  const [f, setF] = useState({ decision: asked?.filter.decision ?? "", channel: "", q: "", from: "", to: "" })
   // UX audit, 18 Dec: Codehouse's own record-keeping is left out unless you ask for it.
   const [own, setOwn] = useState(false)
   const [applied, setApplied] = useState(f)
@@ -159,7 +156,6 @@ export function Audit() {
     if (x?.project) p.set("project", x.project)
     if (x?.from) p.set("from", x.from)
     if (x?.to) p.set("to", x.to)
-    if (x?.minRisk !== undefined) p.set("minRisk", String(x.minRisk))
     if (before !== undefined) p.set("before", String(before))
     return `/api/audit?${p}`
   }, [asked, own])
@@ -187,7 +183,7 @@ export function Audit() {
 
   // D-031: a saved question and its answer.
   const [question, setQuestion] = useState<{ template: string; project: string }>({ template: "", project: "" })
-  const [answer, setAnswer] = useState<{ title: string; total: number; ms: number; results: Array<{ seq: number; ts: string; tool: string; outcome: string; ruleId: string; decidedBy: string; project?: string; summary: string }> }>()
+  const [answer, setAnswer] = useState<{ title: string; total: number; ms: number; results: Array<{ seq: number; ts: string; tool: string; outcome: string; decidedBy: string; project?: string; summary: string }> }>()
   async function ask(template: string, project = "") {
     setQuestion({ template, project })
     const r = await api<NonNullable<typeof answer>>("GET", `/api/audit/query?template=${template}${project ? `&project=${encodeURIComponent(project)}` : ""}`)
@@ -295,9 +291,6 @@ export function Audit() {
         <button type="button" className="pane-tool" aria-pressed={question.template === "network"} onClick={() => void ask("network")}>
           Every network call
         </button>
-        <button type="button" className="pane-tool" aria-pressed={question.template === "extreme"} onClick={() => void ask("extreme")}>
-          Every Max approval
-        </button>
         <label className="flex items-center gap-1.5 text-[13px]">
           <span className="text-mut">Every deny for</span>
           <input
@@ -328,7 +321,7 @@ export function Audit() {
                 <span className="mono text-mut">{r.seq}</span>
                 <span className="mono text-mut">{new Date(r.ts).toLocaleString("en-GB")}</span>
                 <span className="[overflow-wrap:anywhere]">
-                  <strong>{r.tool}</strong> {r.summary ? <span className="mono">{r.summary}</span> : null}: {r.outcome}, {r.decidedBy}, rule {r.ruleId}
+                  <strong>{r.tool}</strong> {r.summary ? <span className="mono">{r.summary}</span> : null}: {r.outcome}, {r.decidedBy}
                   {r.project ? `, ${r.project}` : ""}
                 </span>
               </li>
@@ -351,7 +344,6 @@ export function Audit() {
           const on =
             applied.decision === v.set.decision &&
             applied.channel === v.set.channel &&
-            !applied.rule.trim() &&
             !applied.q.trim()
           return (
             <button
@@ -360,7 +352,7 @@ export function Audit() {
               className="pane-tool"
               aria-pressed={on}
               onClick={() => {
-                const next = { decision: v.set.decision, channel: v.set.channel, rule: "", q: "", from: "", to: "" }
+                const next = { decision: v.set.decision, channel: v.set.channel, q: "", from: "", to: "" }
                 setF(next)
                 setApplied(next)
               }}
@@ -408,14 +400,6 @@ export function Audit() {
           </select>
         </label>
         <label className="grid gap-1">
-          <span className="text-xs text-mut">Rule id contains</span>
-          <input
-            className="field mono w-48"
-            value={f.rule}
-            onChange={(e) => setF({ ...f, rule: e.target.value })}
-          />
-        </label>
-        <label className="grid gap-1">
           <span className="text-xs text-mut">Search command, path or reason</span>
           <input
             className="field w-72"
@@ -440,7 +424,7 @@ export function Audit() {
           type="button"
           className="btn"
           onClick={() => {
-            const empty = { decision: "", channel: "", rule: "", q: "", from: "", to: "" }
+            const empty = { decision: "", channel: "", q: "", from: "", to: "" }
             setF(empty)
             setApplied(empty)
           }}
@@ -467,10 +451,9 @@ export function Audit() {
               endReached={() => next !== undefined && !loading && void load(applied, next)}
               fixedHeaderContent={() => (
                 <tr className="audit-head">
-                  <th className="px-3 py-1.5">Risk and decision</th>
+                  <th className="px-3 py-1.5">Decision</th>
                   <th className="px-3 py-1.5">Time</th>
                   <th className="px-3 py-1.5">Channel</th>
-                  <th className="px-3 py-1.5">Rule</th>
                   <th className="px-3 py-1.5">Tool</th>
                   <th className="w-full px-3 py-1.5">What</th>
                 </tr>
@@ -478,16 +461,10 @@ export function Audit() {
               itemContent={(_, r) => (
                 <>
                   <td className="audit-cell whitespace-nowrap" data-outcome={r.verdict.outcome}>
-                    <span className="flex items-center gap-2">
-                      <RiskBadge risk={r.verdict.risk} className="!text-[11px]" />
-                      <span className="font-semibold">{OUTCOME[r.verdict.outcome]}</span>
-                    </span>
+                    <span className="font-semibold">{OUTCOME[r.verdict.outcome]}</span>
                   </td>
                   <td className="audit-cell mono whitespace-nowrap text-mut">{when(r.ts)}</td>
                   <td className="audit-cell">{CHANNEL[r.channel] ?? r.channel}</td>
-                  <td className="audit-cell mono whitespace-nowrap text-[12px]">
-                    {r.verdict.ruleId}
-                  </td>
                   <td className="audit-cell">{r.tool}</td>
                   <td className="audit-cell max-w-0">
                     <button
@@ -533,12 +510,9 @@ function Detail({ r }: { r: Rec }) {
       <h2 className="m-0 text-sm font-semibold">
         {OUTCOME[r.verdict.outcome]} by {CHANNEL[r.channel] ?? r.channel}, record {r.seq}
       </h2>
-      <RiskBadge risk={r.verdict.risk} className="justify-self-start" />
       <dl className="m-0 grid grid-cols-[80px_1fr] gap-x-3 gap-y-1">
         <dt className="text-mut">When</dt>
         <dd className="m-0">{new Date(r.ts).toLocaleString("en-GB")}</dd>
-        <dt className="text-mut">Rule</dt>
-        <dd className="m-0 mono">{r.verdict.ruleId}</dd>
         <dt className="text-mut">Why</dt>
         <dd className="m-0">{r.verdict.reason}</dd>
         <dt className="text-mut">Decided by</dt>
@@ -555,8 +529,6 @@ function Detail({ r }: { r: Rec }) {
         ) : null}
         <dt className="text-mut">Took</dt>
         <dd className="m-0">{r.latencyMs} ms</dd>
-        <dt className="text-mut">Policy</dt>
-        <dd className="m-0 mono">{r.verdict.policyHash ? r.verdict.policyHash.slice(0, 16) : "not recorded"}</dd>
         <dt className="text-mut">Chain</dt>
         <dd className="m-0 mono [overflow-wrap:anywhere]">{r.hash ? `${r.hash.slice(0, 16)}, after ${r.prevHash?.slice(0, 16) ?? "the first"}` : "not recorded"}</dd>
       </dl>

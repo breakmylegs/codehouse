@@ -4,9 +4,10 @@
  * sessions are working or waiting, what waits on you, the kill switch and safe mode. Transcripts never reach the board.
  */
 
-/** At risk 85 and over, a request is Severe: allowing it from CNW wants a recent sign-in (owner, 17 Nov). */
-export const SEVERE_RISK = 85
-/** How recent a sign-in must be to allow a Severe request: five minutes. */
+/**
+ * How recent a sign-in must be for a change that wants one (a backup, keeping computers in step, a transfer, a
+ * passkey): five minutes. R-506 (1 Jan 2027): a Severe allow no longer wants one.
+ */
 export const FRESH_MS = 5 * 60_000
 
 export interface Waiting {

@@ -4,9 +4,9 @@ import { api, download } from "../lib/api"
 import { send, useStore } from "../store"
 
 /**
- * C-010: everything a session did, from the audit log, in its order: each call with the decision it ended in, the rule,
- * the risk and who decided, its records (Open record), the checkpoint taken while it waited, its file's change against
- * the checkpoint before it, and Try in policy, which puts the call into Try a request on the Approver page.
+ * C-010: everything a session did, from the audit log, in its order: each call with the decision it ended in and who
+ * decided, its records (Open record), the checkpoint taken while it waited, and its file's change against the
+ * checkpoint before it. R-506: no rule, risk or Try in policy, as there is no rule layer.
  */
 
 export interface TimelineEntry {
@@ -81,11 +81,6 @@ export function Timeline({ sessionId, onClose }: { sessionId: string; onClose: (
     setRoute("audit")
     onClose()
   }
-  const tryIt = (e: TimelineEntry) => {
-    useStore.setState({ tryRequest: { tool: e.tool, text: e.file ?? e.summary, cwd } })
-    setRoute("approver")
-    onClose()
-  }
   // D-027: the tree as it was at this step, rebuilt in a folder of its own and shown in Explorer.
   const rebuild = async (e: TimelineEntry) => {
     const r = await api<{ dir: string; exact: boolean; marks: string[]; applied: number }>("POST", "/api/timeline/rebuild", {
@@ -147,7 +142,7 @@ export function Timeline({ sessionId, onClose }: { sessionId: string; onClose: (
                   <>
                     <strong>{e.tool}</strong>
                     <span className={e.outcome === "deny" ? "text-sev" : ""}>
-                      {decided(e)}, rule {e.ruleId}, risk {e.risk}
+                      {decided(e)}
                     </span>
                   </>
                 ) : (
@@ -159,11 +154,6 @@ export function Timeline({ sessionId, onClose }: { sessionId: string; onClose: (
                 <button type="button" className="btn !min-h-6 !px-2 !text-[12px]" aria-label={`Open record ${e.records[e.records.length - 1]}`} onClick={() => openRecord(e.records[e.records.length - 1]!)}>
                   Open record
                 </button>
-                {e.kind === "call" ? (
-                  <button type="button" className="btn !min-h-6 !px-2 !text-[12px]" onClick={() => tryIt(e)}>
-                    Try in policy
-                  </button>
-                ) : null}
                 {e.kind === "call" ? (
                   <button type="button" className="btn !min-h-6 !px-2 !text-[12px]" aria-label={`Rebuild the files as they were at record ${e.records[e.records.length - 1]}`} onClick={() => void rebuild(e)}>
                     Rebuild here

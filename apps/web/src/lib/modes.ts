@@ -1,35 +1,29 @@
 import type { SessionInfo } from "@gatehouse/shared/ws-protocol"
 
 /**
- * What a session's mode picker offers. Max approval is shown as a mode because that is how you choose it, but
- * underneath it is Manual (default) with every request that would ask you approved, audited and told to the phone.
- * O45 (owner, 20 Nov): one option, behaving exactly as Extreme max approval did; the rules-based kind is gone.
+ * What a session's mode picker offers: Claude Code's own permission modes. R-506 (1 Jan 2027): Max approval is gone;
+ * what a session may do without asking is decided by Claude Code's own settings.
  */
-export type UiMode = "auto" | "default" | "acceptEdits" | "plan" | "extreme"
+export type UiMode = "auto" | "default" | "acceptEdits" | "plan"
 
 export const MODE_OPTIONS: Array<{ id: UiMode; label: string; help: string }> = [
   {
     id: "auto",
     label: "Auto",
-    help: "Claude Code decides routine actions; your denies and High risk still come to Codehouse",
+    help: "Claude Code's own check decides routine actions",
   },
-  { id: "default", label: "Manual", help: "Ask before anything the rules do not allow" },
+  { id: "default", label: "Manual", help: "Ask before anything your Claude Code settings do not allow" },
   {
     id: "acceptEdits",
     label: "Accept edits",
     help: "Accept file edits in the folder without asking",
   },
   { id: "plan", label: "Plan", help: "Make a plan before changing anything" },
-  {
-    id: "extreme",
-    label: "Max approval",
-    help: "Approve everything that would ask you, whatever the risk; the floor still blocks",
-  },
 ]
 
-/** Never offered: it would skip the Approver and the floor. Shown so its absence is explained. */
+/** Never offered: it would skip every permission question. Shown so its absence is explained. */
 export const BYPASS_NOTE =
-  "Bypass permissions is not offered: Codehouse always checks every request."
+  "Bypass permissions is not offered: a question your settings leave open always comes to you."
 
 export const EFFORTS = [
   { id: "low", label: "Low" },
@@ -40,12 +34,11 @@ export const EFFORTS = [
 ] as const
 export type EffortId = (typeof EFFORTS)[number]["id"]
 
-export function uiModeOf(s: Pick<SessionInfo, "mode" | "extreme">): UiMode {
-  return s.extreme ? "extreme" : s.mode
+export function uiModeOf(s: Pick<SessionInfo, "mode">): UiMode {
+  return s.mode
 }
 
-/** The wire mode and the Extreme flag for a choice. */
+/** The wire mode for a choice. The Extreme flag is always off, so a session an older version left in it comes out. */
 export function wireOf(m: UiMode): { mode: SessionInfo["mode"]; extreme: boolean; extremeMax?: true } {
-  // An older Host still has the two kinds: the max flag keeps it on Max approval there too.
-  return m === "extreme" ? { mode: "default", extreme: true, extremeMax: true } : { mode: m, extreme: false }
+  return { mode: m, extreme: false }
 }

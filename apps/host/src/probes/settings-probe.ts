@@ -32,7 +32,8 @@ const q = query({
     cwd,
     permissionMode: "default",
     settingSources: ["user", "project", "local"],
-    env: { ...sanitiseEnv(process.env), CLAUDE_CODE_USE_POWERSHELL_TOOL: "1" },
+    // As a routine session has it: what the settings' own env says, nothing forced here.
+    env: sanitiseEnv(process.env),
     maxTurns: calls.length * 2 + 6,
     ...(inline ? { settings: inline as never } : {}),
     canUseTool: async (toolName, input, o) => {
