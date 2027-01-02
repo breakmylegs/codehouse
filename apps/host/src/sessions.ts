@@ -34,7 +34,6 @@ import type { TestLocks } from "./test-locks.js"
 import { InstructionsChangedError, PinsUncheckedError, type InstructionPins } from "./instruction-pins.js"
 import { afterJudge, type JudgeResult } from "./claim-judge.js"
 import { wslNote } from "./wsl-projects.js"
-import type { InjectionFinding } from "./injection-scan.js"
 import type { HeavyJob } from "./memory-governor.js"
 import { BYPASS_MAX_MINUTES, BYPASS_MAX_USD, type LimitBypass } from "./limit-pause.js"
 import { EventEmitter } from "node:events"
@@ -61,10 +60,9 @@ import { projectName, sanitiseEnv, uuidv7 } from "@gatehouse/shared"
 import type { GatehouseConfig } from "@gatehouse/shared/node"
 import { folderExample } from "@gatehouse/shared/node" // Mac fork
 import { checkOrg, type AccountMonitor, type QueryFn } from "./account.js"
-import { FLOOR_HOOK_TIMEOUT_S, type ApproverClient } from "./approver-client.js"
 import type { Broker } from "./broker.js"
 import { clamp, LEVEL_NAMES, rank, type AutonomyStore, type Level } from "./autonomy.js"
-import { createCanUseTool, recheckEdited, type CanUseDeps } from "./canuse.js"
+import { createCanUseTool, type CanUseDeps } from "./canuse.js"
 import { withSecrets, type SecretRequests } from "./secret-requests.js"
 import type { CheckpointManager } from "./checkpoints.js"
 import type { GrantUses } from "./grant-uses.js"
@@ -72,6 +70,7 @@ import {
   createEventHook,
   createHoldHook,
   createPostToolHook,
+  HOLD_HOOK_TIMEOUT_S,
   type SessionHookDeps,
 } from "./hooks.js"
 import type { HostAudit } from "./hostaudit.js"
@@ -626,8 +625,6 @@ export const START_TIMEOUT_MS = 300_000
 export interface SessionDeps {
   /** R-473: the waits before a start Claude Code refused while loading the organisation's settings is tried again (tests). */
   settingsBackoffMs?: readonly number[]
-  /** ADR 0086: secret exceptions: claimed and hashed when you approve a use, the output masked, each use recorded. */
-  secretExceptions?: import("./secret-exceptions-service.js").SecretExceptionsService
   queryFn: QueryFn
   /** G37: the debugger; a closed session's program is stopped. */
   debugger?: { release(sessionId: string): void }
@@ -721,7 +718,6 @@ export interface SessionDeps {
   /** The worktrees Codehouse makes for sessions (B10). Absent where there are none (tests). */
   worktrees?: Worktrees
   broker: Broker
-  approver: ApproverClient
   kill: HostKillSwitch
   /** N34: while Codehouse waits to restart for an update, the reason a new tool call is refused; otherwise undefined. */
   updateHold?: () => string | undefined
@@ -1031,12 +1027,11 @@ export class Session extends EventEmitter<SessionEvents> {
 
   /**
    * T-120: text from outside that reaches the session in its prompt (a request that started a routine): counted as
-   * read from outside, so a network call carrying one of its values asks (D-016), and after injection every one does.
+   * read from outside, for the provenance of what the session hands back (E-052). R-506: no injection scan.
    */
-  readFromOutside(text: string, source: string, injection: boolean): void {
+  readFromOutside(text: string, source: string): void {
     if (!text) return
     this.#provenance.add(text, source)
-    if (injection) this.#provenance.raise(source)
   }
 
   /** E-052: what this session read from outside, for a result it hands back. */
@@ -1232,8 +1227,6 @@ export class Session extends EventEmitter<SessionEvents> {
   readonly #lockedCalls = new Map<string, string[]>()
   /** D-059: the same for instruction files; and the change outside Codehouse last recorded, so it is recorded once. */
   readonly #instructionCalls = new Map<string, string[]>()
-  /** D-061: results that looked like prompt injection, newest last, for the quarantine view. */
-  #flagged: Array<{ tool: string; at: string; findings: InjectionFinding[] }> = []
   /** O56: its context's fullness as last read, and the pull requests it opened (gh pr create), newest last. */
   #contextPct: number | undefined
   #prs: Array<{ url: string; number: number }> = []
@@ -1517,7 +1510,6 @@ export class Session extends EventEmitter<SessionEvents> {
         : {}),
       // D-059: what the project tells Claude changed outside Codehouse and waits for your review.
       ...(this.#instructionsSeen !== undefined ? { instructionsChanged: true } : {}),
-      ...(this.#flagged.length ? { flagged: this.#flagged } : {}),
       // O56: for Neighbourhood Watch's fleet view: how full its context was when last read, and the PRs it opened.
       ...(this.#contextPct !== undefined ? { contextPct: this.#contextPct } : {}),
       ...(this.#prs.length ? { prs: this.#prs } : {}),
@@ -1873,7 +1865,7 @@ export class Session extends EventEmitter<SessionEvents> {
         // session on a Claude Code that cannot honour "block".
         // R-506 (owner, 1 Jan 2027): no floor. The hook only holds for the kill switch and an update, and takes undo
         // points; it never allows or asks, so Claude Code's own settings and permission mode decide.
-        PreToolUse: [{ hooks: [createHoldHook(hookDeps)], timeout: FLOOR_HOOK_TIMEOUT_S, onFailure: "block" }],
+        PreToolUse: [{ hooks: [createHoldHook(hookDeps)], timeout: HOLD_HOOK_TIMEOUT_S, onFailure: "block" }],
         PostToolUse: [{ hooks: [postHook] }],
         PostToolUseFailure: [{ hooks: [postHook] }],
         Notification: [{ hooks: [eventHook] }],

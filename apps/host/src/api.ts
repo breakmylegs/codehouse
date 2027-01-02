@@ -43,7 +43,6 @@ import { registerFilesRoutes } from "./files-api.js"
 import type { SlackSecrets, SlackStatus } from "./push/slack.js"
 import { ANY_RISK, keptLimit } from "./push/codes.js"
 import type { Conflict } from "./conflict-check.js"
-import type { CanaryRun } from "./canaries.js"
 import { registerSafeModeRoutes, type SafeMode } from "./safe-mode.js"
 import { registerCrashBundleRoutes } from "./crash-bundle.js"
 import { registerHealthScoreRoutes } from "./health-score.js"
@@ -196,8 +195,6 @@ export interface AdminContext {
   memory?: MemoryStore
   /** B34: routines, sessions that start themselves on a schedule. */
   routines?: RoutineStore
-  /** R-311: a rules change a session proposed, for you to approve. */
-  rulesProposals?: import("./rules-proposals.js").RulesProposals
   /** T-119: a routine run now from the desktop. */
   runRoutine?: (id: string) => Promise<string>
   /** T-135: secrets sessions asked you for, answered on the desktop only. */
@@ -253,8 +250,6 @@ export interface AdminContext {
   worktreeTeardown?: (rec: import("./worktrees.js").WorktreeRecord) => Promise<string | undefined>
   /** E-042: the locked tests, for the agent-readiness score (read only). */
   testLocks?: TestLocks
-  /** ADR 0086: secret exceptions, made and revoked on the Policy page. */
-  secretExceptions?: import("./secret-exceptions-service.js").SecretExceptionsService
   /** E-039: pairing your checkout with a worktree. */
   pairing?: import("./pairing.js").Pairing
   /** E-034: the projects' shared notes. */
@@ -354,8 +349,6 @@ export interface AdminContext {
   changelog?: ChangelogStore
   /** G30: the PowerShell verifier, put in each audit bundle. */
   auditVerifier?: string
-  /** E-100: the last run of the invariant canaries, for Doctor. */
-  canaries?: () => CanaryRun | undefined
   /** E-096: safe mode, entered from Doctor and left from the desktop's banner. */
   safeMode?: SafeMode
   /** E-080: imported team redaction lists, and your own words without them (what Settings edits). */

@@ -1,10 +1,10 @@
-// G22: a session's commit that would add a secret is refused by the floor; one that cannot be checked is asked.
+// G22: finding secrets in what a commit or push would send. R-506 (1 Jan 2027) removed the floor that refused such a
+// commit; its parts are still used elsewhere (prompt secrets, provenance, sharing, the SAST and vulnerability checks).
 // The secrets here are put together at run time, so this file holds none of them and can itself be committed.
 import { execFileSync } from "node:child_process"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import type { HookCallback } from "@anthropic-ai/claude-agent-sdk"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { parse as parseYaml } from "yaml"
 import {
@@ -16,10 +16,7 @@ import {
   scanCommit,
   secretReason,
   secretsInDiff,
-  SECRET_IN_COMMIT_RULE,
-  type Found,
 } from "../src/commit-scan.js"
-import { createFloorHook } from "../src/hooks.js"
 
 const AWS = ["AK", "IA", "Q3EGRIZBPLGW5", "XYZ"].join("")
 const PEM = ["-----BEGIN ", "RSA PRIVATE", " KEY-----"].join("")
@@ -102,65 +99,6 @@ describe("secrets in a commit", () => {
   })
 })
 
-describe("the floor and a commit", () => {
-  const hookWith = (scanner: (cwd: string, command: string) => Promise<Found[]>) => {
-    const records: Array<Record<string, unknown>> = []
-    const hook: HookCallback = createFloorHook({
-      sessionId: "s",
-      cwd: dir,
-      policy: () => undefined,
-      pwsh: undefined,
-      audit: { record: async (r: Record<string, unknown>) => (records.push(r), true) } as never,
-      kill: () => false,
-      decided: new Set<string>(),
-      onEvent: () => undefined,
-      log: () => undefined,
-      mode: () => "acceptEdits",
-      commitScanner: scanner,
-    })
-    const call = async (command: string) =>
-      (
-        (await hook(
-          {
-            hook_event_name: "PreToolUse",
-            tool_name: "Bash",
-            tool_input: { command },
-            tool_use_id: "t",
-            cwd: dir,
-            session_id: "x",
-          } as never,
-          "t",
-          { signal: new AbortController().signal },
-        )) as {
-          hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string }
-        }
-      ).hookSpecificOutput
-    return { call, records }
-  }
-
-  it("refuses a commit that would add a secret, records it without the value, and asks when it cannot check", async () => {
-    const leak = hookWith(async () => [{ file: "a.ts", kind: "an AWS access key" }])
-    const out = await leak.call("git commit -m x")
-    expect(out).toMatchObject({ permissionDecision: "deny" })
-    expect(out?.permissionDecisionReason).toContain(SECRET_IN_COMMIT_RULE)
-    expect(leak.records[0]).toMatchObject({
-      event: "floor_deny",
-      verdict: { outcome: "deny", ruleId: SECRET_IN_COMMIT_RULE, decidedBy: "floor" },
-    })
-    const broken = hookWith(async () => {
-      throw new Error("not a repository")
-    })
-    expect(await broken.call("git commit -m x")).toMatchObject({ permissionDecision: "ask" })
-    // A clean commit, and anything that is not a commit, pass the floor as before (never an allow).
-    const clean = hookWith(async () => [])
-    expect((await clean.call("git commit -m x"))?.permissionDecision).not.toBe("deny")
-    let asked = 0
-    const notCommit = hookWith(async () => (asked++, []))
-    await notCommit.call("git status")
-    expect(asked).toBe(0)
-  })
-})
-
 // D-058: the keys the golden cases name, put together here so no file holds one.
 const TOKENS: Record<string, string> = {
   AWS,
@@ -221,44 +159,6 @@ describe("the secret commit block (D-058)", () => {
     expect(await scanCommit(dir, "git commit -m keys")).toEqual([{ file: "keys.ts", kind: "an AWS access key", line: 1 }])
     git("commit", "--quiet", "-m", "keys")
     expect(await scanCommit(dir, "git push origin main")).toMatchObject([{ file: "keys.ts", kind: "an AWS access key", line: 1, branch: "main" }])
-  })
-
-  it("denies a commit that stages a test AWS key in every mode, naming the file and line, never the value", async () => {
-    fs.writeFileSync(path.join(dir, "cfg.ts"), `export const region = "eu-west-2"\nexport const key = "${AWS}"\n`)
-    git("add", "cfg.ts")
-    for (const mode of ["default", "plan", "acceptEdits", "auto"] as const) {
-      const records: Array<Record<string, unknown>> = []
-      const hook: HookCallback = createFloorHook({
-        sessionId: "s",
-        cwd: dir,
-        policy: () => undefined,
-        pwsh: undefined,
-        audit: { record: async (r: Record<string, unknown>) => (records.push(r), true) } as never,
-        kill: () => false,
-        decided: new Set<string>(),
-        onEvent: () => undefined,
-        log: () => undefined,
-        mode: () => mode,
-      })
-      const out = (
-        (await hook(
-          {
-            hook_event_name: "PreToolUse",
-            tool_name: "Bash",
-            tool_input: { command: 'git commit -m "config"' },
-            tool_use_id: "t",
-            cwd: dir,
-            session_id: "x",
-          } as never,
-          "t",
-          { signal: new AbortController().signal },
-        )) as { hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string } }
-      ).hookSpecificOutput
-      expect(out?.permissionDecision, mode).toBe("deny")
-      expect(out?.permissionDecisionReason, mode).toContain("an AWS access key in cfg.ts, line 2")
-      expect(records[0], mode).toMatchObject({ event: "floor_deny", verdict: { ruleId: SECRET_IN_COMMIT_RULE } })
-      expect(JSON.stringify({ out, records }), mode).not.toContain(AWS.slice(4))
-    }
   })
 })
 
@@ -477,49 +377,5 @@ describe("a push judged only on what it sends, from the remote as it is now (O59
     expect(f).toMatchObject({ file: "scripts/update.sh", commit: sha, branch: "main" })
     const atCommit = git("show", `${sha}:scripts/update.sh`).split("\n")
     expect(atCommit[f!.line! - 1]).toContain("@db:5432/peter")
-  }, 180_000)
-
-  it("lets one held finding through once when you allow it, recorded, and refuses anything else", async () => {
-    const { SecretHolds } = await import("../src/secret-holds.js")
-    const holds = new SecretHolds()
-    const records: Array<{ event: string; verdict: { outcome: string; decidedBy: string } }> = []
-    const hook = createFloorHook({
-      sessionId: "s",
-      cwd: dir,
-      policy: () => undefined,
-      pwsh: undefined,
-      audit: { record: async (r: never) => (records.push(r), true) } as never,
-      kill: () => false,
-      decided: new Set<string>(),
-      onEvent: () => undefined,
-      log: () => undefined,
-      secretHolds: holds,
-    } as never)
-    const run = async (command: string) =>
-      (await hook(
-        { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command }, tool_use_id: `t${Math.random()}`, cwd: dir, session_id: "x" } as never,
-        "t",
-        { signal: new AbortController().signal },
-      )) as { hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string } }
-    put("db.sh", `${HINT("Xk82jQp4vN")}\n`, "db")
-    expect((await run("git push")).hookSpecificOutput?.permissionDecision).toBe("deny")
-    const [held] = holds.list()
-    expect(held!.findings).toMatchObject([{ file: "db.sh", line: 1, branch: "main", allowedOnce: false }])
-    // A finding not held there is not allowed; the held one is, once.
-    expect(holds.allowOnce(held!.repo, { kind: "a password in a web address", file: "db.sh", line: 2 })).toBe(false)
-    expect(holds.allowOnce(held!.repo, { kind: "a password in a web address", file: "db.sh", line: 1 })).toBe(true)
-    expect((await run("git push")).hookSpecificOutput?.permissionDecision).not.toBe("deny")
-    expect(records.at(-1)).toMatchObject({ event: "secret_allowed_once_used", verdict: { outcome: "allow", decidedBy: "human-desktop" } })
-    // Used up: the same push is refused again.
-    expect((await run("git push")).hookSpecificOutput?.permissionDecision).toBe("deny")
-    // An allowance covers only that finding: with another one in the same push, both are still refused.
-    holds.allowOnce(holds.list()[0]!.repo, { kind: "a password in a web address", file: "db.sh", line: 1 })
-    put("more.sh", `${REAL}\n`, "more")
-    const out = await run("git push")
-    expect(out.hookSpecificOutput?.permissionDecision).toBe("deny")
-    expect(out.hookSpecificOutput?.permissionDecisionReason).toContain("more.sh")
-    // Clear forgets the repository's holds and any allowance.
-    expect(holds.clear(held!.repo)).toBe(true)
-    expect(holds.list()).toEqual([])
   }, 180_000)
 })

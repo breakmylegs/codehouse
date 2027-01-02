@@ -21,12 +21,9 @@ function standIn() {
   return { dir, script, said }
 }
 
-const deps = (outcome: "allow" | "deny", container: ActionDeps["container"]): ActionDeps => ({
-  approver: { evaluate: async () => ({ outcome, ruleId: outcome === "allow" ? "safe-shell" : "destructive-shell", reason: "r", risk: 10, decidedBy: "rules", policyHash: "h" }) },
-  broker: { request: async () => ({ outcome: "deny", channel: "desktop", waitedMs: 1, at: "" }) } as never,
+const deps = (container: ActionDeps["container"]): ActionDeps => ({
   audit: { record: async () => true },
   kill: { isEngaged: () => false },
-  extreme: () => false,
   env: { PATH: process.env.PATH ?? "" },
   container,
 })
@@ -37,7 +34,7 @@ describe("container runs", () => {
     const scratch = path.join(p.dir, "scratch")
     const r = await runCodehouseAction(
       { sessionId: "s1", cwd: p.dir, project: "p", command: "npm test", why: "a check", level: "high" },
-      deps("allow", () => ({ exe: process.execPath, prefix: [p.script], image: "node:22-alpine", scratch })),
+      deps(() => ({ exe: process.execPath, prefix: [p.script], image: "node:22-alpine", scratch })),
     )
     expect(r).toMatchObject({ ran: true, exitCode: 0 })
     expect(r.output).toContain("in the box")
@@ -48,16 +45,6 @@ describe("container runs", () => {
     expect(argv).toContain(`${scratch}:/scratch`)
     expect(argv.slice(-4)).toEqual(["node:22-alpine", "sh", "-c", "npm test"])
     expect(fs.existsSync(scratch)).toBe(true)
-  })
-
-  it("still refuses what the rules deny, before any container starts", async () => {
-    const p = standIn()
-    const r = await runCodehouseAction(
-      { sessionId: "s1", cwd: p.dir, project: "p", command: "rm -rf /", why: "a check", level: "high" },
-      deps("deny", () => ({ exe: process.execPath, prefix: [p.script], image: "i", scratch: path.join(p.dir, "s") })),
-    )
-    expect(r.ran).toBe(false)
-    expect(fs.existsSync(p.said)).toBe(false)
   })
 
   it("is used only when switched on and Podman is here, with a safe image name", () => {

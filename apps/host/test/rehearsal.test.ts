@@ -66,13 +66,12 @@ function staged() {
 }
 
 describe("the upgrade rehearsal", () => {
-  it("passes a version that reads the settings, loads the policy, passes its canaries and can restore sessions", { timeout: 120_000 }, async () => {
+  it("passes a version that reads the settings, loads the policy and can restore sessions", { timeout: 120_000 }, async () => {
     const real = realFolder()
     const r = await rehearse(staged(), real.paths, { run: inProcess })
     expect(r.steps.map((s) => [s.name, s.ok])).toEqual([
       ["settings", true],
       ["policy", true],
-      ["canaries", true],
       ["restore", true],
     ])
     expect(r.state).toBe("passed")
@@ -83,7 +82,6 @@ describe("the upgrade rehearsal", () => {
     const r = await rehearse(staged(), real.paths, { run: inProcess })
     expect(r.state).toBe("failed")
     expect(r.why).toMatch(/^policy: /)
-    expect(r.steps.find((s) => s.name === "canaries")).toMatchObject({ ok: false, detail: "not run: the policy did not load" })
   })
 
   it("leaves the real data folder untouched, copies only settings and policy, and deletes the copy", { timeout: 120_000 }, async () => {

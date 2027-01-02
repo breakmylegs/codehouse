@@ -12,8 +12,6 @@ import { spawn, type ChildProcess } from "node:child_process"
 import crypto from "node:crypto"
 import fs from "node:fs"
 import type { ResourceLevel } from "@gatehouse/shared/ws-protocol"
-import type { ApproverClient } from "./approver-client.js"
-import type { Broker } from "./broker.js"
 import type { HostAudit } from "./hostaudit.js"
 import { levelArgs } from "./limits.js"
 import { macActionShell } from "./limits-mac.js" // Mac fork
@@ -51,14 +49,8 @@ export interface ActionResult {
 }
 
 export interface ActionDeps {
-  /** R-506 S2a: no longer asked; S2b removes it with the Approver. */
-  approver?: Pick<ApproverClient, "evaluate">
-  /** R-506 S2a: no longer asked (there is no rule to escalate). */
-  broker?: Pick<Broker, "request">
   audit: Pick<HostAudit, "record">
   kill: { isEngaged(): boolean }
-  /** R-506 S2a: no longer read (Max approval is removed). */
-  extreme?: () => boolean
   /** Codehouse-Limits.exe, for the job object; absent: a plain child process (tests, or no helper). */
   limitsExe?: string
   env?: NodeJS.ProcessEnv

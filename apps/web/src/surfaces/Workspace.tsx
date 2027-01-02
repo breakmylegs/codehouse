@@ -78,7 +78,6 @@ import { PwshModernisePanel } from "../components/PwshModernisePanel"
 import { SessionDetails } from "../components/SessionDetails"
 import { CounterexampleCards } from "../components/CounterexampleCards"
 import { InstructionsReview } from "../components/InstructionsReview"
-import { InjectionFlags } from "../components/InjectionFlags"
 import { BranchNav, BranchSteps, useBranchSteps } from "../components/BranchNav"
 import {
   aboveCap,
@@ -2042,7 +2041,6 @@ function SessionPane({
         {!session.paused && session.bypass ? <BypassLine session={session} /> : null}
         <CounterexampleCards session={session} />
         {session.kind === "chat" ? null : <InstructionsFor session={session} />}
-        <InjectionFlags session={session} />
         {!session.paused && !session.bypass && bypassOpen ? (
           <div className="pane-stopped">
             <BypassForm session={session} onClose={() => setBypassOpen(false)} />
@@ -4465,13 +4463,6 @@ function ToolCard({ item }: { item: Extract<Item, { kind: "tool" }> }) {
   const decision = useStore((st) => st.decisions[item.toolUseId])
   const said = decision ? describeDecision(decision) : undefined
   const [viewing, setViewing] = useState<Shown>()
-  const setRoute = useStore((st) => st.setRoute)
-  const changeable =
-    decision !== undefined &&
-    (decision.decidedBy === "rules" || decision.decidedBy === "judge") &&
-    decision.ruleId !== "claude-code-auto" &&
-    decision.ruleId !== "ask-user-question" &&
-    decision.ruleId !== "exit-plan-mode"
   return (
     <details
       className={clsx("panel", item.subagent && "ml-5")}
@@ -4508,15 +4499,6 @@ function ToolCard({ item }: { item: Extract<Item, { kind: "tool" }> }) {
         {said ? (
           <p className="m-0 flex flex-wrap items-center gap-2 text-xs text-mut">
             <span className="[overflow-wrap:anywhere]">{said.line}</span>
-            {changeable ? (
-              <button
-                type="button"
-                className="btn !min-h-6 !text-[12px]"
-                onClick={() => setRoute("policy")}
-              >
-                Change what Claude may do
-              </button>
-            ) : null}
           </p>
         ) : null}
         {isShell ? (

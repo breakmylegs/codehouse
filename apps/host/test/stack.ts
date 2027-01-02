@@ -215,7 +215,6 @@ export async function buildStack(opts: StackOptions = {}): Promise<Stack> {
     pwsh: undefined,
     audit,
     broker,
-    approver,
     kill,
     usage,
     checkpoints,

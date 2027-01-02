@@ -9,13 +9,12 @@ import path from "node:path"
 import { loadPolicy } from "@gatehouse/policy"
 import { gatehouseDataDir, loadConfig } from "@gatehouse/shared/node"
 import { REPO_ROOT } from "./bootstrap.js"
-import { runCanaries } from "./canaries.js"
 import { OpenSessionsStore, restoreOpenSessions } from "./open-sessions.js"
 
 export const REHEARSAL_MARK = "codehouseRehearsal"
 
 export interface RehearsalStep {
-  name: "settings" | "policy" | "canaries" | "restore"
+  name: "settings" | "policy" | "restore"
   ok: boolean
   detail: string
 }
@@ -52,15 +51,7 @@ export async function runRehearsal(env: NodeJS.ProcessEnv = process.env): Promis
     })
     return `the policy loaded (${policy.hash.slice(0, 12)})`
   })
-  if (policy) {
-    const p = policy
-    await step("canaries", async () => {
-      const run = await runCanaries({ policy: () => p, rulesPath, psVerifier: path.join(REPO_ROOT, "scripts", "verify-audit.ps1") })
-      const failing = run.results.filter((r) => !r.ok)
-      if (failing.length) throw new Error(`canaries failed: ${failing.map((r) => `${r.id} (${r.detail ?? ""})`).join("; ")}`)
-      return `${run.results.length} canaries passed`
-    })
-  } else steps.push({ name: "canaries", ok: false, detail: "not run: the policy did not load" })
+  // R-506 (1 Jan 2027): the invariant canaries went with the rules they checked.
   await step("restore", async () => {
     const store = new OpenSessionsStore(path.join(data, "open-sessions.json"))
     const planned: string[] = []

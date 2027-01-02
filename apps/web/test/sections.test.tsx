@@ -33,15 +33,17 @@ describe("the sections (O48)", () => {
   })
 
   it("open on the page last used in them, and on their first page otherwise or after a value they cannot read", () => {
-    const safety = NAV_SECTIONS.find((s) => s.id === "safety")!
-    expect(openingPage(safety)).toBe("policy")
-    rememberPage("audit")
-    expect(openingPage(safety)).toBe("audit")
-    // Another section's page, a page no longer in the section, or a value an older version wrote: its first page.
-    localStorage.setItem("codeh:section-last", JSON.stringify({ safety: "mcp" }))
-    expect(openingPage(safety)).toBe("policy")
+    const settings = NAV_SECTIONS.find((s) => s.id === "settings")!
+    expect(openingPage(settings)).toBe("settings")
+    rememberPage("doctor")
+    expect(openingPage(settings)).toBe("doctor")
+    // Another section's page, a page no longer in the section (R-506: the policy page), or a value an older version
+    // wrote: its first page.
+    localStorage.setItem("codeh:section-last", JSON.stringify({ settings: "mcp", safety: "policy" }))
+    expect(openingPage(settings)).toBe("settings")
+    expect(openingPage(NAV_SECTIONS.find((s) => s.id === "safety")!)).toBe("audit")
     localStorage.setItem("codeh:section-last", "not json")
-    expect(openingPage(safety)).toBe("policy")
+    expect(openingPage(settings)).toBe("settings")
     rememberPage("workspace")
     expect(localStorage.getItem("codeh:section-last")).toBe("not json")
   })
@@ -49,16 +51,16 @@ describe("the sections (O48)", () => {
 
 describe("the pills along the top (O48)", () => {
   it("show the section's pages, mark the one you are on, and go to another", () => {
-    useStore.setState({ route: "approver" })
-    render(<SectionPills route="approver" />)
-    const nav = screen.getByRole("navigation", { name: "Safety pages" })
+    useStore.setState({ route: "mcp" })
+    render(<SectionPills route="mcp" />)
+    const nav = screen.getByRole("navigation", { name: "Build pages" })
     const pills = within(nav).getAllByRole("button")
-    expect(pills.map((b) => b.textContent)).toEqual(["What Claude may do", "Approver", "Audit log"])
-    expect(within(nav).getByRole("button", { name: "Approver" }).getAttribute("aria-current")).toBe("page")
+    expect(pills.map((b) => b.textContent)).toEqual(["MCP servers", "Marketplace"])
+    expect(within(nav).getByRole("button", { name: "MCP servers" }).getAttribute("aria-current")).toBe("page")
     expect(pills.filter((b) => b.getAttribute("aria-current"))).toHaveLength(1)
-    fireEvent.click(within(nav).getByRole("button", { name: "Audit log" }))
-    expect(useStore.getState().route).toBe("audit")
-    expect(JSON.parse(localStorage.getItem("codeh:section-last")!)).toMatchObject({ safety: "approver" })
+    fireEvent.click(within(nav).getByRole("button", { name: "Marketplace" }))
+    expect(useStore.getState().route).toBe("marketplace")
+    expect(JSON.parse(localStorage.getItem("codeh:section-last")!)).toMatchObject({ build: "mcp" })
   })
 
   it("are one tab stop moved with the arrow keys, Home and End, wrapping round", () => {

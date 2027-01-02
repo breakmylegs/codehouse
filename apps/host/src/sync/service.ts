@@ -14,7 +14,11 @@ import { parse as parseYaml } from "yaml"
 import { checkUserRules, type UserRules } from "@gatehouse/policy"
 import { writeFileAtomic } from "@gatehouse/shared/node"
 import type { HostAudit } from "../hostaudit.js"
-import type { SaveResult } from "../library-api.js"
+
+/** What applying synced rules gave (it was library-api's; R-506 S3 removes rules sync with the policy package). */
+export type SaveResult =
+  | { ok: true; hash: string | undefined; changed: string[]; audited: boolean }
+  | { error: string; status: number; extra?: object }
 import { MIN_PASSPHRASE, onlyTightens, openPayload, sealPayload, syncKey, type SyncKind } from "./sync-core.js"
 
 export const SYNC_EVERY_MS = 60_000

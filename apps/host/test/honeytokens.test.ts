@@ -1,14 +1,13 @@
-// E-018: honeytoken tripwires. A decoy credential file planted in a project (off unless switched on); a call that
-// opens it or carries one of its values is a floor deny, and the session pauses.
+// E-018: honeytoken tripwires. A decoy credential file planted in a project (off unless switched on), and the check
+// that tells a call that opens it or carries one of its values.
 import { execFileSync } from "node:child_process"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
 import { buildStack, type Stack } from "./stack.js"
-import { loadPolicy, redactString } from "@gatehouse/policy"
-import { createFloorHook } from "../src/hooks.js"
-import { DECOY_FILE, HONEYTOKEN_RULE, Honeytokens, makeValues } from "../src/honeytokens.js"
+import { redactString } from "@gatehouse/policy"
+import { DECOY_FILE, Honeytokens, makeValues } from "../src/honeytokens.js"
 
 const dirs: string[] = []
 afterEach(() => {
@@ -65,41 +64,10 @@ describe("E-018: decoy credentials", () => {
     expect(h.trip("Bash", { command: "npm test" }, root)).toBeUndefined()
     expect(new Honeytokens({ file: path.join(tmp(), "none.json") }).trip("Bash", { command: `cat ${DECOY_FILE}` }, root)).toBeUndefined()
   })
-
-  it("is a floor deny in the hook, recorded, and tells the session to pause", async () => {
-    const root = repo()
-    const h = new Honeytokens({ file: path.join(tmp(), "h.json") })
-    h.plant(root)
-    const records: Array<{ event: string; verdict: { ruleId: string; outcome: string } }> = []
-    const tripped: string[] = []
-    const policy = loadPolicy({ rulesPath: path.resolve(import.meta.dirname, "../../../policy/rules.yaml") })
-    const hook = createFloorHook({
-      sessionId: "s",
-      cwd: root,
-      policy: () => policy,
-      pwsh: undefined,
-      audit: { record: async (r: never) => (records.push(r), true) } as never,
-      kill: () => false,
-      decided: new Set<string>(),
-      onEvent: () => undefined,
-      log: () => undefined,
-      mode: () => "default",
-      scanCommits: false,
-      tripwire: (tool, input, cwd) => h.trip(tool, input, cwd),
-      onTripwire: (tool) => tripped.push(tool),
-    })
-    const out = (await hook(
-      { hook_event_name: "PreToolUse", tool_name: "Read", tool_input: { file_path: path.join(root, DECOY_FILE) }, tool_use_id: "t", cwd: root, session_id: "x" } as never,
-      "t",
-      { signal: new AbortController().signal },
-    )) as { hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string } }
-    expect(out.hookSpecificOutput).toMatchObject({ permissionDecision: "deny", permissionDecisionReason: expect.stringContaining(HONEYTOKEN_RULE) })
-    expect(records).toEqual([expect.objectContaining({ event: "floor_deny", verdict: expect.objectContaining({ ruleId: HONEYTOKEN_RULE, outcome: "deny" }) })])
-    expect(tripped).toEqual(["Read"])
-  })
 })
 
-describe("E-018: a session that touches a decoy", () => {
+// R-506 (1 Jan 2027): the floor hook that denied a call touching a decoy is removed; a session still gets its decoy.
+describe("E-018: a session's decoy", () => {
   let s: Stack
   let h: Honeytokens
   beforeAll(async () => {
@@ -108,24 +76,9 @@ describe("E-018: a session that touches a decoy", () => {
   }, 120_000)
   afterAll(() => s?.stop())
 
-  it(
-    "gets its decoy when it starts, and is denied and paused, recorded, when it reads it; only you start it again",
-    async () => {
-      let readDone!: (r: { executed?: boolean }) => void
-      const read = new Promise<{ executed?: boolean }>((res) => (readDone = res))
-      s.sdk.turn = async (api) => {
-        readDone(await api.callTool("Read", { file_path: path.join(s.repo, DECOY_FILE) }, { toolUseId: "decoy-read" }))
-      }
-      const session = await s.manager.start({ cwd: s.repo, mode: "default" })
-      expect(fs.existsSync(path.join(s.repo, DECOY_FILE))).toBe(true)
-      const paused = new Promise<void>((resolve) => session.on("state", (i) => i.paused && resolve()))
-      session.prompt("go")
-      await paused
-      expect((await read).executed).toBe(false)
-      expect(session.info().paused).toMatchObject({ reason: "tripwire" })
-      expect(s.records().find((x) => x.event === "honeytoken_tripped")).toBeDefined()
-      expect(await session.resume("limit-reset")).toBe(false)
-    },
-    180_000,
-  )
+  it("is planted when the session starts", async () => {
+    s.sdk.turn = async () => undefined
+    await s.manager.start({ cwd: s.repo, mode: "default" })
+    expect(fs.existsSync(path.join(s.repo, DECOY_FILE))).toBe(true)
+  }, 180_000)
 })

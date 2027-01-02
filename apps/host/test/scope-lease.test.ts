@@ -1,11 +1,9 @@
-// D-023: in Auto and Accept edits, the plan (or you) sets a lease of paths and command families; anything outside it
-// is asked, by the floor hook and by canUseTool, whatever the rules would allow.
+// D-023: in Auto and Accept edits, the plan (or you) sets a lease of paths and command families, and what is outside
+// it can be told.
 import path from "node:path"
 import { describe, expect, it, vi } from "vitest"
-import { loadPolicy } from "@gatehouse/policy"
-import { createCanUseTool, type CanUseDeps } from "../src/canuse.js"
-import { createFloorHook } from "../src/hooks.js"
-import { cleanLease, leaseFromPlan, outsideLease, SCOPE_LEASE_RULE, type ScopeLease } from "../src/scope-lease.js"
+import { createCanUseTool } from "../src/canuse.js"
+import { cleanLease, leaseFromPlan, outsideLease, type ScopeLease } from "../src/scope-lease.js"
 
 const root = path.resolve("/work/shop")
 const lease: ScopeLease = { paths: ["src/**", "test/**"], commands: ["npm", "git"], from: "plan", at: "2026-11-21T00:00:00Z" }
@@ -56,87 +54,30 @@ describe("a lease from a plan", () => {
   })
 })
 
-describe("the floor hook and the lease", () => {
-  const policy = loadPolicy({ rulesPath: path.resolve(import.meta.dirname, "../../../policy/rules.yaml") })
-  const hookFor = (mode: string, current: ScopeLease | undefined) =>
-    createFloorHook({
-      sessionId: "s",
-      cwd: root,
-      policy: () => policy,
-      pwsh: undefined,
-      audit: { record: async () => true } as never,
-      kill: () => false,
-      decided: new Set<string>(),
-      onEvent: () => undefined,
-      log: () => undefined,
-      mode: () => mode,
-      lease: () => current,
-      scanCommits: false,
-      approver: { evaluate: async () => ({ outcome: "allow", ruleId: "edit-workspace-source", reason: "ok", risk: 10, decidedBy: "rules", policyHash: "h" }) },
-      verdicts: new Map(),
-    })
-  const decide = async (mode: string, current: ScopeLease | undefined, file: string) =>
-    (
-      (await hookFor(mode, current)(
-        { hook_event_name: "PreToolUse", tool_name: "Write", tool_input: { file_path: file, content: "x" }, tool_use_id: "t", cwd: root, session_id: "x" } as never,
-        "t",
-        { signal: new AbortController().signal },
-      )) as { hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string } }
-    ).hookSpecificOutput
-
-  it("asks about a write outside the lease in Auto and Accept edits, and leaves one inside to the mode", async () => {
-    for (const mode of ["auto", "acceptEdits"]) {
-      expect(await decide(mode, lease, "package.json")).toMatchObject({ permissionDecision: "ask", permissionDecisionReason: expect.stringMatching(/outside the paths the scope lease allows/) })
-      expect((await decide(mode, lease, "src/a.ts"))?.permissionDecision).toBeUndefined()
-    }
-    expect((await decide("auto", undefined, "package.json"))?.permissionDecision).toBeUndefined()
-  })
-})
-
+// R-506 (1 Jan 2027): the floor hook and canUseTool no longer hold a call outside the lease; an approved plan's words
+// still reach the session.
 describe("canUseTool and the lease", () => {
-  function setup(mode: string, current: ScopeLease | undefined) {
+  function setup(mode: string) {
     const request = vi.fn(async () => ({ outcome: "deny", channel: "desktop", waitedMs: 1 }))
     const plans: string[] = []
     const canUse = createCanUseTool({
       sessionId: "s1",
       cwd: root,
       project: "shop",
-      approver: { evaluate: async () => ({ outcome: "allow", ruleId: "edit-workspace-source", reason: "ok", risk: 10, decidedBy: "rules", policyHash: "h" }) },
-      broker: { request },
-      audit: { record: async () => true },
+      broker: { request } as never,
+      audit: { record: async () => true } as never,
       kill: () => false,
-      policy: () => undefined,
-      engine: {},
-      pwsh: undefined,
       decided: new Set<string>(),
-      extreme: () => false,
       mode: () => mode,
-      lease: () => current,
       onPlanApproved: (p: string) => plans.push(p),
-      effects: async () => undefined,
       log: () => undefined,
-    } as unknown as CanUseDeps)
+    })
     const call = (tool: string, input: Record<string, unknown>) => canUse(tool, input, { toolUseID: "t1", signal: new AbortController().signal } as never)
     return { call, request, plans }
   }
 
-  it("asks about a write outside the lease in Auto, though the rules allow it", async () => {
-    const t = setup("auto", lease)
-    expect((await t.call("Write", { file_path: "package.json", content: "{}" }))?.behavior).toBe("deny")
-    expect(t.request).toHaveBeenCalledWith(expect.objectContaining({ verdict: expect.objectContaining({ ruleId: SCOPE_LEASE_RULE, outcome: "escalate" }) }))
-    expect((await t.call("Write", { file_path: "src/a.ts", content: "x" }))?.behavior).toBe("allow")
-  })
-
-  it("is not used in Manual or Plan, nor with no lease", async () => {
-    for (const [mode, l] of [["default", lease], ["auto", undefined]] as const) {
-      const t = setup(mode, l)
-      expect((await t.call("Write", { file_path: "package.json", content: "{}" }))?.behavior).toBe("allow")
-      expect(t.request).not.toHaveBeenCalled()
-    }
-  })
-
   it("hands an approved plan's words to the session", async () => {
-    const t = setup("plan", undefined)
+    const t = setup("plan")
     t.request.mockResolvedValueOnce({ outcome: "allow", channel: "desktop", waitedMs: 1 } as never)
     await t.call("ExitPlanMode", { plan: "Edit `src/a.ts`" })
     expect(t.plans).toEqual(["Edit `src/a.ts`"])

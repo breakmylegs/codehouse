@@ -1,4 +1,4 @@
-// O61, 28 Nov: the Host, the Approver and the Relay start with V8's baseline WebAssembly compiler only. Its optimising
+// O61, 28 Nov: the Host and the Relay start with V8's baseline WebAssembly compiler only. Its optimising
 // compiler, compiling the tree-sitter grammars the policy and the outline load, made native memory jump by hundreds of
 // MB, and V8 died ("Fatal process out of memory: Zone") when memory was short. V8 reads the flag only at start.
 import { spawnSync } from "node:child_process"
@@ -9,9 +9,9 @@ import { childArgs, NODE_FLAGS } from "../src/bootstrap.js"
 
 const REPO = path.resolve(import.meta.dirname, "../../..")
 
-it("starts the Approver and the Relay with the flag before anything else", () => {
+it("starts the Relay with the flag before anything else", () => {
   expect(NODE_FLAGS).toEqual(["--liftoff-only"])
-  for (const name of ["approver", "relay"] as const) expect(childArgs(name).slice(0, 1)).toEqual(NODE_FLAGS)
+  expect(childArgs("relay").slice(0, 1)).toEqual(NODE_FLAGS)
 })
 
 it("has Codehouse.exe and the source start script start the Host with the same flag", () => {

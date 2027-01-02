@@ -1,12 +1,11 @@
 import fs from "node:fs"
-import http from "node:http"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import type { HookCallback, Options } from "@anthropic-ai/claude-agent-sdk"
 import { checkOrg } from "../src/account.js"
-import { createFloorHook, denyOutput } from "../src/hooks.js"
-import { ApproverClient, EVALUATE_BUDGET_MS, FLOOR_HOOK_DEADLINE_MS, FLOOR_HOOK_TIMEOUT_S } from "../src/approver-client.js"
+import { createHoldHook } from "../src/hooks.js"
+import { EVALUATE_BUDGET_MS, FLOOR_HOOK_TIMEOUT_S } from "../src/approver-client.js"
 import {
   assertSafeOptions,
   isAllowedMode,
@@ -167,142 +166,33 @@ describe("invariant 5, 6 and the required hooks", () => {
 describe("an update about to restart Codehouse (N34)", () => {
   it("refuses a new tool call with the reason while the update holds, in every mode, and lets it through otherwise", async () => {
     let hold: string | undefined = "Codehouse is restarting in a moment to install an update."
-    for (const mode of ["default", "auto", "acceptEdits", "plan"]) {
-      const hook = createFloorHook({
-        mode: () => mode,
-        approver: s.approver,
-        verdicts: new Map(),
-        sessionId: "s",
-        cwd: s.repo,
-        policy: () => s.store.current,
-        pwsh: undefined,
-        audit: s.audit,
-        kill: () => false,
-        updateHold: () => hold,
-        decided: new Set<string>(),
-        onEvent: () => undefined,
-        log: () => undefined,
-      } as never)
-      const call = () =>
-        hook(
-          { hook_event_name: "PreToolUse", tool_name: "Read", tool_input: { file_path: "src/a.ts" }, tool_use_id: "t", cwd: s.repo, session_id: "x" } as never,
-          "t",
-          { signal: new AbortController().signal },
-        ) as Promise<{ hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string } }>
-      hold = "Codehouse is restarting in a moment to install an update."
-      const held = await call()
-      expect(held.hookSpecificOutput?.permissionDecision, mode).toBe("deny")
-      expect(held.hookSpecificOutput?.permissionDecisionReason).toMatch(/install an update/)
-      hold = undefined
-      expect((await call()).hookSpecificOutput?.permissionDecision, mode).not.toBe("deny")
-    }
-  })
-
-  it("still trips a decoy during the hold, so it is recorded and the session paused (REV-024 I1)", async () => {
-    const tripped: string[] = []
-    const hook = createFloorHook({
-      mode: () => "default",
-      approver: s.approver,
-      verdicts: new Map(),
+    const hook = createHoldHook({
       sessionId: "s",
       cwd: s.repo,
       policy: () => s.store.current,
-      pwsh: undefined,
       audit: s.audit,
       kill: () => false,
-      updateHold: () => "Codehouse is restarting in a moment to install an update.",
-      tripwire: () => "A decoy credential was touched.",
-      onTripwire: (tool: string) => tripped.push(tool),
+      updateHold: () => hold,
       decided: new Set<string>(),
       onEvent: () => undefined,
       log: () => undefined,
-    } as never)
-    const out = (await hook(
-      { hook_event_name: "PreToolUse", tool_name: "Read", tool_input: { file_path: "decoy.env" }, tool_use_id: "t", cwd: s.repo, session_id: "x" } as never,
-      "t",
-      { signal: new AbortController().signal },
-    )) as { hookSpecificOutput?: { permissionDecisionReason?: string } }
-    expect(tripped).toEqual(["Read"])
-    expect(out.hookSpecificOutput?.permissionDecisionReason).toMatch(/decoy/)
+    })
+    const call = () =>
+      hook(
+        { hook_event_name: "PreToolUse", tool_name: "Read", tool_input: { file_path: "src/a.ts" }, tool_use_id: "t", cwd: s.repo, session_id: "x" } as never,
+        "t",
+        { signal: new AbortController().signal },
+      ) as Promise<{ hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string } }>
+    // R-506: one hook for every mode now; it does not look at the mode.
+    const held = await call()
+    expect(held.hookSpecificOutput?.permissionDecision).toBe("deny")
+    expect(held.hookSpecificOutput?.permissionDecisionReason).toMatch(/install an update/)
+    hold = undefined
+    expect((await call()).hookSpecificOutput?.permissionDecision).not.toBe("deny")
   })
 })
 
-describe("invariant 2 with a slow evaluator (REV-015 M1)", () => {
-  it("asks, never allows, when the evaluator times out, in Auto and Accept-edits", async () => {
-    // REV-021 L1: an Approver that is there, and answers (an allow), but only after its limit: a real slow response.
-    const allow = { outcome: "allow", ruleId: "safe-read", reason: "ok", risk: 0, decidedBy: "rules", policyHash: "a".repeat(64) }
-    const server = http.createServer((req, res) => {
-      req.resume()
-      setTimeout(() => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { structuredContent: allow } })), 300)
-    })
-    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()))
-    const port = (server.address() as { port: number }).port
-    const slow = new ApproverClient({ url: `http://127.0.0.1:${port}/mcp`, token: "t".repeat(32), timeoutMs: 50 })
-    try {
-    for (const mode of ["auto", "acceptEdits"]) {
-      const hook = createFloorHook({
-        mode: () => mode,
-        approver: slow,
-        verdicts: new Map(),
-        sessionId: "s",
-        cwd: s.repo,
-        policy: () => s.store.current,
-        pwsh: undefined,
-        audit: s.audit,
-        kill: () => false,
-        decided: new Set<string>(),
-        onEvent: () => undefined,
-        log: () => undefined,
-      } as never)
-      const out = (await hook(
-        { hook_event_name: "PreToolUse", tool_name: "Read", tool_input: { file_path: "src/a.ts" }, tool_use_id: "t", cwd: s.repo, session_id: "x" } as never,
-        "t",
-        { signal: new AbortController().signal },
-      )) as { hookSpecificOutput?: { permissionDecision?: string } }
-      expect(["ask", "deny"], mode).toContain(out.hookSpecificOutput?.permissionDecision)
-    }
-    } finally {
-      server.closeAllConnections()
-      await new Promise<void>((r) => server.close(() => r()))
-    }
-  }, 60_000)
-
-  // REV-021 N1: the evaluator's budget is not all the hook does. Whatever step of it is slow, the hook answers ask at its
-  // own deadline, below the matcher's timeout, and never lets the call through.
-  it("asks at its own deadline when a step of the hook is slow, below the matcher's timeout", async () => {
-    expect(FLOOR_HOOK_DEADLINE_MS).toBeLessThan(FLOOR_HOOK_TIMEOUT_S * 1000)
-    expect(FLOOR_HOOK_DEADLINE_MS).toBeGreaterThan(EVALUATE_BUDGET_MS)
-    // A step that takes a second (here the evaluation; the deadline is around the whole hook, so any step is the same).
-    const slowStep = { evaluate: () => new Promise((r) => setTimeout(() => r({ outcome: "allow", ruleId: "x", reason: "x", risk: 0, decidedBy: "rules", policyHash: "" }), 1_000)) }
-    // Auto and Accept-edits, where the hook itself waits on the Approver (Manual asks every call at once).
-    for (const mode of ["auto", "acceptEdits"]) {
-      const hook = createFloorHook({
-        mode: () => mode,
-        approver: slowStep,
-        verdicts: new Map(),
-        sessionId: "s",
-        cwd: s.repo,
-        policy: () => s.store.current,
-        pwsh: undefined,
-        audit: s.audit,
-        kill: () => false,
-        decided: new Set<string>(),
-        onEvent: () => undefined,
-        log: () => undefined,
-        hookDeadlineMs: 100,
-      } as never)
-      const t0 = Date.now()
-      const out = (await hook(
-        { hook_event_name: "PreToolUse", tool_name: "Read", tool_input: { file_path: "src/a.ts" }, tool_use_id: "t", cwd: s.repo, session_id: "x" } as never,
-        "t",
-        { signal: new AbortController().signal },
-      )) as { hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string } }
-      expect(Date.now() - t0, mode).toBeLessThan(900)
-      expect(out.hookSpecificOutput?.permissionDecision, mode).toBe("ask")
-      expect(out.hookSpecificOutput?.permissionDecisionReason).toMatch(/floor-hook-deadline/)
-    }
-  })
-
+describe("the safety check's details (REV-015 M1)", () => {
   it("refuses a PreToolUse timeout that is not a finite number (REV-021 I2)", () => {
     for (const t of [Number.NaN, Number.POSITIVE_INFINITY])
       expect(() => assertSafeOptions(safe({ hooks: { PreToolUse: [{ hooks: [async () => ({})], timeout: t, onFailure: "block" }] } })), String(t)).toThrow(/timeout/)
@@ -453,25 +343,22 @@ describe("what a real session is started with", () => {
   })
 })
 
-describe("invariant 2: the floor hook never allows", () => {
-  it.each(["default", "auto", "acceptEdits"])(
-    "returns a deny, an ask or no decision for a wide spread of inputs, never an allow (%s)",
-    async (mode) => {
-      const deps = {
-        mode: () => mode,
-        approver: s.approver,
-        verdicts: new Map(),
+// R-506 (1 Jan 2027): invariant 2 is retired with the floor hook. The hold hook that replaced it still never allows
+// and never asks, so Claude Code's own settings and mode decide; it only refuses for the kill switch and an update.
+describe("the hold hook never allows (R-506)", () => {
+  it.each(["kill switch off", "kill switch on"])(
+    "returns a deny or no decision for a wide spread of inputs, never an allow or an ask (%s)",
+    async (state) => {
+      const hook: HookCallback = createHoldHook({
         sessionId: "s",
         cwd: s.repo,
         policy: () => s.store.current,
-        pwsh: undefined,
         audit: s.audit,
-        kill: () => false,
+        kill: () => state === "kill switch on",
         decided: new Set<string>(),
         onEvent: () => undefined,
         log: () => undefined,
-      }
-      const hook: HookCallback = createFloorHook(deps)
+      })
       const inputs = [
         { tool_name: "Bash", tool_input: { command: "git status" } },
         { tool_name: "Bash", tool_input: { command: "cat .env" } },
@@ -500,105 +387,20 @@ describe("invariant 2: the floor hook never allows", () => {
           decision?: string
         }
         const decision = out.hookSpecificOutput?.permissionDecision
-        // Ask is stricter than no decision: it sends the call to canUseTool. Since 1 Nov Manual asks too.
-        const allowed = [undefined, "deny", "ask"]
-        expect(allowed.includes(decision), JSON.stringify(i)).toBe(true)
+        expect([undefined, "deny"].includes(decision), JSON.stringify(i)).toBe(true)
+        expect(decision === "deny", JSON.stringify(i)).toBe(state === "kill switch on")
         expect(out.hookSpecificOutput?.updatedInput).toBeUndefined()
         expect(out.decision).toBeUndefined()
       }
     },
   )
 
-  it("asks about every call in Manual mode once the floor passes, so no other hook can skip the Approver (owner, 1 Nov)", async () => {
-    const hookFor = (mode: string) =>
-      createFloorHook({
-        mode: () => mode,
-        sessionId: "s",
-        cwd: s.repo,
-        policy: () => s.store.current,
-        pwsh: undefined,
-        audit: s.audit,
-        kill: () => false,
-        decided: new Set<string>(),
-        onEvent: () => undefined,
-        log: () => undefined,
-      })
-    const call = (hook: HookCallback, tool_name: string, tool_input: unknown) =>
-      hook(
-        {
-          hook_event_name: "PreToolUse",
-          tool_name,
-          tool_input,
-          tool_use_id: "t",
-          cwd: s.repo,
-        } as never,
-        "t",
-        { signal: new AbortController().signal },
-      ) as Promise<{ hookSpecificOutput?: { permissionDecision?: string } }>
-    const manual = hookFor("default")
-    // Even a call the rules allow, and one Claude Code used to allow by itself, goes to canUseTool and the Approver.
-    for (const [tool, input] of [
-      ["Bash", { command: "git status" }],
-      ["Read", { file_path: "src/a.ts" }],
-      ["TodoWrite", { todos: [] }],
-    ] as const)
-      expect((await call(manual, tool, input)).hookSpecificOutput?.permissionDecision, tool).toBe(
-        "ask",
-      )
-    // The floor still denies first.
-    expect(
-      (await call(manual, "Read", { file_path: ".env" })).hookSpecificOutput?.permissionDecision,
-    ).toBe("deny")
-    // Plan mode asks too (2 Nov): the SDK sends plan-mode edits to canUseTool, and its classifier could approve a
-    // WebFetch before canUseTool where auto mode is available.
-    for (const [tool, input] of [
-      ["Bash", { command: "git status" }],
-      ["WebFetch", { url: "https://example.com", prompt: "x" }],
-      ["Write", { file_path: "src/b.ts", content: "x" }],
-    ] as const)
-      expect(
-        (await call(hookFor("plan"), tool, input)).hookSpecificOutput?.permissionDecision,
-        tool,
-      ).toBe("ask")
-  })
-
-  it("denies, rather than letting a call through, if the floor check itself throws", async () => {
-    const hook = createFloorHook({
-      sessionId: "s",
-      cwd: s.repo,
-      policy: () => {
-        throw new Error("policy exploded")
-      },
-      pwsh: undefined,
-      audit: s.audit,
-      kill: () => false,
-      decided: new Set(),
-      onEvent: () => undefined,
-      log: () => undefined,
-    })
-    const out = (await hook(
-      {
-        hook_event_name: "PreToolUse",
-        tool_name: "Bash",
-        tool_input: { command: "git status" },
-        tool_use_id: "t",
-        cwd: s.repo,
-      } as never,
-      "t",
-      { signal: new AbortController().signal },
-    )) as {
-      hookSpecificOutput?: { permissionDecision?: string }
-    }
-    expect(out).toEqual(denyOutput("The Codehouse floor check failed, so this call was blocked."))
-  })
-
   it("ignores other hook events, and denies everything while the kill switch is engaged", async () => {
     const mk = (kill: boolean) =>
-      createFloorHook({
+      createHoldHook({
         sessionId: "s",
         cwd: s.repo,
         policy: () => s.store.current,
-        pwsh: undefined,
         audit: s.audit,
         kill: () => kill,
         decided: new Set(),
@@ -726,33 +528,6 @@ describe("invariant 14: the organisation guard", () => {
 })
 
 describe("invariant 1: when something fails, the answer is not an allow", () => {
-  // Retired 1 Jan 2027 (R-506): there is no Approver in a session's decision. Deleted in S2.
-  it.skip("escalates, and a person decides, when the Approver cannot be reached", async () => {
-    const down = await buildStack({ approverDown: true, hardTimeoutMs: 1500 })
-    try {
-      down.sdk.turn = async (api) => {
-        r = await api.callTool("Bash", { command: "git status" }) // would normally be allowed automatically
-      }
-      let r: ToolCallResult | undefined
-      const session = await down.manager.start({ cwd: down.repo })
-      const done = new Promise<void>((resolve) =>
-        session.on("message", (m) => m.type === "result" && resolve()),
-      )
-      session.prompt("go")
-      await down.waitForPending()
-      expect(down.broker.list()[0]?.request.verdict).toMatchObject({
-        outcome: "escalate",
-        ruleId: "evaluator-unavailable",
-        decidedBy: "evaluator-unavailable",
-      })
-      await done // nobody answers: it times out and is denied
-      expect(r).toMatchObject({ executed: false })
-      expect(r?.message).toBe("Timed out waiting for approval")
-    } finally {
-      await down.stop()
-    }
-  })
-
   it("denies at once, without asking anyone, when the kill switch is engaged and the Approver is down", async () => {
     const down = await buildStack({ approverDown: true, hardTimeoutMs: 1500 })
     try {
@@ -770,28 +545,6 @@ describe("invariant 1: when something fails, the answer is not an allow", () => 
     } finally {
       await down.stop()
     }
-  })
-
-  // Retired 1 Jan 2027 (R-506): it failed the Approver to make canUseTool fail, and the Approver is not asked now.
-  // canUseTool still denies if it fails itself (its catch, in canuse.ts). Deleted in S2.
-  it.skip("denies when canUseTool itself fails, never allows", async () => {
-    const results: ToolCallResult[] = []
-    const original = s.approver.evaluate.bind(s.approver)
-    s.approver.evaluate = (async () => {
-      throw new Error("approver client exploded")
-    }) as never
-    try {
-      const { done } = await runTurn(async (api) => {
-        results.push(await api.callTool("Bash", { command: "git status" }))
-      })
-      await done
-    } finally {
-      s.approver.evaluate = original
-    }
-    expect(results[0]).toMatchObject({ executed: false, blockedBy: "permission" })
-    expect(results[0]?.message).toBe(
-      "Codehouse could not decide this call safely, so it was denied.",
-    )
   })
 
   it("does not apply an allow it cannot record in the audit log (invariant 13)", async () => {

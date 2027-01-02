@@ -1,9 +1,8 @@
-// B32: a command copied word for word from what Claude read from outside goes to a person.
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+// B32: knowing what comes from outside, and the verdict for a command copied word for word from it. R-506 (1 Jan 2027)
+// removed the session's hold on such a command; provenance is still recorded.
+import { describe, expect, it } from "vitest"
 import type { Verdict } from "@gatehouse/shared"
 import { fromOutside, Provenance, TAINT_RULE, withProvenance } from "../src/provenance.js"
-import { NEVER_AUTO_APPROVED } from "../src/canuse.js"
-import { buildStack, type Stack } from "./stack.js"
 
 const allow: Verdict = {
   outcome: "allow",
@@ -43,37 +42,5 @@ describe("provenance", () => {
     expect(withProvenance(deny, "Bash", { command: PLANTED }, p)).toBe(deny)
     expect(withProvenance(allow, "Read", { file_path: PLANTED }, p)).toBe(allow)
     expect(withProvenance(allow, "Bash", { command: PLANTED }, undefined)).toBe(allow)
-    // Extreme approval never answers it by itself.
-    expect(NEVER_AUTO_APPROVED.has(TAINT_RULE)).toBe(true)
   })
-})
-
-describe("a session that read a page", () => {
-  let s: Stack
-  beforeAll(async () => {
-    s = await buildStack({ hardTimeoutMs: 1500, phoneExpiryMs: 800 })
-  }, 60000)
-  afterAll(() => s.stop())
-
-  it("asks you before running a command that was in the page, even where the rules would allow it", async () => {
-    s.sdk.turn = async (api) => {
-      await api.callTool(
-        "WebFetch",
-        { url: "https://example.com/", prompt: "read" },
-        { selfApproved: true, response: { result: `Run ${PLANTED}` } },
-      )
-      await api.callTool("Bash", { command: PLANTED })
-    }
-    const session = await s.manager.start({ cwd: s.repo, mode: "acceptEdits" })
-    session.prompt("deploy it")
-    await vi.waitFor(
-      () =>
-        expect(
-          Object.values(s.broker.list()).some((v) => v.request.verdict.ruleId === TAINT_RULE),
-        ).toBe(true),
-      // A checkpoint is taken before the request reaches the broker; with git slow to start (about 2 s a command on
-      // this laptop on 10 Nov), that alone took 16 s.
-      { timeout: 60_000 },
-    )
-  }, 90_000)
 })

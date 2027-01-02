@@ -11,8 +11,11 @@ const rows = doc
   .filter((l) => /^\| T\d+ \|/.test(l))
   .map((l) => {
     const cells = l.split(/(?<!\\)\|/).map((c) => c.trim())
-    return { id: cells[1]!, threat: cells[2]!, tests: cells[4]! }
+    return { id: cells[1]!, threat: cells[2]!, stops: cells[3]!, tests: cells[4]! }
   })
+
+/** R-506 (owner, 1 Jan 2027): a threat whose protection was removed is kept, marked, with no test behind it. */
+const retired = (r: { stops: string }) => r.stops.includes("Retired by R-506")
 
 const REF = /`([^`]+\.test\.tsx?)`\s*::\s*"([^"]+)"/g
 const refs = (cell: string) => [...cell.matchAll(REF)].map((m) => ({ file: m[1]!, title: m[2]! }))
@@ -34,8 +37,10 @@ describe("docs/threat-model.md has a real test behind every threat", () => {
       expect(text, needle).toContain(needle)
   })
 
-  it("gives every threat at least one test reference", () => {
-    for (const r of rows) expect(refs(r.tests).length, `${r.id} ${r.threat}`).toBeGreaterThan(0)
+  it("gives every threat at least one test reference, unless R-506 retired it", () => {
+    for (const r of rows)
+      if (retired(r)) expect(refs(r.tests), `${r.id} is retired, so it cites no test`).toEqual([])
+      else expect(refs(r.tests).length, `${r.id} ${r.threat}`).toBeGreaterThan(0)
   })
 
   it("points only at test files that exist and tests that are really in them", () => {

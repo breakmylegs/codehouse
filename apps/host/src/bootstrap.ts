@@ -181,7 +181,7 @@ import { createCompanionSdkServer } from "./companion-server.js"
 import { lookAtPage } from "./page-look.js"
 import { readAbout, readLinked, type AboutDeps } from "./about-session.js"
 import { noteFor } from "./carry-on.js"
-import { denyOutput } from "./hooks.js"
+import { denyOutput, HOLD_HOOK_TIMEOUT_S } from "./hooks.js"
 import { HostAudit } from "./hostaudit.js"
 import { LocalModelsService } from "./providers/local-models-service.js"
 import { computeAnalytics, computeDigest } from "./analytics.js"
@@ -500,7 +500,7 @@ export function createHost(opts: HostOptions = {}): Host {
       message: "This is an account check, not a session.",
     }),
     hooks: {
-      PreToolUse: [{ hooks: [async () => denyOutput("This is an account check, not a session.")], timeout: FLOOR_HOOK_TIMEOUT_S, onFailure: "block" }],
+      PreToolUse: [{ hooks: [async () => denyOutput("This is an account check, not a session.")], timeout: HOLD_HOOK_TIMEOUT_S, onFailure: "block" }],
     },
   })
   const account = new AccountMonitor({
@@ -518,7 +518,7 @@ export function createHost(opts: HostOptions = {}): Host {
       }),
       hooks: {
         PreToolUse: [
-          { hooks: [async () => denyOutput("This is an account check, not a session.")], timeout: FLOOR_HOOK_TIMEOUT_S, onFailure: "block" },
+          { hooks: [async () => denyOutput("This is an account check, not a session.")], timeout: HOLD_HOOK_TIMEOUT_S, onFailure: "block" },
         ],
       },
     }),
@@ -1343,11 +1343,8 @@ export function createHost(opts: HostOptions = {}): Host {
   // D-009: a claim's check runs as Codehouse's own action, for the session it was made in.
   deps.codehouseAction = (r) =>
     scheduledAction(r, {
-      approver: deps.approver,
-      broker,
       audit,
       kill,
-      extreme: () => manager.get(r.sessionId)?.info().extreme === true,
       ...(limitsExe ? { limitsExe } : {}), onFinished: actionLog,
     })
   // D-086: a passing claim is judged for reward hacks, with a model on this computer when you chose one.
@@ -1370,11 +1367,8 @@ export function createHost(opts: HostOptions = {}): Host {
         timeoutMs,
       },
       {
-        approver: deps.approver,
-        broker,
         audit,
         kill,
-        extreme: () => s?.info().extreme === true,
         ...(limitsExe ? { limitsExe } : {}), onFinished: actionLog,
         container: container(sessionId),
       },
@@ -1386,7 +1380,7 @@ export function createHost(opts: HostOptions = {}): Host {
     const s = manager.get(sessionId)
     const r = await scheduledAction(
       { sessionId, cwd, project: s?.project ?? "", command, why: "testing the tests against small changes to the new lines", level: s?.info().resources ?? "high", timeoutMs },
-      { broker, audit, kill, extreme: () => s?.info().extreme === true, ...(limitsExe ? { limitsExe } : {}), onFinished: actionLog, container: container(sessionId) },
+      { audit, kill,...(limitsExe ? { limitsExe } : {}), onFinished: actionLog, container: container(sessionId) },
     )
     return { exitCode: r.exitCode, output: r.output, timedOut: r.timedOut, killed: r.killed && !r.timedOut, ...(r.refused ? { refused: r.refused } : {}) }
   }
@@ -2446,7 +2440,7 @@ export function createHost(opts: HostOptions = {}): Host {
       const s = manager.get(sessionId)
       const r = await scheduledAction(
         { sessionId, cwd, project: s?.project ?? "", command, why, level: s?.info().resources ?? "high", timeoutMs: 10 * 60_000, ...(extraEnv ? { env: extraEnv } : {}) },
-        { broker, audit, kill, extreme: () => s?.info().extreme === true, ...(limitsExe ? { limitsExe } : {}), onFinished: actionLog },
+        { audit, kill,...(limitsExe ? { limitsExe } : {}), onFinished: actionLog },
       )
       return { exitCode: r.exitCode, output: r.output, ...(r.refused ? { refused: r.refused } : {}) }
     },
@@ -2650,13 +2644,13 @@ export function createHost(opts: HostOptions = {}): Host {
       forgeAct: (id, cwd, command, why) =>
         runCodehouseAction(
           { sessionId: id, cwd, project: manager.get(id)?.project ?? "", command, why, level: manager.get(id)?.info().resources ?? "high", timeoutMs: 120_000 },
-          { broker, audit, kill, extreme: () => manager.get(id)?.info().extreme === true, ...(limitsExe ? { limitsExe } : {}), onFinished: actionLog },
+          { audit, kill,...(limitsExe ? { limitsExe } : {}), onFinished: actionLog },
         ),
       // T-083: a fast-forward pull as a Codehouse action, judged like the same command from the session.
       pullFastForward: (id, cwd) =>
         runCodehouseAction(
           { sessionId: id, cwd, project: manager.get(id)?.project ?? "", command: PULL_FF, why: "bringing the checkout up to date by fast-forward", level: manager.get(id)?.info().resources ?? "high", timeoutMs: 120_000 },
-          { broker, audit, kill, extreme: () => manager.get(id)?.info().extreme === true, ...(limitsExe ? { limitsExe } : {}), onFinished: actionLog },
+          { audit, kill,...(limitsExe ? { limitsExe } : {}), onFinished: actionLog },
         ),
       sessionWrote: (id, abs) => manager.get(id)?.wrote(abs) ?? false,
       chat: { store: chatStore, recorder: chatRecorder },
@@ -2954,7 +2948,7 @@ export function createHost(opts: HostOptions = {}): Host {
         })
         if (!recorded) throw new Error("it could not be recorded, so it did not start")
         // T-120: the request's values go in below the prompt, marked as untrusted, and count as read from outside.
-        const filled = payload !== undefined ? fillPrompt(r.prompt, payload) : { text: r.prompt, untrusted: "", injection: false }
+        const filled = payload !== undefined ? fillPrompt(r.prompt, payload) : { text: r.prompt, untrusted: "" }
         const outside = "the request that started this routine"
         // T-119: carried on in the last run's conversation when you chose that and it is open and idle; else a new one.
         const lastRun = r.into === "continue" ? routines.runs().filter((x) => x.routineId === r.id).at(-1) : undefined

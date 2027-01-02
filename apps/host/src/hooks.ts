@@ -7,6 +7,12 @@ import type { CheckpointManager } from "./checkpoints.js"
 import type { HostAudit } from "./hostaudit.js"
 
 /**
+ * The PreToolUse hook's timeout, in seconds as the SDK takes it. With onFailure "block", a hook that fails or times out
+ * blocks the call. Kept at the floor hook's 120 s (REV-015 M1) so an undo checkpoint on a slow disk is not cut short.
+ */
+export const HOLD_HOOK_TIMEOUT_S = 120
+
+/**
  * The only output the hold hook can produce besides "no decision". There is no function here that returns an allow,
  * so the hook cannot grant anything.
  */

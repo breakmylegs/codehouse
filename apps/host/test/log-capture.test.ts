@@ -1,14 +1,13 @@
-// E-038: log lines are parsed into fields and redacted before they are kept; a listed file the floor denies is not
+// E-038: log lines are parsed into fields and redacted before they are kept; a listed file the check refuses is not
 // read; a Codehouse action's output reaches the store.
 import { EventEmitter } from "node:events"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { redactString } from "@gatehouse/policy"
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it } from "vitest"
 import { runCodehouseAction, type ActionDeps } from "../src/codehouse-action.js"
 import { LogStore, parseLine } from "../src/log-capture.js"
-import { buildStack, type Stack } from "./stack.js"
 
 const dirs: string[] = []
 afterEach(() => {
@@ -81,11 +80,8 @@ describe("log capture", () => {
   it("keeps what a Codehouse action printed", async () => {
     const s = store()
     const deps: ActionDeps = {
-      approver: { evaluate: async () => ({ outcome: "allow", ruleId: "safe-shell", reason: "r", risk: 0, decidedBy: "rules", policyHash: "h" }) },
-      broker: {} as never,
       audit: { record: async () => true },
       kill: { isEngaged: () => false },
-      extreme: () => false,
       start: () => {
         const c = new EventEmitter() as EventEmitter & { stdout: EventEmitter; stderr: EventEmitter; kill: () => void }
         c.stdout = new EventEmitter()
@@ -98,27 +94,5 @@ describe("log capture", () => {
     }
     await runCodehouseAction({ sessionId: "s1", cwd: "C:/dev/shop", project: "shop", command: "npm test", why: "a check", level: "high" }, deps)
     expect(s.query("C:/dev/shop")).toEqual([expect.objectContaining({ level: "warn", message: "flaky test", source: "action: npm test" })])
-  })
-})
-
-describe("with the real rules", () => {
-  let st: Stack
-  beforeAll(async () => {
-    st = await buildStack({ hardTimeoutMs: 1500, phoneExpiryMs: 800 })
-  }, 60000)
-  afterAll(async () => {
-    await st.stop()
-  })
-
-  it("refuses a listed path the floor denies", async () => {
-    const root = st.repo
-    fs.mkdirSync(path.join(root, ".codehouse"), { recursive: true })
-    const denied = path.join(os.homedir(), ".ssh", "id_rsa")
-    fs.writeFileSync(path.join(root, ".codehouse", "logs.yml"), `files:\n  - ${JSON.stringify(denied)}\n`)
-    const verdict = await st.approver.evaluate({ toolName: "Read", input: { file_path: denied } }, { cwd: root, sessionId: "s1" })
-    expect(verdict.outcome).toBe("deny")
-    const s = store()
-    const r = await s.tail(root, root, async (abs) => (await st.approver.evaluate({ toolName: "Read", input: { file_path: abs } }, { cwd: root, sessionId: "s1" })).outcome === "allow")
-    expect(r).toEqual({ read: [], refused: [denied] })
   })
 })

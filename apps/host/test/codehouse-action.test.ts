@@ -1,17 +1,8 @@
-// Section 6: a command Codehouse runs itself is judged as the same command from the session would be, runs with no
-// credential, at the session's level, stops on the kill switch, and is recorded with its outcome.
+// Section 6: a command Codehouse runs itself runs with no credential, at the session's level, stops on the kill switch,
+// and is recorded with its outcome.
 import { EventEmitter } from "node:events"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 import { runCodehouseAction, withoutCredentials, type ActionDeps } from "../src/codehouse-action.js"
-
-const verdict = (outcome: "allow" | "deny" | "escalate", ruleId = "safe-shell", risk = 20) => ({
-  outcome,
-  ruleId,
-  reason: "The rules say so.",
-  risk,
-  decidedBy: "rules" as const,
-  policyHash: "h",
-})
 
 /** A child that ends with the given code after a moment, and can be killed. */
 function child(code: number, ms = 30) {
@@ -27,17 +18,12 @@ function child(code: number, ms = 30) {
   return c
 }
 
-function setup(v: ReturnType<typeof verdict>, o: { extreme?: boolean; kill?: () => boolean; answer?: "allow" | "deny" } = {}) {
+function setup(o: { kill?: () => boolean } = {}) {
   const records: Array<Record<string, unknown>> = []
   const started: Array<{ command: string; env: NodeJS.ProcessEnv; level: string }> = []
-  const request = vi.fn(async () => ({ outcome: o.answer ?? "deny", channel: "desktop", waitedMs: 1, at: "" }))
-  const evaluate = vi.fn(async () => v)
   const deps: ActionDeps = {
-    approver: { evaluate },
-    broker: { request } as never,
     audit: { record: async (r) => (records.push(r as unknown as Record<string, unknown>), true) },
     kill: { isEngaged: o.kill ?? (() => false) },
-    extreme: () => o.extreme === true,
     env: { PATH: "C:/bin", ANTHROPIC_API_KEY: "sk", GH_TOKEN: "t", AWS_SECRET_ACCESS_KEY: "s", MY_PASSWORD: "p" },
     start: (command, _cwd, env, level) => {
       started.push({ command, env, level })
@@ -46,12 +32,12 @@ function setup(v: ReturnType<typeof verdict>, o: { extreme?: boolean; kill?: () 
   }
   const run = (command = "npm test") =>
     runCodehouseAction({ sessionId: "s1", cwd: "C:/p", project: "p", command, why: "a check", level: "low" }, deps)
-  return { run, records, started, request, evaluate }
+  return { run, records, started }
 }
 
 describe("Codehouse's own actions (section 6)", () => {
-  it("runs an allowed command with no credential in its environment, at the session's level, and records it", async () => {
-    const t = setup(verdict("allow"))
+  it("runs a command with no credential in its environment, at the session's level, and records it", async () => {
+    const t = setup()
     const r = await t.run()
     expect(r).toMatchObject({ ran: true, exitCode: 0, killed: false, timedOut: false })
     expect(r.output).toContain("out")
@@ -62,21 +48,19 @@ describe("Codehouse's own actions (section 6)", () => {
   })
 
   // R-506 (owner, 1 Jan 2027): there are no Codehouse rules, so Codehouse's own action is neither judged nor put to a
-  // person: it runs, recorded as Codehouse's. What the Approver would once have said is not asked.
-  it("runs without asking the Approver or a person, and records that Codehouse ran it", async () => {
-    const t = setup(verdict("deny", "destructive-shell", 100))
-    expect(await t.run()).toMatchObject({ ran: true })
-    expect(t.request).not.toHaveBeenCalled()
-    expect(t.evaluate).not.toHaveBeenCalled()
+  // person: it runs, recorded as Codehouse's.
+  it("runs without asking anyone, and records that Codehouse ran it", async () => {
+    const t = setup()
+    expect(await t.run("rm -rf build")).toMatchObject({ ran: true })
     expect(t.records[0]).toMatchObject({ event: "codehouse_action", verdict: { decidedBy: "codehouse", outcome: "allow" } })
   })
 
   it("does not start while the kill switch is engaged, and stops when it is engaged mid-run", async () => {
-    const off = setup(verdict("allow"), { kill: () => true })
+    const off = setup({ kill: () => true })
     expect(await off.run()).toMatchObject({ ran: false, refused: "the kill switch is engaged" })
     expect(off.started).toHaveLength(0)
     let engaged = false
-    const mid = setup(verdict("allow"), { kill: () => engaged })
+    const mid = setup({ kill: () => engaged })
     const p = mid.run("slow")
     setTimeout(() => (engaged = true), 5)
     const r = await p

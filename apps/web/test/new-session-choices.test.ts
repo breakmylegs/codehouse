@@ -20,20 +20,21 @@ describe("choices for a new session (T-017)", () => {
     expect(folderKey("C:\\Dev\\Shop\\")).toBe("c:/dev/shop")
   })
 
-  it("never remembers Max approval, nor the Extreme max approval an older version kept", () => {
-    rememberChoices("C:\\dev\\shop", { model: "", effort: "", mode: "extreme" })
+  it("never brings back the Max or Extreme approval an older version kept", () => {
+    rememberChoices("C:\\dev\\shop", { model: "", effort: "", mode: "extreme" as never })
     expect(choicesFor("C:\\dev\\shop").mode).toBeUndefined()
     rememberChoices("C:\\dev\\shop", { model: "", effort: "", mode: "extremeMax" as never })
     expect(choicesFor().mode).toBeUndefined()
   })
 
-  it("offers one Max approval, sent with the max flag so an older Host approves everything too (O45)", () => {
-    expect(MODE_OPTIONS.filter((o) => o.id === "extreme").map((o) => o.label)).toEqual(["Max approval"])
-    expect(MODE_OPTIONS.some((o) => /Extreme/.test(o.label))).toBe(false)
-    expect(wireOf("extreme")).toEqual({ mode: "default", extreme: true, extremeMax: true })
+  // R-506 (1 Jan 2027): Max approval is gone. Claude Code's own modes are offered, and the Extreme flag is always sent
+  // off, so a session an older version left in it comes out.
+  it("offers Claude Code's own modes only, and sends the Extreme flag off", () => {
+    expect(MODE_OPTIONS.map((o) => o.id)).toEqual(["auto", "default", "acceptEdits", "plan"])
+    expect(MODE_OPTIONS.some((o) => /Extreme|Max approval/.test(o.label))).toBe(false)
     expect(wireOf("acceptEdits")).toEqual({ mode: "acceptEdits", extreme: false })
-    // A session an older version started as the rules-based kind shows as Max approval.
-    expect(uiModeOf({ mode: "default", extreme: true })).toBe("extreme")
+    expect(wireOf("default")).toEqual({ mode: "default", extreme: false })
+    expect(uiModeOf({ mode: "plan" })).toBe("plan")
   })
 
   it("starts as usual when what was kept cannot be read", () => {
