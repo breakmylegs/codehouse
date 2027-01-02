@@ -149,6 +149,9 @@ import { draftPacks, installIndustryPack, signIndustryPack, type SignedIndustryP
 import { extract as extractMeeting, plan as planMeeting, writePlan as writeMeeting } from "./meeting-notes.js"
 import { retentionDays, RETENTION_KINDS, type LegalHolds, type RetentionConfig } from "./retention.js"
 import { collectNotices, noticesText } from "./notices.js"
+import { registerHqRoutes } from "./hq-routes.js"
+import type { HqStream } from "./hq-stream.js"
+import type { HqInbox } from "./hq-input.js"
 
 /** D-021: how long the friction holds a High approval back before the deliberate one. */
 const FRICTION_WAIT_MS = 2000
@@ -282,6 +285,11 @@ export interface HostServerOptions {
   port: number
   /** Built UI files. Without it, a short placeholder page is served. */
   staticDir?: string
+  /** N38: the live stream of HQ-managed sessions, and the relay's own per-launch token for /node/v1/. */
+  hqStream?: HqStream
+  nodeToken?: string
+  /** N39: the CEO's messages from HQ. */
+  hqInbox?: HqInbox
 }
 
 // O41: who a command from Neighbourhood Watch came from (remote-context.ts, shared with the admin API and sessions).
@@ -403,7 +411,11 @@ export class HostServer {
     const app = this.#fastify
     // The port is known only after listen, so the guard reads it from the live address.
     app.addHook("onRequest", async (req, reply) => {
-      const result = checkHostRequest(req.raw, { token: this.#opts.token, port: this.#port })
+      const result = checkHostRequest(req.raw, {
+        token: this.#opts.token,
+        port: this.#port,
+        ...(this.#opts.nodeToken ? { nodeToken: this.#opts.nodeToken } : {}),
+      })
       if (!result.ok)
         return reply
           .code(result.status)
@@ -430,6 +442,7 @@ export class HostServer {
     })
     app.get("/ws", { websocket: true }, (socket) => this.#onSocket(socket))
     app.get("/api/state", async () => this.#snapshot())
+    if (this.#opts.hqStream) registerHqRoutes(app, this.#opts.hqStream, undefined, this.#opts.hqInbox)
     // O56 (30 Nov): whether this request came through Neighbourhood Watch, and from whom: its own sender only.
     app.get("/api/remote", async () => {
       const via = VIA.getStore()

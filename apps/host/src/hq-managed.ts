@@ -18,7 +18,12 @@ export interface HqManaged {
 
 const FILE = "hq-managed.json"
 /** Everworld R-450 answer 1: this node's default, used only when its folder is here. */
-const NODE_DEFAULT = { hqFolder: "C:\\ClaudeDev\\EverworldGames", acquired: ["C:\\ClaudeDev\\Codehouse"] }
+const NODE_DEFAULT = { hqFolder: "C:\\ClaudeDev\\EverworldGames", acquired: ["C:\\ClaudeDev\\Codehouse", "C:\\ClaudeDev\\HomeServices"] }
+/**
+ * N38 (Everworld, 2 Jan 2027): Home Services joins this node's default, so HQ can show it. Added once to a file this
+ * node's default wrote before it (version 1, same HQ folder), and never to one Everworld set otherwise.
+ */
+const ADDED_V2 = ["C:\\ClaudeDev\\HomeServices"]
 
 const norm = (p: string) => path.resolve(p).replace(/[\\/]+$/, "").toLowerCase()
 
@@ -44,11 +49,27 @@ export function readHqManaged(dataDir: string): HqManaged {
 /** Writes this node's default once, when there is no file yet and Everworld's folder is on this computer. */
 export function seedHqManaged(dataDir: string, exists: (p: string) => boolean = fs.existsSync): HqManaged {
   const file = path.join(dataDir, FILE)
-  if (fs.existsSync(file) || !exists(NODE_DEFAULT.hqFolder)) return readHqManaged(dataDir)
-  fs.mkdirSync(dataDir, { recursive: true })
-  const tmp = `${file}.tmp`
-  fs.writeFileSync(tmp, JSON.stringify({ version: 1, ...NODE_DEFAULT }, null, 2) + "\n")
-  fs.renameSync(tmp, file)
+  const write = (o: Record<string, unknown>) => {
+    fs.mkdirSync(dataDir, { recursive: true })
+    const tmp = `${file}.tmp`
+    fs.writeFileSync(tmp, JSON.stringify(o, null, 2) + "\n")
+    fs.renameSync(tmp, file)
+  }
+  if (!exists(NODE_DEFAULT.hqFolder)) return readHqManaged(dataDir)
+  if (!fs.existsSync(file)) {
+    write({ version: 2, ...NODE_DEFAULT })
+    return readHqManaged(dataDir)
+  }
+  // Tolerant: everything else in the file is kept, and only added to.
+  try {
+    const raw = JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>
+    if (raw.version === 1 && raw.hqFolder === NODE_DEFAULT.hqFolder && Array.isArray(raw.acquired)) {
+      const have = new Set((raw.acquired as unknown[]).filter((x): x is string => typeof x === "string").map((x) => x.toLowerCase()))
+      write({ ...raw, version: 2, acquired: [...(raw.acquired as unknown[]), ...ADDED_V2.filter((a) => !have.has(a.toLowerCase()))] })
+    }
+  } catch {
+    // Unreadable: left as it is, and read as nothing HQ manages.
+  }
   return readHqManaged(dataDir)
 }
 

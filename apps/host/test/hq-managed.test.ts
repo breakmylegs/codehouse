@@ -12,7 +12,8 @@ afterAll(() => fs.rmSync(root, { recursive: true, force: true }))
 describe("HQ-managed sessions (N35)", () => {
   it("writes this node's default once, only where Everworld's folder is, and nothing on any other computer", () => {
     const here = path.join(root, "here")
-    expect(seedHqManaged(here, () => true)).toEqual({ hqFolder: "C:\\ClaudeDev\\EverworldGames", acquired: ["C:\\ClaudeDev\\Codehouse"] })
+    // N38 (2 Jan 2027): Home Services is in this node's default too, so HQ shows it.
+    expect(seedHqManaged(here, () => true)).toEqual({ hqFolder: "C:\\ClaudeDev\\EverworldGames", acquired: ["C:\\ClaudeDev\\Codehouse", "C:\\ClaudeDev\\HomeServices"] })
     // Kept as it is from then on (HQ may change it later; a reseed never overwrites).
     fs.writeFileSync(path.join(here, "hq-managed.json"), JSON.stringify({ hqFolder: "D:/hq", acquired: [] }))
     expect(seedHqManaged(here, () => true)).toEqual({ hqFolder: "D:/hq", acquired: [] })

@@ -3092,7 +3092,27 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
     - `git-bounded`: the test cleared away its folder while its timed-out child still ran in it. The test now also stops the child, as it did the grandchild. Run from a plain Node process, `runBounded`'s tree kill stops the child and grandchild within about 5 s of the limit. In the test runner's fork the child outlived the test, which is left to look into (see the follow-ups).
   - **Failing on main too, not this release:** `auto-mode` "still asks a person about a High risk request" (both modes; R-506 removes it), `commit-scan` "(c) reads the remote as it is now", `account-history`, `lsp-client` "stops a server that does not answer", `mcp-builder` "gives the MCP client the server's own time to start", and `memory-notes` (symlinks need a right this laptop's account does not have).
 - So this release went out on the equivalent of the gate: the failures were run again one at a time and sorted as above, because the full gate cannot finish on this computer under load.
- stay fully shown and usable (R-496, R-497, owner FI-149 and FI-157; fix/r497-founder-sessions, 1 Jan)
+
+### HQ sees and prompts its sessions: the relay's stream and input (N38, N39; Everworld FI-207, FI-208 and FI-210; feat/n38-hq-stream, 2 Jan 2027)
+
+- **Asked (the CEO, through Everworld):** HQ becomes the one place he prompts and watches Everworld's sessions, live as on Codehouse and CNW. Codehouse becomes a compute node that reports to it.
+- **Codehouse holds no HQ credential.** It serves two routes on 127.0.0.1 under `/node/v1/`, and Everworld's relay (its own script, with the node credential) carries them to HQ.
+  - The routes take their own per-launch token, which the desktop's token never replaces and which opens nothing else. They refuse any request with an Origin (`server-guard.ts`).
+  - The relay finds the Host in `hq-relay.json` in Codehouse's data folder: `{version, url, token, pid, startedAt, epoch}`, written at each start and removed on a clean stop by the Host that wrote it (`hq-relay-file.ts`).
+  - On a computer without `hq-managed.json` there is no file and no token, and `/node/` is refused.
+- **N38, the stream (`hq-stream.ts`, `hq-routes.ts`):** `GET /node/v1/stream?after=<epoch>:<sessionId>=<seq>,...` returns long-lived NDJSON: `{sessionId, hqSessionKey?, epoch, seq, ts, type, data}`.
+  - Types: `assistant_delta`, `assistant_done`, `thinking` (state only, no thinking text), `tool_start` and `tool_result` (redacted first, then cut to 2 KB), `subagent_start`, `subagent_end`, `user_message`, `queued_message`, `state` (with a pause's reason and soft, a limit shown as `limit`), `title`, `approval_pending` and `approval_resolved`, plus a `ping` every 15 s.
+  - A reader from another epoch, or further back than the 2,000 lines kept per session, gets a `snapshot` with the session's state and its last 200 lines.
+  - Only sessions `hq-managed.json` classes as HQ's are ever in it. `GET /node/v1/sessions` lists them.
+- **N39, input (`hq-input.ts`):** `POST /node/v1/input {inputId, sessionId, text, from: "ceo", at}` answers `{inputId, delivered, duplicate?, reason?}`.
+  - It is delivered once: recorded first (`hq_input`, with HQ's id), kept as taken for 30 days in `hq-inputs.json`, and forgotten again if it could not go in.
+  - It goes into the session marked "From the CEO, via HQ:", queued mid-turn like any message. The N35 lock on typing into an HQ-managed session is the desktop's, so it does not apply to HQ's own input.
+  - It is refused for a session HQ does not manage, one that is paused or ended, while the kill switch is engaged, or when it cannot be recorded.
+- **Home Services** joins this node's default in `hq-managed.json` as `acquired`, the class that changes nothing else a session may do. It is added once to a file this node's default wrote, keeping everything else in it, and never to a file Everworld set otherwise.
+- **Tests:** `hq-stream.test.ts` (what is streamed and never, redaction and the 2 KB cut, catch-up and snapshot, the guard, the live route) and `hq-input.test.ts` (once only across retries and a restart, the refusals, the message's checks, the relay file, the Home Services addition). Breaking the duplicate check or the no-Origin rule fails them.
+- A new listener path and an input path into sessions, so QA-006 reviews it before release (R-389).
+
+### The founder's own Everworld sessions stay fully shown and usable (R-496, R-497, owner FI-149 and FI-157; fix/r497-founder-sessions, 1 Jan)
 
 - **Founder reports, through Everworld:** "I can't see the text on the Everworld session. This session." And FI-157: "If the purpose of not showing output in this session is because HQ has taken over then that's sort of the right direction but I only want that sort of things to happen once Everworld has been fully establish and running for a few months".
 - **Found:**

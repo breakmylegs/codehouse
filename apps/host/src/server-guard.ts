@@ -5,6 +5,11 @@ import { WS_SUBPROTOCOL, WS_TOKEN_PREFIX } from "@gatehouse/shared"
 export interface HostGuardOptions {
   token: string
   port: number
+  /**
+   * N38 (Everworld FI-208): the per-launch token of the HQ relay, for /node/ only. Absent: /node/ is refused. The
+   * desktop's token never opens /node/, and this one opens nothing else.
+   */
+  nodeToken?: string
 }
 
 export type HostGuardResult = { ok: true } | { ok: false; status: number; error: string }
@@ -77,6 +82,13 @@ export function checkHostRequest(
     return { ok: false, status: 400, error: "bad request" }
   }
   const p = (decoded.split(";")[0] ?? "").replace(/\\/g, "/").replace(/\/{2,}/g, "/").toLowerCase()
+  // N38: the HQ relay's routes. Its own token, and no Origin at all: no page may call them.
+  if (p === "/node" || p.startsWith("/node/")) {
+    const presented = extractToken(req.headers)
+    if (origin !== undefined || !opts.nodeToken || presented === undefined || !secretsEqual(presented, opts.nodeToken))
+      return { ok: false, status: 401, error: "unauthorized" }
+    return { ok: true }
+  }
   const protectedPath = p === "/ws" || p === "/ws/" || p === "/api" || p.startsWith("/api/")
   if (protectedPath) {
     const presented = extractToken(req.headers)

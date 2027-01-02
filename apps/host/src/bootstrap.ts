@@ -179,6 +179,8 @@ import { AccountReader, everyAccount } from "./account-history.js"
 import { APPROVER_TIMEOUT_MS, ApproverClient, FLOOR_HOOK_TIMEOUT_S } from "./approver-client.js"
 import { hostFallback } from "./approver-fallback.js"
 import { hqKind, seedHqManaged, within } from "./hq-managed.js"
+import { HqStream, type HqApprovals, type HqSources } from "./hq-stream.js"
+import { HqInbox } from "./hq-input.js"
 import { HqUnlocks } from "./hq-unlock.js"
 import { ApproverProcess, freePort, generateToken } from "./approver-process.js"
 import { Broker } from "./broker.js"
@@ -256,6 +258,10 @@ export interface HostOptions {
 }
 
 export interface Host {
+  /** N38: the live stream of HQ-managed sessions, served to Everworld's relay on /node/v1/. */
+  hqStream: HqStream
+  /** N39: the CEO's messages from HQ, through the relay. */
+  hqInbox: HqInbox
   app: HostApp
   updates: Updates
   config: GatehouseConfig
@@ -2954,7 +2960,38 @@ export function createHost(opts: HostOptions = {}): Host {
     log,
   }
 
+  // N38 (Everworld FI-208): the live stream of HQ-managed sessions, for Everworld's relay on 127.0.0.1.
+  const hqStream = new HqStream({
+    sources: {
+      on: ((event: string, f: (x: never) => void) => manager.on(event as never, f as never)) as HqSources["on"],
+      sessions: () => manager.list(),
+    },
+    approvals: broker as unknown as HqApprovals,
+    scope: (s) => hqKind({ cwd: s.cwd, unattended: s.unattended === true }, hqManaged),
+    redact: (t) => redactString(t, { terms: config.redactTerms }),
+  })
+  // N39: the CEO's messages from HQ, through the same relay, each delivered once.
+  const hqInbox = new HqInbox({
+    dataDir: gatehouseDataDir(env),
+    get: (id) => manager.get(id),
+    scope: (s) => hqKind({ cwd: s.cwd, unattended: s.unattended === true }, hqManaged),
+    killed: () => kill.isEngaged(),
+    audit: (m) =>
+      audit.record({
+        session: m.sessionId,
+        event: "hq_input",
+        // The audit's channels and deciders are a fixed set: the Host took it in, by its own rule, from HQ's relay.
+        channel: "host",
+        tool: "hq-input",
+        input: { inputId: m.inputId, chars: m.chars, from: "ceo", via: "hq", ...(m.at ? { at: m.at } : {}) },
+        verdict: { outcome: "allow", ruleId: "hq-input", reason: "A message from the CEO, sent from HQ, was delivered to this session.", risk: 0, decidedBy: "rules", policyHash: "" },
+        latencyMs: 0,
+      }),
+  })
+
   return {
+    hqStream,
+    hqInbox,
     app,
     updates,
     cnw,

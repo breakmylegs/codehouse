@@ -18,6 +18,7 @@ import { ALREADY_RUNNING_EXIT, processAlive, startedBy, takeInstanceLock } from 
 import { applyStagedMove, STAGE_DIR } from "./move/move-service.js"
 import fs from "node:fs"
 import { HostServer } from "./server.js"
+import { hqRelay } from "./hq-relay-file.js"
 
 const env = process.env
 // E-098: started as the rehearsal of an upgrade: nothing is started, the steps are checked, and the process ends.
@@ -116,11 +117,14 @@ if (env.GATEHOUSE_CAN_RESTART === "1")
 host.updates.on("apply", ({ updater, plan }) => {
   process.stdout.write(JSON.stringify({ event: "apply-update", updater, plan }) + "\n")
 })
+// N38 (Everworld FI-208): on a node Everworld manages, the HQ relay's own token, new at each start, for /node/v1/ only.
+const relay = hqRelay(gatehouseDataDir(env), host.hqStream.epoch)
 const server = new HostServer({
   app: host.app,
   token,
   port: Number(env.GATEHOUSE_HOST_PORT ?? 47820),
   staticDir: env.GATEHOUSE_UI_DIR ?? path.join(REPO_ROOT, "apps", "web", "dist"),
+  ...(relay ? { hqStream: host.hqStream, hqInbox: host.hqInbox, nodeToken: relay.token } : {}),
 })
 
 let stopping = false
@@ -128,6 +132,7 @@ async function stop(code: number): Promise<void> {
   if (stopping) return
   stopping = true
   log("stopping")
+  relay?.remove()
   await server.close().catch(() => undefined)
   await host.stop().catch(() => undefined)
   process.exit(code)
@@ -166,6 +171,7 @@ try {
   await host.start()
   progress("Opening the window")
   const port = await server.start()
+  relay?.write(port)
   // E-047: workflows that were running go on from their last completed step.
   const resumed = server.resumeWorkflows()
   if (resumed) log(`workflows: ${resumed} resumed after the restart`)
