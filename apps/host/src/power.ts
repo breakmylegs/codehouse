@@ -11,8 +11,8 @@
  * an unattended run does not drain it. Both come back on mains power. REV-024 L2: the helper's Windows reading gives the
  * charge too, so the same low-battery rule now applies on Windows (it only pauses; PowerShell's reading has no charge).
  */
-import { execFile } from "node:child_process"
-import { quietStart } from "@gatehouse/shared/node"
+// N36, FI-163: started by a worker thread on Windows, so a reading does not hold the Host's event loop.
+import { execFileOffThread as execFile, quietStart } from "@gatehouse/shared/node"
 
 export type PowerSource = "battery" | "mains" | "unknown"
 /** A reading with the charge, where the computer gives it (a Mac). */

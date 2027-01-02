@@ -9,11 +9,11 @@
  * ETW capture, which needs administrator rights, is listed for IT, not built. The plan named a C# helper
  * (packaging/Egress.cs); PowerShell's cmdlets read the same tables, so no new program had to be packaged.
  */
-import { execFile } from "node:child_process"
 import crypto from "node:crypto"
 import dns from "node:dns/promises"
 import net from "node:net"
-import { quietStart } from "@gatehouse/shared/node"
+// N36, FI-163: started by a worker thread on Windows, so PowerShell's start does not hold the Host's event loop.
+import { execFileOffThread as execFile, quietStart } from "@gatehouse/shared/node"
 
 export interface ProcRow {
   pid: number

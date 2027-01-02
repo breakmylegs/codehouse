@@ -2994,6 +2994,22 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **Not covered:** a session read through the SDK instead, which happens for another account's sessions and for exports, still depends on Claude Code's own reader.
 - **Tests:** `apps/host/test/transcript-pages.test.ts`, "shows each message sent while Claude worked, where Claude took it in, after the page is read again": three messages taken in during a long turn, all shown in order as the user's. Break-checked: without the fix, it fails.
 - **Release:** an emergency fix of a display fault, shipped when its checks pass and reviewed by QA-006 after. Its checks are the file's typecheck and lint, and its tests run against the installed packages, because the full gate cannot finish on Fury under load (the same gate-equivalent Everworld approved for the performance release).
+### Programs start off the event loop, and the Host logs its pulse (N36, FI-163; perf/spawn-worker, 2 Jan 2027)
+
+- **Found (host.log, 31 Dec to 2 Jan):** 32 stalls every 10 minutes before and after 2.0.1058, a median of 8.9 s, with about half of the Host's time held. Spawn's share of each stall profile grew from a median of 43% to 67%.
+- **Why quiet starts were not enough:** on Windows, Node starts a program (CreateProcess) on the thread that calls spawn. With the endpoint agents here one start takes seconds, so every start held the event loop, however quiet.
+- **Fix (`packages/shared/src/node/off-thread-exec.ts`):**
+  - On Windows, a pool of worker threads starts programs: two, or `GATEHOUSE_SPAWN_WORKERS` from 1 to 4. The worker with the least running takes each start, so one slow start does not queue the next.
+  - The caller's side is execFile's: the same callback, time limit, output limit, bytes when asked, and a handle to kill the program or close its input.
+  - A worker that fails ends what it ran with an error (the caller's "could not run") and is replaced.
+  - Elsewhere, or if a worker cannot start, programs start as before.
+  - Moved onto it: checkpoint git (`checkpoint.ts`), the memory and power helpers and the PowerShell power reading, the egress sampler, and the commit-scan helpers' git (`runBounded`).
+- **The pulse (`host-pulse.ts`):** every ten minutes host.log gets the program starts (on the loop and by the starter threads, and a minute), the Host's CPU, and how late the event loop ran (p50, p99 and the worst, from perf_hooks' delay histogram), beside the stall lines.
+- **Tests:**
+  - `packages/shared/test/off-thread-exec.test.ts`, with the workers forced on: output and exit codes, the time limit, kill, closing the input, bytes, a missing program, the start count and the worker count.
+  - `apps/host/test/host-pulse.test.ts`: the pulse line's words, a line each interval, and stopping.
+- Performance only, so it ships once gated, and QA-006 reviews it after.
+
 ### Fewer and quieter program starts: power, memory, egress and the timeline check (N36, FI-163 quiet-starts round 2; perf/quiet-starts-2, 1 Jan)
 
 - **Found (host.log stall profiles, 2.0.1062, 19:12 to 20:43):** starting programs held the Host's event loop for 28% to 97% of each 20 s profile. The top callers were the memory governor's reading (9.0 to 10.1 s a profile) and the egress sampler (5.6 to 7.5 s), then checkpoint git (0.5 to 2.6 s). Founder, through Everworld FI-163: "Making codehouse run more efficiently is the priority task".
