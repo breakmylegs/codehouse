@@ -2997,6 +2997,12 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **What it gives up:** an idle session's background process (a dev server, say) that connects somewhere outside its list and closes within five minutes can now be missed, where a minute's gap would have caught it. Strict mode keeps the minute.
 - **Review:** egress, so security-relevant. QA-006 reviews it before release.
 - **Tests:** `apps/host/test/egress.test.ts`, "every minute while a session works or strict mode is on, every five minutes otherwise".
+- **REV-066 (QA-006, GO-WITH-CONDITIONS), fixed:**
+  - F1 (Medium): "working" counted only running or starting sessions, so a session waiting on an approval (its tools may run) or idle with background shells or subagents got the five-minute rate. Busy is now any live session `SessionManager.idle()` does not list (`egressBusy`).
+  - F2: the loop looks every minute, starting no program, and samples when due (`egressDue`). New work or strict mode switched on is sampled within a minute, not up to five.
+  - F3: nothing the loop throws escapes; an unhandled rejection stops the Host. A failed sample is logged, and the loop goes on.
+  - Tests: "counts a session as busy unless it is idle with nothing in the background, and samples new work within a minute".
+  - Still to do (QA-006: can follow): clearing the timer at shutdown. It is unref'd, so it never keeps the Host running.
 
 ### The founder's own Everworld sessions stay fully shown and usable (R-496, R-497, owner FI-149 and FI-157; fix/r497-founder-sessions, 1 Jan)
 

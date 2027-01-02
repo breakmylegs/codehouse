@@ -4,7 +4,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { classify, descendants, EGRESS_BUSY_MS, EGRESS_IDLE_MS, EgressMonitor, egressWaitMs, inRange, signReport, verifyReport, type ConnRow, type ProcRow } from "../src/egress.js"
+import { classify, descendants, EGRESS_BUSY_MS, EGRESS_IDLE_MS, EgressMonitor, egressBusy, egressDue, egressWaitMs, inRange, signReport, verifyReport, type ConnRow, type ProcRow } from "../src/egress.js"
 import { KnowledgeKey } from "../src/knowledge-pack.js"
 
 const procs: ProcRow[] = [
@@ -36,6 +36,20 @@ describe("how often egress is sampled", () => {
     expect(egressWaitMs({ working: false, strict: true })).toBe(EGRESS_BUSY_MS)
     expect(egressWaitMs({ working: false, strict: false })).toBe(EGRESS_IDLE_MS)
     expect([EGRESS_BUSY_MS, EGRESS_IDLE_MS]).toEqual([60_000, 300_000])
+  })
+
+  // REV-066 F1 and F2 (QA-006): busy is anything not idle (waiting on an approval, background shells or subagents too),
+  // and new work is sampled within a minute, as the loop looks every minute.
+  it("counts a session as busy unless it is idle with nothing in the background, and samples new work within a minute", () => {
+    expect(egressBusy(["a", "b"], ["a", "b"])).toBe(false)
+    expect(egressBusy(["a", "b"], ["a"])).toBe(true)
+    expect(egressBusy([], [])).toBe(false)
+    const last = 1_000_000
+    expect(egressDue(last + 61_000, last, { working: true, strict: false })).toBe(true)
+    expect(egressDue(last + 61_000, last, { working: false, strict: false })).toBe(false)
+    expect(egressDue(last + 301_000, last, { working: false, strict: false })).toBe(true)
+    expect(egressDue(last + 30_000, last, { working: false, strict: true })).toBe(false)
+    expect(egressDue(Date.now(), 0, { working: false, strict: false })).toBe(true)
   })
 })
 

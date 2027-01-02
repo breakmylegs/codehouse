@@ -120,6 +120,20 @@ export function egressWaitMs(o: { working: boolean; strict: boolean }): number {
   return o.working || o.strict ? EGRESS_BUSY_MS : EGRESS_IDLE_MS
 }
 
+/**
+ * REV-066 F1: busy is any live session SessionManager.idle() does not list: working, waiting on an approval (tools may
+ * still run), or idle with background shells or subagents running.
+ */
+export function egressBusy(liveIds: readonly string[], idleIds: readonly string[]): boolean {
+  const idle = new Set(idleIds)
+  return liveIds.some((id) => !idle.has(id))
+}
+
+/** Whether a sample is due now, `lastAt` being when the last one started (0 for none yet). */
+export function egressDue(now: number, lastAt: number, o: { working: boolean; strict: boolean }): boolean {
+  return now - lastAt >= egressWaitMs(o)
+}
+
 export const windowsSampler: Sampler = () =>
   new Promise((resolve, reject) =>
     execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", QUERY], { windowsHide: true, timeout: 20_000, maxBuffer: 32 * 1024 * 1024 }, (e, out) => {
