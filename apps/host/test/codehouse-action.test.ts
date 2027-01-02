@@ -31,8 +31,9 @@ function setup(v: ReturnType<typeof verdict>, o: { extreme?: boolean; kill?: () 
   const records: Array<Record<string, unknown>> = []
   const started: Array<{ command: string; env: NodeJS.ProcessEnv; level: string }> = []
   const request = vi.fn(async () => ({ outcome: o.answer ?? "deny", channel: "desktop", waitedMs: 1, at: "" }))
+  const evaluate = vi.fn(async () => v)
   const deps: ActionDeps = {
-    approver: { evaluate: async () => v },
+    approver: { evaluate },
     broker: { request } as never,
     audit: { record: async (r) => (records.push(r as unknown as Record<string, unknown>), true) },
     kill: { isEngaged: o.kill ?? (() => false) },
@@ -45,7 +46,7 @@ function setup(v: ReturnType<typeof verdict>, o: { extreme?: boolean; kill?: () 
   }
   const run = (command = "npm test") =>
     runCodehouseAction({ sessionId: "s1", cwd: "C:/p", project: "p", command, why: "a check", level: "low" }, deps)
-  return { run, records, started, request }
+  return { run, records, started, request, evaluate }
 }
 
 describe("Codehouse's own actions (section 6)", () => {
@@ -60,25 +61,14 @@ describe("Codehouse's own actions (section 6)", () => {
     expect(withoutCredentials({ CLAUDE_CODE_OAUTH_TOKEN: "x", NPM_CONFIG__AUTH: "y", HOME: "h" })).toEqual({ HOME: "h" })
   })
 
-  it("refuses what the rules deny, and asks a person about an escalation outside Extreme approval", async () => {
-    const denied = setup(verdict("deny", "destructive-shell", 100))
-    expect(await denied.run()).toMatchObject({ ran: false, refused: expect.stringContaining("destructive-shell") })
-    expect(denied.started).toHaveLength(0)
-    const asked = setup(verdict("escalate", "no-rule", 50))
-    expect(await asked.run()).toMatchObject({ ran: false, refused: "a person did not allow it" })
-    expect(asked.request).toHaveBeenCalledOnce()
-    const allowed = setup(verdict("escalate", "no-rule", 50), { answer: "allow" })
-    expect(await allowed.run()).toMatchObject({ ran: true })
-  })
-
-  it("lets Extreme approval approve an escalation by the same rules as the session's own calls", async () => {
-    const t = setup(verdict("escalate", "no-rule", 50), { extreme: true })
+  // R-506 (owner, 1 Jan 2027): there are no Codehouse rules, so Codehouse's own action is neither judged nor put to a
+  // person: it runs, recorded as Codehouse's. What the Approver would once have said is not asked.
+  it("runs without asking the Approver or a person, and records that Codehouse ran it", async () => {
+    const t = setup(verdict("deny", "destructive-shell", 100))
     expect(await t.run()).toMatchObject({ ran: true })
     expect(t.request).not.toHaveBeenCalled()
-    // A failure to decide is never approved by Extreme approval.
-    const f = setup(verdict("escalate", "engine-error", 50), { extreme: true })
-    expect(await f.run()).toMatchObject({ ran: false })
-    expect(f.request).toHaveBeenCalledOnce()
+    expect(t.evaluate).not.toHaveBeenCalled()
+    expect(t.records[0]).toMatchObject({ event: "codehouse_action", verdict: { decidedBy: "codehouse", outcome: "allow" } })
   })
 
   it("does not start while the kill switch is engaged, and stops when it is engaged mid-run", async () => {

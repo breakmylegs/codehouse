@@ -12,7 +12,7 @@ import net from "node:net"
 import path from "node:path"
 import { writeFileAtomic, type GatehouseConfig } from "@gatehouse/shared/node"
 import type { HostAudit } from "../hostaudit.js"
-import { freePort } from "../approver-process.js"
+import { freePort } from "../local-net.js"
 import { atLeast, MODEL_NAME, type LocalModel, type LocalRuntimeConfig } from "./local-runtime.js"
 import {
   assetFor,

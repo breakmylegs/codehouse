@@ -12,7 +12,7 @@ import { EventEmitter } from "node:events"
 import fs from "node:fs"
 import path from "node:path"
 import { sanitiseEnv } from "@gatehouse/shared"
-import { freePort } from "../approver-process.js"
+import { freePort } from "../local-net.js"
 import { atLeast, OLLAMA_MIN_VERSION } from "./local-runtime.js"
 
 export interface PinnedAsset {

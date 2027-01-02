@@ -8,7 +8,11 @@ export interface KillSwitchDeps {
   broker: Broker
   audit: HostAudit
   /** Tells the Approver to deny everything (or to stop). Resolves true when it confirmed. */
-  approver: { setKillSwitch(engaged: boolean, by?: string, reason?: string): Promise<boolean> }
+  /**
+   * R-506 S2a: optional. With no Approver (S2b stops starting it) there is nothing else to tell, and the switch counts as
+   * confirmed: the Host's own flag is what refuses (the PreToolUse hook and canUseTool).
+   */
+  approver?: { setKillSwitch(engaged: boolean, by?: string, reason?: string): Promise<boolean> }
   /** Interrupts every running session. */
   interruptAll: () => Promise<void>
   env?: NodeJS.ProcessEnv
@@ -63,11 +67,9 @@ export class HostKillSwitch extends EventEmitter<{ changed: [KillStatus] }> {
   /** At start-up: if the switch was left engaged, make sure the Approver is denying too. */
   async syncApprover(): Promise<void> {
     if (!this.#status.engaged) return
-    this.#status.approverConfirmed = await this.#deps.approver.setKillSwitch(
-      true,
-      this.#status.by,
-      this.#status.reason,
-    )
+    this.#status.approverConfirmed = this.#deps.approver
+      ? await this.#deps.approver.setKillSwitch(true, this.#status.by, this.#status.reason)
+      : true
     this.emit("changed", this.status())
   }
 
@@ -84,7 +86,7 @@ export class HostKillSwitch extends EventEmitter<{ changed: [KillStatus] }> {
       this.#deps
         .interruptAll()
         .catch((e) => this.#deps.log(`interrupt failed (${(e as Error).message})`)),
-      this.#deps.approver.setKillSwitch(true, by, reason).then((ok) => {
+      (this.#deps.approver ? this.#deps.approver.setKillSwitch(true, by, reason) : Promise.resolve(true)).then((ok) => {
         this.#status.approverConfirmed = ok
       }),
     ]
@@ -106,7 +108,7 @@ export class HostKillSwitch extends EventEmitter<{ changed: [KillStatus] }> {
   /** Re-arming is a desktop action only. */
   async rearm(by: KillSource): Promise<KillStatus> {
     if (by !== "desktop") throw new Error("The kill switch can only be re-armed on the desktop")
-    const confirmed = await this.#deps.approver.setKillSwitch(false, by)
+    const confirmed = this.#deps.approver ? await this.#deps.approver.setKillSwitch(false, by) : true
     await writeState({ killSwitch: { engaged: false, by } }, this.#deps.env ?? process.env)
     this.#status = { engaged: false, by, approverConfirmed: confirmed }
     await this.#deps.audit.record({

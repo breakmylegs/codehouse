@@ -1,7 +1,5 @@
-import { randomBytes } from "node:crypto"
 import { spawn, type ChildProcessByStdio } from "node:child_process"
 import { EventEmitter } from "node:events"
-import net from "node:net"
 import type { Readable, Writable } from "node:stream"
 import { sanitiseEnv } from "@gatehouse/shared"
 
@@ -50,22 +48,8 @@ export interface ApproverProcessEvents {
   restarting: [{ attempt: number; delayMs: number }]
 }
 
-/** A fresh random bearer token for one Host launch. */
-export function generateToken(): string {
-  return randomBytes(32).toString("base64url")
-}
-
-/** A port the operating system has just said is free. */
-export function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const srv = net.createServer()
-    srv.once("error", reject)
-    srv.listen(0, "127.0.0.1", () => {
-      const { port } = srv.address() as net.AddressInfo
-      srv.close(() => resolve(port))
-    })
-  })
-}
+// R-506 S2a: moved to local-net.ts, which outlives this file; re-exported until S2b removes the Approver.
+export { freePort, generateToken } from "./local-net.js"
 
 /**
  * Runs the Approver as a child process and keeps it running: it is restarted after a crash with

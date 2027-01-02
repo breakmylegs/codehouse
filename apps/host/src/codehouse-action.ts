@@ -14,7 +14,6 @@ import fs from "node:fs"
 import type { ResourceLevel } from "@gatehouse/shared/ws-protocol"
 import type { ApproverClient } from "./approver-client.js"
 import type { Broker } from "./broker.js"
-import { extremeAnswers } from "./canuse.js"
 import type { HostAudit } from "./hostaudit.js"
 import { levelArgs } from "./limits.js"
 import { macActionShell } from "./limits-mac.js" // Mac fork
@@ -52,12 +51,14 @@ export interface ActionResult {
 }
 
 export interface ActionDeps {
-  approver: Pick<ApproverClient, "evaluate">
-  broker: Pick<Broker, "request">
+  /** R-506 S2a: no longer asked; S2b removes it with the Approver. */
+  approver?: Pick<ApproverClient, "evaluate">
+  /** R-506 S2a: no longer asked (there is no rule to escalate). */
+  broker?: Pick<Broker, "request">
   audit: Pick<HostAudit, "record">
   kill: { isEngaged(): boolean }
-  /** Extreme approval for the session, read now. */
-  extreme: () => boolean
+  /** R-506 S2a: no longer read (Max approval is removed). */
+  extreme?: () => boolean
   /** Codehouse-Limits.exe, for the job object; absent: a plain child process (tests, or no helper). */
   limitsExe?: string
   env?: NodeJS.ProcessEnv
@@ -174,32 +175,9 @@ export async function runCodehouseAction(r: ActionRequest, d: ActionDeps): Promi
     done({ ran: false, refused, exitCode: null, output: "", timedOut: false, killed: false }, by)
 
   if (d.kill.isEngaged()) return await notRun("the kill switch is engaged")
-  // Judged as the same shell command from the session would be.
-  const verdict = await d.approver.evaluate({ toolName: "Bash", input: { command: r.command } }, { cwd: r.cwd, sessionId: r.sessionId })
-  if (verdict.outcome === "deny") return await notRun(`${verdict.reason} (rule ${verdict.ruleId})`)
-  let decidedBy: string = verdict.decidedBy
-  if (verdict.outcome === "escalate") {
-    if (d.extreme() && extremeAnswers(verdict)) decidedBy = "extreme-mode"
-    else {
-      const resolution = await d.broker.request({
-        kind: "permission",
-        sessionId: r.sessionId,
-        toolUseId: `codehouse-action-${crypto.randomBytes(6).toString("hex")}`,
-        toolName: "Bash",
-        input: { command: r.command, description: `Codehouse would run this itself, for ${r.why}.` },
-        cwd: r.cwd,
-        project: r.project,
-        verdict: { ...verdict, reason: `Codehouse would run this itself, for ${r.why}. ${verdict.reason}` },
-        defaultToNo: verdict.risk >= 70,
-      })
-      if (resolution.outcome !== "allow") return await notRun("a person did not allow it", "human-desktop")
-      // Codehouse runs exactly what it showed: an edited command is not run.
-      if (resolution.updatedInput && resolution.updatedInput.command !== r.command)
-        return await notRun("the command was edited; Codehouse runs only what it showed", "human-desktop")
-      decidedBy = resolution.channel === "phone" ? "human-phone" : "human-desktop"
-    }
-  }
-  if (d.kill.isEngaged()) return await notRun("the kill switch is engaged")
+  // R-506 (owner, 1 Jan 2027): there are no Codehouse rules to judge this by, so Codehouse's own action runs as it was
+  // asked for, recorded as before; the kill switch still stops it, before and while it runs.
+  const decidedBy = "codehouse"
 
   const child = startCommand(d, r.command, r.cwd, withoutCredentials({ ...(d.env ?? process.env), ...(r.env ?? {}) }), r.level)
   let output = ""
