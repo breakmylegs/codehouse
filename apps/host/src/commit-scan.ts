@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process"
 import { execFileOffThread } from "@gatehouse/shared/node"
 import fs from "node:fs"
 import path from "node:path"
@@ -280,23 +279,13 @@ export function runBounded(file: string, args: string[], o: { cwd: string; env?:
     const t = setTimeout(() => {
       if (done) return
       done = true
-      stopTree(child.pid)
+      // REV-067 F1: stopped in the starter thread, which knows the pid even if it has not reached this thread yet.
+      child.killTree()
       reject(new Error(`${path.basename(file)} did not answer in ${Math.round(ms / 1000)} seconds`))
     }, ms)
   })
 }
 
-/** Stops a process and everything it started (taskkill /T on Windows; elsewhere the process itself). */
-function stopTree(pid: number | undefined): void {
-  if (!pid) return
-  if (process.platform === "win32") execFile("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true }, () => undefined)
-  else
-    try {
-      process.kill(pid, "SIGKILL")
-    } catch {
-      // gone already
-    }
-}
 
 // Never a credential prompt: asking a remote what it has (ls-remote) fails rather than waits.
 // N18 (30 Dec): nor a Git Credential Manager window, which could hold a push check for its whole limit.

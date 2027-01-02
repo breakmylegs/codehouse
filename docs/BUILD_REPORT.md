@@ -3001,6 +3001,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - `packages/shared/test/off-thread-exec.test.ts`, with the workers forced on: output and exit codes, the time limit, kill, closing the input, bytes, a missing program, the start count and the worker count.
   - `apps/host/test/host-pulse.test.ts`: the pulse line's words, a line each interval, and stopping.
 - Performance only, so it ships once gated, and QA-006 reviews it after.
+- **REV-067 (QA-006, GO-WITH-CONDITIONS), fixed before release:**
+  - F1 (Medium): a time limit could fire before the program's pid reached the event loop, so no kill reached git. `killTree()` now has the starter thread stop the program and its children (taskkill /T on Windows), as it knows the pid the moment it starts. `runBounded` uses it.
+  - F2 (Medium): each call has a deadline on the event loop too: its time limit plus 5 s, or 10 minutes with none. Past it, the caller gets ETIMEDOUT and the program tree is stopped, so a start that never comes back cannot hang its caller. The memory and power readings run on a lane of their own (`lane: "fast"`), never behind git.
+  - F3 (Medium): every call, those with no environment of their own included, gets the Host's environment made once on the event loop, each name once whatever its case (`windowsEnv`), so git found by name never goes missing in a worker.
+  - Measured on Fury (2 Jan): a warmed start took about 3.3 s alone, and 3.7 s on the fast lane beside three others, while the third of those, queued on the two general workers, took 6.8 s. So the endpoint agents do not serialise CreateProcess across the computer.
+  - Tests: "stops a program told to at once, before its pid has reached this thread, and keeps a deadline of its own"; "runs a health reading on its own lane while the other workers are busy"; "finds a program by name with the Host's own path, and keeps each environment name once". Break-checked: with `killTree` doing nothing, the first fails.
+  - Still to do (QA-006: can follow): a replaced worker's children, some error fields, transferring large outputs rather than copying them, replacing an idle dead worker, stopping the workers at shutdown, and the pulse test's timing.
 
 ### Fewer and quieter program starts: power, memory, egress and the timeline check (N36, FI-163 quiet-starts round 2; perf/quiet-starts-2, 1 Jan)
 

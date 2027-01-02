@@ -22,6 +22,8 @@ export interface OffThreadOptions {
   encoding?: "buffer" | "utf8"
   detached?: boolean
   windowsHide?: boolean
+  /** REV-067 F2: "fast", for the short health readings (memory, power): a worker of their own, never behind git. */
+  lane?: "fast"
 }
 
 export interface OffThreadError extends Error {
@@ -37,6 +39,8 @@ export interface OffThreadChild {
   /** Known once the worker has started it. */
   pid: number | undefined
   kill(signal?: NodeJS.Signals): void
+  /** REV-067 F1: stops the program and everything it started, whether or not its pid has reached this thread yet. */
+  killTree(): void
   stdin: { end(): void } | null
 }
 
@@ -48,7 +52,11 @@ const kids = new Map()
 parentPort.on("message", (m) => {
   if (m.kind === "kill") {
     const c = kids.get(m.id)
-    if (c) { if (m.endStdin) { try { c.stdin && c.stdin.end() } catch {} } else c.kill(m.signal || undefined) }
+    if (!c) return
+    if (m.endStdin) { try { c.stdin && c.stdin.end() } catch {} return }
+    // REV-067 F1: the whole tree, here, where the pid is known the moment the program started.
+    if (m.tree && process.platform === "win32" && c.pid) execFile("taskkill", ["/pid", String(c.pid), "/T", "/F"], { windowsHide: true }, () => {})
+    else c.kill(m.signal || undefined)
     return
   }
   let child
@@ -71,6 +79,18 @@ interface Pending {
   cb: OffThreadCallback
   child: OffThreadChild
   buffer: boolean
+  /** REV-067 F2: this thread's own deadline for the call. */
+  deadline?: ReturnType<typeof setTimeout>
+}
+
+/** REV-067 F2: how long past its own time limit a call may go before this thread gives up on it. */
+export const DEADLINE_GRACE_MS = 5_000
+/** REV-067 F2: the deadline of a call that sets no time limit (a checkpoint's git). */
+export const DEFAULT_DEADLINE_MS = 10 * 60_000
+
+/** REV-067 F2: this thread's deadline for a call with the time limit `timeout` (none, or 0: DEFAULT_DEADLINE_MS). */
+export function deadlineFor(timeout: number | undefined): number {
+  return timeout && timeout > 0 ? timeout + DEADLINE_GRACE_MS : DEFAULT_DEADLINE_MS
 }
 
 interface Slot {
@@ -80,6 +100,23 @@ interface Slot {
 
 const MAX_WORKERS = 4
 
+/**
+ * An environment with each name once, whatever its case, as Windows reads it: where two names differ only in case
+ * (Path and PATH), the first one given wins and the others go, with no value lost from the one kept. Undefined values go.
+ */
+export function windowsEnv(env: NodeJS.ProcessEnv): Record<string, string> {
+  const out: Record<string, string> = {}
+  const seen = new Set<string>()
+  for (const [k, v] of Object.entries(env)) {
+    if (v === undefined) continue
+    const key = k.toUpperCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out[k] = v
+  }
+  return out
+}
+
 /** How many workers: GATEHOUSE_SPAWN_WORKERS (1 to 4), else 2. */
 export function workerCount(env: NodeJS.ProcessEnv = process.env): number {
   const n = Number(env.GATEHOUSE_SPAWN_WORKERS)
@@ -87,6 +124,7 @@ export function workerCount(env: NodeJS.ProcessEnv = process.env): number {
 }
 
 let slots: Slot[] | undefined
+let fastSlot: Slot | undefined
 let next = 1
 let broken = false
 let startedOffThread = 0
@@ -99,6 +137,7 @@ export function offThreadStarts(): number {
 function fail(slot: Slot, why: string): void {
   for (const [id, p] of slot.running) {
     slot.running.delete(id)
+    clearTimeout(p.deadline)
     const err: OffThreadError = Object.assign(new Error(why), { code: "EWORKER" })
     p.cb(err, p.buffer ? Buffer.alloc(0) : "", p.buffer ? Buffer.alloc(0) : "")
   }
@@ -117,6 +156,7 @@ function makeSlot(): Slot {
       return
     }
     slot.running.delete(m.id)
+    clearTimeout(p.deadline)
     const out = (v: unknown): string | Buffer => (p.buffer ? Buffer.from((v as Uint8Array | undefined) ?? new Uint8Array()) : String(v ?? ""))
     const err = m.err ? Object.assign(new Error(m.err.message), m.err) : null
     p.cb(err, out(m.stdout), out(m.stderr))
@@ -124,7 +164,8 @@ function makeSlot(): Slot {
   // A worker that fails ends what it was running with an error (the caller's "could not run"), and a new one replaces it.
   const replace = (why: string) => {
     fail(slot, why)
-    if (slots) slots[slots.indexOf(slot)] = makeSafeSlot() ?? slot
+    if (slot === fastSlot) fastSlot = makeSafeSlot()
+    else if (slots && slots.includes(slot)) slots[slots.indexOf(slot)] = makeSafeSlot() ?? slot
   }
   worker.on("error", (e) => replace(`the starter thread failed: ${e.message}`))
   worker.on("exit", (code) => {
@@ -168,25 +209,43 @@ export function execFileOffThread(
   platform: NodeJS.Platform = process.platform,
 ): OffThreadChild {
   const buffer = opts.encoding === "buffer"
+  const { lane, ...execOpts } = opts
   const all = platform === "win32" ? pool() : undefined
   if (all) startedOffThread++
   if (!all) {
     // Here, as before.
-    const c = execFile(file, [...args], opts as ExecFileOptions, (err, stdout, stderr) => cb(err as OffThreadError | null, stdout, stderr))
-    return { pid: c.pid, kill: (s) => void c.kill(s), stdin: c.stdin ? { end: () => c.stdin?.end() } : null }
+    const c = execFile(file, [...args], execOpts as ExecFileOptions, (err, stdout, stderr) => cb(err as OffThreadError | null, stdout, stderr))
+    return { pid: c.pid, kill: (s) => void c.kill(s), killTree: () => void c.kill("SIGKILL"), stdin: c.stdin ? { end: () => c.stdin?.end() } : null }
   }
-  // The worker with the least running now.
-  const slot = all.reduce((a, b) => (b.running.size < a.running.size ? b : a))
+  // REV-067 F2: the health readings have a worker of their own, so they never wait behind a slow git start.
+  const slot = (lane === "fast" ? (fastSlot ??= makeSafeSlot()) : undefined) ?? all.reduce((a, b) => (b.running.size < a.running.size ? b : a))
   const id = next++
   const child: OffThreadChild = {
     pid: undefined,
     kill: (signal) => slot.worker.postMessage({ kind: "kill", id, signal }),
+    killTree: () => slot.worker.postMessage({ kind: "kill", id, tree: true }),
     stdin: { end: () => slot.worker.postMessage({ kind: "kill", id, endStdin: true }) },
   }
-  slot.running.set(id, { cb, child, buffer })
-  // The environment as plain strings, so it crosses to the worker as it is.
-  const env = opts.env ? Object.fromEntries(Object.entries(opts.env).filter(([, v]) => v !== undefined)) : undefined
-  slot.worker.postMessage({ kind: "run", id, file, args: [...args], opts: { ...opts, ...(env ? { env } : {}) } })
+  const pending: Pending = { cb, child, buffer }
+  slot.running.set(id, pending)
+  // REV-067 F2: this thread's own deadline, past the call's time limit (or DEFAULT_DEADLINE_MS with none), so a start
+  // that never comes back cannot hang its caller: it fails with ETIMEDOUT, and the program and its children are stopped.
+  pending.deadline = setTimeout(
+    () => {
+      if (slot.running.get(id) !== pending) return
+      slot.running.delete(id)
+      child.killTree()
+      const err: OffThreadError = Object.assign(new Error(`${file} did not finish in time`), { code: "ETIMEDOUT", killed: true, signal: null })
+      cb(err, buffer ? Buffer.alloc(0) : "", buffer ? Buffer.alloc(0) : "")
+    },
+    deadlineFor(execOpts.timeout),
+  )
+  pending.deadline.unref?.()
+  // Always the environment as it is here, made once on this thread: a worker's own process.env is a plain copy, so on
+  // Windows, where names are case-insensitive, it can hold both Path and PATH, or lose one, and git found by name could
+  // go missing (Everworld R9, 2 Jan).
+  const env = windowsEnv(execOpts.env ?? process.env)
+  slot.worker.postMessage({ kind: "run", id, file, args: [...args], opts: { ...execOpts, env } })
   return child
 }
 
@@ -205,8 +264,9 @@ export function execFileOffThreadAsync(file: string, args: readonly string[], op
 
 /** Tests and shutdown: stops every worker; the next start makes new ones. */
 export function stopOffThreadWorkers(): Promise<void> {
-  const s = slots
+  const s = [...(slots ?? []), ...(fastSlot ? [fastSlot] : [])]
   slots = undefined
+  fastSlot = undefined
   broken = false
-  return Promise.all((s ?? []).map((x) => x.worker.terminate())).then(() => undefined)
+  return Promise.all(s.map((x) => x.worker.terminate())).then(() => undefined)
 }
