@@ -7,9 +7,8 @@ import type { HostAudit } from "./hostaudit.js"
 export interface KillSwitchDeps {
   broker: Broker
   audit: HostAudit
-  /** Tells the Approver to deny everything (or to stop). Resolves true when it confirmed. */
   /**
-   * R-506 S2a: optional. With no Approver (S2b stops starting it) there is nothing else to tell, and the switch counts as
+   * Tells the Approver to deny everything (or to stop), resolving true when it confirmed. R-506 S2a: optional. With no Approver (S2b stops starting it) there is nothing else to tell, and the switch counts as
    * confirmed: the Host's own flag is what refuses (the PreToolUse hook and canUseTool).
    */
   approver?: { setKillSwitch(engaged: boolean, by?: string, reason?: string): Promise<boolean> }

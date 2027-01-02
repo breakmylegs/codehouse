@@ -2986,6 +2986,16 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Logging only, so it ships once gated and QA-006 reviews it after. The next stall spell names the callers to move off a hidden console or off the event loop.
 - Touches the floor hook's checkpoint and the Approver's start, so QA-006 reviews it before release.
 
+### R-506 S2a: what is kept no longer needs the Approver (feat/r506-s2a, 2 Jan 2027)
+
+- **Why:** a dependency map of the rule layer (2 Jan) found that the kept features lean on the Approver. Codehouse's own actions asked it about every command, and the kill switch told it when it was engaged. Both are decoupled before S2b removes the Approver.
+- **Codehouse actions (`codehouse-action.ts`)** run what Codehouse asks for without a rule check or a person's answer, since there are no rules to judge them by. Each is still recorded (`codehouse_action`, now `decidedBy: "codehouse"`), still refused while the kill switch is engaged, still stopped when it is engaged mid-run, and still run with no credential in its environment at the session's resource level.
+- **The kill switch (`kill.ts`)** takes an optional Approver. Without one it still engages, interrupts every session, cancels every waiting request and is recorded, and it counts as confirmed, because the Host's own flag is what refuses.
+- **`generateToken` and `freePort`** move to `local-net.ts`, since the Host's launch token and the local model providers use them. `approver-process.ts` re-exports them until S2b.
+- **The commit and push scan** left the PreToolUse hook in S1. `commit-scan.ts` stays for its other users: secrets in prompts, shares, SAST and the vulnerability snapshot.
+- **Tests:** `codehouse-action.test.ts`, "runs without asking the Approver or a person, and records that Codehouse ran it" (the Approver would have refused it and is not asked).
+- **Review:** the kill switch and Codehouse's own actions, so QA-006 checks for breakage before release, with S1.
+
 ### R-506 S1: sessions rely on Claude Code's own controls; Codehouse's rules no longer decide (owner, 1 Jan 2027; feat/r506-remove-gates)
 
 - **Decision:** the owner, typed in the Codehouse session: "Remove Codehouse's rule and gate layer as R-506 describes, and let Everworld's exec team hold owner authority over Codehouse." Recorded at the top of CLAUDE.md, with the invariants it retires.
