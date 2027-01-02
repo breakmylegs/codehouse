@@ -524,4 +524,36 @@ describe("a bypass covers the sessions its session manages (FI-197)", () => {
     expect(owner.calls[0]).toBe("bypass ended spend 11")
     expect(child.calls).toEqual(["resume", `pause 97 ${RESET}`])
   })
+
+  // REV-070 M1, M3 and L: a session started under the bypass counts from its start; a total that starts again is not a
+  // refund; the sessions covered are recorded by id.
+  it("counts a session started under the bypass from its start, a restarted total as new spending, and records who is covered", async () => {
+    const owner = target("prog") as ReturnType<typeof target> & { covered: string[][] }
+    owner.covered = []
+    owner.bypassCovers = async (ids) => void owner.covered.push(ids)
+    const since = Date.parse("2026-10-31T09:00:00Z")
+    owner.bypass = { since, maxUsd: 10, spentUsd: 0 }
+    const late = target("late")
+    late.createdAt = "2026-10-31T09:30:00Z"
+    late.costUsd = 4
+    const pauser = new LimitPauser({
+      sessions: () => [owner, late],
+      planUsage: async () => usage(97),
+      now: () => Date.parse("2026-10-31T10:00:00Z"),
+      bypassOwners: () => new Map([["late", "prog"]]),
+      log: () => undefined,
+    })
+    await pauser.check()
+    expect(owner.covered).toEqual([["late"]])
+    expect(owner.calls).toEqual([])
+    // Its total starts again at $3 (a restart): $4 + $3 = $7, under the cap.
+    late.costUsd = 3
+    await pauser.check()
+    expect(owner.calls).toEqual([])
+    // $3 more: $10, the cap.
+    late.costUsd = 6
+    await pauser.check()
+    expect(owner.calls[0]).toBe("bypass ended spend 10")
+    expect(owner.covered).toEqual([["late"]])
+  })
 })

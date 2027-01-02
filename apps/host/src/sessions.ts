@@ -395,6 +395,12 @@ export interface FinishedTask {
   summary?: string
   outputFile?: string
 }
+/**
+ * FI-197, REV-070 H1: how far a soft pause at a limit may go before it becomes a hard one: $5 spent past the limit (as
+ * each turn's cost comes in), or 15 minutes.
+ */
+export const SOFT_PAUSE_MAX_OVER_USD = 5
+export const SOFT_PAUSE_MAX_MS = 15 * 60_000
 const FINISHED_TASKS = 10
 const TASK_OUTPUT_BYTES = 8 * 1024
 
@@ -1695,6 +1701,7 @@ export class Session extends EventEmitter<SessionEvents> {
       pwsh: d.pwsh,
       audit: d.audit,
       kill: () => d.kill.isEngaged(),
+      softPaused: () => this.#paused?.soft === true,
       // N34: while Codehouse waits to restart for an update, new tool calls are refused with the reason.
       updateHold: () => d.updateHold?.(),
       checkpoints: d.checkpoints,
@@ -2323,6 +2330,7 @@ export class Session extends EventEmitter<SessionEvents> {
       queueMicrotask(() => this.#softPauseSettle())
       this.#setState("idle")
       if (typeof m.total_cost_usd === "number") this.#lastCost = m.total_cost_usd
+      this.#softPauseCheckSpend()
       // D-040: and whether the work still serves the goal.
       if (typeof m.result === "string" && m.is_error !== true) void this.#checkIntent(m.result)
       // D-009: a claim that the work is done is checked by running its command again.
@@ -3315,13 +3323,30 @@ export class Session extends EventEmitter<SessionEvents> {
    * background work stop, nothing carries on by itself, and it is recorded. It starts again when the limit resets, or
    * when you start it.
    */
-  async pause(percent: number, until?: string, reason?: "spend" | "risk" | "heartbeat" | "phone" | "battery" | "storm" | "tripwire"): Promise<void> {
-    if (!this.live || this.#paused) return
-    const wasRunning = this.#running || this.#background.size > 0
+  async pause(
+    percent: number,
+    until?: string,
+    reason?: "spend" | "risk" | "heartbeat" | "phone" | "battery" | "storm" | "tripwire",
+    opts: { hard?: boolean } = {},
+  ): Promise<void> {
+    if (!this.live) return
     // FI-197 (Everworld, 2 Jan): at the plan's limit or the day's spending cap, a turn with background subagents running
-    // is not stopped (that ends them part way): nothing new starts, they finish, and what they spent past the limit is
-    // recorded. Every other pause stops at once, as before.
-    const soft = (reason === undefined || reason === "spend") && this.#background.size > 0
+    // is not stopped (that ends them part way): nothing new starts (the floor hook refuses it), they finish, and what
+    // they spent past the limit is recorded. Every other pause stops at once, as before.
+    const soft = !opts.hard && (reason === undefined || reason === "spend") && this.#background.size > 0
+    const before = this.#paused
+    if (before) {
+      // REV-070 B1: a hard pause always takes over from a soft one and stops the turn and its tasks; any other pause
+      // of a paused session changes nothing.
+      if (!before.soft || soft) return
+      this.#softPauseSettle("stopped")
+    }
+    const wasRunning = this.#running || this.#background.size > 0
+    if (soft) {
+      // REV-070 H1: bounded in time as well as by spending (checked as each turn's cost comes in).
+      this.#softPauseTimer = setTimeout(() => void this.#hardenSoftPause("time"), SOFT_PAUSE_MAX_MS)
+      this.#softPauseTimer.unref?.()
+    }
     this.#paused = {
       percent,
       // A soft pause stops nothing, so starting it again has nothing to carry on from.
@@ -3338,6 +3363,9 @@ export class Session extends EventEmitter<SessionEvents> {
         percent,
         wasRunning,
         ...(until ? { until } : {}),
+        // REV-070 M: whether it let background work finish, or took over from a pause that did.
+        ...(soft ? { soft: true } : {}),
+        ...(before ? { fromSoft: true } : {}),
       },
       reason === "battery"
         ? "The computer is on battery, and Settings pauses Max approval on battery or the battery is low, so Codehouse paused this Extreme session until mains power is back."
@@ -3364,21 +3392,42 @@ export class Session extends EventEmitter<SessionEvents> {
 
   /** FI-197: what the session had used when a soft pause began; cleared once its work has finished. */
   #softPauseCost: number | undefined
+  /** REV-070 H1: ends a soft pause that runs too long with a hard one. */
+  #softPauseTimer: NodeJS.Timeout | undefined
 
-  /** FI-197: once a soft pause's turn and background work are all done, what they spent past the limit is recorded. */
-  #softPauseSettle(resuming = false): void {
+  /** REV-070 H1: a soft pause past its time or its spending ceiling becomes a hard one, stopping what still runs. */
+  async #hardenSoftPause(why: "time" | "spend"): Promise<void> {
+    const p = this.#paused
+    if (!p?.soft) return
+    this.#deps.log(`session ${this.id}: its soft pause at the limit went past its ${why === "time" ? "time" : "spending"} ceiling; stopping it`)
+    await this.pause(p.percent, p.until, p.reason, { hard: true })
+  }
+
+  /** REV-070 H1: after each turn's cost comes in, a soft pause that has spent past its ceiling is made hard. */
+  #softPauseCheckSpend(): void {
     const at = this.#softPauseCost
-    // Started again first: what was spent past the limit until then, so nothing after it is counted.
-    if (at === undefined || (!resuming && (this.#running || this.#background.size > 0))) return
+    if (at !== undefined && this.#paused?.soft && this.#lastCost - at > SOFT_PAUSE_MAX_OVER_USD) void this.#hardenSoftPause("spend")
+  }
+
+  /**
+   * FI-197: once a soft pause's turn and background work are all done, or it is started again or made hard, what was
+   * spent past the limit is recorded.
+   */
+  #softPauseSettle(how?: "resumed" | "stopped"): void {
+    const at = this.#softPauseCost
+    // Started again or stopped first: what was spent past the limit until then, so nothing after it is counted.
+    if (at === undefined || (!how && (this.#running || this.#background.size > 0))) return
     this.#softPauseCost = undefined
+    clearTimeout(this.#softPauseTimer)
+    this.#softPauseTimer = undefined
     const overUsd = Math.max(0, Math.round((this.#lastCost - at) * 10_000) / 10_000)
-    const how = resuming ? "was started again" : "finished its background work"
-    this.#deps.log(`session ${this.id}: ${how} after a soft pause at the limit, $${overUsd.toFixed(4)} spent past it`)
+    const said = how === "resumed" ? "was started again" : how === "stopped" ? "was stopped" : "finished its background work"
+    this.#deps.log(`session ${this.id}: ${said} after a soft pause at the limit, $${overUsd.toFixed(4)} spent past it`)
     void this.#auditLimit(
       "limit_overspend",
       "limit-pause",
-      { overUsd, resumed: resuming, ...(this.#paused?.reason ? { reason: this.#paused.reason } : {}) },
-      `This session ${how} after it was paused at the limit, spending $${overUsd.toFixed(2)} past it.`,
+      { overUsd, ended: how ?? "finished", ...(this.#paused?.reason ? { reason: this.#paused.reason } : {}) },
+      `This session ${said} after it was paused at the limit, spending $${overUsd.toFixed(2)} past it.`,
       "rules",
     ).catch(() => undefined)
     this.emit("state", this.info())
@@ -3412,7 +3461,7 @@ export class Session extends EventEmitter<SessionEvents> {
       )
       this.#carry.started(this.#lastCost)
     }
-    this.#softPauseSettle(true)
+    this.#softPauseSettle("resumed")
     await this.#endPause(by)
     return true
   }
@@ -3469,6 +3518,8 @@ export class Session extends EventEmitter<SessionEvents> {
     if (this.#paused) await this.resume("you")
     this.emit("state", this.info())
     this.#deps.onBypassChanged?.()
+    // REV-070 M1: the sessions it covers are counted from now, not from the next look a minute later.
+    await this.#deps.limitCheck?.().catch(() => undefined)
   }
 
   /**
@@ -3493,6 +3544,18 @@ export class Session extends EventEmitter<SessionEvents> {
     this.emit("event", { type: "bypass_ended", data: { why, spentUsd } })
     this.emit("state", this.info())
     this.#deps.onBypassChanged?.()
+  }
+
+  /** FI-197, REV-070 M3: sessions this one's bypass has started to cover, recorded by id only. */
+  async bypassCovers(ids: string[]): Promise<void> {
+    if (!this.#bypass || !ids.length) return
+    await this.#auditLimit(
+      "limit_bypass_covers",
+      "limit-bypass",
+      { sessions: ids },
+      `The bypass of the limits for this session now covers ${ids.length === 1 ? "a session" : `${ids.length} sessions`} it manages.`,
+      "rules",
+    )
   }
 
   #clearBypass(): void {
@@ -4103,6 +4166,7 @@ export class SessionManager extends EventEmitter<ManagerEvents> {
         ...(((h) => (h ? { hq: h } : {}))(this.#deps.hqKind?.(s.cwd, s.unattended))),
         ...(s.startedBy ? { startedBy: s.startedBy } : {}),
         hasBypass: s.bypass !== undefined,
+        account: s.account,
       })),
     )
   }

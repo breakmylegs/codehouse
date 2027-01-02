@@ -13,6 +13,8 @@ export interface GroupMember {
   hq?: string
   startedBy?: string
   hasBypass: boolean
+  /** The signed-in account it runs on (undefined: the default one). */
+  account?: string
 }
 
 /** How far up the chain of sessions that started one another a bypass reaches. */
@@ -37,7 +39,8 @@ export function bypassOwners(list: readonly GroupMember[]): Map<string, string> 
       up = p.startedBy
     }
     if (!owner && programme && (m.hq === "worker" || m.hq === "acquired")) owner = programme.id
-    if (owner) out.set(m.id, owner)
+    // REV-070 M2: a bypass covers only sessions on its own account; another account's limits are that account's.
+    if (owner && byId.get(owner)?.account === m.account) out.set(m.id, owner)
   }
   return out
 }

@@ -113,6 +113,8 @@ export interface SessionHookDeps {
   pwsh: PwshWorker | undefined
   audit: HostAudit
   kill: () => boolean
+  /** FI-197: paused softly at a limit: nothing new starts (startsNewWork). */
+  softPaused?: () => boolean
   /** N34: while Codehouse waits to restart for an update, the reason a new tool call is refused; otherwise undefined. */
   updateHold?: () => string | undefined
   checkpoints?: CheckpointManager
@@ -212,6 +214,13 @@ export interface SessionHookDeps {
 /** R-466: a commit or push scan that failed sooner than this is tried once more (two fit inside the hook's deadline). */
 export const SCAN_RETRY_WITHIN_MS = 40_000
 
+/** FI-197, REV-070 H1: a call that starts work which would outlive the turn, or work elsewhere. */
+export function startsNewWork(tool: string, input: Record<string, unknown>): boolean {
+  if (tool === "Task" || tool === "Agent") return true
+  if ((tool === "Bash" || tool === "PowerShell") && input.run_in_background === true) return true
+  return /^mcp__companion__(start_session|send_to_linked_session|resume_session)$/.test(tool)
+}
+
 export function createFloorHook(deps: SessionHookDeps): HookCallback {
   const body = floorHookBody(deps)
   // REV-021 N1 (QA-006, 30 Dec): the evaluator's 90 s budget is not all the hook does (the PowerShell parse, the commit
@@ -253,6 +262,11 @@ function floorHookBody(deps: SessionHookDeps): HookCallback {
       if (deps.kill())
         return denyOutput(
           "The Codehouse kill switch is engaged. Everything is denied until the user re-arms it.",
+        )
+      // FI-197, REV-070 H1: paused softly at a limit, the session lets what it has running finish but starts nothing new.
+      if (deps.softPaused?.() && startsNewWork(input.tool_name, toolInput))
+        return denyOutput(
+          "This session is paused at a limit. What it has running may finish, but it cannot start subagents, background commands or other sessions, or message linked sessions, until it is started again.",
         )
       const policy = deps.policy()
       // E-018: a planted decoy credential touched: a floor deny, and the session is paused. Checked before the floor

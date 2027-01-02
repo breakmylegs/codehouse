@@ -137,12 +137,63 @@ describe("work in the background", () => {
     expect(over()).toEqual([])
     handle?.emit(tasks())
     await vi.waitFor(() => expect(over()).toHaveLength(1))
-    expect(JSON.parse(over()[0]!.inputJson)).toMatchObject({ overUsd: 0, resumed: false })
+    expect(JSON.parse(over()[0]!.inputJson)).toMatchObject({ overUsd: 0, ended: "finished" })
     expect(session.info().paused).toMatchObject({ soft: true })
 
     const other = await turnWithBackground()
     await other.pause(96, undefined, "tripwire")
     expect(s.sdk.queries.at(-1)?.stopped).toEqual(["t1", "t2"])
     expect(other.info().paused?.soft).toBeUndefined()
+  })
+
+  // REV-070 B1: a soft pause never holds off a safety pause. Each one takes over, stops the tasks and is recorded.
+  it("lets every hard pause take over from a soft one, stopping what runs", async () => {
+    for (const reason of ["risk", "heartbeat", "phone", "battery", "storm", "tripwire"] as const) {
+      const session = await turnWithBackground()
+      const handle = s.sdk.queries.at(-1)
+      await session.pause(96)
+      expect(session.info().paused?.soft, reason).toBe(true)
+      expect(handle?.stopped ?? [], reason).toEqual([])
+      await session.pause(96, undefined, reason)
+      expect(handle?.stopped, reason).toEqual(["t1", "t2"])
+      expect(session.info().paused, reason).toMatchObject({ reason })
+      expect(session.info().paused?.soft, reason).toBeUndefined()
+      const over = s.records().filter((r) => r.session === session.id && r.event === "limit_overspend")
+      expect(over.map((r) => JSON.parse(r.inputJson).ended), reason).toEqual(["stopped"])
+      // A second limit pause changes nothing now.
+      await session.pause(97)
+      expect(session.info().paused, reason).toMatchObject({ reason })
+    }
+  })
+
+  // REV-070 H1: while paused softly, what runs may finish but nothing new starts.
+  it("refuses subagents, background commands, new sessions and linked messages while paused softly", async () => {
+    let go!: () => void
+    const waiting = new Promise<void>((r) => (go = r))
+    const results: Record<string, boolean> = {}
+    s.sdk.turn = async (api) => {
+      api.system(tasks({ id: "t1", what: "Sweep the auth module" }))
+      await waiting
+      for (const [name, tool, input, source] of [
+        ["agent", "Agent", { description: "more", prompt: "x" }, undefined],
+        ["bgBash", "Bash", { command: "npm test", run_in_background: true }, undefined],
+        ["start", "mcp__companion__start_session", { cwd: "C:/x", prompt: "y" }, "companion"],
+        ["send", "mcp__companion__send_to_linked_session", { link: "x", kind: "request", text: "y" }, "companion"],
+        ["fgBash", "Bash", { command: "git status" }, undefined],
+      ] as const) {
+        const r = await api.callTool(tool, input, { selfApproved: true, ...(source ? { mcpSource: source } : {}) })
+        results[name] = r.blockedBy === "hook" && /paused at a limit/.test(r.message ?? "")
+      }
+      api.say("done")
+    }
+    const session = await s.manager.start({ cwd: s.repo })
+    const done = new Promise<void>((r) => session.on("message", (m) => m.type === "result" && r()))
+    session.prompt("sweep it")
+    await vi.waitFor(() => expect(session.info().background).toEqual(["Sweep the auth module"]))
+    await session.pause(96)
+    expect(session.info().paused?.soft).toBe(true)
+    go()
+    await done
+    expect(results).toEqual({ agent: true, bgBash: true, start: true, send: true, fgBash: false })
   })
 })

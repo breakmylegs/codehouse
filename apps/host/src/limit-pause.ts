@@ -47,6 +47,10 @@ export interface PauseTarget {
   bypass?: LimitBypass
   /** FI-197: what it has used in all, as it reports it, so a shared bypass counts it once with its owner's. */
   costUsd?: number
+  /** FI-197, REV-070 M3: its bypass has started to cover these sessions (ids), for the record. */
+  bypassCovers?(ids: string[]): Promise<void>
+  /** When it started (ISO), so a session started under a bypass counts from its start. */
+  createdAt?: string
   pause(percent: number, until?: string, reason?: "spend" | "risk" | "heartbeat" | "phone" | "battery" | "storm" | "tripwire"): Promise<void>
   resume(by: "limit-reset"): Promise<boolean>
   /** The bypass ran out: its time, its spending, or the limit it went past reset. */
@@ -172,7 +176,7 @@ export class LimitPauser {
   /** Each bypass during which a limit was seen over, so the limit falling back ends it (owner, 17 Dec). */
   readonly #overDuringBypass = new Set<string>()
   /** FI-197: what each covered session had used when first seen under a bypass, by bypass and session. */
-  readonly #memberCostAt = new Map<string, number>()
+  readonly #memberCostAt = new Map<string, { last: number; counted: number }>()
   /** The window each account was last warned in (its reset time), so each window warns once. */
   readonly #warned = new Map<string, string>()
   #timer: NodeJS.Timeout | undefined
@@ -283,14 +287,29 @@ export class LimitPauser {
       const over = overNow(s.account)
       if (over) this.#overDuringBypass.add(key)
       let bypassSpent = this.bypassSpent(s, usageOf.get(s.account))
+      const newlyCovered: string[] = []
       for (const m of all) {
         if (owners.get(m.id) !== s.id || m.costUsd === undefined) continue
         const mk = `${key}:${m.id}`
-        const start = this.#memberCostAt.get(mk)
-        if (start === undefined) this.#memberCostAt.set(mk, m.costUsd)
-        else bypassSpent += Math.max(0, m.costUsd - start)
+        const seen = this.#memberCostAt.get(mk)
+        if (seen === undefined) {
+          // REV-070 M1: one started after the bypass was set has spent all it shows under it, so none of its first
+          // turn goes uncounted; one that was already running is counted from now.
+          const since = m.createdAt ? Date.parse(m.createdAt) : NaN
+          const counted = since >= b.since ? m.costUsd : 0
+          this.#memberCostAt.set(mk, { last: m.costUsd, counted })
+          bypassSpent += counted
+          newlyCovered.push(m.id)
+        } else {
+          // REV-070 L: a total that went down started again (a restart): what it shows now is all new, never a refund.
+          seen.counted += m.costUsd >= seen.last ? m.costUsd - seen.last : m.costUsd
+          seen.last = m.costUsd
+          bypassSpent += seen.counted
+        }
         live.add(mk)
       }
+      if (newlyCovered.length)
+        await s.bypassCovers?.(newlyCovered).catch((e: Error) => this.#d.log(`session ${s.id}: what its bypass covers was not recorded: ${e.message}`))
       const why =
         b.until !== undefined && now >= b.until
           ? "time"

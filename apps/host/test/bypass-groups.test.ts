@@ -29,4 +29,17 @@ describe("the sessions a bypass covers (FI-197)", () => {
     ])
     expect(Object.fromEntries(owners)).toEqual({ c: "b" })
   })
+
+  // REV-070 M2: another account's limits are that account's.
+  it("covers only sessions on the bypass's own account, and stops at a cycle", () => {
+    const owners = bypassOwners([
+      { id: "prog", hq: "programme", hasBypass: true, account: "a" },
+      { id: "worker", hq: "worker", hasBypass: false, account: "b" },
+      { id: "child", startedBy: "prog", hasBypass: false, account: "b" },
+      { id: "same", startedBy: "prog", hasBypass: false, account: "a" },
+      { id: "x", startedBy: "y", hasBypass: false },
+      { id: "y", startedBy: "x", hasBypass: false },
+    ])
+    expect(Object.fromEntries(owners)).toEqual({ same: "prog" })
+  })
 })
