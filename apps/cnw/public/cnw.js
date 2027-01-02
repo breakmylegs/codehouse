@@ -394,8 +394,21 @@ async function render() {
   needs.hidden = false
   signout.hidden = me.access !== "user"
   main.className = "signed-in"
-  await refresh(false)
+  // Owner, 2 Jan 2027: back on the phone, the board was empty for 10 to 20 seconds while it was read. The last board
+  // seen on this device (an hour at most) is drawn at once, and the fresh one replaces it.
+  const kept = lastBoard()
+  if (kept) {
+    board = kept
+    show()
+  }
+  await refresh(!!kept)
   clearInterval(poll)
+  if (!resumeHooked) {
+    resumeHooked = true
+    // Back in front (shown again, or restored from the back-forward cache): look now, not at the next tick.
+    document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && void refresh(true))
+    window.addEventListener("pageshow", (e) => e.persisted && void refresh(true))
+  }
   // What waits, looked at again every 10 seconds while the page is open (Web Push for a closed tab follows later).
   poll = setInterval(() => {
     if (document.visibilityState === "visible" || (canNotify() && Notification.permission === "granted")) void refresh(true)
@@ -403,11 +416,34 @@ async function render() {
   show()
 }
 
+let resumeHooked = false
+const BOARD_KEY = "cnw.board"
+const BOARD_MS = 60 * 60_000
+
+/** The last board this device read, if it is under an hour old; nothing if unreadable. */
+function lastBoard() {
+  try {
+    const v = JSON.parse(localStorage.getItem(BOARD_KEY) || "null")
+    return v && typeof v.at === "number" && Date.now() - v.at < BOARD_MS && v.board && Array.isArray(v.board.inbox) ? v.board : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function keepBoard(b) {
+  try {
+    localStorage.setItem(BOARD_KEY, JSON.stringify({ at: Date.now(), board: b }))
+  } catch {
+    // storage full or refused: the next open waits for the board, as before
+  }
+}
+
 /** Reads the board, updates the Needs you count, and tells you about anything newly waiting. */
 async function refresh(tell) {
   const r = await call("GET", "/api/board")
   if (!r.ok) return
   board = r.json
+  keepBoard(board)
   const n = board.inbox.length
   needs.textContent = n ? `${n} ${n === 1 ? "needs" : "need"} you` : "Nothing waits"
   needs.classList.toggle("on", n > 0)
@@ -2374,6 +2410,12 @@ async function peoplePanel() {
 }
 
 signout.addEventListener("click", async () => {
+  // What this device kept for a quick reopen (the board, each computer's sessions) goes with the sign-in.
+  try {
+    for (const k of Object.keys(localStorage)) if (k === BOARD_KEY || k.startsWith("cnw.sessions.")) localStorage.removeItem(k)
+  } catch {
+    // nothing kept, or storage refused
+  }
   await call("POST", "/api/logout")
   csrf = ""
   sessionStorage.removeItem("cnw.csrf")

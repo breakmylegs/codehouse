@@ -26,6 +26,16 @@ export class CnwConnection {
   start(): void {
     this.#stopped = false
     this.#open()
+    // Owner, 2 Jan 2027: back on the phone after a while, the page said "Reconnecting" and never did. iOS pauses a
+    // page in the background: its timers stop (so a retry can be 15 s late) and its socket is killed, often with no
+    // close the page hears. On coming back (shown again, restored from the back-forward cache, or back online) a socket
+    // that is not open, or has heard nothing for a while, is replaced at once.
+    if (!this.#listening && typeof document !== "undefined") {
+      this.#listening = true
+      document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && this.resume())
+      window.addEventListener("pageshow", () => this.resume())
+      window.addEventListener("online", () => this.resume())
+    }
   }
 
   stop(): void {
@@ -34,11 +44,36 @@ export class CnwConnection {
     this.#ws?.close()
   }
 
+  /** Back in front: a socket that is not open, or has been quiet past STALE_MS, is replaced now, with no wait. */
+  resume(now = Date.now()): boolean {
+    if (this.#stopped) return false
+    const ws = this.#ws
+    const open = ws !== undefined && ws.readyState === WebSocket.OPEN
+    if (open && now - this.#heard < STALE_MS) return false
+    clearTimeout(this.#retry)
+    this.#attempt = 0
+    // The old one is let go first, so its late close (if it ever comes) is not taken for the new one's.
+    this.#ws = undefined
+    try {
+      ws?.close()
+    } catch {
+      // already gone
+    }
+    this.#open()
+    return true
+  }
+
+  #listening = false
+  /** When the socket last heard anything. */
+  #heard = 0
+
   #open(): void {
     this.onState("connecting", this.#attempt)
     const ws = new WebSocket(this.url)
     this.#ws = ws
+    this.#heard = Date.now()
     ws.onmessage = (m) => {
+      this.#heard = Date.now()
       let f: { type?: string; online?: boolean; data?: ServerEvent; why?: string }
       try {
         f = JSON.parse(String(m.data))
@@ -76,7 +111,15 @@ export class CnwConnection {
       }
       this.onState("closed", this.#attempt)
       // 4401: not signed in. Back to the sign-in page rather than trying again.
-      if (ev.code === 4401) return void location.assign("/")
+      if (ev.code === 4401) {
+        // Signed out: the sessions kept on this device for a quick reopen go too.
+        try {
+          for (const k of Object.keys(localStorage)) if (k.startsWith("cnw.sessions.")) localStorage.removeItem(k)
+        } catch {
+          // nothing kept, or storage refused
+        }
+        return void location.assign("/")
+      }
       if (this.#stopped) return
       const wait = Math.min(15_000, 500 * 2 ** this.#attempt++)
       this.#retry = setTimeout(() => this.#open(), wait)
@@ -98,6 +141,9 @@ export class CnwConnection {
     })
   }
 }
+
+/** How long a socket may hear nothing before coming back to the page replaces it. */
+export const STALE_MS = 30_000
 
 /** The computer this page shows, in CNW: ?computer=<id>. Undefined outside CNW. */
 export function cnwComputer(): string | undefined {

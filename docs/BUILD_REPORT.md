@@ -3035,6 +3035,27 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **Review:** egress, so security-relevant. QA-006 reviews it before release.
 - **Tests:** `apps/host/test/egress.test.ts`, "every minute while a session works or strict mode is on, every five minutes otherwise".
 
+### Coming back to CNW on the phone shows what it had at once, and reconnects (owner report; fix/cnw-resume-no-injection, 2 Jan 2027)
+
+- **Owner, through Everworld:** "When I open codehouse on my phone after being away from the session for a short period of time it opens the sessions screen as blank and shows a reconnecting warning but it never reconnects." The computers list then took 10 to 20 s, and the sessions 5 to 10 s more.
+- **Causes:**
+  - The Codehouse page inside CNW (`lib/cnwConnection.ts`) reconnected only when it heard its socket close, with the wait doubling up to 15 s. iOS pauses a page in the background (its timers stop) and kills its socket, often with no close the page hears, and nothing looked again when the page came back.
+  - Both that page and CNW's board showed nothing until the computer answered. The computer's answer waits on the Host's event loop, which program starts were holding (N36; quiet-starts round 2 and R-506 cut them).
+- **Fix:**
+  - On coming back (the page shown again, restored from the back-forward cache, or back online), a socket that is not open, or has heard nothing for 30 s, is replaced at once with no back-off, and the old one is let go first.
+  - The last sessions the page saw of that computer, kept on the device for an hour, show at once while the computer's greeting comes. The "Reconnecting" banner stays until it does, and the greeting replaces them.
+  - CNW's board draws the last board the device saw (an hour at most) at once, then the fresh one, and looks again the moment the page comes back rather than at its next 10-second tick.
+  - Signing out, or a socket closed as signed out, clears what was kept.
+- **Tests:** `apps/web/test/cnw-resume.test.ts`: a socket that is not open, or has been quiet past 30 s, is replaced at once, and a fresh open one is left alone; the last sessions show for an hour, for that computer only, and unreadable ones show nothing.
+- **Review:** CNW and the interface, so it ships when gated and QA-006 reviews it after. Home Ops updates CNW after the release.
+
+### No prompt-injection scan of what a session reads (owner FI-170; fix/cnw-resume-no-injection, 2 Jan 2027)
+
+- **Owner, through Everworld:** "We don't need to be checking for prompt injections. Especially when they are always false positives."
+- The PostToolUse hook no longer scans what a session reads for prompt injection. So there is no banner, no quarantined text and no taint raised by it, and what Claude reads is left as it came.
+- This is pulled forward from R-506, which deletes the scanner, including its use on routine webhook and forge payloads (FI-170: "No injection checks anywhere in Codehouse").
+- **Review:** an interface-level removal, reviewed by QA-006 after release, as Everworld asked.
+
 ### The founder's own Everworld sessions stay fully shown and usable (R-496, R-497, owner FI-149 and FI-157; fix/r497-founder-sessions, 1 Jan)
 
 - **Founder reports, through Everworld:** "I can't see the text on the Everworld session. This session." And FI-157: "If the purpose of not showing output in this session is because HQ has taken over then that's sort of the right direction but I only want that sort of things to happen once Everworld has been fully establish and running for a few months".

@@ -562,6 +562,7 @@ export const useStore = create<State>((set, get) => ({
         // In Neighbourhood Watch each greeting (the page opening, and every return after a drop) reads each
         // conversation afresh from the computer, so what was missed in a gap is not.
         if (REMOTE) historyAsked.clear()
+        if (REMOTE) keepSessions(e.sessions)
         for (const i of e.sessions) loadHistory(i)
         set((s) => ({
           sessions,
@@ -1349,11 +1350,42 @@ function announce(v: PendingView, s: State): void {
   }
 }
 
+/** How long the last sessions seen through CNW are shown before the greeting, at most. */
+export const LAST_SESSIONS_MS = 60 * 60_000
+const lastKey = (computer: string) => `cnw.sessions.${computer}`
+
+/**
+ * The sessions the page last saw of a computer through CNW, kept on this device (localStorage, as a phone's PWA can lose
+ * sessionStorage when iOS ends it in the background) for an hour, to show at once on the next open. Only what the page
+ * already showed; anything unreadable is nothing.
+ */
+export function lastSessions(computer: string, now = Date.now()): Record<string, SessionInfo> {
+  try {
+    const v = JSON.parse(localStorage.getItem(lastKey(computer)) ?? "null") as { at?: number; sessions?: SessionInfo[] } | null
+    if (!v || typeof v.at !== "number" || now - v.at > LAST_SESSIONS_MS || !Array.isArray(v.sessions)) return {}
+    return Object.fromEntries(v.sessions.filter((s) => s && typeof s.id === "string").map((s) => [s.id, s]))
+  } catch {
+    return {}
+  }
+}
+
+function keepSessions(sessions: SessionInfo[]): void {
+  const computer = cnwComputer()
+  if (!computer) return
+  try {
+    localStorage.setItem(lastKey(computer), JSON.stringify({ at: Date.now(), sessions }))
+  } catch {
+    // storage full or refused: the next open waits for the greeting, as before
+  }
+}
+
 export function startConnection(): boolean {
   // O41: served by Neighbourhood Watch, the page talks to the computer chosen there, signed in by CNW's cookie.
   const computer = cnwComputer()
   if (computer) {
-    useStore.setState({ hasToken: true })
+    // Owner, 2 Jan 2027: the last sessions this page saw of the computer show at once, while the computer's greeting is
+    // on its way (seconds through CNW); the banner still says it is catching up, and the greeting replaces them.
+    useStore.setState({ hasToken: true, sessions: lastSessions(computer) })
     connection = new CnwConnection(
       computer,
       (e) => useStore.getState().handleEvent(e),
