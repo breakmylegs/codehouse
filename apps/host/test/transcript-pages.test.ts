@@ -47,6 +47,40 @@ describe("a page of a transcript from its end (N33)", () => {
     expect(p.messages[0]).toMatchObject({ type: "user", session_id: "s", parent_tool_use_id: null, timestamp: "2026-12-30T10:00:00Z" })
   })
 
+  // Owner, 2 Jan 2027 (urgent): three messages sent while Claude worked vanished from the session when it was read again.
+  // Claude Code writes a message taken in mid-turn as a queued_command attachment; each is shown, in order, where taken.
+  it("shows each message sent while Claude worked, where Claude took it in, after the page is read again", () => {
+    const [u1, t1, r1, q1, t2, r2, q2, q3, a1] = Array.from({ length: 9 }, id)
+    const queued = (uuid: string, parentUuid: string, prompt: string): Line => ({
+      type: "attachment",
+      uuid,
+      parentUuid,
+      isSidechain: false,
+      timestamp: "2027-01-02T09:00:00Z",
+      attachment: { type: "queued_command", prompt, source_uuid: "x", delivery_id: "y", commandMode: "prompt" },
+    })
+    const f = write([
+      user(u1!, null, "do the long thing"),
+      said(t1!, u1!, "", { message: { role: "assistant", content: [{ type: "tool_use", id: "tool-a", name: "Bash", input: {} }] } }),
+      result(r1!, t1!, "tool-a"),
+      queued(q1!, r1!, "first while you work"),
+      said(t2!, q1!, "", { message: { role: "assistant", content: [{ type: "tool_use", id: "tool-b", name: "Bash", input: {} }] } }),
+      result(r2!, t2!, "tool-b"),
+      queued(q2!, r2!, "second while you work"),
+      queued(q3!, q2!, "third while you work"),
+      said(a1!, q3!, "done, and I saw all three"),
+      { type: "queue-operation", operation: "enqueue", content: "first while you work" },
+    ])
+    const p = transcriptPage(f, "s", { limit: 100 })
+    expect(p.messages.map((m) => m.uuid)).toEqual([u1, t1, r1, q1, t2, r2, q2, q3, a1])
+    const words = p.messages.filter((m) => [q1, q2, q3].includes(m.uuid)).map((m) => ({ type: m.type, message: m.message }))
+    expect(words).toEqual([
+      { type: "user", message: { role: "user", content: "first while you work" } },
+      { type: "user", message: { role: "user", content: "second while you work" } },
+      { type: "user", message: { role: "user", content: "third while you work" } },
+    ])
+  })
+
   it("reads the page before with the cursor, with nothing lost or repeated, through a compaction", () => {
     const lines: Line[] = []
     const ids: string[] = []

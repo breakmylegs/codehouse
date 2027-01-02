@@ -113,6 +113,23 @@ function isToolResult(e: Entry): boolean {
 }
 
 function messageOf(e: Entry, sessionId: string): PageMessage | undefined {
+  // Owner, 2 Jan 2027 (urgent): a message sent while Claude was working vanished from the session once the page read
+  // its history again (every reconnect through CNW does), though Claude had it. Claude Code writes a message it takes
+  // in mid-turn as an attachment entry (type "queued_command", its words in `prompt`), not a user entry, and only user
+  // and assistant entries were shown. It is shown as the user's message, where it was taken in.
+  if (e.type === "attachment" && e.line.includes('"queued_command"')) {
+    const o = JSON.parse(e.line) as { attachment?: { type?: unknown; prompt?: unknown }; timestamp?: unknown }
+    const words = o.attachment?.type === "queued_command" ? o.attachment.prompt : undefined
+    if (typeof words !== "string" || !words.trim()) return undefined
+    return {
+      type: "user",
+      uuid: e.uuid,
+      session_id: sessionId,
+      message: { role: "user", content: words },
+      parent_tool_use_id: null,
+      ...(typeof o.timestamp === "string" ? { timestamp: o.timestamp } : {}),
+    }
+  }
   if ((e.type !== "user" && e.type !== "assistant") || e.meta) return undefined
   const o = JSON.parse(e.line) as { message?: unknown; timestamp?: unknown }
   return {

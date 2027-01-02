@@ -2986,6 +2986,15 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Logging only, so it ships once gated and QA-006 reviews it after. The next stall spell names the callers to move off a hidden console or off the event loop.
 - Touches the floor hook's checkpoint and the Approver's start, so QA-006 reviews it before release.
 
+### Messages sent while Claude works stay in the session (owner, urgent hotfix; fix/queued-prompts-shown, 2 Jan 2027)
+
+- **Owner, through Everworld:** three messages sent to the Everworld session while it was working each showed as queued, then vanished from its history, though the session received all three (and the earlier deep-research prompt the same way). He thought he was being ignored.
+- **Cause:** Claude Code writes a message it takes in mid-turn as an `attachment` entry of type `queued_command` (its words in `prompt`), not a `user` entry. The history reader (`transcript-pages.ts`, used to open a session and on every reconnect through CNW) showed only user and assistant entries. So when the page read the history again, the live "queued" message was replaced by a history without it.
+- **Fix:** such an entry is shown as the user's message, at the point Claude took it in, in order. It is on the conversation's own path, so reloads, reconnects and paging all keep it.
+- **Not covered:** a session read through the SDK instead, which happens for another account's sessions and for exports, still depends on Claude Code's own reader.
+- **Tests:** `apps/host/test/transcript-pages.test.ts`, "shows each message sent while Claude worked, where Claude took it in, after the page is read again": three messages taken in during a long turn, all shown in order as the user's. Break-checked: without the fix, it fails.
+- **Release:** an emergency fix of a display fault, shipped when its checks pass and reviewed by QA-006 after. Its checks are the file's typecheck and lint, and its tests run against the installed packages, because the full gate cannot finish on Fury under load (the same gate-equivalent Everworld approved for the performance release).
+
 ### The founder's own Everworld sessions stay fully shown and usable (R-496, R-497, owner FI-149 and FI-157; fix/r497-founder-sessions, 1 Jan)
 
 - **Founder reports, through Everworld:** "I can't see the text on the Everworld session. This session." And FI-157: "If the purpose of not showing output in this session is because HQ has taken over then that's sort of the right direction but I only want that sort of things to happen once Everworld has been fully establish and running for a few months".
