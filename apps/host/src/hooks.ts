@@ -590,6 +590,9 @@ function searchedWhere(input: Record<string, unknown>, cwd: string): string {
   return abs.replace(/\\/g, "/").toLowerCase().replace(/\/+$/, "")
 }
 
+/** FI-170: the session-side prompt-injection scan is off. */
+const INJECTION_SCAN_OFF: boolean = true
+
 export function createPostToolHook(deps: SessionHookDeps): HookCallback {
   // D-075: words for Claude about the call just ended (it is repeating itself), by tool use id, for the hook's answer.
   const notes = new Map<string, string>()
@@ -597,6 +600,9 @@ export function createPostToolHook(deps: SessionHookDeps): HookCallback {
   const replacements = new Map<string, string>()
   /** D-061: a result from an untrusted source, scanned; a finding raises the taint, is told, and replaces what Claude reads. */
   const scan = (id: string, tool: string, response: unknown, where: string) => {
+    // FI-170 (owner, 2 Jan 2027): "We don't need to be checking for prompt injections. Especially when they are always
+    // false positives." No scan, no banner, no taint: what Claude reads is left as it came. R-506 deletes the rest.
+    if (INJECTION_SCAN_OFF) return
     let text: string
     try {
       text = typeof response === "string" ? response : JSON.stringify(response)
