@@ -3049,6 +3049,20 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - **Tests:** `apps/web/test/cnw-resume.test.ts`: a socket that is not open, or has been quiet past 30 s, is replaced at once, and a fresh open one is left alone; the last sessions show for an hour, for that computer only, and unreadable ones show nothing.
 - **Review:** CNW and the interface, so it ships when gated and QA-006 reviews it after. Home Ops updates CNW after the release.
 
+### A prompt sent again is taken once (owner FI-174; fix/cnw-resume-no-injection, 2 Jan 2027)
+
+- **Owner, through Everworld:** "On CNW when I click send on a prompt it doesn't always immediately send ... I'll press the send button a few more times. But then eventually the prompt gets sent but it may get sent multiple times."
+- **Cause:** the prompt box already shows a message at once and clears. But when CNW's socket dropped or was replaced after a prompt had gone out, the waiting send was failed as "connection lost". The message was taken back out of the transcript and put back in the box, so sending it again made a second copy. The Host's held event loop (N36) made the gap long enough for that to happen often.
+- **Fix:**
+  - The prompt command carries an optional `clientId`, the page's id for one message (`ws-protocol.ts`).
+  - The prompt box keeps a message's id until it goes through, so sending the same message again after a failure reuses it (`promptId`, `Workspace.tsx`).
+  - The Host takes a given id once in ten minutes, and answers a repeat as done (`SeenIds`, `server.ts`). The id is noted only just before the prompt runs, with no wait between, so a send the Host refused leaves its retry free, and two identical sends cannot both pass.
+  - An older page sends no id and is taken as before.
+- **Tests:**
+  - `apps/host/test/prompt-once.test.ts`: taken once however often it comes, a new id or a gap of ten minutes is new, and the list is bounded.
+  - `apps/web/test/cnw-resume.test.ts`: the same message keeps its id, and a different one gets a new id.
+- **Review:** interface and commands, so QA-006 reviews it after release.
+
 ### No prompt-injection scan of what a session reads (owner FI-170; fix/cnw-resume-no-injection, 2 Jan 2027)
 
 - **Owner, through Everworld:** "We don't need to be checking for prompt injections. Especially when they are always false positives."

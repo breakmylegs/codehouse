@@ -124,7 +124,12 @@ export const ClientCommand = z.discriminatedUnion("type", [
   z.object({ type: z.literal("suspend_session"), sessionId: Id }),
   /** New chat or the quick prompt is open: have a chat ready for the first message (the warm chat). */
   z.object({ type: z.literal("warm_chat") }),
-  z.object({ type: z.literal("prompt"), sessionId: Id, text: z.string().min(1).max(100_000) }),
+  /**
+   * FI-174 (owner, 2 Jan 2027): `clientId` is the page's own id for one message it composed, the same on every retry of
+   * it, so a message sent again after a dropped connection (whose first send did arrive) is taken once. Optional: an
+   * older page sends none and is taken as before.
+   */
+  z.object({ type: z.literal("prompt"), sessionId: Id, text: z.string().min(1).max(100_000), clientId: z.string().min(1).max(64).optional() }),
   /** G18: a message you send to another session from this one's prompt box (/tell), recorded by who sent it where. */
   z.object({
     type: z.literal("tell"),

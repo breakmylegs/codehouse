@@ -2202,6 +2202,17 @@ export const LEVEL_NOTES: Record<Level, string> = {
 export const isNote = (t: string): boolean => /^#(?!#)\s+\S/.test(t) && !/[\r\n]/.test(t)
 
 /** What the Fast button says when you point at it: what it does, and why it cannot serve now if Claude Code said. */
+/**
+ * FI-174: the id a message goes with. The same message sent again (the last one did not go through) keeps its id, so
+ * the Host takes it once however often it is sent; anything else gets a new one.
+ */
+export function promptId(last: { text: string; id: string } | undefined, text: string): string {
+  if (last && last.text === text) return last.id
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
+}
+
 export function fastTitle(s: SessionInfo): string {
   if (s.fast && s.fastUnavailable) return `Fast mode is on but cannot serve now (${s.fastUnavailable.replace(/_/g, " ")}), so replies come at standard speed`
   if (s.fast && s.fastState === "cooldown") return "Fast mode is cooling down after a rate limit; replies come at standard speed for now"
@@ -3029,6 +3040,9 @@ function Composer({
     })
   }
   const area = useRef<HTMLTextAreaElement>(null)
+  // FI-174: the last message sent and its id, kept until it goes through, so sending it again after a failure (whose
+  // first send may have arrived) reuses the id and the Host takes it once.
+  const lastSend = useRef<{ text: string; id: string }>(undefined)
   // T-037: what the Markdown in the box is, coloured behind the text.
   const backdrop = useRef<HTMLDivElement>(null)
   const addUserText = useStore((s) => s.addUserText)
@@ -3527,7 +3541,10 @@ function Composer({
     setFiles([])
     setPasted([])
     setChips({})
-    const r = await send({ type: "prompt", sessionId, text: full })
+    const clientId = promptId(lastSend.current, full)
+    lastSend.current = { text: full, id: clientId }
+    const r = await send({ type: "prompt", sessionId, text: full, clientId })
+    if (r.ok) lastSend.current = undefined
     if (!r.ok) {
       // Audit, 18 Dec: a message the Host refused (a session paused at a limit, changed instructions, a fault) was lost:
       // gone from the box and shown as sent. It leaves the transcript and goes back in the box, unless you have

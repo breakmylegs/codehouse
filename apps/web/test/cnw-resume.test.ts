@@ -47,6 +47,14 @@ describe("coming back to CNW's Codehouse page", () => {
     expect(c.resume()).toBe(false)
   })
 
+  // FI-174: a message sent again after a failure keeps its id, so the Host takes it once; a new message gets a new one.
+  it("sends a message again with the id it first went with, and a different message with a new one", async () => {
+    const { promptId } = await import("../src/surfaces/Workspace")
+    const first = promptId(undefined, "fix the login")
+    expect(promptId({ text: "fix the login", id: first }, "fix the login")).toBe(first)
+    expect(promptId({ text: "fix the login", id: first }, "fix the logout")).not.toBe(first)
+  })
+
   it("shows the last sessions seen of that computer for an hour, and nothing after, or from another computer", async () => {
     const { lastSessions, LAST_SESSIONS_MS } = await import("../src/store")
     const now = Date.now()

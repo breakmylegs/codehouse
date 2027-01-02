@@ -325,6 +325,30 @@ const msUntil = (hhmm: string) => {
   return at.getTime() - now.getTime()
 }
 
+/**
+ * FI-174: ids seen in the last `keepMs` (10 minutes, well past any retry), at most `max` of them, oldest out first.
+ * `first` says whether an id is new, and notes it.
+ */
+export class SeenIds {
+  readonly #seen = new Map<string, number>()
+  constructor(
+    private readonly keepMs = 10 * 60_000,
+    private readonly max = 5000,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  first(id: string): boolean {
+    const t = this.now()
+    for (const [k, at] of this.#seen) {
+      if (t - at <= this.keepMs && this.#seen.size <= this.max) break
+      this.#seen.delete(k)
+    }
+    if (this.#seen.has(id)) return false
+    this.#seen.set(id, t)
+    return true
+  }
+}
+
 export class HostServer {
   readonly #opts: HostServerOptions
   readonly #fastify: FastifyInstance
@@ -335,6 +359,8 @@ export class HostServer {
   /** D-021: approvals given faster than they could be read, and when each friction was shown. */
   readonly #rubberStamp = new RubberStamp()
   readonly #frictionAt = new Map<string, number>()
+  /** FI-174: the prompt ids taken lately, so a repeat of one is taken once. */
+  readonly #promptIds = new SeenIds()
   #port = 0
   dropped = 0
 
@@ -1257,6 +1283,10 @@ export class HostServer {
           if (e instanceof BoundaryStaleError) throw new CommandError("boundary-stale", e.message)
           throw e
         }
+        // FI-174: a message the page sends again with the same id (its first send arrived, but the page heard nothing
+        // before its connection dropped) is taken once; the repeat is answered as done. Noted only here, with no wait
+        // between it and the prompt, so a refused send leaves its retry free and two identical sends cannot both pass.
+        if (cmd.clientId && !this.#promptIds.first(`${cmd.sessionId}:${cmd.clientId}`)) return undefined
         s.prompt(cmd.text)
         return undefined
       }
