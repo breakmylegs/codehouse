@@ -66,7 +66,7 @@ export function helperReader(helper: () => string | undefined): () => Promise<Me
     new Promise((resolve) => {
       const exe = helper()
       if (!exe) return resolve(undefined)
-      execFile(exe, ["--memory"], { ...quietStart(), timeout: 5_000 }, (e, out) =>
+      execFile(exe, ["--memory"], { ...quietStart(), timeout: 5_000, lane: "fast" }, (e, out) =>
         resolve(e ? undefined : parseReading(String(out))),
       )
     })

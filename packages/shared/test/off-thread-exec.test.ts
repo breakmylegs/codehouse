@@ -1,7 +1,17 @@
 // N36, FI-163 (2 Jan 2027): programs started by worker threads, so their start does not hold the Host's event loop.
 // The caller's side is execFile's; these check that it behaves as execFile does, with the workers forced on ("win32").
 import { afterAll, describe, expect, it } from "vitest"
-import { execFileOffThread, execFileOffThreadAsync, offThreadStarts, stopOffThreadWorkers, workerCount } from "../src/node/off-thread-exec.js"
+import {
+  DEADLINE_GRACE_MS,
+  DEFAULT_DEADLINE_MS,
+  deadlineFor,
+  execFileOffThread,
+  execFileOffThreadAsync,
+  offThreadStarts,
+  stopOffThreadWorkers,
+  windowsEnv,
+  workerCount,
+} from "../src/node/off-thread-exec.js"
 
 const node = process.execPath
 const run = (args: string[], opts: Parameters<typeof execFileOffThread>[2] = {}) =>
@@ -44,6 +54,54 @@ describe("programs started off the event loop", () => {
     expect([...(bytes.stdout as Buffer)]).toEqual([0, 1, 2])
     await expect(execFileOffThreadAsync("no-such-program-codehouse-test", [])).rejects.toMatchObject({ code: "ENOENT" })
   })
+
+  // Everworld R9: a worker's own environment is a plain copy, which on Windows can hold Path and PATH both, or lose one.
+  it("finds a program by name with the Host's own path, and keeps each environment name once", async () => {
+    const byName = await new Promise<{ err: unknown; out: string }>((resolve) =>
+      execFileOffThread("node", ["-e", "console.log('found')"], {}, (err, out) => resolve({ err, out: String(out).trim() }), "win32"),
+    )
+    expect(byName).toEqual({ err: null, out: "found" })
+    expect(windowsEnv({ Path: "C:/a", PATH: "C:/b", HOME: "h", GONE: undefined })).toEqual({ Path: "C:/a", HOME: "h" })
+  })
+
+  // REV-067 F1: a timeout could fire before the pid reached this thread, so no kill reached the program. The starter
+  // thread kills it instead, as it knows the pid the moment it starts.
+  it("stops a program told to at once, before its pid has reached this thread, and keeps a deadline of its own", async () => {
+    const stopped = await new Promise<{ err: { killed?: boolean; code?: unknown } | null; ms: number }>((resolve) => {
+      const t0 = Date.now()
+      const c = execFileOffThread(node, ["-e", "setTimeout(() => {}, 20000)"], {}, (err) => resolve({ err, ms: Date.now() - t0 }), "win32")
+      expect(c.pid).toBeUndefined()
+      c.killTree()
+    })
+    expect(stopped.err).not.toBeNull()
+    expect(stopped.ms).toBeLessThan(15_000)
+    expect(deadlineFor(5_000)).toBe(5_000 + DEADLINE_GRACE_MS)
+    expect(deadlineFor(undefined)).toBe(DEFAULT_DEADLINE_MS)
+    expect(deadlineFor(0)).toBe(DEFAULT_DEADLINE_MS)
+  }, 30_000)
+
+  // REV-067 F2: the health readings have a worker of their own, so they never wait behind slow git starts.
+  it("runs a health reading on its own lane while the other workers are busy", async () => {
+    const quick = () =>
+      new Promise<string>((resolve) =>
+        execFileOffThread(node, ["-e", "console.log('quick')"], { lane: "fast" }, (_e, out) => resolve(String(out).trim()), "win32"),
+      )
+    await quick() // the lane's worker made, so what follows measures waiting, not its first start
+    let busyDone = 0
+    const kids: Array<ReturnType<typeof execFileOffThread>> = []
+    const busy = [0, 1, 2].map(
+      () =>
+        new Promise<void>((resolve) => {
+          kids.push(execFileOffThread(node, ["-e", "setTimeout(() => {}, 20000)"], {}, () => (busyDone++, resolve()), "win32"))
+        }),
+    )
+    expect(await quick()).toBe("quick")
+    // It came back while slow ones were still running: three on two workers, so at least one waits its turn. Measured on
+    // Fury (2 Jan): a warmed start about 3.3 s alone, 3.7 s on its lane beside three others, and a queued one 6.8 s.
+    expect(busyDone).toBeLessThan(3)
+    for (const k of kids) k.killTree()
+    await Promise.all(busy)
+  }, 60_000)
 
   it("uses two workers unless told 1 to 4", () => {
     expect(workerCount({})).toBe(2)

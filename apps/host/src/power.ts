@@ -88,7 +88,7 @@ export function readPowerWith(helperExe: () => string | undefined, platform: Nod
       new Promise((resolve) => {
         const exe = platform === "win32" && helperWorks ? helperExe() : undefined
         if (!exe) return void readPower(platform).then(resolve)
-        execFile(exe, ["--power"], { ...quietStart(), timeout: 10_000 }, (e, out) => {
+        execFile(exe, ["--power"], { ...quietStart(), timeout: 10_000, lane: "fast" }, (e, out) => {
           try {
             if (e) throw e
             resolve(parseHelperPower(String(out)))
