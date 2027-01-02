@@ -78,7 +78,8 @@ try {
   }
 
   const ap = (await call("GET", "/api/approver")).json
-  ok(ap.state === "up" && ap.supervised === true, `the Approver is running (${ap.state})`)
+  // R-506 S2b (owner, 1 Jan 2027): there is no Approver; the Host starts none and supervises none.
+ok(ap.supervised === false, `no Approver is started (supervised: ${ap.supervised})`)
   ok(ap.pwsh?.running === true, "the PowerShell checker is running")
   ok(
     Array.isArray(ap.policy?.errors) && ap.policy.errors.length === 0,

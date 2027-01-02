@@ -157,7 +157,7 @@ import {
   managedRefusal,
   phoneAllowed,
 } from "@gatehouse/policy"
-import { sanitiseEnv, type Health } from "@gatehouse/shared"
+import { sanitiseEnv, type Health, type Verdict } from "@gatehouse/shared"
 import { AuditWriter } from "@gatehouse/shared/audit"
 import {
   auditDir,
@@ -281,6 +281,21 @@ export interface Host {
  * at start and not from NODE_OPTIONS. packaging/Common.cs (NodeFlags) starts the Host with the same.
  */
 export const NODE_FLAGS = ["--liftoff-only"]
+
+/**
+ * R-506 S2b: what stands in for the Approver now there is none. Asked whether "the rules allow" something (log capture,
+ * contract probes), it says yes, as there are no rules; it has no state to report and nothing to switch off. Sessions
+ * never ask it (S1). S2c removes what still calls it.
+ */
+export function noApproverClient(): ApproverClient {
+  const allowed: Verdict = { outcome: "allow", ruleId: "no-rules", reason: "Codehouse has no rules of its own (R-506).", risk: 0, decidedBy: "rules", policyHash: "" }
+  return {
+    evaluate: async () => allowed,
+    status: async () => ({ removed: true }),
+    setKillSwitch: async () => true,
+    timings: () => ({ timeouts: 0 }),
+  } as unknown as ApproverClient
+}
 
 export function childArgs(name: "approver" | "relay"): string[] {
   const built = path.join(REPO_ROOT, "apps", name, "dist", "main.mjs")
@@ -487,15 +502,18 @@ export function createHost(opts: HostOptions = {}): Host {
   // C-013: how often each remembered rule with a use limit has allowed a call.
   const grants = new GrantUses(path.join(gatehouseDataDir(env), "grant-uses.json"), () => store.current)
 
-  // The Approver: spawned with a fresh token, or one that already exists (tests).
+  // R-506 S2b (owner, 1 Jan 2027): there is no Approver. It is not started; a test may still bring its own (a URL), until
+  // S2c removes what asks it. What still asks "do the rules allow this" (log capture, contract probes) is told yes, as
+  // there are no rules; sessions never ask it (S1).
   let approverProcess: ApproverProcess | undefined
   let approverClient: ApproverClient
-  const spawnApprover = opts.approver === undefined || opts.approver === "spawn"
-  const approverToken = spawnApprover ? generateToken() : (opts.approver as { token: string }).token
+  const spawnApprover = false
+  const noApprover = opts.approver === undefined || opts.approver === "spawn"
+  const approverToken = noApprover ? generateToken() : (opts.approver as { token: string }).token
   // O30: an evaluation that timed out is tried once more; say so, so a stalled Approver shows in host.log.
   const approverRetry = (call: { toolName: string }) => log(`approver: an evaluation of ${call.toolName} timed out; trying once more with twice the time`)
   const approverPortPromise = spawnApprover ? freePort() : Promise.resolve(0)
-  let approverUrl = spawnApprover ? "" : (opts.approver as { url: string }).url
+  let approverUrl = noApprover ? "" : (opts.approver as { url: string }).url
   // N36 (Everworld R-443, owner FI-129): when the Approver cannot answer in time, the same signed rules decide here.
   const approverFallback = hostFallback({
     engine,
@@ -505,13 +523,15 @@ export function createHost(opts: HostOptions = {}): Host {
       audit.record({ session: r.session, event: r.event, channel: "host", tool: r.tool, ...(r.toolUseId ? { toolUseId: r.toolUseId } : {}), cwd: r.cwd, input: r.input, verdict: r.verdict, latencyMs: r.latencyMs }),
     log,
   })
-  approverClient = new ApproverClient({
-    url: approverUrl || "http://127.0.0.1:9/mcp",
-    token: approverToken,
-    timeoutMs: approverTimeout,
-    onRetry: approverRetry,
-    fallback: approverFallback,
-  })
+  approverClient = noApprover
+    ? noApproverClient()
+    : new ApproverClient({
+        url: approverUrl || "http://127.0.0.1:9/mcp",
+        token: approverToken,
+        timeoutMs: approverTimeout,
+        onRetry: approverRetry,
+        fallback: approverFallback,
+      })
 
   // Assigned once, below, after the kill switch that needs it is built, so it cannot be a const here.
   // eslint-disable-next-line prefer-const
@@ -522,7 +542,8 @@ export function createHost(opts: HostOptions = {}): Host {
   const kill = new HostKillSwitch({
     broker,
     audit,
-    approver: { setKillSwitch: (e, by, reason) => approverClient.setKillSwitch(e, by, reason) },
+    // R-506 S2a/S2b: only a test's own Approver is told; with none, the Host's own flag is what refuses.
+    ...(noApprover ? {} : { approver: { setKillSwitch: (e: boolean, by?: string, reason?: string) => approverClient.setKillSwitch(e, by, reason) } }),
     // The kill switch also stops your own commands in the terminal pane.
     interruptAll: () => {
       terminal.stopAll()
@@ -2299,7 +2320,9 @@ export function createHost(opts: HostOptions = {}): Host {
       // E-096: on, why and since when, for the banner and Doctor.
       ...(safeMode.on ? { safeMode: safeMode.state() } : {}),
       approver: {
-        state: approverProcess?.state ?? (spawnApprover ? "stopped" : "up"),
+        // R-506 S2b: with no Approver there is nothing to be down; "up" keeps older screens from warning until S2c
+        // removes this field's indicators (S2b and S2c ship together).
+        state: approverProcess?.state ?? "up",
         ...(policy.hash ? { policyHash: policy.hash } : {}),
         errors: policy.errors,
       },
@@ -3070,8 +3093,13 @@ export function createHost(opts: HostOptions = {}): Host {
         })
         opts.onHealthChanged?.()
       }
-      void runCanaryCheck().catch((e: Error) => log(`canaries could not run: ${e.message}`))
-      setInterval(() => void runCanaryCheck().catch(() => undefined), 24 * 60 * 60_000).unref()
+      // R-506 S2b: the canaries checked the retired invariants (the floor, the Approver, fail closed), and a failure put
+      // Codehouse in safe mode, refusing sessions. With no Approver they would fail for that alone, so they no longer run;
+      // S2c deletes them. A test that brings its own Approver still runs them.
+      if (!noApprover) {
+        void runCanaryCheck().catch((e: Error) => log(`canaries could not run: ${e.message}`))
+        setInterval(() => void runCanaryCheck().catch(() => undefined), 24 * 60 * 60_000).unref()
+      }
       step("Connecting notifications and updates")
       // E-096: the push channels stay paused in safe mode.
       if (plan.pushChannels) ntfy.start()

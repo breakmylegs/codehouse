@@ -2986,6 +2986,19 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Logging only, so it ships once gated and QA-006 reviews it after. The next stall spell names the callers to move off a hidden console or off the event loop.
 - Touches the floor hook's checkpoint and the Approver's start, so QA-006 reviews it before release.
 
+### R-506 S2b: the Approver is not started (feat/r506-remove-gates, 2 Jan 2027)
+
+- **The Host starts no Approver (`bootstrap.ts`).**
+  - In its place is `noApproverClient()`. Asked whether "the rules allow" something, which log capture (E-038) and contract probes (E-031) still ask, it says yes, as there are no rules. It also confirms the kill switch and reports no timings. Sessions never ask it (S1).
+  - A test that brings its own Approver (a URL) still gets a real client until S2c removes what asks it.
+  - Shared file: `bootstrap.ts` changed in its Approver set-up, the kill switch's Approver, the health field and the canaries only.
+- **The invariant canaries (E-100) no longer run.** They checked the retired invariants, and a failing canary puts Codehouse in safe mode, which refuses sessions. With no Approver they would fail for that alone. S2c deletes them.
+- **Health:** the Approver's state reads "up" (there is nothing to be down), so screens from before S2c do not warn. S2c removes those indicators, and S2b and S2c ship together.
+- **Packaging:** `package-smoke.mjs` now checks that no Approver is started (`supervised: false`). The Approver's files still ship, inert, because `npm ci` installs the workspaces the lockfile names. S3 removes `apps/approver` from the repository, the workspaces, the lockfile and the package together.
+- **Rollback:** the Updater swaps whole app folders, so an older version after a rollback has its own Approver and starts it. Run update-e2e before release.
+- **Tests:** `no-approver.test.ts`, "allows what used to be asked of the rules, and confirms the kill switch, with nothing started".
+- **Review:** QA-006's breakage check, with S1, S2a and S2c.
+
 ### R-506 S2a: what is kept no longer needs the Approver (feat/r506-s2a, 2 Jan 2027)
 
 - **Why:** a dependency map of the rule layer (2 Jan) found that the kept features lean on the Approver. Codehouse's own actions asked it about every command, and the kill switch told it when it was engaged. Both are decoupled before S2b removes the Approver.
