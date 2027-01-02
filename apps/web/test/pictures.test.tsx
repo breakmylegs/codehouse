@@ -105,6 +105,8 @@ describe("pictures in the prompt box", () => {
       type: "prompt",
       sessionId: "s1",
       text: "What is wrong here?\n\n@.codehouse/attachments/1-shot.png",
+      // FI-174: the id the Host takes it once by.
+      clientId: expect.any(String),
     })
     // Your message shows the words and the picture, and the box is empty again.
     const item = useStore.getState().transcripts.s1?.items[0]

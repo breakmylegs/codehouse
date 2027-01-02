@@ -115,6 +115,8 @@ describe("a message sent while Claude works", () => {
       type: "prompt",
       sessionId: ID,
       text: "also count the words",
+      // FI-174: the id the Host takes it once by.
+      clientId: expect.any(String),
     })
     fireEvent.click(screen.getByRole("button", { name: "Interrupt now" }))
     expect(sent.at(-1)).toEqual({ type: "stop_session", sessionId: ID })

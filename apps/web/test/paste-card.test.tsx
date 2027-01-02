@@ -115,6 +115,8 @@ describe("a large paste", () => {
         type: "prompt",
         sessionId: "s1",
         text: "Summarise this\n\n@.codehouse/attachments/abc123-pasted-text.txt",
+        // FI-174: the id the Host takes it once by.
+        clientId: expect.any(String),
       }),
     )
     expect(posted[0]).toMatchObject({

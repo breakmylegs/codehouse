@@ -92,6 +92,8 @@ describe("dropping files on the prompt box", () => {
         type: "prompt",
         sessionId: "s1",
         text: "Read this\n\n@.codehouse/attachments/abc123-notes.txt",
+        // FI-174: the id the Host takes it once by.
+        clientId: expect.any(String),
       }),
     )
   })
