@@ -60,7 +60,7 @@ describe("on a real session (D-009)", () => {
   /** A turn that runs the tests, then says what it says. */
   async function turn(say: string, command?: string) {
     s.sdk.turn = async (api) => {
-      if (command) await api.callTool("Bash", { command }, { selfApproved: false })
+      if (command) await api.callTool("Bash", { command }, { selfApproved: true /* R-506: Claude Code's own settings allow it; Codehouse has no rules */ })
       api.say(say)
     }
     const session = await s.manager.start({ cwd: s.repo })

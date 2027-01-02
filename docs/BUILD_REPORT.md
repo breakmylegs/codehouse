@@ -3000,6 +3000,13 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
   - So an unattended session gets its folder's `.claude/settings.json` as the SDK's inline settings (`unattended-settings.ts`), read once at its start. The project file still loads as itself.
   - `assertSafeOptions` now accepts inline `permissions`, `env` and `$schema` (invariant 5 is retired), but never a bypass or `dontAsk`, and nothing else beyond what it accepted before (no hooks, no plugins switched on).
   - The same probe found that Claude Code's PowerShell rules match exact commands only, while Bash prefix rules (`Bash(git status:*)`, `Bash(npm test *)`) match. Everworld's worker settings use Bash for that reason.
+- **Codehouse's own tools and linked sessions (found in S1's test run, 2 Jan):**
+  - The first S1 build sent every call of Codehouse's own Companion tools to a person (or refused it unattended), because the rule that let them through had gone with the rules. That broke linked-session messaging and any routine using the Companion.
+  - Now the linked-session gate (ADR 0088) decides linked-session tools first, by name, as before: a request asks you unless the link lets it through, a report goes, and a session reaches no session it is not linked to. Each of its decisions is recorded (invariant 13).
+  - Then the Host's in-process Companion's other tools (`mcp__companion__*`, or an in-process source) run.
+  - `linked-sessions.test.ts`: all 10 tests pass again.
+- **Tests that leaned on the rules to run a command:** `claims`, `claim-judge`, `seeds` and `loop-guard` ran `npm test` as a call "the rules allow". Those calls are now marked as allowed by Claude Code itself (`selfApproved`), which is what its settings do in use. All 17 tests pass.
+- **The intermittent "spawn git ENOENT" in 2.0.1062's commit scan:** Node gives that message when the folder it is told to run git in does not exist (checked 2 Jan), and the scan sometimes took its folder from a `cd` in the command that did not exist yet. S1 removes the scan from the hook, so it goes with it.
 - **Left for S2 and S3:** the code these switches leave unused (the floor hook, the rule path in canUseTool, the Approver process, risk in the interface, the Policy page, rule packs, the commit scan, the injection scan, `packages/policy` apart from redaction), which S2 and S3 delete.
 - **Release:** held until Everworld confirms `work\.claude\settings.json` is installed, because an unattended worker now refuses whatever Claude Code's settings do not allow. QA-006 checks for breakage before release: Stop and kill paths intact, the updater safe, nothing half-removed.
 - **Tests:**

@@ -60,7 +60,8 @@ describe("a session going round in circles", () => {
     const results: ToolCallResult[] = []
     s.sdk.turn = async (api) => {
       for (let i = 0; i < 6 && !api.signal.aborted; i++)
-        results.push(await api.callTool("Bash", { command: "npm test" }, { error: "1 failed: parser" }))
+        // R-506: Claude Code's own settings allow it; Codehouse has no rules.
+        results.push(await api.callTool("Bash", { command: "npm test" }, { error: "1 failed: parser", selfApproved: true }))
       api.say("done")
     }
     const session = await s.manager.start({ cwd: s.repo })

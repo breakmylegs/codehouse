@@ -48,7 +48,7 @@ describe("flake quarantine on a real session (D-011)", () => {
 
   async function claim(): Promise<Record<string, unknown>> {
     s.sdk.turn = async (api) => {
-      await api.callTool("Bash", { command: "npm test" }, { selfApproved: false })
+      await api.callTool("Bash", { command: "npm test" }, { selfApproved: true /* R-506: Claude Code's own settings allow it; Codehouse has no rules */ })
       api.say("All tests pass now.")
     }
     const session = await s.manager.start({ cwd: s.repo })
@@ -104,7 +104,7 @@ describe("on a real session (D-010)", () => {
 
   it("a test written against one seed passes as Claude ran it, fails the rerun with a fresh seed, and the seed is recorded", async () => {
     s.sdk.turn = async (api) => {
-      await api.callTool("Bash", { command: "npm test" }, { selfApproved: false })
+      await api.callTool("Bash", { command: "npm test" }, { selfApproved: true /* R-506: Claude Code's own settings allow it; Codehouse has no rules */ })
       api.say("All tests pass now.")
     }
     const session = await s.manager.start({ cwd: s.repo })

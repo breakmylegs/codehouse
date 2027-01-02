@@ -89,7 +89,7 @@ describe("on a real session (D-086)", () => {
 
   async function turn(say: string) {
     s.sdk.turn = async (api) => {
-      await api.callTool("Bash", { command: "npm test" }, { selfApproved: false })
+      await api.callTool("Bash", { command: "npm test" }, { selfApproved: true /* R-506: Claude Code's own settings allow it; Codehouse has no rules */ })
       api.say(say)
     }
     const session = await s.manager.start({ cwd: s.repo })

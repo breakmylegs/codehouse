@@ -281,6 +281,26 @@ export function createCanUseTool(deps: CanUseDeps): CanUseTool {
         )
       }
 
+      // R-506: Codehouse's own tools (the in-process Companion the Host gives every session) are part of Codehouse, not
+      // something Claude Code's settings know of: they run, as the rules always let them. The one exception is kept with
+      // linked-session messaging (ADR 0088): a linked-session call is decided by its link, so a request asks you unless
+      // the link lets it through, a report goes, and a session reaches no session it is not linked to.
+      const link = deps.linkGate?.(toolName, input)
+      if (link) {
+        // Invariant 13 still binds for linked messages: each link decision is recorded, as it was under the rules.
+        if (link.outcome !== "escalate") {
+          const written = await deps.audit
+            .record({ session: deps.sessionId, event: "decision", channel: "host", tool: toolName, toolUseId: toolUseID, cwd: deps.cwd, project: deps.project, input, verdict: { ...PERSON_ASKS, ...link, decidedBy: "rules" }, latencyMs: 0 })
+            .catch(() => false)
+          if (!written && link.outcome === "allow") return deny("The decision could not be recorded in the audit log, so it was not applied.", toolUseID)
+        }
+        if (link.outcome === "allow") return allow(input, toolUseID)
+        if (link.outcome === "deny") return deny(`${link.reason} (rule ${link.ruleId})`, toolUseID)
+        if (deps.unattended?.() === true)
+          return deny(`No one is watching this session, so this could not be put to a person: ${link.reason} (rule ${link.ruleId})`, toolUseID)
+        return await escalate(deps, toolName, input, options, { ...PERSON_ASKS, ruleId: link.ruleId, reason: link.reason })
+      }
+      if (options.mcpServer?.source === "sdk" || toolName.startsWith(COMPANION_TOOL_PREFIX)) return allow(input, toolUseID)
       // R-506 (owner, 1 Jan 2027): Codehouse has no rules of its own. Claude Code's own settings (allow, ask, deny) and
       // its permission mode decided this call should ask, so it goes to a person as it is, with no rule and no risk. A
       // session no one watches has no one to ask, so it is refused at once, saying how to allow it.
@@ -298,6 +318,9 @@ export function createCanUseTool(deps: CanUseDeps): CanUseTool {
     }
   }
 }
+
+/** R-506: the Host's own in-process Companion's tools, as Claude Code names them. */
+export const COMPANION_TOOL_PREFIX = "mcp__companion__"
 
 /** R-506: Max approval answers nothing by itself. S2 deletes what this switches off. */
 const MAX_APPROVAL_REMOVED: boolean = true
