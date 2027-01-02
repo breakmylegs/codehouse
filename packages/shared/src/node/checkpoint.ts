@@ -1,13 +1,13 @@
-import { execFile } from "node:child_process"
 import crypto from "node:crypto"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { promisify } from "node:util"
 import { structuredPatch } from "diff"
+import { execFileOffThreadAsync } from "./off-thread-exec.js"
 import { quietStart } from "./quiet-start.js"
 
-const run = promisify(execFile)
+// N36, FI-163: started by a worker thread on Windows, so git's CreateProcess does not hold the Host's event loop.
+const run = execFileOffThreadAsync
 
 export interface CheckpointOptions {
   cwd: string

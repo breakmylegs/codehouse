@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process"
+import { execFileOffThread } from "@gatehouse/shared/node"
 import fs from "node:fs"
 import path from "node:path"
 import { hasRealCard } from "@gatehouse/policy"
@@ -267,7 +268,8 @@ export function runBounded(file: string, args: string[], o: { cwd: string; env?:
     // a push scan paid six times before any load. Only for a command that starts no console program of its own (a
     // credential helper would get a window), so not for one that asks a remote.
     const show = o.noConsole && process.platform === "win32" ? { detached: true } : { windowsHide: true }
-    const child = execFile(file, args, { cwd: o.cwd, ...show, maxBuffer: 64 * 1024 * 1024, ...(o.env ? { env: o.env } : {}) }, (e, stdout) => {
+    // N36, FI-163: started by a worker thread on Windows, so git's start does not hold the Host's event loop.
+    const child = execFileOffThread(file, args, { cwd: o.cwd, ...show, maxBuffer: 64 * 1024 * 1024, ...(o.env ? { env: o.env } : {}) }, (e, stdout) => {
       if (done) return
       done = true
       clearTimeout(t)

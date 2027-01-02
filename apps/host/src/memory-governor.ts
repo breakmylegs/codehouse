@@ -8,8 +8,7 @@
  * Codehouse-Helper.exe --memory (GlobalMemoryStatusEx), never through PowerShell. When it cannot be read, nothing is
  * refused: the governor protects the computer, and a reading it does not have says nothing about it.
  */
-import { execFile } from "node:child_process"
-import { quietStart } from "@gatehouse/shared/node"
+import { execFileOffThread as execFile, quietStart } from "@gatehouse/shared/node"
 import type { HostAudit } from "./hostaudit.js"
 
 export interface MemoryReading {

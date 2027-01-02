@@ -46,6 +46,7 @@ import { drainToolCalls } from "./update-drain.js"
 import { makeClaimJudge } from "./claim-judge-run.js"
 import { TimelineSigner } from "./timeline-export.js"
 import { BOARD_READING_MS, helperReader, commitPercent, memoryPoint, MemoryGovernor } from "./memory-governor.js"
+import { startPulse } from "./host-pulse.js"
 import { macMemoryReader } from "./memory-governor-mac.js" // Mac fork
 import { macAway } from "./away-mac.js" // Mac fork
 import { windowsAway } from "./away-windows.js"
@@ -317,6 +318,8 @@ export function createHost(opts: HostOptions = {}): Host {
   // N36 (31 Dec): and when stalls repeat (3 in a minute), where the time goes is sampled for 20 s, in this process only,
   // at most every 30 minutes, and the functions that held it are logged, so the cause can be found.
   watchStalls("Host", log, { profiling: { after: 3, forMs: 20_000, gapMs: 30 * 60_000, profile: (ms) => profileFor(ms, log, "Host") } })
+  // FI-163: program starts a minute, the Host's CPU and how late its loop ran, every ten minutes, beside the stalls.
+  startPulse(log)
   // C-015: adaptive autonomy that only lowers: each project's cap, kept in the data folder.
   const autonomy = new AutonomyStore(path.join(gatehouseDataDir(env), "autonomy.json"), () => gpo?.cap)
   // T-135: secrets you give a session for one command, desktop only; their values are redacted like the above.
