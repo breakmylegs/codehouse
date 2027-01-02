@@ -44,6 +44,7 @@ import { aboveCap, capEffort, Effort, type Verdict } from "@gatehouse/shared"
 import { execFile } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
+import { bypassOwners, coverCounts } from "./bypass-groups.js"
 import type { Options, Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk"
 import {
   extremeAllowed,
@@ -544,9 +545,10 @@ export interface SessionInfo {
   /** Works in a git worktree Codehouse made for it (B10): its branch, and the repository it came from. */
   worktree?: { branch: string; repo: string }
   /** Owner, 9 Nov: your bypass of the limits for this session, while it lasts. */
-  bypass?: { since: string; until?: string; maxUsd?: number; spentUsd: number }
-  /** Paused at the plan's 5-hour limit: starts again when it resets, or when you start it. */
-  paused?: { until?: string; percent: number; wasRunning: boolean; reason?: "spend" | "risk" | "heartbeat" | "phone" | "battery" | "storm" | "tripwire" }
+  bypass?: { since: string; until?: string; maxUsd?: number; spentUsd: number; covers?: number }
+  /** Paused at the plan's 5-hour limit: starts again when it resets, or when you start it. FI-197: soft while its
+   *  background work finishes. */
+  paused?: { until?: string; percent: number; wasRunning: boolean; reason?: "spend" | "risk" | "heartbeat" | "phone" | "battery" | "storm" | "tripwire"; soft?: boolean }
 }
 
 export interface SessionEvents {
@@ -728,6 +730,10 @@ export interface SessionDeps {
   hqKind?: (cwd: string, unattended: boolean) => "programme" | "worker" | "hq" | "acquired" | undefined
   /** N35 (R-450): until when the founder unlocked typing into this HQ-managed session (ISO), or undefined. */
   hqUnlockedUntil?: (sessionId: string) => string | undefined
+  /** FI-197: the session whose bypass covers this one, or how many others this one's bypass covers. */
+  bypassCover?: (sessionId: string) => { from?: string; covers?: number } | undefined
+  /** FI-197: a bypass started or ended, so the sessions it covers show it (or stop showing it) at once. */
+  onBypassChanged?: () => void
   usage: UsageStore
   /** E-063: the effort and billing log. */
   effort?: import("./effort-log.js").EffortLog
@@ -811,6 +817,8 @@ export interface StartSessionOptions {
   extremeMax?: boolean
   /** Owner, 27 Dec (R-278): no one is watching it (a routine started it); see SessionDeps.refusesUnattended. */
   unattended?: boolean
+  /** FI-197: the session that started this one (start_session), whose bypass of the limits covers it. */
+  startedBy?: string
   resume?: string
   fork?: boolean
   /** A new project in the projects folder: the folder must be new (a number is added if the name is taken). */
@@ -1503,9 +1511,20 @@ export class Session extends EventEmitter<SessionEvents> {
                 : {}),
               ...(this.#bypass.maxUsd !== undefined ? { maxUsd: this.#bypass.maxUsd } : {}),
               spentUsd: this.bypass?.spentUsd ?? 0,
+              // FI-197: the other sessions it covers.
+              ...((): { covers?: number } => {
+                const n = this.#deps.bypassCover?.(this.id)?.covers
+                return n ? { covers: n } : {}
+              })(),
             },
           }
         : {}),
+      // FI-197: the session whose bypass covers this one, and the one that started it.
+      ...((): { bypassFrom?: string } => {
+        const from = this.#bypass ? undefined : this.#deps.bypassCover?.(this.id)?.from
+        return from ? { bypassFrom: from } : {}
+      })(),
+      ...(this.#opts.startedBy ? { startedBy: this.#opts.startedBy } : {}),
       ...(this.#opts.chatProject ? { chatProject: this.#opts.chatProject } : {}),
       ...(this.#opts.instructions ? { instructions: this.#opts.instructions } : {}),
       ...(this.#opts.kind === "chat" && this.#opts.research ? { research: true } : {}),
@@ -2301,6 +2320,7 @@ export class Session extends EventEmitter<SessionEvents> {
       this.#unanswered = undefined
       this.#running = false
       this.#stuck.stop()
+      queueMicrotask(() => this.#softPauseSettle())
       this.#setState("idle")
       if (typeof m.total_cost_usd === "number") this.#lastCost = m.total_cost_usd
       // D-040: and whether the work still serves the goal.
@@ -2366,6 +2386,7 @@ export class Session extends EventEmitter<SessionEvents> {
             ...(was?.progress ? { progress: was.progress } : {}),
           })
         }
+      queueMicrotask(() => this.#softPauseSettle())
       this.emit("state", this.info())
     } else if (sub === "task_progress" && typeof m.task_id === "string") {
       // /tasks: what the task did last, in its own words or by the tool it used.
@@ -2378,6 +2399,7 @@ export class Session extends EventEmitter<SessionEvents> {
     } else if (sub === "task_notification" && typeof m.task_id === "string") {
       const t = this.#background.get(m.task_id)
       this.#background.delete(m.task_id)
+      queueMicrotask(() => this.#softPauseSettle())
       const status = m.status === "completed" || m.status === "failed" || m.status === "stopped" ? m.status : "completed"
       this.#finished.push({
         id: m.task_id,
@@ -2861,6 +2883,21 @@ export class Session extends EventEmitter<SessionEvents> {
     return this.#paused
   }
 
+  /** FI-197: the session that started this one, if one did. */
+  get startedBy(): string | undefined {
+    return this.#opts.startedBy
+  }
+
+  /** FI-197: whether a routine started it (no one watching). */
+  get unattended(): boolean {
+    return this.#opts.unattended === true
+  }
+
+  /** FI-197: what it has used in all, as it reports it, for a shared bypass's one counter. */
+  get costUsd(): number {
+    return this.#lastCost
+  }
+
   /** Your bypass of the limits, while it lasts, with what the session reports it used since you set it. */
   get bypass(): LimitBypass | undefined {
     const b = this.#bypass
@@ -3281,12 +3318,19 @@ export class Session extends EventEmitter<SessionEvents> {
   async pause(percent: number, until?: string, reason?: "spend" | "risk" | "heartbeat" | "phone" | "battery" | "storm" | "tripwire"): Promise<void> {
     if (!this.live || this.#paused) return
     const wasRunning = this.#running || this.#background.size > 0
+    // FI-197 (Everworld, 2 Jan): at the plan's limit or the day's spending cap, a turn with background subagents running
+    // is not stopped (that ends them part way): nothing new starts, they finish, and what they spent past the limit is
+    // recorded. Every other pause stops at once, as before.
+    const soft = (reason === undefined || reason === "spend") && this.#background.size > 0
     this.#paused = {
       percent,
-      wasRunning,
+      // A soft pause stops nothing, so starting it again has nothing to carry on from.
+      wasRunning: soft ? false : wasRunning,
       ...(until ? { until } : {}),
       ...(reason ? { reason } : {}),
+      ...(soft ? { soft: true } : {}),
     }
+    if (soft) this.#softPauseCost = this.#lastCost
     await this.#auditLimit(
       "limit_pause",
       "limit-pause",
@@ -3314,7 +3358,29 @@ export class Session extends EventEmitter<SessionEvents> {
       type: "paused",
       data: { percent, ...(until ? { until } : {}), ...(reason ? { reason } : {}) },
     })
-    await this.stop("plan-limit").catch((e: Error) => this.#deps.log(`pause: ${e.message}`))
+    if (!soft) await this.stop("plan-limit").catch((e: Error) => this.#deps.log(`pause: ${e.message}`))
+    this.emit("state", this.info())
+  }
+
+  /** FI-197: what the session had used when a soft pause began; cleared once its work has finished. */
+  #softPauseCost: number | undefined
+
+  /** FI-197: once a soft pause's turn and background work are all done, what they spent past the limit is recorded. */
+  #softPauseSettle(resuming = false): void {
+    const at = this.#softPauseCost
+    // Started again first: what was spent past the limit until then, so nothing after it is counted.
+    if (at === undefined || (!resuming && (this.#running || this.#background.size > 0))) return
+    this.#softPauseCost = undefined
+    const overUsd = Math.max(0, Math.round((this.#lastCost - at) * 10_000) / 10_000)
+    const how = resuming ? "was started again" : "finished its background work"
+    this.#deps.log(`session ${this.id}: ${how} after a soft pause at the limit, $${overUsd.toFixed(4)} spent past it`)
+    void this.#auditLimit(
+      "limit_overspend",
+      "limit-pause",
+      { overUsd, resumed: resuming, ...(this.#paused?.reason ? { reason: this.#paused.reason } : {}) },
+      `This session ${how} after it was paused at the limit, spending $${overUsd.toFixed(2)} past it.`,
+      "rules",
+    ).catch(() => undefined)
     this.emit("state", this.info())
   }
 
@@ -3346,6 +3412,7 @@ export class Session extends EventEmitter<SessionEvents> {
       )
       this.#carry.started(this.#lastCost)
     }
+    this.#softPauseSettle(true)
     await this.#endPause(by)
     return true
   }
@@ -3363,6 +3430,7 @@ export class Session extends EventEmitter<SessionEvents> {
       await this.#recordBypass("limit_bypass_end", { by: "you" }, "You ended the bypass of the limits for this session.")
       this.#clearBypass()
       this.emit("state", this.info())
+      this.#deps.onBypassChanged?.()
       await this.#deps.limitCheck?.().catch(() => undefined)
       return
     }
@@ -3400,6 +3468,7 @@ export class Session extends EventEmitter<SessionEvents> {
     }
     if (this.#paused) await this.resume("you")
     this.emit("state", this.info())
+    this.#deps.onBypassChanged?.()
   }
 
   /**
@@ -3423,6 +3492,7 @@ export class Session extends EventEmitter<SessionEvents> {
     )
     this.emit("event", { type: "bypass_ended", data: { why, spentUsd } })
     this.emit("state", this.info())
+    this.#deps.onBypassChanged?.()
   }
 
   #clearBypass(): void {
@@ -4009,6 +4079,32 @@ export class SessionManager extends EventEmitter<ManagerEvents> {
   constructor(deps: SessionDeps) {
     super()
     this.#deps = deps
+    // FI-197: each session learns which bypass covers it, or how many it covers, from the sessions open now.
+    deps.bypassCover ??= (id) => {
+      const owners = this.bypassOwners()
+      const from = owners.get(id)
+      if (from) return { from }
+      const covers = coverCounts(owners).get(id)
+      return covers ? { covers } : undefined
+    }
+    deps.onBypassChanged ??= () => {
+      for (const s of this.liveSessions()) s.emit("state", s.info())
+    }
+  }
+
+  /**
+   * FI-197: each session a bypass covers, by the session whose bypass it is (bypass-groups.ts). Read from each session's
+   * own fields, never its info(), which asks this in turn.
+   */
+  bypassOwners(): Map<string, string> {
+    return bypassOwners(
+      this.liveSessions().map((s) => ({
+        id: s.id,
+        ...(((h) => (h ? { hq: h } : {}))(this.#deps.hqKind?.(s.cwd, s.unattended))),
+        ...(s.startedBy ? { startedBy: s.startedBy } : {}),
+        hasBypass: s.bypass !== undefined,
+      })),
+    )
   }
 
   /** A session about to be brought back: shown at once, as starting, with what it had. */

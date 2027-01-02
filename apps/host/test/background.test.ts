@@ -123,4 +123,26 @@ describe("work in the background", () => {
     expect(again.info().background).toBeUndefined()
     expect(s.sdk.queries.at(-1)?.options).toMatchObject({ resume: sdkId })
   })
+
+  // FI-197 (Everworld, 2 Jan): a pause at the limit lets background subagents finish rather than cutting them off, and
+  // records what they spent past it. Any other pause still stops them.
+  it("pauses softly at the limit while background work runs, and records what it spent past it when that ends", async () => {
+    const session = await turnWithBackground()
+    const handle = s.sdk.queries.at(-1)
+    await session.pause(96)
+    expect(handle?.stopped ?? []).toEqual([])
+    expect(session.info().paused).toMatchObject({ percent: 96, soft: true, wasRunning: false })
+    expect(session.info().background).toEqual(["Sweep the auth module", "Sweep billing"])
+    const over = () => s.records().filter((r) => r.session === session.id && r.event === "limit_overspend")
+    expect(over()).toEqual([])
+    handle?.emit(tasks())
+    await vi.waitFor(() => expect(over()).toHaveLength(1))
+    expect(JSON.parse(over()[0]!.inputJson)).toMatchObject({ overUsd: 0, resumed: false })
+    expect(session.info().paused).toMatchObject({ soft: true })
+
+    const other = await turnWithBackground()
+    await other.pause(96, undefined, "tripwire")
+    expect(s.sdk.queries.at(-1)?.stopped).toEqual(["t1", "t2"])
+    expect(other.info().paused?.soft).toBeUndefined()
+  })
 })

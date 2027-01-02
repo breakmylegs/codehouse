@@ -843,8 +843,14 @@ export const SessionInfo = z.object({
       until: z.string().optional(),
       maxUsd: z.number().optional(),
       spentUsd: z.number(),
+      /** FI-197: how many other sessions it covers (the sessions it manages or started), with one shared spend. */
+      covers: z.number().int().optional(),
     })
     .optional(),
+  /** FI-197: the session whose bypass of the limits covers this one, while it lasts. */
+  bypassFrom: z.string().optional(),
+  /** FI-197: the session that started this one (start_session), so a bypass there covers it too. */
+  startedBy: z.string().optional(),
   /** CH-07: carried on here from an imported claude.ai chat, at this message of it. Not synced back. */
   forkOf: z.object({ conversation: z.string(), message: z.string() }).optional(),
   /**
@@ -863,6 +869,11 @@ export const SessionInfo = z.object({
        * the session's risk budget is spent; it waits for you, and no limit starts it again by itself.
        */
       reason: z.enum(["spend", "risk", "heartbeat", "phone", "battery", "storm", "tripwire"]).optional(),
+      /**
+       * FI-197: paused at a limit while its background subagents ran, so they were let finish rather than stopped:
+       * nothing new starts, and what they spent past the limit is recorded. Absent: stopped at once.
+       */
+      soft: z.boolean().optional(),
     })
     .optional(),
   /** Extreme approval carrying on by itself: turns and spend since your last message, and why it stopped. */

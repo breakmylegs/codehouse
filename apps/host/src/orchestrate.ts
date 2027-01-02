@@ -67,6 +67,8 @@ export async function startChild(
       title: string
       resources?: ResourceLevel
       unattended?: boolean
+      /** FI-197: the session that starts it, whose bypass of the limits covers it. */
+      startedBy?: string
     }): Promise<{ id: string; prompt(text: string): void }>
     record(input: Record<string, unknown>): Promise<unknown>
     /** E-052: told the new session's id, before its prompt is sent (so a result schema is known for it). */
@@ -92,6 +94,7 @@ export async function startChild(
       // are and refuses what no one is there to approve. Before, it was attended, and a routine on Max approval could
       // approve its work itself.
       ...(info.unattended ? { unattended: true } : {}),
+      startedBy: me.id,
       title: title ?? `From ${info.title ?? info.project}`,
     })
   } catch (e) {

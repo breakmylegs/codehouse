@@ -2040,6 +2040,14 @@ function SessionPane({
         {session.state === "starting" ? <ComingBack session={session} /> : null}
         {session.paused ? <PausedLine session={session} paused={session.paused} /> : null}
         {!session.paused && session.bypass ? <BypassLine session={session} /> : null}
+        {!session.paused && !session.bypass && session.bypassFrom ? (
+          // FI-197: covered by the bypass of the session that manages this one; it is ended there.
+          <div role="status" className="bypass-chip-row">
+            <span className="bypass-chip" title="The session that manages this one bypassed the limits, and that covers this one too. End it there.">
+              Limits bypassed by the session that manages this one
+            </span>
+          </div>
+        ) : null}
         <CounterexampleCards session={session} />
         {session.kind === "chat" ? null : <InstructionsFor session={session} />}
         <InjectionFlags session={session} />
@@ -2645,6 +2653,8 @@ export function BypassLine({ session }: { session: SessionInfo }) {
     b.maxUsd !== undefined ? `$${b.spentUsd.toFixed(2)} of $${b.maxUsd.toFixed(2)}` : "",
     b.until ? `until ${clock(b.until) || "later today"}` : "",
   ].filter(Boolean)
+  // FI-197: a bypass covers the sessions this one manages too.
+  const covered = b.covers ? ` and ${b.covers === 1 ? "1 session" : `${b.covers} sessions`} it manages` : ""
   const end = (
     <button type="button" className="btn !min-h-7" onClick={() => void setBypass(session.id, null)}>
       End the bypass
@@ -2663,15 +2673,16 @@ export function BypassLine({ session }: { session: SessionInfo }) {
           title="Limits bypassed for this session. Open to see more or end it."
           onClick={() => fold(false)}
         >
-          Limits bypassed{short.length ? `: ${short.join(", ")}` : ""}
+          Limits bypassed{b.covers ? ` (+${b.covers})` : ""}{short.length ? `: ${short.join(", ")}` : ""}
         </button>
       </div>
     )
   return (
     <div role="status" className="pane-stopped">
       <span>
-        <strong>Limits bypassed</strong> for this session {parts.join(" or ")}, whichever comes
-        first. Then the limits in Settings apply again and it pauses if they are still over.
+        <strong>Limits bypassed</strong> for this session{covered} {parts.join(" or ")}, whichever comes
+        first{b.covers ? ", counting what they all spend" : ""}. Then the limits in Settings apply again and it pauses
+        if they are still over.
       </span>
       <button type="button" className="btn !min-h-7" aria-expanded={true} onClick={() => fold(true)}>
         Fold it away
@@ -2732,6 +2743,7 @@ function PausedLine({
           allows a day, so Codehouse stopped this session
           {paused.wasRunning ? " part way through a turn" : ""}. It starts again by itself tomorrow,
           or sooner if you raise the limit in Settings, Sessions.
+          {paused.soft ? " Its background work is left to finish, and nothing new starts." : ""}
         </span>
       ) : (
         <span>
@@ -2740,8 +2752,9 @@ function PausedLine({
           {paused.until && clock(paused.until)
             ? `It starts again by itself when the limit resets at ${clock(paused.until)}.`
             : "It starts again by itself when the limit resets."}
+          {paused.soft ? " Its background work is left to finish, and nothing new starts." : ""}
         </span>
-      )}
+)}
       <button
         type="button"
         className="btn !min-h-7"

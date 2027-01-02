@@ -1574,6 +1574,8 @@ export function createHost(opts: HostOptions = {}): Host {
   // Pauses every session at 95% of the plan's 5-hour limit and starts them again when it resets (owner, 31 Oct).
   const limitPauser = new LimitPauser({
     sessions: () => manager.liveSessions(),
+    // FI-197: a bypass covers the sessions its session manages.
+    bypassOwners: () => manager.bypassOwners(),
     planUsage: (account, fresh) => manager.planUsage(account, fresh),
     pauseAt: () => pausePoint(config.planLimitPause),
     // B20: what was really spent today, and the cap on it. Owner, 6 Nov: a Claude session runs on the plan, so the

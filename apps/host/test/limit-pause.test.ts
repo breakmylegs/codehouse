@@ -490,3 +490,38 @@ describe("starting paused sessions again", () => {
     expect(a.paused).toBeUndefined()
   })
 })
+
+describe("a bypass covers the sessions its session manages (FI-197)", () => {
+  it("starts a covered session the limit paused, counts its spending against the one cap, and pauses it when that ends", async () => {
+    const owner = target("prog")
+    const child = target("child")
+    const stranger = target("other")
+    owner.bypass = { since: 1, maxUsd: 10, spentUsd: 2 }
+    owner.costUsd = 50
+    child.costUsd = 100
+    child.paused = { percent: 96, wasRunning: true, until: RESET }
+    const owners = new Map([["child", "prog"]])
+    const pauser = new LimitPauser({
+      sessions: () => [owner, child, stranger],
+      planUsage: async () => usage(97),
+      now: () => Date.parse("2026-10-31T10:00:00Z"),
+      bypassOwners: () => owners,
+      log: () => undefined,
+    })
+    await pauser.check()
+    // The bypass covers the child: it starts again. The stranger is paused as before.
+    expect(child.calls).toEqual(["resume"])
+    expect(stranger.calls).toEqual([`pause 97 ${RESET}`])
+    expect(owner.calls).toEqual([])
+    // The child spends $7: with the owner's $2 that is $9, under the cap.
+    child.costUsd = 107
+    await pauser.check()
+    expect(owner.calls).toEqual([])
+    expect(child.calls).toEqual(["resume"])
+    // $2 more from the child passes the shared $10 cap: the bypass ends, and the child is paused with everyone else.
+    child.costUsd = 109
+    await pauser.check()
+    expect(owner.calls[0]).toBe("bypass ended spend 11")
+    expect(child.calls).toEqual(["resume", `pause 97 ${RESET}`])
+  })
+})

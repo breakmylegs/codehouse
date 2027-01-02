@@ -382,6 +382,27 @@ describe("the sessions Codehouse brings back after a restart", () => {
     })
   })
 
+  // FI-197: a bypass covers the sessions a session started, after a restart too.
+  it("keeps which session started each one across a restart, and drops an id it cannot use", async () => {
+    const f = file()
+    const store = new OpenSessionsStore(f)
+    store.note(info(A, { startedBy: B }))
+    await store.flush()
+    expect(new OpenSessionsStore(f).list()[0]).toMatchObject({ startedBy: B })
+    const started: StartSessionOptions[] = []
+    await restoreOpenSessions(store, {
+      start: async (o) => void started.push(o),
+      killed: () => false,
+      audit: async () => undefined,
+      log: () => undefined,
+    })
+    expect(started[0]).toMatchObject({ startedBy: B })
+    const g = file()
+    fs.writeFileSync(g, JSON.stringify({ version: 1, sessions: [{ id: A, cwd: "C:/x", mode: "default", startedBy: "../../evil" }] }))
+    expect(new OpenSessionsStore(g).list()).toHaveLength(1)
+    expect(new OpenSessionsStore(g).list()[0]?.startedBy).toBeUndefined()
+  })
+
   it("keeps which code session a chat is about across a restart, and drops a link it cannot use", async () => {
     const f = file()
     const store = new OpenSessionsStore(f)

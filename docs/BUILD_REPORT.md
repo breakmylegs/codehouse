@@ -2986,6 +2986,16 @@ The expansion items in waves E3 to E6 (`docs/plan/expansion-build-prompt.md`), i
 - Logging only, so it ships once gated and QA-006 reviews it after. The next stall spell names the callers to move off a hidden console or off the event loop.
 - Touches the floor hook's checkpoint and the Approver's start, so QA-006 reviews it before release.
 
+### FI-197: a bypass of the limits covers the sessions its session manages (feat/fi197-group-bypass, 2 Jan 2027)
+
+- **Asked (owner, 2 Jan):** "When a limit is bypassed for this session it should apply to all its managed sessions as well." Everworld agreed the plan: one shared counter, a banner, QA-006 review on its own branch before release. Also a soft pause at the limit while background subagents run, with what was spent past the limit logged each time.
+- **Which sessions a bypass covers (`apps/host/src/bypass-groups.ts`):** the sessions a session started (`startedBy`, set by `start_session`), and theirs, up to 5 levels. A programme session with a bypass also covers HQ's `worker` and `acquired` sessions. A session with its own bypass keeps its own, and the nearest bypass up the chain wins. `startedBy` is kept across a restart (`open-sessions.ts`, a session id only).
+- **One counter (`limit-pause.ts`):** a covered session's spending since it was first seen under the bypass is added to the owner's, against the owner's spending cap. A covered session the limit paused starts again. When the bypass ends (time, spending or reset), covered sessions are paused with everyone else in the same check.
+- **Soft pause (`sessions.ts`):** at the plan limit or the day's spending cap, a session with background tasks is paused without stopping them (`paused.soft`). Nothing carries on by itself afterwards (`wasRunning: false`). When its turn and tasks are done, or when it is started again, `limit_overspend` is audited and logged with `overUsd`. Every other pause (risk, heartbeat, phone, battery, storm, tripwire) still stops at once.
+- **Desktop:** the bypass line says "for this session and N sessions it manages, counting what they all spend", the folded chip shows `(+N)`, a covered session shows "Limits bypassed by the session that manages this one", and a soft pause says its background work is left to finish.
+- **Tests:** `bypass-groups.test.ts` (who is covered), `limit-pause.test.ts` "starts a covered session the limit paused, counts its spending against the one cap, and pauses it when that ends" (break-checked: leaving members' spending out fails it), `background.test.ts` "pauses softly at the limit while background work runs" (break-checked: a hard pause fails it), `open-sessions.test.ts` "keeps which session started each one across a restart".
+- Touches autonomy caps and the stop controls, so QA-006 reviews it before release (R-389).
+
 ### Messages sent while Claude works stay in the session (owner, urgent hotfix; fix/queued-prompts-shown, 2 Jan 2027)
 
 - **Owner, through Everworld:** three messages sent to the Everworld session while it was working each showed as queued, then vanished from its history, though the session received all three (and the earlier deep-research prompt the same way). He thought he was being ignored.

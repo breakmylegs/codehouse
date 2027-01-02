@@ -51,6 +51,8 @@ export interface OpenSession {
   about?: { id: string; title: string; cwd: string; sdkSessionId?: string }
   /** Review, 19 Dec (Host 7): a Max approval run's turns and spend so far, so a restart carries on counting. */
   carry?: { turns: number; spentUsd: number }
+  /** FI-197: the session that started this one, so a bypass still covers it after a restart. */
+  startedBy?: string
 }
 
 /** A saved run's counts, or nothing when they are not numbers Codehouse understands. */
@@ -131,6 +133,7 @@ function read(e: Record<string, unknown>): OpenSession | undefined {
     ...(e.research === true ? { research: true } : {}),
     ...(e.kind === "chat" && readAbout(e.about) ? { about: readAbout(e.about) } : {}),
     ...(readCarry(e.carry) ? { carry: readCarry(e.carry) } : {}),
+    ...(typeof e.startedBy === "string" && ID.test(e.startedBy) ? { startedBy: e.startedBy } : {}),
   }
 }
 
@@ -222,6 +225,7 @@ export class OpenSessionsStore {
         // N35: how it started, so a finished routine run is archived rather than brought back (written for every
         // session, so an entry from before the marker is told apart from one that was not a routine's).
         unattended: (info as { unattended?: boolean }).unattended === true,
+        ...(info.startedBy ? { startedBy: info.startedBy } : {}),
       })
     this.#later()
   }
@@ -375,6 +379,7 @@ export async function restoreOpenSessions(
     // HQ's lock and the refusals of a session no one watches still hold. Before, it came back attended, was saved so,
     // and could be typed in and approved like the founder's own sessions.
     ...(o.unattended ? { unattended: true } : {}),
+    ...(o.startedBy ? { startedBy: o.startedBy } : {}),
     restore: {
       id: o.id,
       createdAt: o.createdAt,

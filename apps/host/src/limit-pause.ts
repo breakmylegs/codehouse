@@ -45,6 +45,8 @@ export interface PauseTarget {
   paused?: SessionInfo["paused"]
   /** Your bypass of the limits for this session, while it lasts. Neither limit pauses it meanwhile. */
   bypass?: LimitBypass
+  /** FI-197: what it has used in all, as it reports it, so a shared bypass counts it once with its owner's. */
+  costUsd?: number
   pause(percent: number, until?: string, reason?: "spend" | "risk" | "heartbeat" | "phone" | "battery" | "storm" | "tripwire"): Promise<void>
   resume(by: "limit-reset"): Promise<boolean>
   /** The bypass ran out: its time, its spending, or the limit it went past reset. */
@@ -54,6 +56,8 @@ export interface PauseTarget {
 export interface LimitPauserDeps {
   /** The sessions that are open and able to answer. */
   sessions: () => PauseTarget[]
+  /** FI-197: each session another's bypass covers, by that session's id (bypass-groups.ts). Absent: none. */
+  bypassOwners?: () => ReadonlyMap<string, string>
   /** The account's plan limits, read fresh when asked. Nothing when they cannot be read. */
   planUsage: (account: string, fresh: boolean) => Promise<PlanUsage | undefined>
   now?: () => number
@@ -167,6 +171,8 @@ export class LimitPauser {
   readonly #extraAtBypass = new Map<string, number>()
   /** Each bypass during which a limit was seen over, so the limit falling back ends it (owner, 17 Dec). */
   readonly #overDuringBypass = new Set<string>()
+  /** FI-197: what each covered session had used when first seen under a bypass, by bypass and session. */
+  readonly #memberCostAt = new Map<string, number>()
   /** The window each account was last warned in (its reset time), so each window warns once. */
   readonly #warned = new Map<string, string>()
   #timer: NodeJS.Timeout | undefined
@@ -266,13 +272,25 @@ export class LimitPauser {
     // limit is reset then this message should disappear automatically". A bypass this pauser has seen the limits over
     // during ends too once they are not (the 5-hour window reset, midnight, or the limit raised in Settings).
     const live = new Set<string>()
-    for (const s of this.#d.sessions()) {
+    // FI-197: a bypass covers the sessions its session manages, with one counter for them all.
+    const owners = this.#d.bypassOwners?.() ?? new Map<string, string>()
+    const ended = new Set<string>()
+    const all = this.#d.sessions()
+    for (const s of all) {
       const b = s.bypass
       if (!b) continue
       const key = `${s.id}:${b.since}`
       const over = overNow(s.account)
       if (over) this.#overDuringBypass.add(key)
-      const bypassSpent = this.bypassSpent(s, usageOf.get(s.account))
+      let bypassSpent = this.bypassSpent(s, usageOf.get(s.account))
+      for (const m of all) {
+        if (owners.get(m.id) !== s.id || m.costUsd === undefined) continue
+        const mk = `${key}:${m.id}`
+        const start = this.#memberCostAt.get(mk)
+        if (start === undefined) this.#memberCostAt.set(mk, m.costUsd)
+        else bypassSpent += Math.max(0, m.costUsd - start)
+        live.add(mk)
+      }
       const why =
         b.until !== undefined && now >= b.until
           ? "time"
@@ -281,16 +299,23 @@ export class LimitPauser {
             : over === false && this.#overDuringBypass.has(key)
               ? "reset"
               : undefined
-      if (why)
+      if (why) {
+        ended.add(s.id)
         await s
           .endBypass(why, bypassSpent)
           .catch((e: Error) => this.#d.log(`session ${s.id}: the bypass could not end: ${e.message}`))
-      else live.add(key)
+      } else live.add(key)
     }
     for (const key of this.#extraAtBypass.keys()) if (!live.has(key)) this.#extraAtBypass.delete(key)
     for (const key of this.#overDuringBypass) if (!live.has(key)) this.#overDuringBypass.delete(key)
-    // A session with a bypass running is left alone, and one a limit had paused carries on.
-    const bypassed = (s: PauseTarget) => s.bypass !== undefined
+    for (const key of this.#memberCostAt.keys()) if (!live.has(key)) this.#memberCostAt.delete(key)
+    // A session with a bypass running is left alone, and one a limit had paused carries on: its own, or (FI-197) the
+    // bypass of the session that manages it, unless that one just ended.
+    const bypassed = (s: PauseTarget) => {
+      if (s.bypass !== undefined) return true
+      const o = owners.get(s.id)
+      return o !== undefined && !ended.has(o) && all.some((x) => x.id === o && x.bypass !== undefined)
+    }
     for (const s of this.#d.sessions())
       // E-095: a pause from the phone waits for you on the desktop, whatever the limits say. E-089: one for the battery,
       // for mains power.
